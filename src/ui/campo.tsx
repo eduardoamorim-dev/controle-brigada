@@ -37,7 +37,7 @@ export function Campo({
           "focus-visible:outline-none focus-visible:ring-4",
           erro
             ? "border-critico focus-visible:ring-critico/15"
-            : "border-linha-forte hover:border-texto-suave focus-visible:border-acao focus-visible:ring-acao/15",
+            : "border-linha-forte hover:border-texto-suave focus-visible:border-foco focus-visible:ring-foco/10",
           className,
         )}
         {...resto}
