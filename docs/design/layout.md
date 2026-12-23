@@ -2,7 +2,9 @@
 
 Tarefa T-003, 22/12/2026. Vale para todas as telas, nos dois temas: claro e escuro têm a mesma forma e mudam só as cores.
 
-**O mais urgente:** hoje a área logada passa da largura da tela no celular e corta texto. Com o nome "Maria Aparecida Gonçalves de Albuquerque Queiroz", a página fica com 509 px em um aparelho de 390 px. A causa e a correção estão no item 1 da seção 9.
+**Atualizado em 23/12/2026 (T-010):** letra maior (seção 2), página na largura toda (seção 4) e botões de 44 px em toda tela (seção 7). As telas estão em `telas-da-empresa.md`. A seção 9 é o registro da revisão de 22/12/2026: onde ela citar `text-apoio`, `max-w-lista` ou 40 px, vale o que está nas seções 2, 4 e 7.
+
+**O mais urgente em 22/12/2026, já corrigido:** a área logada passa da largura da tela no celular e corta texto. Com o nome "Maria Aparecida Gonçalves de Albuquerque Queiroz", a página fica com 509 px em um aparelho de 390 px. A causa e a correção estão no item 1 da seção 9.
 
 ## Como ler este documento
 
@@ -49,23 +51,23 @@ Regra de proximidade: o espaço dentro de um grupo é sempre menor que o espaço
 
 ## 2. Tipografia
 
-Geist, com três pesos: 400 para texto, 500 para rótulo e botão, 600 para título. Tamanho mínimo de 12 px.
+Geist, com três pesos: 400 para texto, 500 para rótulo e botão, 600 para título. **Tudo que a pessoa lê tem 16 px ou mais.** O mínimo é 14 px, só em etiqueta. Informação secundária muda de cor (`text-texto-suave`), não de tamanho.
 
 | Classe | Celular (360 px) | Computador (1280 px) | Altura de linha | Peso | Uso |
 | --- | --- | --- | --- | --- | --- |
-| `text-legenda` | 12 | 12 | 16 px | 500 | Barra inferior, etiqueta de situação, cabeçalho de tabela |
-| `text-apoio` | 14 | 14 | 20 px | 400 | Ajuda, erro, descrição, menu, célula de tabela |
-| `text-corpo` | 16 | 16 | 24 px | 400 | Texto corrido e **todo campo de digitação** |
-| `text-subtitulo` | 16 | 16 | 24 px | 600 | Título de cartão e de item |
-| `text-secao` | 18 | 20 | 1,4 | 600 | `h2` da página |
-| `text-titulo` | 24 | 28 | 1,3 | 600 | `h1`, um por tela |
-| `text-numero` | 28 | 32 | 1,25 | 600 | Número do painel, com `tabular-nums` |
+| `text-legenda` | 14 | 14 | 20 px | 500 | Só etiqueta de situação, iniciais do avatar, código de erro e barra inferior |
+| `text-corpo` | 16 | 16 | 24 px | 400 | Tudo que se lê: texto, descrição, ajuda, erro, rótulo, menu, tabela, botão e **todo campo de digitação** |
+| `text-subtitulo` | 18 | 18 | 26 px | 600 | Título de cartão e de item |
+| `text-secao` | 20 | 22 | 1,4 | 600 | `h2` da página |
+| `text-titulo` | 28 | 32 | 1,3 | 600 | `h1`, um por tela |
+| `text-numero` | 32 | 40 | 1,25 | 600 | Número do painel, com `tabular-nums` |
 
+- **`text-apoio`, `text-sm` e `text-xs` saem.** Viram `text-corpo`. Rótulo de campo e cabeçalho de tabela são `text-corpo font-medium`; botão primário, peso 600.
 - **O tamanho de 15 px sai.** O iPhone aproxima a página ao tocar em um campo com letra menor que 16 px [13]. Não resolver com `maximum-scale`, que atrapalha quem precisa ampliar.
-- **Só três níveis são fluidos** (`secao`, `titulo`, `numero`), com `clamp()` em `rem` + `vw`. Texto de leitura tem tamanho fixo. O máximo é no máximo 1,17 vez o mínimo, muito abaixo do limite de 2,5 vezes sugerido para não impedir a ampliação [10].
+- **Só três níveis são fluidos** (`secao`, `titulo`, `numero`), com `clamp()` em `rem` + `vw`. Texto de leitura tem tamanho fixo. O maior valor é no máximo 1,25 vez o menor, muito abaixo do limite de 2,5 vezes sugerido para não impedir a ampliação [10].
 - **Largura de linha:** até 36 rem (576 px), `max-w-leitura`. Medido: cerca de 77 caracteres por linha com um texto nosso. O teto da WCAG é 80, no nível AAA [8]. No celular ficam de 36 a 46.
 - **Texto corrido nunca justificado.** Títulos já usam `text-wrap: balance`; parágrafos curtos usam `text-pretty`.
-- Rótulos em caixa alta saem: em português o acento encosta na linha de cima, e a leitura é pior. Usar `text-legenda` em caixa normal.
+- Rótulos em caixa alta saem: em português o acento encosta na linha de cima, e a leitura é pior. Usar `text-corpo` em caixa normal.
 
 ## 3. Pontos de quebra
 
@@ -74,9 +76,9 @@ Ficam os nomes do Tailwind, em `rem` [3]. O `2xl` é removido: nada muda nele. A
 | Prefixo | Largura | Quem está aqui | O que muda |
 | --- | --- | --- | --- |
 | (nenhum) | < 640 px | Celular. Tem de funcionar a partir de 320 px | Uma coluna. Barra no topo e gaveta. Botão principal na largura toda |
-| `sm` | ≥ 640 px | Celular deitado, tablet pequeno | Margem 24. Pares de campos em duas colunas. Botões na largura do texto |
-| `md` | ≥ 768 px | Tablet em pé | Cartões em duas colunas. O menu continua na gaveta |
-| `lg` | ≥ 1024 px | Tablet deitado, notebook | Menu lateral fixo. Margem 32. Controles de 40 px quando há mouse. Painel de acesso em duas partes |
+| `sm` | ≥ 640 px | Celular deitado, tablet pequeno | Margem 24. Botões de formulário e diálogo na largura do texto |
+| `md` | ≥ 768 px | Tablet em pé | Cartões e campos em duas colunas. Botões do cabeçalho à direita do título. O menu continua na gaveta |
+| `lg` | ≥ 1024 px | Tablet deitado, notebook | Menu lateral fixo. Margem 32. Painel de acesso em duas partes |
 | `xl` | ≥ 1280 px | Computador | Coluna de apoio ao lado do conteúdo |
 
 **Tela ou contêiner?** Ponto de quebra de tela decide só a moldura: menu, margens, colunas da página. Tudo que mora dentro do conteúdo usa container query (`@container` no pai, `@3xl:` no filho). Motivo: com o menu aberto, uma tela de 1024 px sobra só 696 px para o conteúdo.
@@ -85,28 +87,33 @@ O menu lateral passa de 768 para 1024 px. Em 768 px, 264 de menu e 80 de margem 
 
 Zoom: um notebook de 1366 px com zoom de 200% se comporta como 683 px e recebe a gaveta. É o esperado.
 
-## 4. Contêineres
+## 4. Largura da página
 
-| Classe | Largura | Tipo de tela |
+**Na área logada a página ocupa a largura toda, alinhada à esquerda, ao lado do menu** (decisão do dono, 23/12/2026). A página é `w-full`, sem `mx-auto` e sem `max-w-*`; o recuo `px-pagina` fica no `<main>`. O que tem limite é o conteúdo:
+
+| Classe | Largura | Onde |
 | --- | --- | --- |
-| `max-w-acesso` | 25 rem (400) | Entrar, criar conta, trocar senha, estados de erro |
-| `max-w-formulario` | 35 rem (560) | Cadastro e edição dentro do app |
+| `max-w-acesso` | 25 rem (400) | Entrar, criar conta, trocar senha, estados de erro. Únicas telas centralizadas |
+| `max-w-formulario` | 35 rem (560) | Cada campo ou coluna de campos, não a página |
 | `max-w-leitura` | 36 rem (576) | Parágrafo, ajuda, descrição de página |
-| `max-w-lista` | 72 rem (1152) | Lista, tabela, detalhe |
-| `max-w-painel` | 80 rem (1280) | Painel de indicadores |
 
-- O contêiner da tela é `mx-auto w-full max-w-lista`; o recuo `px-pagina` fica no `<main>`.
-- Formulário dentro do app fica **alinhado à esquerda** no contêiner de lista, para o título não pular de lugar entre a lista e a edição.
-- A escolha é da página, não do layout: o `max-w-5xl` sai de `layout.tsx`.
+Os tokens `--container-lista` e `--container-painel` saem.
+
+**A sobra vira coluna, nunca linha esticada:**
+- **Cartões:** `grid gap-grade grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))]`. O `min(100%, …)` evita rolagem lateral em tela estreita.
+- **Tabela:** largura toda, com as colunas de dado em proporção (`3fr 2fr 2fr`) e só a de ações com largura fixa. Item com um dado só vira cartão.
+- **Formulário:** `md:grid-cols-[repeat(2,minmax(0,var(--container-formulario)))]`, alinhado à esquerda. Em tela muito larga sobra espaço à direita, e está certo: campo de 1500 px é pior.
+- **Blocos de alturas diferentes:** colunas de CSS, `columns-[21rem] gap-grade`, com `break-inside-avoid` em cada bloco.
 
 ## 5. Grade por tipo de tela
 
 | Tela | Celular | Tablet (`md`) | Computador (`lg` e acima) |
 | --- | --- | --- | --- |
 | Acesso | Uma coluna, margem 16, formulário no alto depois de 40 px | Centralizado, 400 px | Duas partes: formulário e apresentação |
-| Formulário | Uma coluna, vão 20 | Pares curtos lado a lado (cidade e UF, data e hora); o resto em uma coluna | Igual ao tablet, com 560 px |
+| Formulário | Uma coluna, vão 20 | Dois campos por linha | Dois campos por linha, cada um com até 560 px |
 | Leitura | Uma coluna | 576 px | 576 px; índice ao lado só em `xl` |
-| Lista | Cartões empilhados em um painel só | Igual; vira tabela se o contêiner tiver 48 rem | Tabela |
+| Lista | Itens empilhados em um painel só | Igual; vira tabela se o contêiner tiver 48 rem (56 rem se houver coluna de ações) | Tabela na largura toda |
+| Cartões | Uma coluna | Duas, conforme couber | Quantas couberem, com 22 rem no mínimo |
 | Painel | Indicadores em 2 colunas, blocos em 1 | Indicadores em 2, blocos em 2 | Indicadores em 4 se o contêiner tiver 48 rem; blocos em 12 colunas, 8 + 4 |
 | Detalhe | Uma coluna; resumo primeiro | Uma coluna | `xl`: `minmax(0,1fr)` + 20 rem |
 | Ronda | Uma coluna; resposta no pé da tela | Uma coluna de até 35 rem | Igual ao tablet |
@@ -125,7 +132,7 @@ Classes exatas:
 
 **Indicador:** rótulo em cima, número embaixo com `mt-auto`, para os números alinharem mesmo quando um rótulo ocupa duas linhas.
 
-**Lista ou tabela.** Abaixo de 48 rem de contêiner cada linha vira um cartão: nome (`text-subtitulo`), situação e no máximo dois dados (`text-apoio`), e a linha inteira é o alvo do toque. Acima, tabela: linha com mínimo de 48 px, célula `px-4 py-3`, texto à esquerda, número à direita. Se ainda não couber, só a tabela rola (`overflow-x-auto` no contêiner dela), nunca a página. A WCAG aceita essa rolagem para a tabela, mas não para a busca, os filtros e a paginação em volta [6].
+**Lista ou tabela.** Abaixo de 48 rem de contêiner cada linha vira um cartão: nome (`text-subtitulo`), situação, no máximo dois dados (`text-corpo`) e as ações do item. Se houver página de detalhe e nenhuma ação, a linha inteira é o alvo do toque. Acima, tabela: linha com mínimo de 48 px, célula `px-4 py-3`, texto à esquerda, número à direita. Se ainda não couber, só a tabela rola (`overflow-x-auto` no contêiner dela), nunca a página. A WCAG aceita essa rolagem para a tabela, mas não para a busca, os filtros e a paginação em volta [6].
 
 ### A moldura da área logada
 
@@ -139,7 +146,7 @@ Classes exatas:
 ```
 
 - **☰** abre a gaveta à esquerda: largura `min(20rem, 100vw - 3.5rem)`, com o mesmo menu do computador. Rótulo para leitor de tela: "Abrir menu"; para fechar: "Fechar menu".
-- **Empresa** em até três linhas (`line-clamp-3`). Com duas, nomes de 47 letras cortavam na revisão do Vistoria. **Custo:** quando o nome ocupa a terceira linha, a barra vai de 57 para 69 px, já com 1 px de borda (3 linhas de 20, mais 8 de recuo). Com até duas linhas ela continua com 57. Nome que passa de três linhas aparece inteiro na gaveta e no menu da conta.
+- **Empresa** em até três linhas (`line-clamp-3`). Com duas, nomes de 47 letras cortavam na revisão do Vistoria. **Custo:** quando o nome ocupa a terceira linha, a barra vai de 57 para 81 px, já com 1 px de borda (3 linhas de 24, mais 8 de recuo). Com até duas linhas ela continua com 57. Contas feitas para a letra de 16 px; falta medir. Nome que passa de três linhas aparece inteiro na gaveta e no menu da conta.
 - **MA** (iniciais) abre o menu da conta. Rótulo: "Sua conta".
 - A gaveta é o `Dialog` do Radix: prende o foco, fecha com Esc, com toque fora e ao escolher uma página, e devolve o foco ao ☰.
 - Entrada em 220 ms com a curva `SUAVE`; saída em 160 ms; o fundo escurece junto. Com "reduzir movimento", só esmaece.
@@ -205,7 +212,7 @@ Classes exatas:
 | Alvo | Tamanho |
 | --- | --- |
 | Qualquer alvo no toque | Mínimo 44 × 44 px (`size-toque`, `min-h-toque`) |
-| Botão médio, item de menu | `min-h-controle`: 44 px; 40 px em telas ≥ 1024 px com mouse |
+| Botão médio, item de menu | `min-h-controle`: 44 px em qualquer tela |
 | Campo e botão grande | 48 px (`min-h-12`) em qualquer tela |
 | Respostas do checklist da ronda | 56 px (`min-h-14`), largura toda, vão de 12 px |
 | Entre alvos vizinhos | 8 px. Itens de menu e da barra inferior podem encostar, porque já têm 44 px ou mais |
@@ -248,15 +255,10 @@ Tailwind 4.3.3. Uma variável de `@theme` não pode ficar dentro de `@media` [3]
     --vao-grade: 1.5rem;
   }
 }
-/* Com mouse o alvo pode ser menor; tablet deitado continua com 44 px. */
-@media (width >= 64rem) and (pointer: fine) {
-  :root {
-    --altura-controle: 2.5rem;
-  }
-}
-
 @theme {
   --breakpoint-2xl: initial;
+  --text-xs: initial;
+  --text-sm: initial;
 
   --spacing-toque: 2.75rem;
   --spacing-barra: 3.5rem;
@@ -266,28 +268,24 @@ Tailwind 4.3.3. Uma variável de `@theme` não pode ficar dentro de `@media` [3]
   --container-acesso: 25rem;
   --container-formulario: 35rem;
   --container-leitura: 36rem;
-  --container-lista: 72rem;
-  --container-painel: 80rem;
 
-  --text-legenda: 0.75rem;
-  --text-legenda--line-height: 1.3333;
+  --text-legenda: 0.875rem;
+  --text-legenda--line-height: 1.4286;
   --text-legenda--font-weight: 500;
-  --text-apoio: 0.875rem;
-  --text-apoio--line-height: 1.4286;
   --text-corpo: 1rem;
   --text-corpo--line-height: 1.5;
-  --text-subtitulo: 1rem;
-  --text-subtitulo--line-height: 1.5;
+  --text-subtitulo: 1.125rem;
+  --text-subtitulo--line-height: 1.4444;
   --text-subtitulo--font-weight: 600;
   /* De 360 a 1280 px de largura. */
-  --text-secao: clamp(1.125rem, 1.076rem + 0.217vw, 1.25rem);
+  --text-secao: clamp(1.25rem, 1.201rem + 0.217vw, 1.375rem);
   --text-secao--line-height: 1.4;
   --text-secao--font-weight: 600;
-  --text-titulo: clamp(1.5rem, 1.402rem + 0.435vw, 1.75rem);
+  --text-titulo: clamp(1.75rem, 1.652rem + 0.435vw, 2rem);
   --text-titulo--line-height: 1.3;
   --text-titulo--font-weight: 600;
   --text-titulo--letter-spacing: -0.02em;
-  --text-numero: clamp(1.75rem, 1.652rem + 0.435vw, 2rem);
+  --text-numero: clamp(2rem, 1.804rem + 0.87vw, 2.5rem);
   --text-numero--line-height: 1.25;
   --text-numero--font-weight: 600;
   --text-numero--letter-spacing: -0.02em;
@@ -311,7 +309,7 @@ Tailwind 4.3.3. Uma variável de `@theme` não pode ficar dentro de `@media` [3]
 Cuidados:
 - Não criar `--text-texto`: a classe `text-texto` já é cor. Os nomes acima não batem com nenhuma cor atual.
 - `cn()` só junta classes. Se o componente tem `size-8` e a tela passa `size-7`, vence a ordem do CSS, não a última escrita. Medidas precisam vir de uma propriedade do componente (`tamanho`), não de `className`.
-- As classes `text-sm`, `text-base` e `text-2xl` continuam existindo. Trocar aos poucos, sem apagar o padrão do Tailwind agora.
+- `text-sm` e `text-xs` deixam de existir com `initial`. Trocar os usos por `text-corpo` antes, senão o texto herda o tamanho do pai.
 
 ### Acrescentado na construção
 
