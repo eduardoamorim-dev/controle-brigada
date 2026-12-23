@@ -1,0 +1,26 @@
+# Controle de Brigada
+
+@AGENTS.md
+
+Sistema de brigada de incêndio e equipamentos preventivos. Leia o `README.md` para rodar e para a organização do código.
+
+## Regras que não se quebram
+
+- A empresa (organização) vem sempre da sessão, por `exigirContexto()`. Nunca aceite id de empresa vindo do navegador.
+- Dado de empresa só se lê ou grava dentro de `comContexto()` (`src/db/cliente.ts`). Tabela nova de empresa tem `organizacao_id` e entra nas regras de isolamento em uma migração.
+- Toda ação confere `pode()` ou `exigir()` (`src/modulos/organizacoes/pode.ts`) com o recurso. Permissão nova entra no catálogo em `permissoes.ts`.
+- Login só pelas ações em `src/modulos/identidade/acoes.ts`. Não crie rota `/api/auth`.
+- As mensagens de entrada nunca revelam se um e-mail ou CPF tem conta.
+- CPF, senha e token nunca vão para log, auditoria, URL nem chave de cache.
+- Ação que muda dado de empresa grava auditoria na mesma transação.
+- Nunca abra nem commite `.env.local`. O repositório é público.
+
+## Convenções
+
+- Nomes do domínio em português (`organizacao`, `cargo`, `ronda`); texto de tela em português do Brasil.
+- Comentário explica o porquê, em português, para quem está aprendendo o código.
+- Cores só pelos tokens de `src/app/globals.css` (`bg-painel`, `text-texto-suave`, `bg-acao`). Nada de cor solta. Toda tela funciona nos dois temas.
+- Componentes base em `src/ui`, sobre Radix Primitives. Animação com `motion/react`, discreta; expressiva só em conclusões. Sem som.
+- Página que lê a sessão fica dentro de um `<Suspense>` próprio (ver `src/app/(app)/painel/page.tsx`).
+- Antes de entregar: `pnpm lint`, `pnpm typecheck`, `pnpm test`, e a tela conferida no navegador nos dois temas.
+- Commits em português, sem linhas de atribuição a IA.

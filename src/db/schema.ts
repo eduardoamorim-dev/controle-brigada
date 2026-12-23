@@ -1,0 +1,4 @@
+// Ponto único de onde o Drizzle enxerga todas as tabelas.
+export * from "@/modulos/auditoria/schema";
+export * from "@/modulos/identidade/schema";
+export * from "@/modulos/organizacoes/schema";

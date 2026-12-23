@@ -1,0 +1,22 @@
+# Banco de desenvolvimento. Produção usa outro arquivo, na VM.
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: controle-brigada-db
+    environment:
+      POSTGRES_USER: brigada_dono
+      POSTGRES_PASSWORD: dev_dono
+      POSTGRES_DB: brigada
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - dados:/var/lib/postgresql/data
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U brigada_dono -d brigada"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  dados:

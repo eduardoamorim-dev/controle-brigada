@@ -1,0 +1,135 @@
+import { describe, expect, it } from "vitest";
+import {
+  CARGOS_DE_FABRICA,
+  CATALOGO,
+  ehPermissao,
+  TODAS_AS_PERMISSOES,
+} from "./permissoes";
+import { type Ator, type Concessao, exigir, pode, podeConceder } from "./pode";
+
+function ator(concessoes: Concessao[]): Ator {
+  return { usuarioId: "u1", organizacaoId: "o1", membroId: "m1", concessoes };
+}
+
+const naEmpresa = { unidadeId: null, edificacaoId: null };
+
+describe("pode", () => {
+  it("nega tudo a quem não tem concessão", () => {
+    const a = ator([]);
+    for (const p of TODAS_AS_PERMISSOES) expect(pode(a, p)).toBe(false);
+  });
+
+  it("concessão na empresa inteira vale em qualquer unidade e edificação", () => {
+    const a = ator([{ permissao: "rondas.inspecionar", ...naEmpresa }]);
+    expect(pode(a, "rondas.inspecionar", { unidadeId: "un1" })).toBe(true);
+    expect(
+      pode(a, "rondas.inspecionar", { unidadeId: "un2", edificacaoId: "ed9" }),
+    ).toBe(true);
+    expect(pode(a, "rondas.inspecionar", {})).toBe(true);
+  });
+
+  it("concessão em uma unidade não vale em outra", () => {
+    const a = ator([
+      { permissao: "rondas.inspecionar", unidadeId: "un1", edificacaoId: null },
+    ]);
+    expect(pode(a, "rondas.inspecionar", { unidadeId: "un1" })).toBe(true);
+    expect(
+      pode(a, "rondas.inspecionar", { unidadeId: "un1", edificacaoId: "ed1" }),
+    ).toBe(true);
+    expect(pode(a, "rondas.inspecionar", { unidadeId: "un2" })).toBe(false);
+  });
+
+  it("concessão em uma edificação não vale na unidade toda nem na empresa", () => {
+    const a = ator([
+      {
+        permissao: "equipamentos.editar",
+        unidadeId: "un1",
+        edificacaoId: "ed1",
+      },
+    ]);
+    expect(
+      pode(a, "equipamentos.editar", { unidadeId: "un1", edificacaoId: "ed1" }),
+    ).toBe(true);
+    expect(
+      pode(a, "equipamentos.editar", { unidadeId: "un1", edificacaoId: "ed2" }),
+    ).toBe(false);
+    expect(pode(a, "equipamentos.editar", { unidadeId: "un1" })).toBe(false);
+    expect(pode(a, "equipamentos.editar", {})).toBe(false);
+  });
+
+  it("uma permissão não libera outra", () => {
+    const a = ator([{ permissao: "equipamentos.ver", ...naEmpresa }]);
+    expect(pode(a, "equipamentos.editar", {})).toBe(false);
+  });
+
+  it("sem recurso, responde se a pessoa pode em algum lugar", () => {
+    const a = ator([
+      { permissao: "rondas.ver", unidadeId: "un1", edificacaoId: null },
+    ]);
+    expect(pode(a, "rondas.ver")).toBe(true);
+    expect(pode(a, "rondas.distribuir")).toBe(false);
+  });
+
+  it("exigir interrompe quando a resposta é não", () => {
+    const a = ator([]);
+    expect(() => exigir(a, "empresa.cargos", {})).toThrow(
+      "Você não tem permissão",
+    );
+  });
+});
+
+describe("podeConceder", () => {
+  it("ninguém concede o que não tem", () => {
+    const a = ator([{ permissao: "rondas.ver", ...naEmpresa }]);
+    expect(podeConceder(a, "rondas.distribuir", naEmpresa)).toBe(false);
+  });
+
+  it("quem tem em uma unidade não concede na empresa inteira nem em outra unidade", () => {
+    const a = ator([
+      { permissao: "rondas.ver", unidadeId: "un1", edificacaoId: null },
+    ]);
+    expect(podeConceder(a, "rondas.ver", naEmpresa)).toBe(false);
+    expect(
+      podeConceder(a, "rondas.ver", { unidadeId: "un2", edificacaoId: null }),
+    ).toBe(false);
+    expect(
+      podeConceder(a, "rondas.ver", { unidadeId: "un1", edificacaoId: null }),
+    ).toBe(true);
+    expect(
+      podeConceder(a, "rondas.ver", { unidadeId: "un1", edificacaoId: "ed1" }),
+    ).toBe(true);
+  });
+
+  it("quem tem na empresa inteira concede em qualquer alcance", () => {
+    const a = ator([{ permissao: "rondas.ver", ...naEmpresa }]);
+    expect(podeConceder(a, "rondas.ver", naEmpresa)).toBe(true);
+    expect(
+      podeConceder(a, "rondas.ver", { unidadeId: "un7", edificacaoId: "ed7" }),
+    ).toBe(true);
+  });
+});
+
+describe("catálogo", () => {
+  it("não repete código e cada código começa pela área", () => {
+    expect(new Set(TODAS_AS_PERMISSOES).size).toBe(TODAS_AS_PERMISSOES.length);
+    for (const [area, { permissoes }] of Object.entries(CATALOGO)) {
+      for (const codigo of Object.keys(permissoes)) {
+        expect(codigo.startsWith(`${area}.`)).toBe(true);
+      }
+    }
+  });
+
+  it("cargos de fábrica só usam códigos do catálogo, sem repetir", () => {
+    for (const cargo of CARGOS_DE_FABRICA) {
+      expect(new Set(cargo.permissoes).size).toBe(cargo.permissoes.length);
+      for (const p of cargo.permissoes) expect(ehPermissao(p)).toBe(true);
+    }
+  });
+
+  it("só o master gerencia a empresa: nenhum cargo de fábrica atribui ou edita cargos", () => {
+    for (const cargo of CARGOS_DE_FABRICA) {
+      expect(cargo.permissoes).not.toContain("empresa.atribuir");
+      expect(cargo.permissoes).not.toContain("empresa.cargos");
+    }
+  });
+});

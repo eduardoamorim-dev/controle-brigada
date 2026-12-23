@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+/* O tema é um atributo em <html>. `dark:` do Tailwind segue esse atributo. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/*
+  Cores por função, não por nome: "acao" é o que se clica, "critico" é o
+  que está vencido. Os dois temas têm os mesmos nomes com valores
+  diferentes, então nenhum componente precisa saber em qual tema está.
+*/
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --fundo: #ffffff;
+  --fundo-recuo: #f6f7fa;
+  --painel: #ffffff;
+  --linha: #e3e7ee;
+  --linha-forte: #cbd2dd;
+  --texto: #111827;
+  --texto-suave: #5b6676;
+  --acao: #2447d6;
+  --acao-forte: #1d3bb8;
+  --sobre-acao: #ffffff;
+  --acao-suave: #eef2ff;
+  --critico: #b42318;
+  --critico-suave: #fef3f2;
+  --atencao: #8f5300;
+  --atencao-suave: #fff7e6;
+  --ok: #176b43;
+  --ok-suave: #ecfdf3;
+  --sombra:
+    0 1px 2px rgb(17 24 39 / 0.04), 0 8px 24px -12px rgb(17 24 39 / 0.12);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --fundo: #13171d;
+  --fundo-recuo: #0f1318;
+  --painel: #1a1f27;
+  --linha: #2a313c;
+  --linha-forte: #3a4350;
+  --texto: #eef1f6;
+  --texto-suave: #a2adbb;
+  --acao: #8aa4ff;
+  --acao-forte: #a3b8ff;
+  --sobre-acao: #0f1318;
+  --acao-suave: #1e2740;
+  --critico: #ff8a7a;
+  --critico-suave: #3a1d1a;
+  --atencao: #f5c160;
+  --atencao-suave: #3a2e14;
+  --ok: #6fd49b;
+  --ok-suave: #16301f;
+  --sombra: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -16px rgb(0 0 0 / 0.6);
+}
+
+@theme inline {
+  --color-fundo: var(--fundo);
+  --color-fundo-recuo: var(--fundo-recuo);
+  --color-painel: var(--painel);
+  --color-linha: var(--linha);
+  --color-linha-forte: var(--linha-forte);
+  --color-texto: var(--texto);
+  --color-texto-suave: var(--texto-suave);
+  --color-acao: var(--acao);
+  --color-acao-forte: var(--acao-forte);
+  --color-sobre-acao: var(--sobre-acao);
+  --color-acao-suave: var(--acao-suave);
+  --color-critico: var(--critico);
+  --color-critico-suave: var(--critico-suave);
+  --color-atencao: var(--atencao);
+  --color-atencao-suave: var(--atencao-suave);
+  --color-ok: var(--ok);
+  --color-ok-suave: var(--ok-suave);
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --radius-controle: 10px;
+  --radius-cartao: 12px;
+  --shadow-cartao: var(--sombra);
+}
+
+@layer base {
+  html {
+    background: var(--fundo);
+    color: var(--texto);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-feature-settings: "ss01", "cv11";
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Um só desenho de foco, visível nos dois temas e só para teclado. */
+  :focus-visible {
+    outline: 2px solid var(--acao);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--acao-suave);
+    color: var(--texto);
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+}

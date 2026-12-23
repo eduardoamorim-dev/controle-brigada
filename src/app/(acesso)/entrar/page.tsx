@@ -1,0 +1,20 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { EntradaSuave } from "@/ui/entrada-suave";
+import { Cabecalho } from "../cabecalho";
+import { SeLogadoVaiParaOPainel } from "../se-logado";
+import { FormularioDeEntrada } from "./formulario";
+
+export const metadata: Metadata = { title: "Entrar" };
+
+export default function Pagina() {
+  return (
+    <EntradaSuave>
+      <Suspense>
+        <SeLogadoVaiParaOPainel />
+      </Suspense>
+      <Cabecalho titulo="Entrar" texto="Use seu e-mail ou seu CPF e a senha." />
+      <FormularioDeEntrada />
+    </EntradaSuave>
+  );
+}

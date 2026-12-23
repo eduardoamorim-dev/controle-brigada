@@ -1,0 +1,271 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import { comContexto } from "@/db/cliente";
+import { registrarAuditoria } from "@/modulos/auditoria/registrar";
+import {
+  CARGOS_DE_FABRICA,
+  ehPermissao,
+  type Permissao,
+  TODAS_AS_PERMISSOES,
+} from "./permissoes";
+import type { Ator, Concessao } from "./pode";
+import {
+  atribuicaoCargo,
+  cargo,
+  cargoPermissao,
+  membro,
+  organizacao,
+  permissaoAvulsa,
+  unidade,
+} from "./schema";
+
+export const NOME_DO_CARGO_MASTER = "Master";
+
+/**
+ * Cria a empresa de quem acabou de se cadastrar: a organização, a primeira
+ * unidade, os cargos de fábrica, e a própria pessoa como master.
+ * Tudo em uma transação: ou a empresa nasce inteira, ou não nasce.
+ */
+export async function criarOrganizacao(dados: {
+  usuarioId: string;
+  nomeDaEmpresa: string;
+  nomeDaUnidade: string;
+  ip: string;
+}): Promise<{ organizacaoId: string }> {
+  const organizacaoId = randomUUID();
+
+  await comContexto(
+    { usuarioId: dados.usuarioId, organizacaoId },
+    async (tx) => {
+      await tx
+        .insert(organizacao)
+        .values({ id: organizacaoId, nome: dados.nomeDaEmpresa });
+      await tx
+        .insert(unidade)
+        .values({ organizacaoId, nome: dados.nomeDaUnidade });
+
+      const [master] = await tx
+        .insert(cargo)
+        .values({
+          organizacaoId,
+          nome: NOME_DO_CARGO_MASTER,
+          descricao: "Quem criou a conta da empresa. Tem todas as permissões.",
+          deFabrica: true,
+          master: true,
+        })
+        .returning({ id: cargo.id });
+
+      for (const modelo of CARGOS_DE_FABRICA) {
+        const [criado] = await tx
+          .insert(cargo)
+          .values({
+            organizacaoId,
+            nome: modelo.nome,
+            descricao: modelo.descricao,
+            deFabrica: true,
+          })
+          .returning({ id: cargo.id });
+
+        await tx.insert(cargoPermissao).values(
+          modelo.permissoes.map((permissao) => ({
+            organizacaoId,
+            cargoId: criado.id,
+            permissao,
+          })),
+        );
+      }
+
+      const [novoMembro] = await tx
+        .insert(membro)
+        .values({ organizacaoId, usuarioId: dados.usuarioId })
+        .returning({ id: membro.id });
+
+      // Master vale na empresa inteira: sem unidade e sem edificação.
+      await tx
+        .insert(atribuicaoCargo)
+        .values({ organizacaoId, membroId: novoMembro.id, cargoId: master.id });
+
+      await registrarAuditoria(tx, {
+        organizacaoId,
+        atorUsuarioId: dados.usuarioId,
+        acao: "empresa.criada",
+        alvoTipo: "organizacao",
+        alvoId: organizacaoId,
+        dados: { nome: dados.nomeDaEmpresa, unidade: dados.nomeDaUnidade },
+        ip: dados.ip,
+      });
+    },
+  );
+
+  return { organizacaoId };
+}
+
+export type ContextoDaEmpresa = {
+  ator: Ator;
+  organizacao: { id: string; nome: string };
+  /** Nomes dos cargos da pessoa, para mostrar na tela. */
+  cargos: string[];
+  ehMaster: boolean;
+};
+
+/**
+ * Descobre em qual empresa a pessoa está e o que ela pode fazer lá.
+ * Devolve null para quem ainda não pertence a nenhuma empresa.
+ *
+ * O alcance vem sempre daqui, calculado a partir da sessão. Nenhuma tela
+ * ou ação aceita "id da empresa" vindo do navegador.
+ */
+export async function carregarContextoDaEmpresa(
+  usuarioId: string,
+): Promise<ContextoDaEmpresa | null> {
+  // Primeiro, só com a identidade da pessoa: em quais empresas ela está?
+  const vinculo = await comContexto({ usuarioId }, async (tx) => {
+    const [linha] = await tx
+      .select({
+        membroId: membro.id,
+        organizacaoId: organizacao.id,
+        nome: organizacao.nome,
+      })
+      .from(membro)
+      .innerJoin(organizacao, eq(organizacao.id, membro.organizacaoId))
+      .where(and(eq(membro.usuarioId, usuarioId), eq(membro.ativo, true)))
+      .orderBy(membro.criadoEm)
+      .limit(1);
+    return linha;
+  });
+
+  if (!vinculo) return null;
+
+  // Depois, dentro da empresa: quais cargos e permissões ela tem?
+  return comContexto(
+    { usuarioId, organizacaoId: vinculo.organizacaoId },
+    async (tx) => {
+      const atribuicoes = await tx
+        .select({
+          cargoId: cargo.id,
+          nome: cargo.nome,
+          master: cargo.master,
+          unidadeId: atribuicaoCargo.unidadeId,
+          edificacaoId: atribuicaoCargo.edificacaoId,
+        })
+        .from(atribuicaoCargo)
+        .innerJoin(cargo, eq(cargo.id, atribuicaoCargo.cargoId))
+        .where(eq(atribuicaoCargo.membroId, vinculo.membroId));
+
+      const permissoesDosCargos = await tx
+        .select({
+          cargoId: cargoPermissao.cargoId,
+          permissao: cargoPermissao.permissao,
+        })
+        .from(cargoPermissao);
+
+      const avulsas = await tx
+        .select({
+          permissao: permissaoAvulsa.permissao,
+          unidadeId: permissaoAvulsa.unidadeId,
+          edificacaoId: permissaoAvulsa.edificacaoId,
+        })
+        .from(permissaoAvulsa)
+        .where(eq(permissaoAvulsa.membroId, vinculo.membroId));
+
+      const porCargo = new Map<string, Permissao[]>();
+      for (const { cargoId, permissao } of permissoesDosCargos) {
+        // Código que saiu do catálogo é ignorado, nunca concedido.
+        if (!ehPermissao(permissao)) continue;
+        porCargo.set(cargoId, [...(porCargo.get(cargoId) ?? []), permissao]);
+      }
+
+      const concessoes: Concessao[] = [];
+      for (const a of atribuicoes) {
+        const permissoes = a.master
+          ? TODAS_AS_PERMISSOES
+          : (porCargo.get(a.cargoId) ?? []);
+        for (const permissao of permissoes) {
+          concessoes.push({
+            permissao,
+            unidadeId: a.unidadeId,
+            edificacaoId: a.edificacaoId,
+          });
+        }
+      }
+      for (const a of avulsas) {
+        if (!ehPermissao(a.permissao)) continue;
+        concessoes.push({
+          permissao: a.permissao,
+          unidadeId: a.unidadeId,
+          edificacaoId: a.edificacaoId,
+        });
+      }
+
+      return {
+        ator: {
+          usuarioId,
+          organizacaoId: vinculo.organizacaoId,
+          membroId: vinculo.membroId,
+          concessoes,
+        },
+        organizacao: { id: vinculo.organizacaoId, nome: vinculo.nome },
+        cargos: [...new Set(atribuicoes.map((a) => a.nome))],
+        ehMaster: atribuicoes.some(
+          (a) => a.master && !a.unidadeId && !a.edificacaoId,
+        ),
+      };
+    },
+  );
+}
+
+export type CargoComPermissoes = {
+  id: string;
+  nome: string;
+  descricao: string | null;
+  deFabrica: boolean;
+  master: boolean;
+  permissoes: Permissao[];
+  pessoas: number;
+};
+
+/** Os cargos da empresa, com as permissões de cada um e quantas pessoas têm. */
+export async function listarCargos(ator: Ator): Promise<CargoComPermissoes[]> {
+  return comContexto(
+    { usuarioId: ator.usuarioId, organizacaoId: ator.organizacaoId },
+    async (tx) => {
+      const cargos = await tx
+        .select()
+        .from(cargo)
+        .orderBy(cargo.criadoEm, cargo.nome);
+      const permissoes = await tx.select().from(cargoPermissao);
+      const atribuicoes = await tx
+        .select({
+          cargoId: atribuicaoCargo.cargoId,
+          membroId: atribuicaoCargo.membroId,
+        })
+        .from(atribuicaoCargo);
+
+      const lista = cargos.map((c) => ({
+        id: c.id,
+        nome: c.nome,
+        descricao: c.descricao,
+        deFabrica: c.deFabrica,
+        master: c.master,
+        permissoes: c.master
+          ? TODAS_AS_PERMISSOES
+          : permissoes
+              .filter((p) => p.cargoId === c.id)
+              .map((p) => p.permissao)
+              .filter(ehPermissao),
+        pessoas: new Set(
+          atribuicoes.filter((a) => a.cargoId === c.id).map((a) => a.membroId),
+        ).size,
+      }));
+
+      // Master primeiro; depois, do cargo com mais permissões para o com menos.
+      return lista.sort(
+        (x, y) =>
+          Number(y.master) - Number(x.master) ||
+          y.permissoes.length - x.permissoes.length ||
+          x.nome.localeCompare(y.nome, "pt-BR"),
+      );
+    },
+  );
+}

@@ -1,0 +1,61 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState } from "react";
+import {
+  criarConta,
+  type EstadoDoFormulario,
+} from "@/modulos/identidade/acoes";
+import { AvisoDeErro } from "@/ui/aviso";
+import { BotaoEnviar } from "@/ui/botao";
+import { Campo } from "@/ui/campo";
+
+const inicial: EstadoDoFormulario = {};
+
+export function FormularioDeCadastro() {
+  const [estado, acao] = useActionState(criarConta, inicial);
+
+  return (
+    <form action={acao} className="grid gap-5" noValidate>
+      <AvisoDeErro mensagem={estado.erro} />
+      <Campo
+        rotulo="Seu nome"
+        name="nome"
+        autoComplete="name"
+        defaultValue={estado.valores?.nome}
+        erro={estado.campos?.nome}
+        autoFocus
+        required
+      />
+      <Campo
+        rotulo="E-mail"
+        name="email"
+        type="email"
+        autoComplete="email"
+        autoCapitalize="none"
+        spellCheck={false}
+        defaultValue={estado.valores?.email}
+        erro={estado.campos?.email}
+        required
+      />
+      <Campo
+        rotulo="Senha"
+        name="senha"
+        type="password"
+        autoComplete="new-password"
+        ajuda="Pelo menos 10 caracteres. Uma frase curta funciona bem."
+        erro={estado.campos?.senha}
+        required
+      />
+      <BotaoEnviar tamanho="grande" className="mt-1 w-full">
+        Criar conta
+      </BotaoEnviar>
+      <p className="text-center text-sm text-texto-suave">
+        Já tem conta?{" "}
+        <Link href="/entrar" className="font-medium text-acao hover:underline">
+          Entrar
+        </Link>
+      </p>
+    </form>
+  );
+}
