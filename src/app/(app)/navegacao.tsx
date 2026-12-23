@@ -13,11 +13,20 @@ export type ItemDeMenu = {
   icone: keyof typeof icones;
 };
 
-export function Navegacao({ itens }: { itens: ItemDeMenu[] }) {
+export function Navegacao({
+  itens,
+  aoEscolher,
+}: {
+  itens: ItemDeMenu[];
+  aoEscolher?: () => void;
+}) {
   const caminho = usePathname();
 
   return (
-    <nav aria-label="Principal" className="grid gap-0.5">
+    <nav
+      aria-label="Principal"
+      className="grid min-h-0 flex-1 grid-cols-1 content-start gap-1 overflow-y-auto p-3"
+    >
       {itens.map(({ href, rotulo, icone }) => {
         const Icone = icones[icone];
         const ativo = caminho === href || caminho.startsWith(`${href}/`);
@@ -25,16 +34,17 @@ export function Navegacao({ itens }: { itens: ItemDeMenu[] }) {
           <Link
             key={href}
             href={href}
+            onClick={aoEscolher}
             aria-current={ativo ? "page" : undefined}
             className={cn(
-              "flex h-9 items-center gap-2.5 rounded-controle px-2.5 text-sm transition-colors duration-150",
+              "flex min-h-controle items-center gap-2 rounded-controle px-3 py-2 text-apoio transition-colors duration-150",
               ativo
                 ? "bg-painel font-medium text-texto shadow-[0_0_0_1px_var(--linha)]"
                 : "text-texto-suave hover:bg-linha/50 hover:text-texto",
             )}
           >
             <Icone className="size-[18px] shrink-0" aria-hidden="true" />
-            <span className="truncate">{rotulo}</span>
+            <span className="min-w-0 wrap-anywhere">{rotulo}</span>
           </Link>
         );
       })}

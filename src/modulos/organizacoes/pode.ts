@@ -1,12 +1,29 @@
 import type { Permissao } from "./permissoes";
 
-// Onde uma permissão vale. Sem unidade e sem edificação = empresa inteira.
-export type Alcance = {
+declare const lidoDoBanco: unique symbol;
+
+/**
+ * Uma edificação com a unidade em que ela está de verdade. É um tipo opaco: só
+ * `alcanceDaEdificacao()` o produz, lendo o banco. Assim ninguém monta o par
+ * com dois ids vindos do navegador, o compilador não deixa.
+ */
+export type AlcanceDaEdificacao = {
+  readonly unidadeId: string;
+  readonly edificacaoId: string;
+  readonly [lidoDoBanco]: true;
+};
+
+// Onde se quer conceder. Sem unidade e sem edificação = empresa inteira.
+export type Alcance =
+  | { unidadeId: string | null; edificacaoId: null }
+  | AlcanceDaEdificacao;
+
+/** Uma permissão já gravada. O par foi conferido pelo banco (FK composta). */
+export type Concessao = {
+  permissao: Permissao;
   unidadeId: string | null;
   edificacaoId: string | null;
 };
-
-export type Concessao = Alcance & { permissao: Permissao };
 
 /** Quem está agindo, já dentro de uma empresa. */
 export type Ator = {
@@ -17,22 +34,33 @@ export type Ator = {
 };
 
 /** Onde fica o que a pessoa quer ver ou alterar. */
-export type Recurso = {
-  unidadeId?: string | null;
-  edificacaoId?: string | null;
-};
+export type Recurso =
+  | { unidadeId?: string | null; edificacaoId?: null }
+  | AlcanceDaEdificacao;
 
-function alcanca(concessao: Alcance, recurso: Recurso): boolean {
+type Lugar = { unidadeId?: string | null; edificacaoId?: string | null };
+
+/** Uma edificação sempre fica em uma unidade: sem ela, o par não faz sentido. */
+function coerente({ unidadeId, edificacaoId }: Lugar): boolean {
+  return !edificacaoId || Boolean(unidadeId);
+}
+
+// Que a edificação é da unidade, quem garante é o banco (FK composta, nas
+// concessões) e o tipo AlcanceDaEdificacao (no recurso). A conferência de
+// coerência continua aqui para o caso de um dado chegar torto.
+function alcanca(concessao: Lugar, recurso: Lugar): boolean {
+  if (!coerente(concessao) || !coerente(recurso)) return false;
+
   // Concessão na empresa inteira cobre qualquer recurso.
-  if (!concessao.unidadeId && !concessao.edificacaoId) return true;
-
-  // Concessão em uma edificação: só o que está nela.
-  if (concessao.edificacaoId) {
-    return recurso.edificacaoId === concessao.edificacaoId;
-  }
+  if (!concessao.unidadeId) return true;
 
   // Concessão em uma unidade: tudo o que está na unidade, edificações inclusive.
-  return recurso.unidadeId === concessao.unidadeId;
+  if (recurso.unidadeId !== concessao.unidadeId) return false;
+
+  // Concessão em uma edificação: só o que está nela.
+  return (
+    !concessao.edificacaoId || recurso.edificacaoId === concessao.edificacaoId
+  );
 }
 
 /**
@@ -66,12 +94,10 @@ export function podeConceder(
   permissao: Permissao,
   alcance: Alcance,
 ): boolean {
-  return ator.concessoes.some((c) => {
-    if (c.permissao !== permissao) return false;
-    if (!c.unidadeId && !c.edificacaoId) return true;
-    if (c.edificacaoId) return alcance.edificacaoId === c.edificacaoId;
-    return alcance.unidadeId === c.unidadeId;
-  });
+  // O alcance pedido é tratado como um recurso: quem alcança, pode conceder.
+  return ator.concessoes.some(
+    (c) => c.permissao === permissao && alcanca(c, alcance),
+  );
 }
 
 export class AcessoNegado extends Error {
@@ -81,11 +107,14 @@ export class AcessoNegado extends Error {
   }
 }
 
-/** Como `pode`, mas interrompe a ação quando a resposta é não. */
+/**
+ * Como `pode`, mas interrompe a ação quando a resposta é não. O recurso é
+ * obrigatório: para a empresa inteira, passe `{}`.
+ */
 export function exigir(
   ator: Ator,
   permissao: Permissao,
-  recurso?: Recurso,
+  recurso: Recurso,
 ): void {
   if (!pode(ator, permissao, recurso)) throw new AcessoNegado(permissao);
 }

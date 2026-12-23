@@ -11,6 +11,10 @@
   A cor da marca é o vermelho da brigada. Como vermelho também é a cor de
   problema, "critico" é um tom mais fechado e nunca aparece sozinho: vem
   sempre com ícone e texto.
+
+  A marca tem dois usos: "acao" preenche (botão, símbolo) e é o mesmo tom
+  nos dois temas; "acao-texto" pinta letra e ícone sobre o fundo, e no
+  escuro precisa ser mais claro para dar contraste.
 */
 :root,
 [data-theme="light"] {
@@ -25,6 +29,7 @@
   --acao: #c8102e;
   --acao-forte: #a50d26;
   --sobre-acao: #ffffff;
+  --acao-texto: #c8102e;
   --acao-suave: #fdecee;
   --foco: #111827;
   --critico: #8c1d18;
@@ -33,6 +38,7 @@
   --atencao-suave: #fff7e6;
   --ok: #176b43;
   --ok-suave: #ecfdf3;
+  --veu: rgb(17 24 39 / 0.45);
   --sombra:
     0 1px 2px rgb(17 24 39 / 0.04), 0 8px 24px -12px rgb(17 24 39 / 0.12);
 }
@@ -46,9 +52,10 @@
   --linha-forte: #3a4350;
   --texto: #eef1f6;
   --texto-suave: #a2adbb;
-  --acao: #ff6b6b;
-  --acao-forte: #ff8585;
-  --sobre-acao: #1a0d0e;
+  --acao: #c8102e;
+  --acao-forte: #a50d26;
+  --sobre-acao: #ffffff;
+  --acao-texto: #f5566a;
   --acao-suave: #3a1a1e;
   --foco: #eef1f6;
   --critico: #ffb4a8;
@@ -57,10 +64,91 @@
   --atencao-suave: #3a2e14;
   --ok: #6fd49b;
   --ok-suave: #16301f;
+  --veu: rgb(0 0 0 / 0.65);
   --sombra: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -16px rgb(0 0 0 / 0.6);
 }
 
+/* Medidas que mudam com a tela. Os componentes usam só o nome. */
+:root {
+  --margem-pagina: 1rem;
+  --margem-topo: 1.5rem;
+  --vao-secao: 2rem;
+  --recuo-cartao: 1rem;
+  --vao-grade: 1rem;
+  --altura-controle: 2.75rem;
+}
+@media (width >= 40rem) {
+  :root {
+    --margem-pagina: 1.5rem;
+    --margem-topo: 2rem;
+    --recuo-cartao: 1.5rem;
+  }
+}
+@media (width >= 64rem) {
+  :root {
+    --margem-pagina: 2rem;
+    --margem-topo: 2.5rem;
+    --vao-secao: 2.5rem;
+    --vao-grade: 1.5rem;
+  }
+}
+/* Com mouse o alvo pode ser menor; tablet deitado continua com 44 px. */
+@media (width >= 64rem) and (pointer: fine) {
+  :root {
+    --altura-controle: 2.5rem;
+  }
+}
+
+@theme {
+  --breakpoint-2xl: initial;
+
+  --spacing-toque: 2.75rem;
+  --spacing-barra: 3.5rem;
+  --spacing-abas: 4rem;
+  --spacing-lateral: 16.5rem;
+
+  --container-acesso: 25rem;
+  --container-formulario: 35rem;
+  --container-leitura: 36rem;
+  --container-lista: 72rem;
+  --container-painel: 80rem;
+
+  --text-legenda: 0.75rem;
+  --text-legenda--line-height: 1.3333;
+  --text-legenda--font-weight: 500;
+  --text-apoio: 0.875rem;
+  --text-apoio--line-height: 1.4286;
+  --text-corpo: 1rem;
+  --text-corpo--line-height: 1.5;
+  --text-subtitulo: 1rem;
+  --text-subtitulo--line-height: 1.5;
+  --text-subtitulo--font-weight: 600;
+  /* De 360 a 1280 px de largura. */
+  --text-secao: clamp(1.125rem, 1.076rem + 0.217vw, 1.25rem);
+  --text-secao--line-height: 1.4;
+  --text-secao--font-weight: 600;
+  --text-titulo: clamp(1.5rem, 1.402rem + 0.435vw, 1.75rem);
+  --text-titulo--line-height: 1.3;
+  --text-titulo--font-weight: 600;
+  --text-titulo--letter-spacing: -0.02em;
+  --text-numero: clamp(1.75rem, 1.652rem + 0.435vw, 2rem);
+  --text-numero--line-height: 1.25;
+  --text-numero--font-weight: 600;
+  --text-numero--letter-spacing: -0.02em;
+}
+
 @theme inline {
+  --spacing-pagina: max(
+    var(--margem-pagina),
+    env(safe-area-inset-left, 0px),
+    env(safe-area-inset-right, 0px)
+  );
+  --spacing-topo: var(--margem-topo);
+  --spacing-secao: var(--vao-secao);
+  --spacing-cartao: var(--recuo-cartao);
+  --spacing-grade: var(--vao-grade);
+  --spacing-controle: var(--altura-controle);
+
   --color-fundo: var(--fundo);
   --color-fundo-recuo: var(--fundo-recuo);
   --color-painel: var(--painel);
@@ -71,8 +159,10 @@
   --color-acao: var(--acao);
   --color-acao-forte: var(--acao-forte);
   --color-sobre-acao: var(--sobre-acao);
+  --color-acao-texto: var(--acao-texto);
   --color-acao-suave: var(--acao-suave);
   --color-foco: var(--foco);
+  --color-veu: var(--veu);
   --color-critico: var(--critico);
   --color-critico-suave: var(--critico-suave);
   --color-atencao: var(--atencao);
@@ -111,6 +201,33 @@
     outline-offset: 2px;
   }
 
+  /*
+    O Tailwind deixa o botão com a seta comum. A regra fica aqui para
+    nenhum componente precisar lembrar do cursor.
+  */
+  button,
+  summary,
+  select,
+  input:where([type="submit"], [type="button"], [type="reset"]),
+  input:where([type="checkbox"], [type="radio"], [type="file"]),
+  [role="button"],
+  [role="tab"],
+  [role="switch"],
+  [role="checkbox"],
+  [role="radio"],
+  [role="option"],
+  [role="menuitem"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"] {
+    cursor: pointer;
+  }
+
+  :disabled,
+  [aria-disabled="true"],
+  [data-disabled] {
+    cursor: not-allowed;
+  }
+
   ::selection {
     background: var(--acao-suave);
     color: var(--texto);
@@ -120,5 +237,29 @@
   h2,
   h3 {
     text-wrap: balance;
+    /* Palavra maior que a linha quebra em vez de vazar. */
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Abertura de tela (EntradaSuave). `backwards` segura o começo durante o atraso
+   e não deixa transform no elemento depois. */
+@media (prefers-reduced-motion: no-preference) {
+  .entrada-suave {
+    animation: entrada-suave 320ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+}
+
+@keyframes entrada-suave {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* Sem JavaScript, a espera não terminaria nunca: fica só o recado do noscript. */
+@media (scripting: none) {
+  .so-com-js {
+    display: none;
   }
 }

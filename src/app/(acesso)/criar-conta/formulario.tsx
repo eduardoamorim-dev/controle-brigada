@@ -9,15 +9,23 @@ import {
 import { AvisoDeErro } from "@/ui/aviso";
 import { BotaoEnviar } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
+import { acaoSemCair, useFocoNoRetorno } from "../sem-rede";
 
 const inicial: EstadoDoFormulario = {};
+const enviar = acaoSemCair(criarConta, "nome", "email");
 
 export function FormularioDeCadastro() {
-  const [estado, acao] = useActionState(criarConta, inicial);
+  const [estado, acao, enviando] = useActionState(enviar, inicial);
+  const { formulario } = useFocoNoRetorno(estado);
 
   return (
-    <form action={acao} className="grid gap-5" noValidate>
-      <AvisoDeErro mensagem={estado.erro} />
+    <form
+      action={acao}
+      ref={formulario}
+      className="grid grid-cols-1 gap-5"
+      noValidate
+    >
+      <AvisoDeErro mensagem={enviando ? undefined : estado.erro} />
       <Campo
         rotulo="Seu nome"
         name="nome"
@@ -52,7 +60,10 @@ export function FormularioDeCadastro() {
       </BotaoEnviar>
       <p className="text-center text-sm text-texto-suave">
         Já tem conta?{" "}
-        <Link href="/entrar" className="font-medium text-acao hover:underline">
+        <Link
+          href="/entrar"
+          className="font-medium text-acao-texto hover:underline"
+        >
           Entrar
         </Link>
       </p>

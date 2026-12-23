@@ -15,7 +15,7 @@ export default function Pagina() {
       </Suspense>
       <Cabecalho
         titulo="Criar conta"
-        texto="Gratuito para a sua empresa. Primeiro a sua conta, depois os dados da empresa."
+        texto="Gratuito para a sua empresa. Primeiro crie a sua conta e confirme o e-mail."
       />
       <FormularioDeCadastro />
     </EntradaSuave>

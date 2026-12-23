@@ -1,0 +1,1 @@
+ALTER TABLE "confirmacao_email" ADD COLUMN "cadastro_hash" text;

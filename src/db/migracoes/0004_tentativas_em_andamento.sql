@@ -1,0 +1,1 @@
+ALTER TABLE "tentativa_entrada" ADD COLUMN "em_andamento" integer DEFAULT 0 NOT NULL;

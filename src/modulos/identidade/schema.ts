@@ -1,11 +1,11 @@
 import {
-  bigint,
   boolean,
   index,
   integer,
   pgTable,
   text,
   timestamp,
+  uuid,
 } from "drizzle-orm/pg-core";
 
 // Tabelas de conta e sessão, no formato que o Better Auth espera.
@@ -102,21 +102,78 @@ export const verification = pgTable(
   (t) => [index("verification_identifier_idx").on(t.identifier)],
 );
 
-// Contagem de tentativas para o limite de requisições do login.
-export const rateLimit = pgTable("rate_limit", {
-  id: text("id").primaryKey(),
-  key: text("key").notNull().unique(),
-  count: integer("count").notNull(),
-  lastRequest: bigint("last_request", { mode: "number" }).notNull(),
-});
-
-// Falhas de entrada, por conta e por IP, para a espera crescente.
+// Tentativas de entrada, cadastro e troca de senha (ver limite.ts).
 // A chave é um resumo (hash): o CPF e o e-mail não ficam gravados aqui.
 export const tentativaEntrada = pgTable("tentativa_entrada", {
   chave: text("chave").primaryKey(),
   falhas: integer("falhas").notNull().default(0),
+  // Tentativas reservadas cuja senha ainda está sendo conferida.
+  emAndamento: integer("em_andamento").notNull().default(0),
   ultimaFalha: timestamp("ultima_falha", { withTimezone: true })
     .notNull()
     .defaultNow(),
   bloqueadoAte: timestamp("bloqueado_ate", { withTimezone: true }),
+  // Começo da janela, nas contagens "tantas por período".
+  janelaInicio: timestamp("janela_inicio", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
+
+// Aparelhos em que a pessoa já entrou com a senha certa (ver aparelho.ts).
+// Pertence ao usuário, não a uma empresa: por isso não tem organizacao_id.
+export const aparelho = pgTable(
+  "aparelho",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    usuarioId: text("usuario_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    // Só o resumo do token: quem ler o banco não consegue montar o cookie.
+    tokenHash: text("token_hash").notNull().unique(),
+    criadoEm: timestamp("criado_em", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    ultimoUso: timestamp("ultimo_uso", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("aparelho_usuario_idx").on(t.usuarioId)],
+);
+
+// Link de confirmação de e-mail: uso único, com validade. Só o resumo do
+// token fica aqui; o token existe apenas no e-mail enviado.
+export const confirmacaoEmail = pgTable(
+  "confirmacao_email",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    usuarioId: text("usuario_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    // O nome e a senha do cadastro que gerou o link. Vazios no reenvio.
+    nome: text("nome"),
+    hashSenha: text("hash_senha"),
+    // Resumo da marca do navegador que fez o cadastro; o reenvio copia.
+    cadastroHash: text("cadastro_hash"),
+    expiraEm: timestamp("expira_em", { withTimezone: true }).notNull(),
+    criadoEm: timestamp("criado_em", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("confirmacao_email_usuario_idx").on(t.usuarioId)],
+);
+
+// Link de "esqueci a senha": uso único, 15 minutos, só o resumo do token.
+export const redefinicaoSenha = pgTable(
+  "redefinicao_senha",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    usuarioId: text("usuario_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    expiraEm: timestamp("expira_em", { withTimezone: true }).notNull(),
+    criadoEm: timestamp("criado_em", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("redefinicao_senha_usuario_idx").on(t.usuarioId)],
+);

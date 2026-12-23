@@ -1,23 +1,14 @@
-import { LogOut } from "lucide-react";
 import { type ReactNode, Suspense } from "react";
-import { sair } from "@/modulos/identidade/acoes";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
-import { AlternarTema } from "@/ui/alternar-tema";
 import { Simbolo } from "@/ui/marca";
+import { BarraDoTopo } from "./barra-do-topo";
+import { MenuDaConta } from "./menu-da-conta";
 import { type ItemDeMenu, Navegacao } from "./navegacao";
 
-function iniciais(nome: string): string {
-  const partes = nome.trim().split(/\s+/);
-  const primeira = partes[0]?.[0] ?? "";
-  const ultima = partes.length > 1 ? (partes.at(-1)?.[0] ?? "") : "";
-  return (primeira + ultima).toUpperCase();
-}
-
-// Só o conteúdo do menu depende de quem está logado. A moldura da tela é
-// fixa e aparece na hora; o menu e a página chegam em seguida, cada um no
-// seu tempo.
-async function Lateral() {
+// O que a barra e o menu lateral mostram. `exigirContexto` é guardado por
+// requisição, então pedir duas vezes não consulta o banco duas vezes.
+async function dadosDoMenu() {
   const { ator, organizacao, usuario, cargos } = await exigirContexto();
 
   // O menu só mostra o que a pessoa pode abrir. Isso é conforto, não
@@ -25,7 +16,7 @@ async function Lateral() {
   const itens: ItemDeMenu[] = [
     { href: "/painel", rotulo: "Painel", icone: "painel" },
   ];
-  if (pode(ator, "empresa.cargos")) {
+  if (pode(ator, "empresa.cargos", {})) {
     itens.push({
       href: "/empresa/cargos",
       rotulo: "Cargos e permissões",
@@ -33,63 +24,70 @@ async function Lateral() {
     });
   }
 
+  return {
+    itens,
+    conta: {
+      nome: usuario.nome,
+      cargos: cargos.join(", ") || "Sem cargo",
+      empresa: organizacao.nome,
+    },
+  };
+}
+
+async function Topo() {
+  const { itens, conta } = await dadosDoMenu();
+  return <BarraDoTopo itens={itens} {...conta} />;
+}
+
+async function Lateral() {
+  const { itens, conta } = await dadosDoMenu();
+
   return (
     <>
-      <div className="flex items-center gap-2.5 px-1.5 pt-1.5">
-        <Simbolo className="size-7 shrink-0" />
+      <div className="flex shrink-0 items-center gap-2 p-3">
+        <Simbolo tamanho="medio" />
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold leading-tight">
-            {organizacao.nome}
+          <p className="line-clamp-3 text-apoio font-semibold wrap-anywhere">
+            {conta.empresa}
           </p>
-          <p className="truncate text-xs text-texto-suave">
-            Controle de Brigada
-          </p>
+          <p className="text-legenda text-texto-suave">Controle de Brigada</p>
         </div>
       </div>
 
       <Navegacao itens={itens} />
 
-      <div className="mt-auto flex items-center gap-2.5 border-t border-linha px-1.5 pt-3">
-        <span
-          aria-hidden="true"
-          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-acao-suave text-xs font-semibold text-acao"
-        >
-          {iniciais(usuario.nome)}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium leading-tight">
-            {usuario.nome}
-          </p>
-          <p className="truncate text-xs text-texto-suave">
-            {cargos.join(", ") || "Sem cargo"}
-          </p>
-        </div>
-        <AlternarTema />
-        <form action={sair}>
-          <button
-            type="submit"
-            aria-label="Sair"
-            title="Sair"
-            className="inline-flex size-9 items-center justify-center rounded-controle text-texto-suave transition-colors duration-150 hover:bg-linha/50 hover:text-texto"
-          >
-            <LogOut className="size-[18px]" aria-hidden="true" />
-          </button>
-        </form>
+      <div className="shrink-0 border-t border-linha p-3">
+        <MenuDaConta {...conta} />
       </div>
     </>
   );
 }
 
+function TopoCarregando() {
+  return (
+    <div
+      className="flex min-h-barra animate-pulse items-center gap-3 py-1"
+      aria-hidden="true"
+    >
+      <div className="size-toque shrink-0 lg:size-controle" />
+      <div className="h-4 w-32 min-w-0 rounded bg-linha" />
+      <div className="ml-auto flex size-toque shrink-0 items-center justify-center">
+        <div className="size-8 rounded-full bg-linha" />
+      </div>
+    </div>
+  );
+}
+
 function LateralCarregando() {
   return (
-    <div className="animate-pulse px-1.5 pt-1.5" aria-hidden="true">
-      <div className="flex items-center gap-2.5">
-        <Simbolo className="size-7 shrink-0 opacity-40" />
-        <div className="h-3.5 w-28 rounded bg-linha" />
+    <div className="animate-pulse p-3" aria-hidden="true">
+      <div className="flex items-center gap-2">
+        <Simbolo tamanho="medio" className="opacity-40" />
+        <div className="h-4 w-28 rounded bg-linha" />
       </div>
-      <div className="mt-7 grid gap-2">
-        <div className="h-8 rounded-controle bg-linha/70" />
-        <div className="h-8 rounded-controle bg-linha/40" />
+      <div className="mt-6 grid grid-cols-1 gap-1">
+        <div className="min-h-controle rounded-controle bg-linha/70" />
+        <div className="min-h-controle rounded-controle bg-linha/40" />
       </div>
     </div>
   );
@@ -97,15 +95,21 @@ function LateralCarregando() {
 
 export default function LayoutDoApp({ children }: { children: ReactNode }) {
   return (
-    <div className="grid min-h-dvh md:grid-cols-[264px_minmax(0,1fr)]">
-      <aside className="flex flex-col gap-6 border-b border-linha bg-fundo-recuo p-3 md:border-r md:border-b-0">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[var(--spacing-lateral)_minmax(0,1fr)]">
+      <header className="sticky top-0 z-20 border-b border-linha bg-fundo-recuo px-pagina pt-[env(safe-area-inset-top)] max-[20rem]:static lg:hidden">
+        <Suspense fallback={<TopoCarregando />}>
+          <Topo />
+        </Suspense>
+      </header>
+
+      <aside className="sticky top-0 hidden h-dvh min-w-0 flex-col border-r border-linha bg-fundo-recuo pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] lg:flex">
         <Suspense fallback={<LateralCarregando />}>
           <Lateral />
         </Suspense>
       </aside>
 
-      <main className="min-w-0 px-5 py-8 sm:px-10 sm:py-10">
-        <div className="mx-auto max-w-5xl">{children}</div>
+      <main className="min-w-0 px-pagina pt-topo pb-[calc(var(--margem-topo)+env(safe-area-inset-bottom))]">
+        {children}
       </main>
     </div>
   );

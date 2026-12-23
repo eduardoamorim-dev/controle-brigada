@@ -3,16 +3,43 @@ import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { env } from "@/env";
+import { limparErrosDeConsulta } from "./erros";
 import * as schema from "./schema";
 
 // Em desenvolvimento o Next recarrega módulos; guardar o pool no escopo
 // global evita abrir conexões novas a cada recarga.
 const global_ = globalThis as unknown as { __pool?: Pool };
 const pool =
-  global_.__pool ?? new Pool({ connectionString: env.DATABASE_URL, max: 10 });
+  global_.__pool ??
+  new Pool({
+    connectionString: env.DATABASE_URL,
+    max: 10,
+    // Nos testes, conexão aberta fica aberta: cada nova é uma chance de o Node
+    // cair no Windows (ver README). Fora deles, o padrão da biblioteca.
+    ...(env.NODE_ENV === "test"
+      ? { idleTimeoutMillis: 0, allowExitOnIdle: true }
+      : {}),
+  });
 if (env.NODE_ENV !== "production") global_.__pool = pool;
 
+// Sem este ouvinte, uma conexão ociosa que cai derruba o processo e o erro
+// impresso traz os dados da conexão.
+if (pool.listenerCount("error") === 0) {
+  pool.on("error", (erro: Error & { code?: string }) => {
+    console.error(`[banco] conexão perdida (${erro.code ?? erro.name})`);
+  });
+}
+
 export const db = drizzle(pool, { schema });
+
+// Antes de qualquer consulta: nenhum erro de banco leva parâmetros.
+limparErrosDeConsulta(
+  (
+    db as unknown as {
+      session: { prepareQuery: (...args: unknown[]) => object };
+    }
+  ).session.prepareQuery({ sql: "", params: [] }, undefined, undefined, false),
+);
 
 export type Transacao = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -30,8 +57,11 @@ export type ContextoBanco = {
 export function comContexto<T>(
   contexto: ContextoBanco,
   operacao: (tx: Transacao) => Promise<T>,
+  // Para quem já está numa transação: o contexto entra nela (e continua
+  // valendo nela até o fim, mesmo depois de `operacao` voltar).
+  executor: typeof db | Transacao = db,
 ): Promise<T> {
-  return db.transaction(async (tx) => {
+  return executor.transaction(async (tx) => {
     await tx.execute(
       sql`select set_config('app.usuario_id', ${contexto.usuarioId}, true),
                  set_config('app.organizacao_id', ${contexto.organizacaoId ?? ""}, true)`,

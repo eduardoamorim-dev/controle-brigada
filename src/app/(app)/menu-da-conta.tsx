@@ -1,0 +1,91 @@
+"use client";
+
+import { ChevronsUpDown, LogOut, SunMoon } from "lucide-react";
+import { DropdownMenu } from "radix-ui";
+import { useTransition } from "react";
+import { sair } from "@/modulos/identidade/acoes";
+import { alternarTema } from "@/ui/alternar-tema";
+import { ItemDoMenu, Menu } from "@/ui/menu";
+
+export type Conta = { nome: string; cargos: string; empresa: string };
+
+function iniciais(nome: string): string {
+  const partes = nome.trim().split(/\s+/);
+  const primeira = partes[0]?.[0] ?? "";
+  const ultima = partes.length > 1 ? (partes.at(-1)?.[0] ?? "") : "";
+  return (primeira + ultima).toUpperCase();
+}
+
+function Avatar({ nome }: { nome: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="flex size-8 shrink-0 items-center justify-center rounded-full bg-acao-suave text-legenda font-semibold text-acao-texto"
+    >
+      {iniciais(nome)}
+    </span>
+  );
+}
+
+/**
+ * Menu da conta: os nomes inteiros, o tema e o Sair. `compacto` é o botão da
+ * barra do topo, só com as iniciais; sem ele, é o pé do menu lateral.
+ */
+export function MenuDaConta({
+  nome,
+  cargos,
+  empresa,
+  compacto = false,
+}: Conta & { compacto?: boolean }) {
+  const [saindo, iniciar] = useTransition();
+
+  const gatilho = compacto ? (
+    <button
+      type="button"
+      aria-label="Sua conta"
+      className="inline-flex size-toque shrink-0 items-center justify-center rounded-full"
+    >
+      <Avatar nome={nome} />
+    </button>
+  ) : (
+    <button
+      type="button"
+      className="flex min-h-controle w-full items-center gap-2 rounded-controle p-2 text-left transition-colors duration-150 hover:bg-linha/50"
+    >
+      <span className="sr-only">Sua conta:</span>
+      <Avatar nome={nome} />
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-3 text-apoio font-medium wrap-anywhere">
+          {nome}
+        </span>
+        <span className="line-clamp-2 text-legenda text-texto-suave wrap-anywhere">
+          {cargos}
+        </span>
+      </span>
+      <ChevronsUpDown
+        className="size-4 shrink-0 text-texto-suave"
+        aria-hidden="true"
+      />
+    </button>
+  );
+
+  return (
+    <Menu gatilho={gatilho}>
+      <DropdownMenu.Label className="px-3 py-2 wrap-anywhere">
+        <p className="text-apoio font-semibold">{nome}</p>
+        <p className="text-apoio text-texto-suave">{cargos}</p>
+        <p className="mt-2 text-apoio text-texto-suave">{empresa}</p>
+      </DropdownMenu.Label>
+      <DropdownMenu.Separator className="my-1 h-px bg-linha" />
+      <ItemDoMenu onSelect={alternarTema}>
+        <SunMoon className="size-[18px] shrink-0" aria-hidden="true" />
+        Alternar tema
+      </ItemDoMenu>
+      {/* Sem <form>: o menu fecha ao escolher e levaria o envio junto. */}
+      <ItemDoMenu disabled={saindo} onSelect={() => iniciar(() => sair())}>
+        <LogOut className="size-[18px] shrink-0" aria-hidden="true" />
+        Sair
+      </ItemDoMenu>
+    </Menu>
+  );
+}

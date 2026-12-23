@@ -5,13 +5,26 @@ import {
   ehPermissao,
   TODAS_AS_PERMISSOES,
 } from "./permissoes";
-import { type Ator, type Concessao, exigir, pode, podeConceder } from "./pode";
+import {
+  type AlcanceDaEdificacao,
+  type Ator,
+  type Concessao,
+  exigir,
+  pode,
+  podeConceder,
+} from "./pode";
 
 function ator(concessoes: Concessao[]): Ator {
   return { usuarioId: "u1", organizacaoId: "o1", membroId: "m1", concessoes };
 }
 
 const naEmpresa = { unidadeId: null, edificacaoId: null };
+
+// No sistema este par só sai de alcanceDaEdificacao(); aqui forçamos o tipo,
+// inclusive para montar os tortos que o código precisa recusar.
+function ed(unidadeId: string | null, edificacaoId: string) {
+  return { unidadeId, edificacaoId } as AlcanceDaEdificacao;
+}
 
 describe("pode", () => {
   it("nega tudo a quem não tem concessão", () => {
@@ -22,9 +35,7 @@ describe("pode", () => {
   it("concessão na empresa inteira vale em qualquer unidade e edificação", () => {
     const a = ator([{ permissao: "rondas.inspecionar", ...naEmpresa }]);
     expect(pode(a, "rondas.inspecionar", { unidadeId: "un1" })).toBe(true);
-    expect(
-      pode(a, "rondas.inspecionar", { unidadeId: "un2", edificacaoId: "ed9" }),
-    ).toBe(true);
+    expect(pode(a, "rondas.inspecionar", ed("un2", "ed9"))).toBe(true);
     expect(pode(a, "rondas.inspecionar", {})).toBe(true);
   });
 
@@ -33,9 +44,7 @@ describe("pode", () => {
       { permissao: "rondas.inspecionar", unidadeId: "un1", edificacaoId: null },
     ]);
     expect(pode(a, "rondas.inspecionar", { unidadeId: "un1" })).toBe(true);
-    expect(
-      pode(a, "rondas.inspecionar", { unidadeId: "un1", edificacaoId: "ed1" }),
-    ).toBe(true);
+    expect(pode(a, "rondas.inspecionar", ed("un1", "ed1"))).toBe(true);
     expect(pode(a, "rondas.inspecionar", { unidadeId: "un2" })).toBe(false);
   });
 
@@ -47,12 +56,8 @@ describe("pode", () => {
         edificacaoId: "ed1",
       },
     ]);
-    expect(
-      pode(a, "equipamentos.editar", { unidadeId: "un1", edificacaoId: "ed1" }),
-    ).toBe(true);
-    expect(
-      pode(a, "equipamentos.editar", { unidadeId: "un1", edificacaoId: "ed2" }),
-    ).toBe(false);
+    expect(pode(a, "equipamentos.editar", ed("un1", "ed1"))).toBe(true);
+    expect(pode(a, "equipamentos.editar", ed("un1", "ed2"))).toBe(false);
     expect(pode(a, "equipamentos.editar", { unidadeId: "un1" })).toBe(false);
     expect(pode(a, "equipamentos.editar", {})).toBe(false);
   });
@@ -95,17 +100,43 @@ describe("podeConceder", () => {
     expect(
       podeConceder(a, "rondas.ver", { unidadeId: "un1", edificacaoId: null }),
     ).toBe(true);
-    expect(
-      podeConceder(a, "rondas.ver", { unidadeId: "un1", edificacaoId: "ed1" }),
-    ).toBe(true);
+    expect(podeConceder(a, "rondas.ver", ed("un1", "ed1"))).toBe(true);
   });
 
   it("quem tem na empresa inteira concede em qualquer alcance", () => {
     const a = ator([{ permissao: "rondas.ver", ...naEmpresa }]);
     expect(podeConceder(a, "rondas.ver", naEmpresa)).toBe(true);
-    expect(
-      podeConceder(a, "rondas.ver", { unidadeId: "un7", edificacaoId: "ed7" }),
-    ).toBe(true);
+    expect(podeConceder(a, "rondas.ver", ed("un7", "ed7"))).toBe(true);
+  });
+});
+
+describe("alcance incoerente", () => {
+  const naUnidade = ator([
+    { permissao: "rondas.ver", unidadeId: "un1", edificacaoId: null },
+  ]);
+  const naEdificacao = ator([
+    { permissao: "rondas.ver", unidadeId: "un1", edificacaoId: "ed1" },
+  ]);
+  const master = ator([{ permissao: "rondas.ver", ...naEmpresa }]);
+  const semUnidade = ed(null, "ed1");
+
+  it("edificação sem unidade é negada, até para quem tem a empresa toda", () => {
+    for (const a of [naUnidade, naEdificacao, master]) {
+      expect(pode(a, "rondas.ver", semUnidade)).toBe(false);
+      expect(podeConceder(a, "rondas.ver", semUnidade)).toBe(false);
+    }
+  });
+
+  it("concessão gravada sem unidade não vale nada", () => {
+    const a = ator([{ permissao: "rondas.ver", ...semUnidade }]);
+    expect(pode(a, "rondas.ver", { unidadeId: "un1" })).toBe(false);
+    expect(pode(a, "rondas.ver", {})).toBe(false);
+  });
+
+  it("quem tem em uma edificação não concede a mesma em outra unidade", () => {
+    expect(podeConceder(naEdificacao, "rondas.ver", ed("un2", "ed1"))).toBe(
+      false,
+    );
   });
 });
 

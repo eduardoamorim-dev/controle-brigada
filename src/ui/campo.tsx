@@ -22,7 +22,7 @@ export function Campo({
   const descricao = erro ? `${id}-erro` : ajuda ? `${id}-ajuda` : undefined;
 
   return (
-    <div className="grid gap-1.5">
+    <div className="grid grid-cols-1 gap-2">
       <Label.Root htmlFor={id} className="text-sm font-medium text-texto">
         {rotulo}
       </Label.Root>
@@ -32,7 +32,7 @@ export function Campo({
         aria-invalid={erro ? true : undefined}
         aria-describedby={descricao}
         className={cn(
-          "h-11 w-full rounded-controle border bg-painel px-3.5 text-[15px] text-texto",
+          "min-h-12 w-full rounded-controle border bg-painel px-4 text-corpo text-texto",
           "placeholder:text-texto-suave/70 transition-[border-color,box-shadow] duration-150",
           "focus-visible:outline-none focus-visible:ring-4",
           erro

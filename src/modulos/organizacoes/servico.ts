@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
+import { z } from "zod";
 import { comContexto } from "@/db/cliente";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
 import {
@@ -9,11 +10,12 @@ import {
   type Permissao,
   TODAS_AS_PERMISSOES,
 } from "./permissoes";
-import type { Ator, Concessao } from "./pode";
+import type { AlcanceDaEdificacao, Ator, Concessao } from "./pode";
 import {
   atribuicaoCargo,
   cargo,
   cargoPermissao,
+  edificacao,
   membro,
   organizacao,
   permissaoAvulsa,
@@ -26,79 +28,125 @@ export const NOME_DO_CARGO_MASTER = "Master";
  * Cria a empresa de quem acabou de se cadastrar: a organização, a primeira
  * unidade, os cargos de fábrica, e a própria pessoa como master.
  * Tudo em uma transação: ou a empresa nasce inteira, ou não nasce.
+ *
+ * Devolve null se a pessoa já está em uma empresa.
  */
 export async function criarOrganizacao(dados: {
   usuarioId: string;
   nomeDaEmpresa: string;
   nomeDaUnidade: string;
   ip: string;
-}): Promise<{ organizacaoId: string }> {
+}): Promise<{ organizacaoId: string } | null> {
   const organizacaoId = randomUUID();
 
-  await comContexto(
-    { usuarioId: dados.usuarioId, organizacaoId },
-    async (tx) => {
-      await tx
-        .insert(organizacao)
-        .values({ id: organizacaoId, nome: dados.nomeDaEmpresa });
-      await tx
-        .insert(unidade)
-        .values({ organizacaoId, nome: dados.nomeDaUnidade });
+  return comContexto({ usuarioId: dados.usuarioId }, async (tx) => {
+    // Dois envios ao mesmo tempo fazem fila aqui, um por usuário. A trava
+    // cai sozinha no fim da transação.
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`criar-empresa:${dados.usuarioId}`}, 0))`,
+    );
+    // Antes de escolher a empresa: é o único momento em que o banco mostra
+    // os vínculos da própria pessoa.
+    const [vinculo] = await tx
+      .select({ id: membro.id })
+      .from(membro)
+      .where(and(eq(membro.usuarioId, dados.usuarioId), eq(membro.ativo, true)))
+      .limit(1);
+    if (vinculo) return null;
 
-      const [master] = await tx
+    await tx.execute(
+      sql`select set_config('app.organizacao_id', ${organizacaoId}, true)`,
+    );
+    await tx
+      .insert(organizacao)
+      .values({ id: organizacaoId, nome: dados.nomeDaEmpresa });
+    await tx
+      .insert(unidade)
+      .values({ organizacaoId, nome: dados.nomeDaUnidade });
+
+    const [master] = await tx
+      .insert(cargo)
+      .values({
+        organizacaoId,
+        nome: NOME_DO_CARGO_MASTER,
+        descricao: "Quem criou a conta da empresa. Tem todas as permissões.",
+        deFabrica: true,
+        master: true,
+      })
+      .returning({ id: cargo.id });
+
+    for (const modelo of CARGOS_DE_FABRICA) {
+      const [criado] = await tx
         .insert(cargo)
         .values({
           organizacaoId,
-          nome: NOME_DO_CARGO_MASTER,
-          descricao: "Quem criou a conta da empresa. Tem todas as permissões.",
+          nome: modelo.nome,
+          descricao: modelo.descricao,
           deFabrica: true,
-          master: true,
         })
         .returning({ id: cargo.id });
 
-      for (const modelo of CARGOS_DE_FABRICA) {
-        const [criado] = await tx
-          .insert(cargo)
-          .values({
-            organizacaoId,
-            nome: modelo.nome,
-            descricao: modelo.descricao,
-            deFabrica: true,
-          })
-          .returning({ id: cargo.id });
+      await tx.insert(cargoPermissao).values(
+        modelo.permissoes.map((permissao) => ({
+          organizacaoId,
+          cargoId: criado.id,
+          permissao,
+        })),
+      );
+    }
 
-        await tx.insert(cargoPermissao).values(
-          modelo.permissoes.map((permissao) => ({
-            organizacaoId,
-            cargoId: criado.id,
-            permissao,
-          })),
-        );
-      }
+    const [novoMembro] = await tx
+      .insert(membro)
+      .values({ organizacaoId, usuarioId: dados.usuarioId })
+      .returning({ id: membro.id });
 
-      const [novoMembro] = await tx
-        .insert(membro)
-        .values({ organizacaoId, usuarioId: dados.usuarioId })
-        .returning({ id: membro.id });
+    // Master vale na empresa inteira: sem unidade e sem edificação.
+    await tx
+      .insert(atribuicaoCargo)
+      .values({ organizacaoId, membroId: novoMembro.id, cargoId: master.id });
 
-      // Master vale na empresa inteira: sem unidade e sem edificação.
-      await tx
-        .insert(atribuicaoCargo)
-        .values({ organizacaoId, membroId: novoMembro.id, cargoId: master.id });
+    await registrarAuditoria(tx, {
+      organizacaoId,
+      atorUsuarioId: dados.usuarioId,
+      acao: "empresa.criada",
+      alvoTipo: "organizacao",
+      alvoId: organizacaoId,
+      dados: { nome: dados.nomeDaEmpresa, unidade: dados.nomeDaUnidade },
+      ip: dados.ip,
+    });
 
-      await registrarAuditoria(tx, {
-        organizacaoId,
-        atorUsuarioId: dados.usuarioId,
-        acao: "empresa.criada",
-        alvoTipo: "organizacao",
-        alvoId: organizacaoId,
-        dados: { nome: dados.nomeDaEmpresa, unidade: dados.nomeDaUnidade },
-        ip: dados.ip,
-      });
+    return { organizacaoId };
+  });
+}
+
+/**
+ * O alcance de uma edificação, com a unidade lida do banco. É a única forma de
+ * obter um recurso com edificação para `pode()` e `podeConceder()`: do
+ * navegador vem só o id dela. Devolve null se o id não é um UUID ou se não há
+ * edificação assim nesta empresa.
+ */
+export async function alcanceDaEdificacao(
+  ator: Ator,
+  edificacaoId: string,
+): Promise<AlcanceDaEdificacao | null> {
+  // Um texto qualquer faria o banco responder com erro, não com "nada".
+  if (!z.guid().safeParse(edificacaoId).success) return null;
+
+  return comContexto(
+    { usuarioId: ator.usuarioId, organizacaoId: ator.organizacaoId },
+    async (tx) => {
+      const [linha] = await tx
+        .select({ unidadeId: edificacao.unidadeId })
+        .from(edificacao)
+        .where(eq(edificacao.id, edificacaoId));
+      if (!linha) return null;
+      // O único lugar do sistema que produz este tipo.
+      return {
+        unidadeId: linha.unidadeId,
+        edificacaoId,
+      } as AlcanceDaEdificacao;
     },
   );
-
-  return { organizacaoId };
 }
 
 export type ContextoDaEmpresa = {

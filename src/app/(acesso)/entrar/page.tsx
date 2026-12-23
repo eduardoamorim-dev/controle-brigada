@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { EntradaSuave } from "@/ui/entrada-suave";
 import { Cabecalho } from "../cabecalho";
 import { SeLogadoVaiParaOPainel } from "../se-logado";
+import { AvisoDaEntrada } from "./aviso-da-entrada";
 import { FormularioDeEntrada } from "./formulario";
 
 export const metadata: Metadata = { title: "Entrar" };
@@ -14,6 +15,9 @@ export default function Pagina() {
         <SeLogadoVaiParaOPainel />
       </Suspense>
       <Cabecalho titulo="Entrar" texto="Use seu e-mail ou seu CPF e a senha." />
+      <Suspense>
+        <AvisoDaEntrada />
+      </Suspense>
       <FormularioDeEntrada />
     </EntradaSuave>
   );

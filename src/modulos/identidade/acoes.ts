@@ -1,30 +1,64 @@
 "use server";
 
-import { APIError } from "better-auth/api";
-import { eq } from "drizzle-orm";
-import { headers } from "next/headers";
+import { and, eq } from "drizzle-orm";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/db/cliente";
+import { env } from "@/env";
+import { enviarDepois } from "@/modulos/notificacoes/enviar";
+import { criarOrganizacao } from "@/modulos/organizacoes/servico";
 import {
-  carregarContextoDaEmpresa,
-  criarOrganizacao,
-} from "@/modulos/organizacoes/servico";
-import { auth, TAMANHO_MINIMO_DA_SENHA } from "./auth";
+  apagarAparelhos,
+  aparelhoConhecido,
+  lembrarAparelho,
+  lerTokens,
+} from "./aparelho";
+import { auth, TAMANHO_MAXIMO_DA_SENHA, TAMANHO_MINIMO_DA_SENHA } from "./auth";
+import { reenviarSePendente, registrarCadastro } from "./cadastro";
+import { temControle } from "./caracteres";
+import { confirmarPorLink } from "./confirmacao";
+import { cookieDoAparelho } from "./cookie-do-aparelho";
+import { cookieDoCadastro } from "./cookie-do-cadastro";
 import { cpfValido, limparCpf, pareceEmail } from "./cpf";
+import { enviarComCota } from "./envio-com-cota";
+import { codigoDaRecusa, SENHA_ERRADA } from "./erro-de-autenticacao";
 import { ipDaRequisicao } from "./ip";
 import {
-  chaveDaConta,
-  chaveDoCadastro,
-  chaveDoIp,
+  confirmarFalha,
+  contadorDaConta,
+  contadorDaNovaSenha,
+  contadorDaTrocaDeSenha,
+  contadorDoAparelho,
+  contadorDoCadastro,
+  contadorDoDestinatario,
+  contadorDoDestinatarioPorIp,
+  contadorDoIp,
+  contadorDoPedidoDeSenha,
+  contadorDoReenvio,
+  contadoresDoPedidoDeSenha,
   descreverEspera,
-  LIMITE,
-  limparFalhas,
-  registrarFalha,
-  segundosDeEspera,
+  devolverTentativas,
+  limparTentativas,
+  type Reserva,
+  reservarTentativa,
 } from "./limite";
-import { user } from "./schema";
-import { obterSessao } from "./sessao";
+import { esperarOPiso } from "./piso";
+import {
+  avisarSenhaTrocada,
+  enviarLinkDeSenha,
+  linkDeSenhaVale,
+  redefinirSenha,
+} from "./redefinicao";
+import { account, redefinicaoSenha, session, user } from "./schema";
+import {
+  hashDaConta,
+  hashDoLogin,
+  manterSessao,
+  travarConta,
+} from "./senha-em-vigor";
+import { exigirUsuario, obterSessao } from "./sessao";
+import { novoToken, resumoDoToken } from "./token-de-link";
 
 export type EstadoDoFormulario = {
   erro?: string;
@@ -32,11 +66,16 @@ export type EstadoDoFormulario = {
   campos?: Record<string, string>;
   /** O que a pessoa digitou, para o formulário não voltar vazio. Nunca a senha. */
   valores?: Record<string, string>;
+  /** Recado que não é erro. */
+  aviso?: string;
+  /** Para a tela escolher o que oferecer, sem ler o texto do erro. */
+  motivo?: "link-invalido" | "muitas-tentativas" | "criar-senha";
 };
 
 function texto(formulario: FormData, nome: string): string {
   const valor = formulario.get(nome);
-  return typeof valor === "string" ? valor.trim() : "";
+  if (typeof valor !== "string" || temControle(valor.trim())) return "";
+  return valor.trim();
 }
 
 function senhaDe(formulario: FormData, nome: string): string {
@@ -56,7 +95,71 @@ function errosPorCampo(erro: z.ZodError): Record<string, string> {
 
 // A mesma frase para conta inexistente, senha errada e CPF inválido:
 // a tela nunca revela se um e-mail ou CPF tem cadastro.
-const ENTRADA_RECUSADA = "E-mail, CPF ou senha incorretos.";
+// A segunda frase aparece em toda recusa: ajuda quem acabou de se cadastrar sem
+// dizer se este e-mail está esperando confirmação.
+const ENTRADA_RECUSADA =
+  "E-mail, CPF ou senha incorretos. Se acabou de criar a conta, confirme o e-mail antes de entrar.";
+
+function muitasTentativas(espera: number): string {
+  return `Muitas tentativas. Tente de novo em ${descreverEspera(espera)}.`;
+}
+
+/**
+ * A falha não foi da senha: a tentativa não conta. Se o próprio banco estiver
+ * fora, o erro que importa é o original, não o desta devolução.
+ */
+async function naoContar(reservas: Reserva[]): Promise<void> {
+  await devolverTentativas(reservas).catch(() => {});
+}
+
+async function tokensDoAparelho(): Promise<string[]> {
+  const { nome } = cookieDoAparelho(env.NODE_ENV === "production");
+  return lerTokens((await cookies()).get(nome)?.value);
+}
+
+/**
+ * Guarda o aparelho depois da entrada. Se falhar, a pessoa entra do mesmo
+ * jeito: a sessão já foi criada.
+ */
+async function lembrar(usuarioId: string, tokens: string[]): Promise<void> {
+  try {
+    const valor = await lembrarAparelho(usuarioId, tokens);
+    if (!valor) return;
+    const cookie = cookieDoAparelho(env.NODE_ENV === "production");
+    (await cookies()).set(cookie.nome, valor, cookie.opcoes);
+  } catch (erro) {
+    const tipo = erro instanceof Error ? erro.name : "desconhecido";
+    console.error(`[aparelho] não foi possível lembrar (${tipo})`);
+  }
+}
+
+/**
+ * False se a senha mudou enquanto a sessão era criada; aí a sessão e o cookie
+ * saem. Se nem der para conferir, o cookie sai do mesmo jeito.
+ */
+async function sessaoContinua(
+  usuarioId: string,
+  token: string | null,
+  hashConferido: string | null,
+): Promise<boolean> {
+  let continua = false;
+  try {
+    continua =
+      Boolean(token) &&
+      (await manterSessao(usuarioId, token as string, hashConferido));
+  } finally {
+    if (!continua) {
+      const { name, attributes } = (await auth.$context).authCookies
+        .sessionToken;
+      // Gravar vazio, e não delete(): o prefixo __Secure- exige os atributos.
+      (await cookies()).set(name, "", {
+        ...(attributes as Record<string, unknown>),
+        maxAge: 0,
+      });
+    }
+  }
+  return continua;
+}
 
 export async function entrar(
   _anterior: EstadoDoFormulario,
@@ -66,58 +169,91 @@ export async function entrar(
   const senha = senhaDe(formulario, "senha");
   const valores = { identificador };
 
-  if (!identificador || !senha) {
+  // Identificador com caractere de controle não é erro de preenchimento: segue
+  // como um identificador malformado, com a frase de sempre, contando no IP.
+  // Olha o mesmo valor que texto(): tabulação colada nas pontas não conta.
+  const bruto = formulario.get("identificador");
+  const adulterado = typeof bruto === "string" && temControle(bruto.trim());
+  if ((!identificador && !adulterado) || !senha) {
     return { erro: "Informe seu e-mail ou CPF e a senha.", valores };
   }
 
   const porEmail = pareceEmail(identificador);
   const cpf = limparCpf(identificador);
   const login = porEmail ? identificador.toLowerCase() : cpf;
+  const bemFormado =
+    !adulterado &&
+    (porEmail ? z.email().safeParse(login).success : cpfValido(cpf));
 
   const ip = await ipDaRequisicao();
-  const conta = chaveDaConta(login);
-  const origem = chaveDoIp(ip);
+  const origem = contadorDoIp(ip);
 
-  const espera = await segundosDeEspera([conta, origem]);
-  if (espera > 0) {
-    return {
-      erro: `Muitas tentativas. Tente de novo em ${descreverEspera(espera)}.`,
-      valores,
-    };
+  const tokens = await tokensDoAparelho();
+  const aparelho = await aparelhoConhecido(tokens, login, porEmail);
+
+  // Aparelho conhecido desta conta: só o contador dele. Senão, o da conta e o
+  // do IP. Identificador malformado não pode ter conta; ainda assim conta para
+  // o IP, para não servir de teste grátis. Toda saída daqui em diante liquida
+  // a reserva: confirma a falha ou devolve.
+  const conta = aparelho
+    ? contadorDoAparelho(aparelho)
+    : contadorDaConta(login);
+  const contadores = aparelho
+    ? [conta]
+    : bemFormado
+      ? [origem, conta]
+      : [origem];
+  const tentativa = await reservarTentativa(...contadores);
+  if (!tentativa.liberado) {
+    return { erro: muitasTentativas(tentativa.espera), valores };
   }
-
-  // CPF com dígito errado não pode ter conta; ainda assim conta como falha
-  // do IP, para não servir de teste grátis.
-  if (!porEmail && !cpfValido(cpf)) {
-    await registrarFalha(origem, LIMITE.ip);
+  // Senha longa demais nunca é a certa. Recusada antes da biblioteca, com a
+  // mesma resposta, exista a conta ou não.
+  if (!bemFormado || senha.length > TAMANHO_MAXIMO_DA_SENHA) {
+    await confirmarFalha(tentativa.reservas);
     return { erro: ENTRADA_RECUSADA, valores };
   }
 
+  // Lido ANTES de a senha ser conferida (ver senha-em-vigor.ts).
+  const hashConferido = await hashDoLogin(login, porEmail);
+
+  let usuarioId: string;
+  let token: string | null;
   try {
     const cabecalhos = await headers();
-    if (porEmail) {
-      await auth.api.signInEmail({
-        body: { email: login, password: senha },
-        headers: cabecalhos,
-      });
-    } else {
-      await auth.api.signInUsername({
-        body: { username: login, password: senha },
-        headers: cabecalhos,
-      });
-    }
+    const entrada = porEmail
+      ? await auth.api.signInEmail({
+          body: { email: login, password: senha },
+          headers: cabecalhos,
+        })
+      : await auth.api.signInUsername({
+          body: { username: login, password: senha },
+          headers: cabecalhos,
+        });
+    usuarioId = entrada.user.id;
+    token = entrada.token;
   } catch (erro) {
-    if (erro instanceof APIError) {
-      await Promise.all([
-        registrarFalha(conta, LIMITE.conta),
-        registrarFalha(origem, LIMITE.ip),
-      ]);
+    const codigo = codigoDaRecusa(erro);
+    if (codigo && SENHA_ERRADA.has(codigo)) {
+      await confirmarFalha(tentativa.reservas);
       return { erro: ENTRADA_RECUSADA, valores };
     }
-    throw erro;
+    await naoContar(tentativa.reservas);
+    if (!codigo) throw erro;
+    console.error(`[entrar] falha na autenticação (${codigo})`);
+    return { erro: "Não foi possível entrar agora. Tente de novo.", valores };
   }
 
-  await limparFalhas(conta);
+  if (!(await sessaoContinua(usuarioId, token, hashConferido))) {
+    await confirmarFalha(tentativa.reservas);
+    return { erro: ENTRADA_RECUSADA, valores };
+  }
+
+  await limparTentativas(conta);
+  await devolverTentativas(
+    tentativa.reservas.filter((r) => r.contador.chave === origem.chave),
+  );
+  await lembrar(usuarioId, tokens);
   redirect("/painel");
 }
 
@@ -130,7 +266,10 @@ const esquemaDeCadastro = z.object({
       TAMANHO_MINIMO_DA_SENHA,
       `Use pelo menos ${TAMANHO_MINIMO_DA_SENHA} caracteres.`,
     )
-    .max(128, "Use no máximo 128 caracteres."),
+    .max(
+      TAMANHO_MAXIMO_DA_SENHA,
+      `Use no máximo ${TAMANHO_MAXIMO_DA_SENHA} caracteres.`,
+    ),
 });
 
 export async function criarConta(
@@ -147,40 +286,234 @@ export async function criarConta(
   });
   if (!lido.success) return { campos: errosPorCampo(lido.error), valores };
 
-  const ip = await ipDaRequisicao();
-  const origem = chaveDoCadastro(ip);
-  const espera = await segundosDeEspera([origem]);
-  if (espera > 0) {
+  // Todo cadastro conta, com sucesso ou não: é um limite de volume.
+  const tentativa = await reservarTentativa(
+    contadorDoCadastro(await ipDaRequisicao()),
+  );
+  if (!tentativa.liberado) {
     return {
-      erro: `Muitos cadastros deste endereço. Tente de novo em ${descreverEspera(espera)}.`,
+      erro: `Muitos cadastros deste endereço. Tente de novo em ${descreverEspera(tentativa.espera)}.`,
       valores,
     };
   }
-  // Todo cadastro conta, com sucesso ou não: é um limite de volume.
-  await registrarFalha(origem, LIMITE.cadastro);
 
-  try {
-    await auth.api.signUpEmail({
-      body: {
-        name: lido.data.nome,
-        email: lido.data.email.toLowerCase(),
-        password: lido.data.senha,
-      },
-      headers: await headers(),
+  const inicio = Date.now();
+  const email = lido.data.email.toLowerCase();
+  const marca = novoToken();
+  const doCadastro = cookieDoCadastro(env.NODE_ENV === "production");
+  (await cookies()).set(doCadastro.nome, marca, doCadastro.opcoes);
+  await semRevelar(async () => {
+    await registrarCadastro({
+      nome: lido.data.nome,
+      email,
+      senha: lido.data.senha,
+      cadastroHash: resumoDoToken(marca),
+      cabecalhos: await headers(),
+      envio: await reservarEnvio(email),
     });
+  });
+  await esperarOPiso(inicio);
+
+  // Sempre a mesma resposta, com e sem cadastro anterior.
+  redirect("/confira-seu-email");
+}
+
+/**
+ * Conta o e-mail que vai sair, por origem e no total do destinatário. Null se
+ * a cota acabou.
+ */
+async function reservarEnvio(email: string): Promise<Reserva[] | null> {
+  const envio = await reservarTentativa(
+    contadorDoDestinatarioPorIp(email, await ipDaRequisicao()),
+    contadorDoDestinatario(email),
+  );
+  return envio.liberado ? envio.reservas : null;
+}
+
+/**
+ * Uma falha que só acontece para e-mail novo (ou só para antigo) contaria quem
+ * tem conta. Por isso nenhuma muda a resposta. No log, só o tipo do erro.
+ */
+async function semRevelar(trabalho: () => Promise<void>): Promise<void> {
+  try {
+    await trabalho();
   } catch (erro) {
-    if (erro instanceof APIError) {
-      // Não dizemos "este e-mail já existe". A confirmação por e-mail, que
-      // fecha de vez essa brecha, entra junto com o envio de e-mails.
-      return {
-        erro: "Não foi possível criar a conta com esses dados. Se você já tem cadastro, entre com seu e-mail.",
-        valores,
-      };
-    }
-    throw erro;
+    const tipo = erro instanceof Error ? erro.name : "desconhecido";
+    console.error(`[cadastro] falhou (${tipo})`);
+  }
+}
+
+export async function reenviarConfirmacao(
+  _anterior: EstadoDoFormulario,
+  formulario: FormData,
+): Promise<EstadoDoFormulario> {
+  const valores = { email: texto(formulario, "email") };
+  const email = valores.email.toLowerCase();
+  if (!z.email().safeParse(email).success) {
+    return { campos: { email: "Informe um e-mail válido." }, valores };
   }
 
-  redirect("/comecar");
+  const tentativa = await reservarTentativa(
+    contadorDoReenvio(await ipDaRequisicao()),
+  );
+  if (!tentativa.liberado) {
+    return { erro: muitasTentativas(tentativa.espera), valores };
+  }
+
+  const inicio = Date.now();
+  await semRevelar(async () => {
+    await reenviarSePendente(email, await reservarEnvio(email));
+  });
+  await esperarOPiso(inicio);
+
+  return {
+    aviso:
+      "Se houver um cadastro esperando confirmação para esse e-mail, enviamos um novo link.",
+    valores,
+  };
+}
+
+const LINK_INVALIDO = "Este link não vale mais. Peça um novo.";
+
+const CRIE_A_SENHA =
+  "Este e-mail teve mais de um cadastro. Por segurança, enviamos um link para você criar a sua senha.";
+
+/**
+ * Confirma o e-mail, sem pedir senha. Só já entra no navegador que fez o
+ * cadastro e com o link ainda novo; nos outros, manda para a entrada. Super
+ * admin sempre entra com a senha, e quem está logado em outra conta não é
+ * trocado de conta por um link.
+ */
+export async function confirmarEmail(
+  _anterior: EstadoDoFormulario,
+  formulario: FormData,
+): Promise<EstadoDoFormulario> {
+  const conta = await confirmarPorLink(texto(formulario, "token"));
+  if (!conta) return { erro: LINK_INVALIDO, motivo: "link-invalido" };
+
+  // Mais de um cadastro neste e-mail: nenhuma das senhas passa a valer. Quem
+  // tem a caixa de entrada cria a própria, como no reenvio.
+  if (conta.variasSenhas) {
+    const ip = await ipDaRequisicao();
+    const envio = await reservarTentativa(
+      ...contadoresDoPedidoDeSenha(conta.email, ip),
+    );
+    if (envio.liberado) {
+      enviarComCota(envio.reservas, () => enviarLinkDeSenha(conta.email));
+    }
+    return { aviso: CRIE_A_SENHA, motivo: "criar-senha" };
+  }
+  // Provou o e-mail: erros antigos de entrada deixam de pesar.
+  await limparTentativas(contadorDaConta(conta.email));
+
+  const atual = await obterSessao();
+  // Logado em outra conta: /entrar devolveria ao painel e o recado se perderia,
+  // então ele volta para a própria tela do link.
+  if (atual && atual.user.id !== conta.usuarioId) {
+    return {
+      aviso:
+        "E-mail confirmado. Para usar essa outra conta, saia desta e entre com ela.",
+    };
+  }
+
+  const { nome } = cookieDoCadastro(env.NODE_ENV === "production");
+  const marca = (await cookies()).get(nome)?.value;
+  const mesmoNavegador =
+    Boolean(marca) && conta.cadastroHash === resumoDoToken(marca ?? "");
+  let entrou = false;
+  if (mesmoNavegador && conta.recente && !conta.superAdmin) {
+    // Depois da confirmação, que encerra as sessões antigas. O link já foi
+    // gasto: se a sessão não abrir, a pessoa entra com a senha.
+    try {
+      await auth.api.abrirSessaoConfirmada({
+        body: { usuarioId: conta.usuarioId },
+        headers: await headers(),
+      });
+      entrou = true;
+    } catch (erro) {
+      const tipo = erro instanceof Error ? erro.name : "desconhecido";
+      console.error(`[confirmar] não foi possível abrir a sessão (${tipo})`);
+    }
+  }
+  if (!entrou) redirect("/entrar?aviso=email-confirmado");
+  await lembrar(conta.usuarioId, await tokensDoAparelho());
+  redirect("/painel");
+}
+
+const LINK_DE_SENHA_ENVIADO =
+  "Se este e-mail tiver conta, você vai receber um link. Ele vale 15 minutos.";
+
+export async function pedirNovaSenha(
+  _anterior: EstadoDoFormulario,
+  formulario: FormData,
+): Promise<EstadoDoFormulario> {
+  const valores = { email: texto(formulario, "email") };
+  const email = valores.email.toLowerCase();
+  if (!z.email().safeParse(email).success) {
+    return { campos: { email: "Informe um e-mail válido." }, valores };
+  }
+
+  const ip = await ipDaRequisicao();
+  const tentativa = await reservarTentativa(contadorDoPedidoDeSenha(ip));
+  if (!tentativa.liberado) {
+    const erro = muitasTentativas(tentativa.espera);
+    return { erro, motivo: "muitas-tentativas", valores };
+  }
+
+  const inicio = Date.now();
+  await semRevelar(async () => {
+    const envio = await reservarTentativa(
+      ...contadoresDoPedidoDeSenha(email, ip),
+    );
+    // Até a procura pela conta fica para depois da resposta.
+    if (envio.liberado) {
+      enviarComCota(envio.reservas, () => enviarLinkDeSenha(email));
+    }
+  });
+  await esperarOPiso(inicio);
+  return { aviso: LINK_DE_SENHA_ENVIADO, valores };
+}
+
+/** Para a tela saber se mostra o formulário. Não gasta o link. */
+export async function validarLinkDeSenha(
+  token: string,
+): Promise<EstadoDoFormulario> {
+  // Argumento de ação vem do navegador: pode não ser texto.
+  if (typeof token === "string" && (await linkDeSenhaVale(token))) return {};
+  return { erro: LINK_INVALIDO, motivo: "link-invalido" };
+}
+
+export async function definirNovaSenha(
+  _anterior: EstadoDoFormulario,
+  formulario: FormData,
+): Promise<EstadoDoFormulario> {
+  const token = texto(formulario, "token");
+  const senha = senhaDe(formulario, "senha");
+  // A regra vem antes: senha recusada não gasta o link.
+  const lida = esquemaDeCadastro.shape.senha.safeParse(senha);
+  if (!lida.success) {
+    return { campos: { senha: lida.error.issues[0].message } };
+  }
+  const invalido = { erro: LINK_INVALIDO, motivo: "link-invalido" } as const;
+  if (!(await linkDeSenhaVale(token))) return invalido;
+
+  const tentativa = await reservarTentativa(contadorDaNovaSenha(token));
+  if (!tentativa.liberado) {
+    const erro = muitasTentativas(tentativa.espera);
+    return { erro, motivo: "muitas-tentativas" };
+  }
+
+  const hash = await (await auth.$context).password.hash(senha);
+  const conta = await redefinirSenha(token, hash);
+  if (!conta) return invalido;
+
+  // Quem se trancou errando a senha antiga precisa conseguir entrar.
+  await limparTentativas(contadorDaConta(conta.email));
+  if (conta.username) {
+    await limparTentativas(contadorDaConta(conta.username));
+  }
+  enviarDepois(() => avisarSenhaTrocada(conta.email));
+  redirect("/entrar?aviso=senha-alterada");
 }
 
 const esquemaDaEmpresa = z.object({
@@ -192,8 +525,7 @@ export async function criarEmpresa(
   _anterior: EstadoDoFormulario,
   formulario: FormData,
 ): Promise<EstadoDoFormulario> {
-  const sessao = await obterSessao();
-  if (!sessao) redirect("/entrar");
+  const usuario = await exigirUsuario();
 
   const valores = {
     empresa: texto(formulario, "empresa"),
@@ -202,12 +534,10 @@ export async function criarEmpresa(
   const lido = esquemaDaEmpresa.safeParse(valores);
   if (!lido.success) return { campos: errosPorCampo(lido.error), valores };
 
-  // Quem já está em uma empresa não cria outra por aqui.
-  const jaTem = await carregarContextoDaEmpresa(sessao.user.id);
-  if (jaTem) redirect("/painel");
-
+  // Quem já está em uma empresa não cria outra: criarOrganizacao confere
+  // dentro da própria transação.
   await criarOrganizacao({
-    usuarioId: sessao.user.id,
+    usuarioId: usuario.id,
     nomeDaEmpresa: lido.data.empresa,
     nomeDaUnidade: lido.data.unidade,
     ip: await ipDaRequisicao(),
@@ -225,7 +555,10 @@ const esquemaDeTroca = z
         TAMANHO_MINIMO_DA_SENHA,
         `Use pelo menos ${TAMANHO_MINIMO_DA_SENHA} caracteres.`,
       )
-      .max(128, "Use no máximo 128 caracteres."),
+      .max(
+        TAMANHO_MAXIMO_DA_SENHA,
+        `Use no máximo ${TAMANHO_MAXIMO_DA_SENHA} caracteres.`,
+      ),
   })
   .refine((d) => d.atual !== d.nova, {
     path: ["nova"],
@@ -245,26 +578,88 @@ export async function trocarSenha(
   });
   if (!lido.success) return { campos: errosPorCampo(lido.error) };
 
-  try {
-    await auth.api.changePassword({
-      body: {
-        currentPassword: lido.data.atual,
-        newPassword: lido.data.nova,
-        // Quem conhecia a senha provisória perde qualquer sessão aberta.
-        revokeOtherSessions: true,
-      },
-      headers: await headers(),
-    });
-  } catch (erro) {
-    if (erro instanceof APIError)
-      return { campos: { atual: "Senha atual incorreta." } };
-    throw erro;
+  const contador = contadorDaTrocaDeSenha(sessao.session.id);
+  const tentativa = await reservarTentativa(contador);
+  if (!tentativa.liberado) {
+    return { erro: muitasTentativas(tentativa.espera) };
   }
 
-  await db
-    .update(user)
-    .set({ trocarSenha: false })
-    .where(eq(user.id, sessao.user.id));
+  const atualRecusada = { campos: { atual: "Senha atual incorreta." } };
+  // Contada como tentativa, sem chegar a conferir.
+  if (lido.data.atual.length > TAMANHO_MAXIMO_DA_SENHA) return atualRecusada;
+
+  const usuarioId = sessao.user.id;
+  const { password } = await auth.$context;
+  let resultado: "trocada" | "recusada" | "sem-sessao";
+  let hashNovo: string;
+  try {
+    hashNovo = await password.hash(lido.data.nova);
+    // Conferir e gravar sob a trava da conta: uma redefinição que termine no
+    // meio não é desfeita por quem só sabia a senha antiga.
+    resultado = await db.transaction(async (tx) => {
+      await travarConta(tx, usuarioId);
+      const viva = await tx.$count(session, eq(session.id, sessao.session.id));
+      if (!viva) return "sem-sessao";
+      const hash = await hashDaConta(tx, usuarioId);
+      const confere =
+        hash !== null &&
+        (await password.verify({ hash, password: lido.data.atual }));
+      if (!confere) return "recusada";
+      await tx
+        .update(account)
+        .set({ password: hashNovo, updatedAt: new Date() })
+        .where(
+          and(
+            eq(account.userId, usuarioId),
+            eq(account.providerId, "credential"),
+          ),
+        );
+      // Quem conhecia a senha anterior perde qualquer sessão aberta, e nenhum
+      // aparelho antigo continua valendo.
+      await tx.delete(session).where(eq(session.userId, usuarioId));
+      await apagarAparelhos(usuarioId, tx);
+      await tx
+        .update(user)
+        .set({ trocarSenha: false })
+        .where(eq(user.id, usuarioId));
+      // Um link de senha pedido antes não vale sobre a senha nova.
+      await tx
+        .delete(redefinicaoSenha)
+        .where(eq(redefinicaoSenha.usuarioId, usuarioId));
+      return "trocada";
+    });
+  } catch (erro) {
+    await naoContar(tentativa.reservas);
+    throw erro;
+  }
+  if (resultado === "sem-sessao") redirect("/entrar");
+  if (resultado === "recusada") return atualRecusada;
+
+  await limparTentativas(contador);
+  // Conta só com CPF tem endereço interno, nunca confirmado.
+  const { email } = sessao.user;
+  if (sessao.user.emailVerified) enviarDepois(() => avisarSenhaTrocada(email));
+
+  // Sessão nova para este navegador, já com a senha nova, conferida como na
+  // entrada.
+  let token: string | null = null;
+  try {
+    const entrada = await auth.api.signInEmail({
+      body: { email, password: lido.data.nova },
+      headers: await headers(),
+    });
+    token = entrada.token;
+  } catch (erro) {
+    const codigo = codigoDaRecusa(erro);
+    if (!codigo) throw erro;
+    console.error(`[trocar-senha] não abriu a sessão nova (${codigo})`);
+  }
+  if (!token || !(await sessaoContinua(usuarioId, token, hashNovo))) {
+    redirect("/entrar?aviso=senha-alterada");
+  }
+  // Depois de apagar os antigos: este aparelho, que acabou de provar a senha,
+  // volta a ser conhecido. É assim que o brigadista passa a ser no 1º acesso.
+  await lembrar(usuarioId, await tokensDoAparelho());
   redirect("/painel");
 }
 

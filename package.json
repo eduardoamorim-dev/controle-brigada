@@ -8,11 +8,15 @@
     "start": "next start",
     "lint": "biome check",
     "format": "biome format --write",
-    "test": "vitest run",
+    "test": "vitest run --exclude \"**/*.banco.test.ts\"",
+    "test:banco": "vitest run --config vitest.banco.config.mts .banco.test",
     "typecheck": "tsc --noEmit",
     "db:subir": "docker compose up -d",
     "db:gerar": "drizzle-kit generate",
-    "db:migrar": "node --env-file=.env.local node_modules/drizzle-kit/bin.cjs migrate"
+    "db:migrar": "node --env-file=.env.local node_modules/drizzle-kit/bin.cjs migrate",
+    "link:confirmacao": "node --env-file=.env.local --conditions=react-server --import tsx scripts/link-de-confirmacao.ts",
+    "superadmin:senha": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/senha-do-superadmin.ts",
+    "link:senha": "node --env-file=.env.local --conditions=react-server --import tsx scripts/link-de-senha.ts"
   },
   "dependencies": {
     "better-auth": "^1.7.31",

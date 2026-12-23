@@ -25,26 +25,26 @@ const destaques = [
 
 export default function LayoutDeAcesso({ children }: { children: ReactNode }) {
   return (
-    <div className="grid min-h-dvh lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
-      <div className="flex flex-col px-6 py-6 sm:px-10">
-        <header className="flex items-center justify-between">
+    <div className="grid min-h-dvh grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
+      <div className="flex min-w-0 flex-col px-pagina pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <header className="flex items-center justify-between gap-3">
           <Marca />
           <AlternarTema />
         </header>
-        <main className="flex flex-1 items-center justify-center py-10">
-          <div className="w-full max-w-[400px]">{children}</div>
+        <main className="flex flex-1 items-start justify-center py-10 md:items-center">
+          <div className="w-full min-w-0 max-w-acesso">{children}</div>
         </main>
       </div>
 
-      <aside className="hidden border-l border-linha bg-fundo-recuo lg:flex lg:items-center lg:px-14">
+      <aside className="hidden border-l border-linha bg-fundo-recuo lg:flex lg:items-center lg:px-10">
         <div className="max-w-md">
-          <p className="text-[28px] font-semibold leading-tight tracking-tight">
+          <p className="text-titulo">
             A segurança contra incêndio da sua empresa, em dia.
           </p>
-          <ul className="mt-10 grid gap-7">
+          <ul className="mt-10 grid grid-cols-1 gap-6">
             {destaques.map(({ icone: Icone, titulo, texto }) => (
               <li key={titulo} className="flex gap-4">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-controle border border-linha bg-painel text-acao">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-controle border border-linha bg-painel text-acao-texto">
                   <Icone className="size-5" aria-hidden="true" />
                 </span>
                 <div>

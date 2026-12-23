@@ -1,11 +1,19 @@
 import { cn } from "./cn";
 
 /** Símbolo provisório do produto, até existir uma marca definitiva. */
-export function Simbolo({ className }: { className?: string }) {
+const tamanhos = { medio: "size-7", grande: "size-8" } as const;
+
+export function Simbolo({
+  tamanho = "grande",
+  className,
+}: {
+  tamanho?: keyof typeof tamanhos;
+  className?: string;
+}) {
   return (
     <svg
       viewBox="0 0 32 32"
-      className={cn("size-8", className)}
+      className={cn("shrink-0", tamanhos[tamanho], className)}
       aria-hidden="true"
     >
       <rect width="32" height="32" rx="9" className="fill-acao" />
@@ -23,9 +31,14 @@ export function Simbolo({ className }: { className?: string }) {
 
 export function Marca({ className }: { className?: string }) {
   return (
-    <span className={cn("inline-flex items-center gap-2.5", className)}>
-      <Simbolo className="size-7" />
-      <span className="whitespace-nowrap text-[15px] font-semibold tracking-tight">
+    <span
+      className={cn(
+        "inline-flex min-w-0 items-center gap-2 max-[20rem]:flex-col max-[20rem]:items-start",
+        className,
+      )}
+    >
+      <Simbolo tamanho="medio" />
+      <span className="min-w-0 text-subtitulo tracking-tight wrap-anywhere">
         Controle de Brigada
       </span>
     </span>

@@ -1,18 +1,25 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
+  foreignKey,
   index,
   pgTable,
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { user } from "@/modulos/identidade/schema";
 
 // Toda tabela daqui tem organizacao_id e fica atrás do isolamento por
-// empresa (RLS), definido na migração 0001.
+// empresa (RLS), definido nas migrações 0001 e 0003.
+//
+// As chaves estrangeiras entre tabelas de empresa incluem organizacao_id:
+// a conferência de FK do Postgres ignora o RLS, e uma FK só pelo id
+// aceitaria apontar para o registro de outra empresa.
 
 const criadoEm = timestamp("criado_em", { withTimezone: true })
   .notNull()
@@ -34,7 +41,10 @@ export const unidade = pgTable(
     nome: text("nome").notNull(),
     criadoEm,
   },
-  (t) => [index("unidade_org_idx").on(t.organizacaoId)],
+  (t) => [
+    index("unidade_org_idx").on(t.organizacaoId),
+    unique("unidade_org_id_uq").on(t.organizacaoId, t.id),
+  ],
 );
 
 export const edificacao = pgTable(
@@ -44,13 +54,24 @@ export const edificacao = pgTable(
     organizacaoId: uuid("organizacao_id")
       .notNull()
       .references(() => organizacao.id, { onDelete: "cascade" }),
-    unidadeId: uuid("unidade_id")
-      .notNull()
-      .references(() => unidade.id, { onDelete: "cascade" }),
+    unidadeId: uuid("unidade_id").notNull(),
     nome: text("nome").notNull(),
     criadoEm,
   },
-  (t) => [index("edificacao_unidade_idx").on(t.unidadeId)],
+  (t) => [
+    index("edificacao_unidade_idx").on(t.unidadeId),
+    unique("edificacao_org_id_uq").on(t.organizacaoId, t.id),
+    unique("edificacao_org_unidade_id_uq").on(
+      t.organizacaoId,
+      t.unidadeId,
+      t.id,
+    ),
+    foreignKey({
+      name: "edificacao_unidade_fk",
+      columns: [t.organizacaoId, t.unidadeId],
+      foreignColumns: [unidade.organizacaoId, unidade.id],
+    }).onDelete("cascade"),
+  ],
 );
 
 // A pessoa dentro de uma empresa. A conta (user) é uma só; o membro é o
@@ -72,6 +93,7 @@ export const membro = pgTable(
   (t) => [
     uniqueIndex("membro_org_usuario_uq").on(t.organizacaoId, t.usuarioId),
     index("membro_usuario_idx").on(t.usuarioId),
+    unique("membro_org_id_uq").on(t.organizacaoId, t.id),
   ],
 );
 
@@ -98,6 +120,7 @@ export const cargo = pgTable(
     uniqueIndex("cargo_org_master_uq")
       .on(t.organizacaoId)
       .where(sql`${t.master}`),
+    unique("cargo_org_id_uq").on(t.organizacaoId, t.id),
   ],
 );
 
@@ -107,13 +130,18 @@ export const cargoPermissao = pgTable(
     organizacaoId: uuid("organizacao_id")
       .notNull()
       .references(() => organizacao.id, { onDelete: "cascade" }),
-    cargoId: uuid("cargo_id")
-      .notNull()
-      .references(() => cargo.id, { onDelete: "cascade" }),
+    cargoId: uuid("cargo_id").notNull(),
     // Código do catálogo fixo, por exemplo "rondas.inspecionar".
     permissao: text("permissao").notNull(),
   },
-  (t) => [primaryKey({ columns: [t.cargoId, t.permissao] })],
+  (t) => [
+    primaryKey({ columns: [t.cargoId, t.permissao] }),
+    foreignKey({
+      name: "cargo_permissao_cargo_fk",
+      columns: [t.organizacaoId, t.cargoId],
+      foreignColumns: [cargo.organizacaoId, cargo.id],
+    }).onDelete("cascade"),
+  ],
 );
 
 // Quem tem qual cargo, e onde. Sem unidade e sem edificação = empresa toda.
@@ -124,21 +152,44 @@ export const atribuicaoCargo = pgTable(
     organizacaoId: uuid("organizacao_id")
       .notNull()
       .references(() => organizacao.id, { onDelete: "cascade" }),
-    membroId: uuid("membro_id")
-      .notNull()
-      .references(() => membro.id, { onDelete: "cascade" }),
-    cargoId: uuid("cargo_id")
-      .notNull()
-      .references(() => cargo.id, { onDelete: "restrict" }),
-    unidadeId: uuid("unidade_id").references(() => unidade.id, {
-      onDelete: "cascade",
-    }),
-    edificacaoId: uuid("edificacao_id").references(() => edificacao.id, {
-      onDelete: "cascade",
-    }),
+    membroId: uuid("membro_id").notNull(),
+    cargoId: uuid("cargo_id").notNull(),
+    unidadeId: uuid("unidade_id"),
+    edificacaoId: uuid("edificacao_id"),
     criadoEm,
   },
-  (t) => [index("atribuicao_membro_idx").on(t.membroId)],
+  (t) => [
+    index("atribuicao_membro_idx").on(t.membroId),
+    foreignKey({
+      name: "atribuicao_cargo_membro_fk",
+      columns: [t.organizacaoId, t.membroId],
+      foreignColumns: [membro.organizacaoId, membro.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "atribuicao_cargo_cargo_fk",
+      columns: [t.organizacaoId, t.cargoId],
+      foreignColumns: [cargo.organizacaoId, cargo.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "atribuicao_cargo_unidade_fk",
+      columns: [t.organizacaoId, t.unidadeId],
+      foreignColumns: [unidade.organizacaoId, unidade.id],
+    }).onDelete("cascade"),
+    // Sem unidade, a FK abaixo não é conferida; o CHECK fecha essa fresta.
+    foreignKey({
+      name: "atribuicao_cargo_edificacao_fk",
+      columns: [t.organizacaoId, t.unidadeId, t.edificacaoId],
+      foreignColumns: [
+        edificacao.organizacaoId,
+        edificacao.unidadeId,
+        edificacao.id,
+      ],
+    }).onDelete("cascade"),
+    check(
+      "atribuicao_cargo_alcance_ck",
+      sql`${t.edificacaoId} IS NULL OR ${t.unidadeId} IS NOT NULL`,
+    ),
+  ],
 );
 
 // Permissão dada direto a uma pessoa, além do que o cargo dela traz.
@@ -149,17 +200,37 @@ export const permissaoAvulsa = pgTable(
     organizacaoId: uuid("organizacao_id")
       .notNull()
       .references(() => organizacao.id, { onDelete: "cascade" }),
-    membroId: uuid("membro_id")
-      .notNull()
-      .references(() => membro.id, { onDelete: "cascade" }),
+    membroId: uuid("membro_id").notNull(),
     permissao: text("permissao").notNull(),
-    unidadeId: uuid("unidade_id").references(() => unidade.id, {
-      onDelete: "cascade",
-    }),
-    edificacaoId: uuid("edificacao_id").references(() => edificacao.id, {
-      onDelete: "cascade",
-    }),
+    unidadeId: uuid("unidade_id"),
+    edificacaoId: uuid("edificacao_id"),
     criadoEm,
   },
-  (t) => [index("permissao_avulsa_membro_idx").on(t.membroId)],
+  (t) => [
+    index("permissao_avulsa_membro_idx").on(t.membroId),
+    foreignKey({
+      name: "permissao_avulsa_membro_fk",
+      columns: [t.organizacaoId, t.membroId],
+      foreignColumns: [membro.organizacaoId, membro.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "permissao_avulsa_unidade_fk",
+      columns: [t.organizacaoId, t.unidadeId],
+      foreignColumns: [unidade.organizacaoId, unidade.id],
+    }).onDelete("cascade"),
+    // Sem unidade, a FK abaixo não é conferida; o CHECK fecha essa fresta.
+    foreignKey({
+      name: "permissao_avulsa_edificacao_fk",
+      columns: [t.organizacaoId, t.unidadeId, t.edificacaoId],
+      foreignColumns: [
+        edificacao.organizacaoId,
+        edificacao.unidadeId,
+        edificacao.id,
+      ],
+    }).onDelete("cascade"),
+    check(
+      "permissao_avulsa_alcance_ck",
+      sql`${t.edificacaoId} IS NULL OR ${t.unidadeId} IS NOT NULL`,
+    ),
+  ],
 );

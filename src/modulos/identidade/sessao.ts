@@ -1,18 +1,50 @@
 import "server-only";
-import { headers } from "next/headers";
+import { eq } from "drizzle-orm";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { db } from "@/db/cliente";
+import { env } from "@/env";
 import {
   type ContextoDaEmpresa,
   carregarContextoDaEmpresa,
 } from "@/modulos/organizacoes/servico";
+import { lerTokens, renovarUsoDoAparelho } from "./aparelho";
 import { auth } from "./auth";
+import { cookieDoAparelho } from "./cookie-do-aparelho";
+import { passouDoPrazo } from "./prazo-da-sessao";
+import { session } from "./schema";
 
 // `cache` do React: dentro de uma mesma requisição, a sessão é lida uma
 // vez só, não importa quantos componentes perguntem.
 
+/** Se falhar, a página abre do mesmo jeito: é só o prazo do aparelho. */
+async function marcarUsoDoAparelho(usuarioId: string): Promise<void> {
+  try {
+    const { nome } = cookieDoAparelho(env.NODE_ENV === "production");
+    const tokens = lerTokens((await cookies()).get(nome)?.value);
+    await renovarUsoDoAparelho(usuarioId, tokens);
+  } catch (erro) {
+    const tipo = erro instanceof Error ? erro.name : "desconhecido";
+    console.error(`[aparelho] não foi possível renovar (${tipo})`);
+  }
+}
+
 export const obterSessao = cache(async () => {
-  return auth.api.getSession({ headers: await headers() });
+  const sessao = await auth.api.getSession({ headers: await headers() });
+  // E-mail não confirmado não vale como identidade, mesmo que exista uma
+  // sessão antiga. Aqui, para todas as telas e ações concordarem.
+  if (!sessao?.user.emailVerified) return null;
+
+  // Prazo máximo, mesmo com uso: a sessão sai do banco.
+  const { createdAt, id } = sessao.session;
+  if (passouDoPrazo(createdAt, Boolean(sessao.user.superAdmin))) {
+    await db.delete(session).where(eq(session.id, id));
+    return null;
+  }
+
+  await marcarUsoDoAparelho(sessao.user.id);
+  return sessao;
 });
 
 export type UsuarioAtual = {

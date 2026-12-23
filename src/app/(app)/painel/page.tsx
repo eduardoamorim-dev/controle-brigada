@@ -45,18 +45,18 @@ async function Conteudo() {
   return (
     <EntradaSuave>
       <header>
-        <p className="text-sm text-texto-suave">{organizacao.nome}</p>
-        <h1 className="mt-1 text-[28px] font-semibold tracking-tight">
-          Olá, {primeiroNome}
-        </h1>
+        <p className="text-apoio text-texto-suave wrap-anywhere">
+          {organizacao.nome}
+        </p>
+        <h1 className="mt-1 text-titulo wrap-anywhere">Olá, {primeiroNome}</h1>
       </header>
 
-      <section aria-labelledby="passos" className="mt-10">
-        <div className="flex items-baseline justify-between">
-          <h2 id="passos" className="text-base font-semibold">
+      <section aria-labelledby="passos" className="mt-secao">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 id="passos" className="text-secao">
             Para colocar a brigada no ar
           </h2>
-          <p className="text-sm tabular-nums text-texto-suave">
+          <p className="whitespace-nowrap text-apoio tabular-nums text-texto-suave">
             1 de {passos.length}
           </p>
         </div>
@@ -65,7 +65,7 @@ async function Conteudo() {
           {passos.map((passo, i) => (
             <li
               key={passo.titulo}
-              className="flex items-start gap-4 border-b border-linha px-5 py-4 last:border-b-0"
+              className="flex items-start gap-4 border-b border-linha p-cartao last:border-b-0 max-[20rem]:flex-col max-[20rem]:gap-2"
             >
               <span
                 className={cn(
@@ -81,7 +81,7 @@ async function Conteudo() {
                   i + 1
                 )}
               </span>
-              <div className="min-w-0">
+              <div className="min-w-0 wrap-anywhere">
                 <p
                   className={cn(
                     "font-medium",
@@ -108,8 +108,10 @@ async function Conteudo() {
 // é imediata e só o conteúdo espera pelos dados.
 export default function Pagina() {
   return (
-    <Suspense fallback={<Carregando />}>
-      <Conteudo />
-    </Suspense>
+    <div className="mx-auto w-full max-w-lista">
+      <Suspense fallback={<Carregando />}>
+        <Conteudo />
+      </Suspense>
+    </div>
   );
 }

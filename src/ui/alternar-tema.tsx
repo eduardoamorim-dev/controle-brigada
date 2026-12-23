@@ -1,9 +1,9 @@
 "use client";
 
 import { Moon, Sun } from "lucide-react";
-import { cn } from "./cn";
+import { BotaoIcone } from "./botao-icone";
 
-function alternar() {
+export function alternarTema() {
   const raiz = document.documentElement;
   const novo = raiz.getAttribute("data-theme") === "dark" ? "light" : "dark";
   raiz.setAttribute("data-theme", novo);
@@ -18,19 +18,14 @@ function alternar() {
  */
 export function AlternarTema({ className }: { className?: string }) {
   return (
-    <button
-      type="button"
-      onClick={alternar}
+    <BotaoIcone
+      onClick={alternarTema}
       aria-label="Alternar entre tema claro e escuro"
       title="Alternar tema"
-      className={cn(
-        "inline-flex size-9 items-center justify-center rounded-controle text-texto-suave",
-        "transition-colors duration-150 hover:bg-fundo-recuo hover:text-texto",
-        className,
-      )}
+      className={className}
     >
       <Moon className="size-[18px] dark:hidden" aria-hidden="true" />
       <Sun className="hidden size-[18px] dark:block" aria-hidden="true" />
-    </button>
+    </BotaoIcone>
   );
 }

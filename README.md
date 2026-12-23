@@ -18,17 +18,63 @@ pnpm dev
 
 Abra http://localhost:3000 e crie uma conta.
 
+## Criar conta
+
+Depois do cadastro, a conta só funciona com o e-mail confirmado: o sistema envia um link, que vale 24 horas e uma vez. Abrir o link e confirmar ativa a conta; só já entra no navegador que fez o cadastro, com o link de menos de uma hora. Se houve mais de um cadastro com o e-mail, nenhuma das senhas passa a valer: vai um link para criar a senha.
+
+Quem esqueceu a senha usa "Esqueci a senha": o link vale 15 minutos. Em desenvolvimento, `pnpm link:senha pessoa@exemplo.test` imprime esse link, com as mesmas travas do `link:confirmacao` (abaixo).
+
+A sessão vence 7 dias depois da entrada, com ou sem uso (12 horas para o super admin). O "aparelho conhecido" dura 90 dias, renovados pelo uso.
+
+### Senha do super admin
+
+O super admin não recupera a senha por e-mail. Ela se redefine no próprio servidor, inclusive em produção:
+
+```bash
+pnpm superadmin:senha
+```
+
+O comando pergunta o e-mail e a senha nova (sem mostrá-la; não aceita argumento), pede o e-mail de novo para confirmar, encerra as sessões, apaga os aparelhos da conta e grava auditoria. Só vale para quem já é super admin. Precisa de um terminal interativo, das variáveis de ambiente da aplicação e das dependências de desenvolvimento instaladas (usa o `tsx`).
+
+Sem `RESEND_API_KEY` no `.env.local`, nada é enviado (o terminal mostra só o destinatário mascarado e o assunto). Para pegar o link em desenvolvimento:
+
+```bash
+pnpm link:confirmacao pessoa@exemplo.test
+```
+
+O script se recusa a rodar em produção, com `BETTER_AUTH_URL` fora de localhost ou com um banco que não seja o de desenvolvimento (local, com a senha do `docker-compose.yml`).
+
+O endereço do link, aqui e no e-mail de verdade, vem de `BETTER_AUTH_URL`, não da porta em que o servidor subiu: os dois precisam bater com a porta do `next dev`. Se o `pnpm dev` estiver em outra porta (por exemplo `pnpm dev -p 3100`), ajuste `BETTER_AUTH_URL` no `.env.local`, ou defina a variável só para o comando:
+
+```bash
+BETTER_AUTH_URL=http://localhost:3100 pnpm link:confirmacao pessoa@exemplo.test
+```
+
+No PowerShell: `$env:BETTER_AUTH_URL="http://localhost:3100"; pnpm link:confirmacao pessoa@exemplo.test`.
+
+Com a chave preenchida, o `pnpm dev` envia e-mails de verdade.
+
 ## Comandos
 
 | Comando | O que faz |
 | --- | --- |
 | `pnpm dev` | Servidor de desenvolvimento |
-| `pnpm test` | Testes |
+| `pnpm test` | Testes rápidos, sem banco |
+| `pnpm test:banco` | Testes contra o Postgres (`pnpm db:subir` antes; cada rodada cria e apaga o próprio banco) |
 | `pnpm typecheck` | Confere os tipos |
 | `pnpm lint` | Confere estilo e erros comuns |
 | `pnpm format` | Formata o código |
 | `pnpm db:gerar` | Gera uma migração a partir das tabelas em `src/modulos/*/schema.ts` |
 | `pnpm db:migrar` | Aplica as migrações |
+| `pnpm link:confirmacao <e-mail>` | Só em desenvolvimento: imprime o link de confirmação de um cadastro |
+| `pnpm link:senha <e-mail>` | Só em desenvolvimento: imprime o link de criar uma senha nova |
+| `pnpm superadmin:senha` | Redefine a senha do super admin, no servidor |
+
+## Queda do Node no Windows (testes)
+
+No Windows, com Node 24.15.0, um processo às vezes morre ao abrir uma conexão TCP, com o código `3221226505` (`0xC0000409`) e sem mensagem. Acontece com um script que só usa `node:net`, sem nada do projeto; não apareceu em Linux (testado com Node 22). Nos testes ela surge como `Worker exited unexpectedly`, e a rodada termina com erro e com menos testes que o total: **rode de novo**, não é falha de teste.
+
+Quanto menos conexões novas, menor a chance. Por isso o pool não fecha conexão ociosa nos testes; a rodada imprime quantas conexões abriu.
 
 ## Como o código está organizado
 

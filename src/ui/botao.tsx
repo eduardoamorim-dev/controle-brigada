@@ -4,24 +4,12 @@ import { LoaderCircle } from "lucide-react";
 import { motion } from "motion/react";
 import type { ComponentProps } from "react";
 import { useFormStatus } from "react-dom";
-import { cn } from "./cn";
-
-const variantes = {
-  primario: "bg-acao text-sobre-acao hover:bg-acao-forte",
-  secundario:
-    "border border-linha-forte bg-painel text-texto hover:bg-fundo-recuo",
-  discreto: "text-texto-suave hover:bg-fundo-recuo hover:text-texto",
-} as const;
-
-const tamanhos = {
-  medio: "h-10 px-4 text-sm",
-  grande: "h-12 px-5 text-[15px]",
-} as const;
+import { classesDoBotao, type EstiloDoBotao } from "./classes-botao";
 
 type Props = Omit<ComponentProps<typeof motion.button>, "children"> & {
   children: React.ReactNode;
-  variante?: keyof typeof variantes;
-  tamanho?: keyof typeof tamanhos;
+  variante?: EstiloDoBotao["variante"];
+  tamanho?: EstiloDoBotao["tamanho"];
   carregando?: boolean;
 };
 
@@ -41,13 +29,7 @@ export function Botao({
       transition={{ duration: 0.1 }}
       disabled={disabled || carregando}
       aria-busy={carregando || undefined}
-      className={cn(
-        "relative inline-flex select-none items-center justify-center gap-2 rounded-controle font-medium",
-        "transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60",
-        variantes[variante],
-        tamanhos[tamanho],
-        className,
-      )}
+      className={classesDoBotao({ variante, tamanho, className })}
       {...resto}
     >
       {carregando && (

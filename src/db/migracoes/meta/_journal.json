@@ -22,6 +22,55 @@
       "when": 1797984679412,
       "tag": "0002_tentativas_de_entrada",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797986223272,
+      "tag": "0003_integridade_e_limites",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797987264556,
+      "tag": "0004_tentativas_em_andamento",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797988010595,
+      "tag": "0005_aparelho_conhecido",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797988920994,
+      "tag": "0006_confirmacao_de_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797990715934,
+      "tag": "0007_cadastros_pendentes",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797992050944,
+      "tag": "0008_redefinicao_de_senha",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798001461918,
+      "tag": "0009_marca_do_cadastro",
+      "breakpoints": true
     }
   ]
 }
