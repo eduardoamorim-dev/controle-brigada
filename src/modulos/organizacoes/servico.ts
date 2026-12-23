@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { comContexto } from "@/db/cliente";
+import { comContexto, type Transacao } from "@/db/cliente";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
 import {
   CARGOS_DE_FABRICA,
@@ -10,7 +10,12 @@ import {
   type Permissao,
   TODAS_AS_PERMISSOES,
 } from "./permissoes";
-import type { AlcanceDaEdificacao, Ator, Concessao } from "./pode";
+import {
+  type AlcanceDaEdificacao,
+  type Ator,
+  type Concessao,
+  exigir,
+} from "./pode";
 import {
   atribuicaoCargo,
   cargo,
@@ -21,6 +26,7 @@ import {
   permissaoAvulsa,
   unidade,
 } from "./schema";
+import { versaoDoCargo } from "./versao-do-cargo";
 
 export const NOME_DO_CARGO_MASTER = "Master";
 
@@ -50,7 +56,12 @@ export async function criarOrganizacao(dados: {
     const [vinculo] = await tx
       .select({ id: membro.id })
       .from(membro)
-      .where(and(eq(membro.usuarioId, dados.usuarioId), eq(membro.ativo, true)))
+      .where(
+        and(
+          eq(membro.usuarioId, dados.usuarioId),
+          eq(membro.situacao, "ativo"),
+        ),
+      )
       .limit(1);
     if (vinculo) return null;
 
@@ -177,7 +188,7 @@ export async function carregarContextoDaEmpresa(
       })
       .from(membro)
       .innerJoin(organizacao, eq(organizacao.id, membro.organizacaoId))
-      .where(and(eq(membro.usuarioId, usuarioId), eq(membro.ativo, true)))
+      .where(and(eq(membro.usuarioId, usuarioId), eq(membro.situacao, "ativo")))
       .orderBy(membro.criadoEm)
       .limit(1);
     return linha;
@@ -201,50 +212,7 @@ export async function carregarContextoDaEmpresa(
         .innerJoin(cargo, eq(cargo.id, atribuicaoCargo.cargoId))
         .where(eq(atribuicaoCargo.membroId, vinculo.membroId));
 
-      const permissoesDosCargos = await tx
-        .select({
-          cargoId: cargoPermissao.cargoId,
-          permissao: cargoPermissao.permissao,
-        })
-        .from(cargoPermissao);
-
-      const avulsas = await tx
-        .select({
-          permissao: permissaoAvulsa.permissao,
-          unidadeId: permissaoAvulsa.unidadeId,
-          edificacaoId: permissaoAvulsa.edificacaoId,
-        })
-        .from(permissaoAvulsa)
-        .where(eq(permissaoAvulsa.membroId, vinculo.membroId));
-
-      const porCargo = new Map<string, Permissao[]>();
-      for (const { cargoId, permissao } of permissoesDosCargos) {
-        // Código que saiu do catálogo é ignorado, nunca concedido.
-        if (!ehPermissao(permissao)) continue;
-        porCargo.set(cargoId, [...(porCargo.get(cargoId) ?? []), permissao]);
-      }
-
-      const concessoes: Concessao[] = [];
-      for (const a of atribuicoes) {
-        const permissoes = a.master
-          ? TODAS_AS_PERMISSOES
-          : (porCargo.get(a.cargoId) ?? []);
-        for (const permissao of permissoes) {
-          concessoes.push({
-            permissao,
-            unidadeId: a.unidadeId,
-            edificacaoId: a.edificacaoId,
-          });
-        }
-      }
-      for (const a of avulsas) {
-        if (!ehPermissao(a.permissao)) continue;
-        concessoes.push({
-          permissao: a.permissao,
-          unidadeId: a.unidadeId,
-          edificacaoId: a.edificacaoId,
-        });
-      }
+      const concessoes = await concessoesDoMembro(tx, vinculo.membroId);
 
       return {
         ator: {
@@ -263,6 +231,69 @@ export async function carregarContextoDaEmpresa(
   );
 }
 
+/** O que o membro pode agora, lido do banco. A transação já está na empresa. */
+export async function concessoesDoMembro(
+  tx: Transacao,
+  membroId: string,
+): Promise<Concessao[]> {
+  const atribuicoes = await tx
+    .select({
+      cargoId: cargo.id,
+      master: cargo.master,
+      unidadeId: atribuicaoCargo.unidadeId,
+      edificacaoId: atribuicaoCargo.edificacaoId,
+    })
+    .from(atribuicaoCargo)
+    .innerJoin(cargo, eq(cargo.id, atribuicaoCargo.cargoId))
+    .where(eq(atribuicaoCargo.membroId, membroId));
+
+  const permissoesDosCargos = await tx
+    .select({
+      cargoId: cargoPermissao.cargoId,
+      permissao: cargoPermissao.permissao,
+    })
+    .from(cargoPermissao);
+
+  const avulsas = await tx
+    .select({
+      permissao: permissaoAvulsa.permissao,
+      unidadeId: permissaoAvulsa.unidadeId,
+      edificacaoId: permissaoAvulsa.edificacaoId,
+    })
+    .from(permissaoAvulsa)
+    .where(eq(permissaoAvulsa.membroId, membroId));
+
+  const porCargo = new Map<string, Permissao[]>();
+  for (const { cargoId, permissao } of permissoesDosCargos) {
+    // Código que saiu do catálogo é ignorado, nunca concedido.
+    if (!ehPermissao(permissao)) continue;
+    porCargo.set(cargoId, [...(porCargo.get(cargoId) ?? []), permissao]);
+  }
+
+  const concessoes: Concessao[] = [];
+  for (const a of atribuicoes) {
+    const permissoes = a.master
+      ? TODAS_AS_PERMISSOES
+      : (porCargo.get(a.cargoId) ?? []);
+    for (const permissao of permissoes) {
+      concessoes.push({
+        permissao,
+        unidadeId: a.unidadeId,
+        edificacaoId: a.edificacaoId,
+      });
+    }
+  }
+  for (const a of avulsas) {
+    if (!ehPermissao(a.permissao)) continue;
+    concessoes.push({
+      permissao: a.permissao,
+      unidadeId: a.unidadeId,
+      edificacaoId: a.edificacaoId,
+    });
+  }
+  return concessoes;
+}
+
 export type CargoComPermissoes = {
   id: string;
   nome: string;
@@ -271,10 +302,13 @@ export type CargoComPermissoes = {
   master: boolean;
   permissoes: Permissao[];
   pessoas: number;
+  /** Devolver em editarCargo, para não gravar por cima de outra pessoa. */
+  versao: string;
 };
 
 /** Os cargos da empresa, com as permissões de cada um e quantas pessoas têm. */
 export async function listarCargos(ator: Ator): Promise<CargoComPermissoes[]> {
+  exigir(ator, "empresa.cargos", {});
   return comContexto(
     { usuarioId: ator.usuarioId, organizacaoId: ator.organizacaoId },
     async (tx) => {
@@ -307,8 +341,10 @@ export async function listarCargos(ator: Ator): Promise<CargoComPermissoes[]> {
         ).size,
       }));
 
+      const comVersao = lista.map((c) => ({ ...c, versao: versaoDoCargo(c) }));
+
       // Master primeiro; depois, do cargo com mais permissões para o com menos.
-      return lista.sort(
+      return comVersao.sort(
         (x, y) =>
           Number(y.master) - Number(x.master) ||
           y.permissoes.length - x.permissoes.length ||

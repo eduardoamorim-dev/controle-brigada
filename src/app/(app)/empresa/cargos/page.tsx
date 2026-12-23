@@ -1,101 +1,128 @@
-import { Lock, Users } from "lucide-react";
+import { Lock, Plus } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { CATALOGO, type Permissao } from "@/modulos/organizacoes/permissoes";
-import { exigir } from "@/modulos/organizacoes/pode";
+import { exigir, pode } from "@/modulos/organizacoes/pode";
 import { listarCargos } from "@/modulos/organizacoes/servico";
+import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
+import { classesDoBotao } from "@/ui/classes-botao";
 import { EntradaSuave } from "@/ui/entrada-suave";
+import { ItemNovo } from "@/ui/item-novo";
 import Carregando from "../../loading";
 import { protegido } from "../../protegido";
+import { AcoesDoCargo } from "./acoes-do-cargo";
 
 export const metadata: Metadata = { title: "Cargos e permissões" };
 
-function PermissoesPorArea({ permissoes }: { permissoes: Permissao[] }) {
+const lista = new Intl.ListFormat("pt-BR", { type: "conjunction" });
+
+/** O cartão resume por área; as permissões uma a uma são da tela de edição. */
+function areasDe(permissoes: Permissao[]): string {
   const tem = new Set<string>(permissoes);
   const areas = Object.values(CATALOGO)
-    .map((area) => ({
-      titulo: area.titulo,
-      itens: Object.entries(area.permissoes).filter(([codigo]) =>
-        tem.has(codigo),
-      ),
-    }))
-    .filter((area) => area.itens.length > 0);
+    .filter((area) => Object.keys(area.permissoes).some((c) => tem.has(c)))
+    .map((area) => area.titulo);
 
-  return (
-    <dl className="grid grid-cols-1 gap-x-8 gap-y-4 @lg:grid-cols-2">
-      {areas.map((area) => (
-        <div key={area.titulo} className="min-w-0 wrap-anywhere">
-          <dt className="text-legenda text-texto-suave">{area.titulo}</dt>
-          <dd className="mt-2 text-apoio">
-            {area.itens.map(([, rotulo]) => rotulo).join(" · ")}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
+  if (areas.length === 0) return "Nada ainda";
+  if (areas.length <= 4) return lista.format(areas);
+  return `${areas.slice(0, 3).join(", ")} e mais ${areas.length - 3}\u00a0áreas`;
+}
+
+function quantasPessoas(total: number): string {
+  if (total === 0) return "Ninguém ainda";
+  return total === 1 ? "1 pessoa" : `${total} pessoas`;
 }
 
 async function Conteudo() {
   const { ator } = await exigirContexto();
   exigir(ator, "empresa.cargos", {});
   const cargos = await listarCargos(ator);
+  const vePessoas = pode(ator, "brigada.ver");
 
   return (
     <EntradaSuave>
-      <header>
-        <h1 className="text-titulo">Cargos e permissões</h1>
-        <p className="mt-2 max-w-leitura text-pretty text-corpo text-texto-suave">
-          Um cargo é um conjunto de permissões com nome. Estes vieram prontos
-          com a empresa; criar e editar cargos é a próxima parte a entrar.
-        </p>
-      </header>
-
-      <ul className="mt-secao grid grid-cols-1 gap-grade">
-        {cargos.map((cargo) => (
-          <li
-            key={cargo.id}
-            className="@container min-w-0 rounded-cartao border border-linha bg-painel p-cartao shadow-cartao"
+      <CabecalhoDaPagina
+        titulo="Cargos e permissões"
+        texto="O cargo define o que cada pessoa pode fazer no sistema."
+        acoes={
+          <Link
+            href="/empresa/cargos/novo"
+            className={classesDoBotao({ tamanho: "grande" })}
           >
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="flex items-center gap-2 text-subtitulo">
-                  <span className="min-w-0 wrap-anywhere">{cargo.nome}</span>
-                  {cargo.master && (
-                    <Lock
-                      className="size-4 shrink-0 text-texto-suave"
-                      aria-label="Não pode ser editado"
-                    />
-                  )}
-                </h2>
-                {cargo.descricao && (
-                  <p className="mt-1 text-apoio text-texto-suave wrap-anywhere">
-                    {cargo.descricao}
-                  </p>
-                )}
-              </div>
-              <p className="flex items-center gap-2 text-apoio tabular-nums text-texto-suave">
-                <Users className="size-4 shrink-0" aria-hidden="true" />
-                <span className="whitespace-nowrap">
-                  {cargo.pessoas === 1
-                    ? "1 pessoa"
-                    : `${cargo.pessoas} pessoas`}
-                </span>
-              </p>
-            </div>
+            <Plus className="size-5 shrink-0" aria-hidden="true" />
+            Criar cargo
+          </Link>
+        }
+      />
 
-            <div className="mt-4 border-t border-linha pt-4">
-              {cargo.master ? (
-                <p className="text-sm">
-                  Todas as permissões, em toda a empresa.
+      <ul className="mt-secao grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-grade">
+        {cargos.map((cargo) => (
+          <ItemNovo
+            id={cargo.id}
+            key={cargo.id}
+            className="flex min-w-0 flex-col gap-4 rounded-cartao border border-linha bg-painel p-cartao shadow-cartao wrap-anywhere"
+          >
+            <div>
+              <h2 className="text-subtitulo">{cargo.nome}</h2>
+              {cargo.descricao && (
+                <p className="mt-1 text-corpo text-texto-suave">
+                  {cargo.descricao}
                 </p>
-              ) : (
-                <PermissoesPorArea permissoes={cargo.permissoes} />
               )}
             </div>
-          </li>
+
+            <dl className="grid grid-cols-1 gap-3 text-corpo">
+              <div>
+                <dt className="font-medium text-texto-suave">Acessa</dt>
+                <dd>
+                  {cargo.master ? "Todas as áreas" : areasDe(cargo.permissoes)}
+                </dd>
+              </div>
+              <div>
+                <dt className="font-medium text-texto-suave">Quem tem</dt>
+                <dd className="tabular-nums">
+                  {cargo.pessoas > 0 && vePessoas ? (
+                    <Link
+                      href={`/pessoas?cargo=${cargo.id}`}
+                      className="inline-flex min-h-toque items-center font-medium text-acao-texto hover:underline"
+                    >
+                      {quantasPessoas(cargo.pessoas)}
+                    </Link>
+                  ) : (
+                    quantasPessoas(cargo.pessoas)
+                  )}
+                </dd>
+              </div>
+            </dl>
+
+            <div className="mt-auto">
+              {cargo.master ? (
+                <p className="flex min-h-controle items-center gap-2 border-t border-linha pt-3 text-corpo text-texto-suave">
+                  <Lock className="size-5 shrink-0" aria-hidden="true" />
+                  Não pode ser alterado
+                </p>
+              ) : (
+                <AcoesDoCargo
+                  id={cargo.id}
+                  nome={cargo.nome}
+                  pessoas={cargo.pessoas}
+                  // Só exclui quem tem tudo o que o cargo tem.
+                  podeExcluir={cargo.permissoes.every((p) => pode(ator, p, {}))}
+                  vePessoas={vePessoas}
+                />
+              )}
+            </div>
+          </ItemNovo>
         ))}
       </ul>
+
+      {cargos.length === 1 && (
+        <p className="mt-4 text-corpo text-texto-suave">
+          Crie um cargo para dizer o que os outros podem fazer.
+        </p>
+      )}
     </EntradaSuave>
   );
 }
@@ -106,10 +133,8 @@ const ConteudoProtegido = protegido(Conteudo);
 // é imediata e só o conteúdo espera pelos dados.
 export default function Pagina() {
   return (
-    <div className="mx-auto w-full max-w-lista">
-      <Suspense fallback={<Carregando />}>
-        <ConteudoProtegido />
-      </Suspense>
-    </div>
+    <Suspense fallback={<Carregando comBotao />}>
+      <ConteudoProtegido />
+    </Suspense>
   );
 }

@@ -33,7 +33,7 @@ export function Botao({
       {...resto}
     >
       {carregando && (
-        <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+        <LoaderCircle className="size-5 animate-spin" aria-hidden="true" />
       )}
       {children}
     </motion.button>

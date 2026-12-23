@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { motivoParaRecusar } from "./travas-do-link";
+import { motivoParaRecusar, motivoParaRecusarODono } from "./travas-do-link";
 
 const local = {
   NODE_ENV: "development",
@@ -45,5 +45,20 @@ describe("travas do script de link", () => {
     [["a@b.test", "c@d.test"]],
   ])("exige um e-mail explícito (%j)", (argumentos) => {
     expect(motivoParaRecusar(local, argumentos)).toContain("e-mail");
+  });
+});
+
+describe("motivoParaRecusarODono", () => {
+  it("só aceita o dono do banco de desenvolvimento, local", () => {
+    const base = "postgres://brigada_dono:dev_dono@localhost:5434/brigada";
+    expect(motivoParaRecusarODono(base)).toBeNull();
+    for (const ruim of [
+      undefined,
+      base.replace("localhost", "db.exemplo.test"),
+      base.replace(":dev_dono@", ":outra@"),
+      `${base}?host=db.exemplo.test`,
+    ]) {
+      expect(motivoParaRecusarODono(ruim)).not.toBeNull();
+    }
   });
 });

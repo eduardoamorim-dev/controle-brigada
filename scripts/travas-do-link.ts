@@ -5,6 +5,7 @@ const LOCAIS = ["localhost", "127.0.0.1", "[::1]"];
 // A do docker-compose.yml, pública. Outra senha indica um banco de verdade,
 // mesmo que acessado por um túnel em localhost.
 const SENHA_DE_DESENVOLVIMENTO = "dev_app";
+const SENHA_DO_DONO_EM_DESENVOLVIMENTO = "dev_dono";
 
 export function motivoParaRecusar(
   ambiente: {
@@ -33,6 +34,21 @@ export function motivoParaRecusar(
   }
   if (argumentos.length !== 1 || !argumentos[0].includes("@")) {
     return `informe o e-mail: pnpm ${comando} pessoa@exemplo.test`;
+  }
+  return null;
+}
+
+/**
+ * link:convite também usa a conta do dono do banco, para achar o convite em
+ * qualquer empresa. Ela passa pelas mesmas travas.
+ */
+export function motivoParaRecusarODono(url: string | undefined): string | null {
+  const banco = URL.parse(url ?? "");
+  if (!banco || !LOCAIS.includes(banco.hostname)) {
+    return "DATABASE_URL_MIGRACAO precisa apontar para um banco local.";
+  }
+  if (banco.password !== SENHA_DO_DONO_EM_DESENVOLVIMENTO || banco.search) {
+    return "o banco não é o de desenvolvimento.";
   }
   return null;
 }

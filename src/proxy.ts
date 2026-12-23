@@ -15,6 +15,8 @@ const PUBLICAS = [
   "/confirmar-email",
   "/esqueci-a-senha",
   "/nova-senha",
+  // Quem foi convidado pode ainda não ter conta.
+  "/convite",
 ];
 
 /**

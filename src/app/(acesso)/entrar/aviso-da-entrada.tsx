@@ -7,6 +7,7 @@ import { AvisoDeSucesso } from "@/ui/aviso";
 const AVISOS = new Map([
   ["email-confirmado", "E-mail confirmado. Agora é só entrar."],
   ["senha-alterada", "Senha alterada. Entre com a senha nova."],
+  ["convite-aceito", "Convite aceito. Entre com seu e-mail e a sua senha."],
 ]);
 
 export function AvisoDaEntrada() {

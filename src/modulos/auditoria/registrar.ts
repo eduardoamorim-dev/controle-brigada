@@ -4,7 +4,8 @@ import { auditoria } from "./schema";
 
 export type RegistroDeAuditoria = {
   organizacaoId: string | null;
-  atorUsuarioId: string;
+  /** Null quando quem agiu é de fora da empresa que lê a linha. */
+  atorUsuarioId: string | null;
   acao: string;
   alvoTipo?: string;
   alvoId?: string;

@@ -1,5 +1,5 @@
 import { Label } from "radix-ui";
-import type { ComponentProps } from "react";
+import { type ComponentProps, useId } from "react";
 import { cn } from "./cn";
 
 type Props = Omit<ComponentProps<"input">, "id"> & {
@@ -18,12 +18,13 @@ export function Campo({
   className,
   ...resto
 }: Props) {
-  const id = `campo-${name}`;
+  // Não usa o `name`: com as páginas escondidas pelo Next, haveria id repetido.
+  const id = useId();
   const descricao = erro ? `${id}-erro` : ajuda ? `${id}-ajuda` : undefined;
 
   return (
-    <div className="grid grid-cols-1 gap-2">
-      <Label.Root htmlFor={id} className="text-sm font-medium text-texto">
+    <div className="grid grid-cols-1 content-start gap-2">
+      <Label.Root htmlFor={id} className="text-corpo font-medium text-texto">
         {rotulo}
       </Label.Root>
       <input
@@ -43,11 +44,11 @@ export function Campo({
         {...resto}
       />
       {erro ? (
-        <p id={`${id}-erro`} className="text-sm text-critico">
+        <p id={`${id}-erro`} className="text-corpo text-critico">
           {erro}
         </p>
       ) : ajuda ? (
-        <p id={`${id}-ajuda`} className="text-sm text-texto-suave">
+        <p id={`${id}-ajuda`} className="text-corpo text-texto-suave">
           {ajuda}
         </p>
       ) : null}

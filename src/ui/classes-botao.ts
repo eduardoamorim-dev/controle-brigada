@@ -8,10 +8,13 @@ const variantes = {
   secundario:
     "border border-linha-forte bg-painel text-texto hover:bg-fundo-recuo",
   discreto: "text-texto-suave hover:bg-fundo-recuo hover:text-texto",
+  // Não é cheio: vermelho cheio quer dizer "ação principal". Quem usa põe o
+  // ícone de lixeira, para não depender só da cor.
+  perigo: "border border-critico bg-painel text-critico hover:bg-critico-suave",
 } as const;
 
 const tamanhos = {
-  medio: "min-h-controle px-4 py-2 text-apoio",
+  medio: "min-h-controle px-4 py-2 text-corpo",
   grande: "min-h-12 px-5 py-2 text-corpo",
 } as const;
 
@@ -27,7 +30,11 @@ export function classesDoBotao({
   className,
 }: EstiloDoBotao = {}): string {
   return cn(
-    "relative inline-flex select-none items-center justify-center gap-2 rounded-controle text-center font-medium",
+    "relative inline-flex select-none items-center justify-center gap-2 rounded-controle text-center",
+    // cn() não resolve conflito: só um peso pode sair daqui.
+    variante === "primario" && tamanho === "grande"
+      ? "font-semibold"
+      : "font-medium",
     // Com a letra gigante o rótulo quebra em vez de sair da tela.
     "max-w-full whitespace-nowrap max-[20rem]:whitespace-normal",
     "transition-colors duration-150 disabled:opacity-60",

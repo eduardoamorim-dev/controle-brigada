@@ -3,7 +3,7 @@
 import { ChevronsUpDown, LogOut, SunMoon } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { useTransition } from "react";
-import { sair } from "@/modulos/identidade/acoes";
+import { sairSemRedirecionar } from "@/modulos/identidade/acoes";
 import { alternarTema } from "@/ui/alternar-tema";
 import { ItemDoMenu, Menu } from "@/ui/menu";
 
@@ -20,7 +20,7 @@ function Avatar({ nome }: { nome: string }) {
   return (
     <span
       aria-hidden="true"
-      className="flex size-8 shrink-0 items-center justify-center rounded-full bg-acao-suave text-legenda font-semibold text-acao-texto"
+      className="flex size-9 shrink-0 items-center justify-center rounded-full bg-acao-suave text-legenda font-semibold text-acao-texto"
     >
       {iniciais(nome)}
     </span>
@@ -38,6 +38,13 @@ export function MenuDaConta({
   compacto = false,
 }: Conta & { compacto?: boolean }) {
   const [saindo, iniciar] = useTransition();
+  // Recarrega a página inteira: navegando por dentro, o Next guardaria
+  // escondidas as telas da empresa, com nomes e contatos, depois do logout.
+  const encerrar = () =>
+    iniciar(async () => {
+      await sairSemRedirecionar();
+      window.location.assign("/entrar");
+    });
 
   const gatilho = compacto ? (
     <button
@@ -55,15 +62,15 @@ export function MenuDaConta({
       <span className="sr-only">Sua conta:</span>
       <Avatar nome={nome} />
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-3 text-apoio font-medium wrap-anywhere">
+        <span className="line-clamp-3 text-corpo font-medium wrap-anywhere">
           {nome}
         </span>
-        <span className="line-clamp-2 text-legenda text-texto-suave wrap-anywhere">
+        <span className="line-clamp-2 text-corpo text-texto-suave wrap-anywhere">
           {cargos}
         </span>
       </span>
       <ChevronsUpDown
-        className="size-4 shrink-0 text-texto-suave"
+        className="size-5 shrink-0 text-texto-suave"
         aria-hidden="true"
       />
     </button>
@@ -72,18 +79,18 @@ export function MenuDaConta({
   return (
     <Menu gatilho={gatilho}>
       <DropdownMenu.Label className="px-3 py-2 wrap-anywhere">
-        <p className="text-apoio font-semibold">{nome}</p>
-        <p className="text-apoio text-texto-suave">{cargos}</p>
-        <p className="mt-2 text-apoio text-texto-suave">{empresa}</p>
+        <p className="text-corpo font-semibold">{nome}</p>
+        <p className="text-corpo text-texto-suave">{cargos}</p>
+        <p className="mt-2 text-corpo text-texto-suave">{empresa}</p>
       </DropdownMenu.Label>
       <DropdownMenu.Separator className="my-1 h-px bg-linha" />
       <ItemDoMenu onSelect={alternarTema}>
-        <SunMoon className="size-[18px] shrink-0" aria-hidden="true" />
+        <SunMoon className="size-5 shrink-0" aria-hidden="true" />
         Alternar tema
       </ItemDoMenu>
       {/* Sem <form>: o menu fecha ao escolher e levaria o envio junto. */}
-      <ItemDoMenu disabled={saindo} onSelect={() => iniciar(() => sair())}>
-        <LogOut className="size-[18px] shrink-0" aria-hidden="true" />
+      <ItemDoMenu disabled={saindo} onSelect={encerrar}>
+        <LogOut className="size-5 shrink-0" aria-hidden="true" />
         Sair
       </ItemDoMenu>
     </Menu>

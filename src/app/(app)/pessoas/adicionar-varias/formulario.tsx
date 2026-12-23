@@ -1,0 +1,494 @@
+"use client";
+
+import { Check, Printer, TriangleAlert } from "lucide-react";
+import { motion } from "motion/react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
+import { mascararCpf, pareceEmail } from "@/modulos/identidade/cpf";
+import { adicionarVarias } from "@/modulos/organizacoes/acoes";
+import type { ResultadoDaLinha } from "@/modulos/organizacoes/pessoas";
+import { AreaDeTexto } from "@/ui/area-de-texto";
+import { AvisoDeErro } from "@/ui/aviso";
+import { Botao } from "@/ui/botao";
+import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
+import { Campo } from "@/ui/campo";
+import { classesDoBotao } from "@/ui/classes-botao";
+import { useRecado } from "@/ui/recado";
+import { Selecao } from "@/ui/selecao";
+import { semCair } from "../../../(acesso)/sem-rede";
+import { FolhaDeSenhas } from "./folha-de-senhas";
+import {
+  chaveDe,
+  escreverLista,
+  type LinhaLida,
+  lerLista,
+  problemas,
+  separar,
+} from "./ler-lista";
+
+type Item = LinhaLida & {
+  id: number;
+  /** Recusa do servidor, até a linha ser mudada. */
+  recusa?: string;
+};
+
+type Entrou = { id: number; nome: string; senha?: string };
+
+const PAINEL =
+  "rounded-cartao border border-linha bg-painel p-cartao shadow-cartao";
+
+const plural = (n: number, um: string, varios: string) =>
+  `${n} ${n === 1 ? um : varios}`;
+
+export function FormularioDeVarias({
+  porEmail,
+  porCpf,
+  cargos,
+  emails,
+  limite,
+}: {
+  porEmail: boolean;
+  porCpf: boolean;
+  cargos: { id: string; nome: string; posso: boolean }[];
+  emails: string[];
+  limite: number;
+}) {
+  const router = useRouter();
+  const recado = useRecado();
+  const [etapa, setEtapa] = useState<"colar" | "conferir" | "resultado">(
+    "colar",
+  );
+  const [texto, setTexto] = useState("");
+  const [cargoId, setCargoId] = useState("");
+  const [itens, setItens] = useState<Item[]>([]);
+  /** Quais entraram na conferência com problema: não mudam de lugar. */
+  const [comProblema, setComProblema] = useState(new Set<number>());
+  const [erros, setErros] = useState<{ lista?: string; cargo?: string }>({});
+  const [falha, setFalha] = useState<string>();
+  const [entraram, setEntraram] = useState<Entrou[]>([]);
+  const [naoEntraram, setNaoEntraram] = useState<Item[]>([]);
+  const [guardou, setGuardou] = useState(false);
+  const [enviando, iniciar] = useTransition();
+
+  const contexto = { porEmail, porCpf, naEmpresa: new Set(emails) };
+  const achados = problemas(itens, contexto);
+  const erroDe = (i: number) => itens[i].recusa ?? achados[i];
+  const prontos = itens.filter((_, i) => !erroDe(i));
+  const senhas = entraram.flatMap((e) =>
+    e.senha ? [{ nome: e.nome, senha: e.senha }] : [],
+  );
+  const naTela = senhas.length > 0 && !guardou;
+  // Enquanto envia, as senhas já podem estar sendo criadas no servidor.
+  const segurando =
+    naTela || (enviando && prontos.some((i) => !pareceEmail(i.contato)));
+
+  // Sair agora perderia as senhas: o navegador pergunta antes.
+  useEffect(() => {
+    if (!segurando) return;
+    const aoSair = (e: BeforeUnloadEvent) => e.preventDefault();
+    const aoClicar = (e: MouseEvent) => {
+      if (!(e.target as Element).closest("a[href]")) return;
+      if (window.confirm("As senhas só aparecem agora. Sair sem imprimir?")) {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    // O Voltar do navegador não dispara beforeunload: uma entrada a mais no
+    // histórico, no mesmo endereço, segura a pessoa na tela para perguntar.
+    const segurar = () =>
+      window.history.pushState(null, "", window.location.href);
+    const aoVoltar = () => {
+      if (window.confirm("As senhas só aparecem agora. Sair sem imprimir?")) {
+        window.removeEventListener("popstate", aoVoltar);
+        window.history.back();
+        return;
+      }
+      segurar();
+    };
+    segurar();
+    window.addEventListener("popstate", aoVoltar);
+    window.addEventListener("beforeunload", aoSair);
+    document.addEventListener("click", aoClicar, true);
+    return () => {
+      window.removeEventListener("popstate", aoVoltar);
+      window.removeEventListener("beforeunload", aoSair);
+      document.removeEventListener("click", aoClicar, true);
+    };
+  }, [segurando]);
+
+  function revisar(novos: Item[]) {
+    const ruins = problemas(novos, contexto);
+    setItens(novos);
+    setComProblema(
+      new Set(novos.filter((n, i) => n.recusa ?? ruins[i]).map((n) => n.id)),
+    );
+    setFalha(undefined);
+    setEtapa("conferir");
+  }
+
+  function conferir() {
+    const lidas = lerLista(texto);
+    const novos = {
+      lista:
+        lidas.length === 0
+          ? "Cole ou escreva pelo menos uma pessoa."
+          : lidas.length > limite
+            ? `Envie até ${limite} pessoas por vez.`
+            : undefined,
+      cargo: cargos.length > 0 && !cargoId ? "Escolha um cargo." : undefined,
+    };
+    setErros(novos);
+    if (novos.lista || novos.cargo) return;
+    revisar(lidas.map((l, id) => ({ ...l, id })));
+  }
+
+  function mudar(id: number, mudanca: Partial<Item>) {
+    setItens((antes) =>
+      antes.map((i) =>
+        i.id === id ? { ...i, ...mudanca, recusa: undefined } : i,
+      ),
+    );
+  }
+
+  function enviar() {
+    const lote = prontos;
+    iniciar(async () => {
+      const resposta = await semCair<{
+        erro?: string;
+        resultados?: ResultadoDaLinha[];
+      }>(() =>
+        adicionarVarias({
+          cargoId,
+          linhas: lote.map((i) =>
+            pareceEmail(i.contato)
+              ? { nome: i.nome, email: chaveDe(i.contato) }
+              : { nome: i.nome, cpf: chaveDe(i.contato) },
+          ),
+        }),
+      );
+      iniciar(() => {
+        const { resultados } = resposta;
+        if (!resultados) {
+          setFalha(resposta.erro);
+          return;
+        }
+        setEntraram(
+          resultados
+            .filter((r) => r.ok)
+            .map((r) => ({
+              id: lote[r.linha].id,
+              nome: lote[r.linha].nome,
+              senha: r.senha,
+            })),
+        );
+        // Só o que não entrou volta: reenviar nunca repete quem já entrou.
+        const fora = new Map(
+          resultados.filter((r) => !r.ok).map((r) => [lote[r.linha].id, r]),
+        );
+        setNaoEntraram(
+          itens
+            .filter((i) => fora.has(i.id))
+            .map((i) => ({ ...i, recusa: fora.get(i.id)?.erro })),
+        );
+        setGuardou(false);
+        setEtapa("resultado");
+      });
+    });
+  }
+
+  function concluir() {
+    setGuardou(true);
+    if (naoEntraram.length > 0) {
+      setEntraram([]);
+      revisar(naoEntraram);
+      return;
+    }
+    recado(plural(entraram.length, "pessoa adicionada", "pessoas adicionadas"));
+    // replace: toma o lugar da entrada que segurava o Voltar.
+    router.replace("/pessoas");
+  }
+
+  if (etapa === "resultado") {
+    const total = plural(
+      entraram.length,
+      "pessoa adicionada",
+      "pessoas adicionadas",
+    );
+    const convites = entraram.length - senhas.length;
+    return (
+      <div className="grid grid-cols-1 gap-6">
+        <motion.span
+          initial={{ scale: 0.6, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ duration: 0.25 }}
+          className="flex size-12 items-center justify-center rounded-full bg-ok-suave text-ok"
+        >
+          <Check className="size-6" aria-hidden="true" />
+        </motion.span>
+        <CabecalhoDaPagina
+          titulo={
+            naoEntraram.length > 0
+              ? `${total}, ${plural(naoEntraram.length, "não entrou", "não entraram")}`
+              : total
+          }
+          texto={`${plural(convites, "convite criado", "convites criados")} e ${plural(senhas.length, "acesso", "acessos")} com senha provisória.`}
+        />
+        {senhas.length > 0 && (
+          <>
+            <p className="flex items-start gap-2 text-corpo text-atencao">
+              <TriangleAlert
+                className="mt-0.5 size-5 shrink-0"
+                aria-hidden="true"
+              />
+              As senhas só aparecem agora. Imprima antes de sair.
+            </p>
+            <div className={PAINEL}>
+              <table className="w-full table-fixed text-left text-corpo">
+                <thead>
+                  <tr className="border-b border-linha">
+                    <th className="py-2 pr-4 font-medium">Nome</th>
+                    <th className="py-2 font-medium">Senha provisória</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {senhas.map((s) => (
+                    <tr
+                      key={s.senha}
+                      className="border-b border-linha last:border-b-0"
+                    >
+                      <td className="py-3 pr-4 wrap-anywhere">{s.nome}</td>
+                      <td
+                        data-senha
+                        className="select-all py-3 font-mono wrap-anywhere"
+                      >
+                        {s.senha}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <FolhaDeSenhas senhas={senhas} />
+          </>
+        )}
+        {naoEntraram.length > 0 && (
+          <ul className="grid grid-cols-1 gap-1 text-corpo wrap-anywhere">
+            {naoEntraram.map((i) => (
+              <li key={i.id}>
+                <span className="font-semibold">{i.nome}:</span> {i.recusa}
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="grid grid-cols-1 gap-3 md:flex">
+          {senhas.length > 0 && (
+            <Botao tamanho="grande" onClick={() => window.print()}>
+              <Printer className="size-5 shrink-0" aria-hidden="true" />
+              Imprimir senhas
+            </Botao>
+          )}
+          <Botao
+            variante={senhas.length > 0 ? "secundario" : "primario"}
+            tamanho="grande"
+            onClick={concluir}
+          >
+            {senhas.length > 0
+              ? "Já guardei as senhas"
+              : naoEntraram.length > 0
+                ? "Corrigir quem não entrou"
+                : "Ver pessoas"}
+          </Botao>
+        </div>
+      </div>
+    );
+  }
+
+  const { ruins, boas } = separar(
+    itens,
+    itens.map((_, i) => erroDe(i)),
+    comProblema,
+  );
+
+  return (
+    <div className="grid grid-cols-1 gap-6">
+      <CabecalhoDaPagina
+        titulo="Adicionar várias pessoas"
+        texto={
+          etapa === "colar"
+            ? "Cole a lista de uma planilha ou escreva uma pessoa por linha: nome e, depois, CPF ou e-mail."
+            : `${plural(prontos.length, "pronta", "prontas")}, ${itens.length - prontos.length} com problema.`
+        }
+        voltar={{ href: "/pessoas", rotulo: "Pessoas" }}
+      />
+
+      {etapa === "colar" ? (
+        <form
+          noValidate
+          className="grid max-w-formulario grid-cols-1 gap-5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            conferir();
+          }}
+        >
+          <AreaDeTexto
+            rotulo="Lista de pessoas"
+            ajuda="Exemplo: Carlos Nogueira; carlos@exemplo.com"
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            erro={erros.lista}
+            spellCheck={false}
+          />
+          {cargos.length > 0 && (
+            <Selecao
+              rotulo="Cargo de todas"
+              value={cargoId}
+              onChange={(e) => setCargoId(e.target.value)}
+              erro={erros.cargo}
+            >
+              <option value="" disabled>
+                Escolha um cargo
+              </option>
+              {cargos.map((c) => (
+                <option key={c.id} value={c.id} disabled={!c.posso}>
+                  {c.nome}
+                  {!c.posso && " (tem permissões que você não tem)"}
+                </option>
+              ))}
+            </Selecao>
+          )}
+          <Botao
+            type="submit"
+            tamanho="grande"
+            className="md:justify-self-start"
+          >
+            Conferir lista
+          </Botao>
+        </form>
+      ) : (
+        <>
+          <AvisoDeErro mensagem={falha} />
+          {ruins.length > 0 && (
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-grade">
+              {ruins.map((item) => {
+                const erro = erroDe(itens.indexOf(item));
+                return (
+                  <li
+                    key={item.id}
+                    className={`${PAINEL} grid grid-cols-1 content-start gap-4`}
+                  >
+                    <Campo
+                      rotulo="Nome"
+                      name="nome"
+                      autoComplete="off"
+                      value={item.nome}
+                      onChange={(e) => mudar(item.id, { nome: e.target.value })}
+                    />
+                    <Campo
+                      rotulo="CPF ou e-mail"
+                      name="contato"
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      value={item.contato}
+                      onChange={(e) =>
+                        mudar(item.id, {
+                          contato: e.target.value,
+                          semCpf: false,
+                        })
+                      }
+                    />
+                    <p
+                      className={`text-corpo ${erro ? "text-critico" : "text-ok"}`}
+                    >
+                      {erro ?? "Pronta."}
+                    </p>
+                    <Botao
+                      variante="secundario"
+                      className="justify-self-start"
+                      onClick={() =>
+                        setItens((antes) =>
+                          antes.filter((i) => i.id !== item.id),
+                        )
+                      }
+                    >
+                      Tirar da lista
+                    </Botao>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {boas.length > 0 && (
+            <div className="@container rounded-cartao border border-linha bg-painel shadow-cartao">
+              <table className="w-full table-fixed text-left text-corpo @max-3xl:block">
+                <thead className="@max-3xl:sr-only">
+                  <tr className="border-b border-linha">
+                    <th className="px-4 py-3 font-medium">Nome</th>
+                    <th className="px-4 py-3 font-medium">CPF ou e-mail</th>
+                    <th className="px-4 py-3 font-medium">Como entra</th>
+                  </tr>
+                </thead>
+                <tbody className="@max-3xl:block">
+                  {boas.map((item) => (
+                    <tr
+                      key={item.id}
+                      className="border-b border-linha last:border-b-0 @max-3xl:block @max-3xl:p-cartao"
+                    >
+                      <td className="font-semibold wrap-anywhere @max-3xl:block @3xl:px-4 @3xl:py-3">
+                        {item.nome}
+                      </td>
+                      <td className="tabular-nums wrap-anywhere @max-3xl:block @3xl:px-4 @3xl:py-3">
+                        {pareceEmail(item.contato)
+                          ? item.contato
+                          : mascararCpf(item.contato)}
+                      </td>
+                      <td className="text-texto-suave @max-3xl:block @3xl:px-4 @3xl:py-3">
+                        {pareceEmail(item.contato)
+                          ? "Vai receber convite"
+                          : "Vai ter senha provisória"}
+                        {item.semCpf && ". O CPF não será guardado."}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <div className="grid grid-cols-1 gap-3 md:flex">
+            {prontos.length > 0 && (
+              <Botao tamanho="grande" carregando={enviando} onClick={enviar}>
+                Adicionar {plural(prontos.length, "pessoa", "pessoas")}
+              </Botao>
+            )}
+            <Botao
+              variante="secundario"
+              tamanho="grande"
+              disabled={enviando}
+              onClick={() => {
+                // Reler o texto original perderia as correções e traria de
+                // volta quem já entrou.
+                setTexto(escreverLista(itens));
+                setEtapa("colar");
+              }}
+            >
+              Voltar
+            </Botao>
+            {prontos.length === 0 && (
+              <Link
+                href="/pessoas"
+                className={classesDoBotao({
+                  variante: "discreto",
+                  tamanho: "grande",
+                })}
+              >
+                Cancelar
+              </Link>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

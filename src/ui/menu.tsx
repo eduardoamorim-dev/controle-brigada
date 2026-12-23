@@ -46,7 +46,7 @@ export function ItemDoMenu({
   return (
     <DropdownMenu.Item
       className={cn(
-        "flex min-h-controle select-none items-center gap-2 rounded-controle px-3 py-2 text-apoio",
+        "flex min-h-controle select-none items-center gap-2 rounded-controle px-3 py-2 text-corpo",
         "data-[highlighted]:bg-fundo-recuo",
         className,
       )}

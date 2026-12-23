@@ -64,7 +64,7 @@ export async function apagarEmpresas(ids: string[]): Promise<void> {
 
 async function apagarEmpresasCom(c: PoolClient, ids: string[]) {
   // A atribuição sai antes: cargo em uso não pode ser apagado (RESTRICT).
-  for (const tabela of ["auditoria", "atribuicao_cargo"]) {
+  for (const tabela of ["auditoria", "atribuicao_cargo", "convite"]) {
     await c.query(`delete from ${tabela} where organizacao_id = any($1)`, [
       ids,
     ]);

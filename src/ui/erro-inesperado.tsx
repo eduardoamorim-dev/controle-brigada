@@ -25,7 +25,9 @@ export function ErroInesperado({ error, retry }: PropsDeErro) {
         titulo="Algo deu errado"
         texto="Não conseguimos abrir esta tela. Tente de novo em instantes."
       >
-        <Botao onClick={() => retry()}>Tentar de novo</Botao>
+        <Botao tamanho="grande" onClick={() => retry()}>
+          Tentar de novo
+        </Botao>
         {codigo && (
           <p className="basis-full font-mono text-legenda text-texto-suave wrap-anywhere">
             Código do erro: {codigo}

@@ -1,0 +1,1 @@
+ALTER TABLE "membro" ADD COLUMN "situacao_anterior" text;

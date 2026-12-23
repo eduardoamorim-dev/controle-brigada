@@ -87,13 +87,31 @@ export const membro = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     matricula: text("matricula"),
-    ativo: boolean("ativo").notNull().default(true),
+    // "convidado": cadastrado pela empresa, ainda sem o primeiro acesso.
+    // Só "ativo" dá acesso.
+    situacao: text("situacao", { enum: ["convidado", "ativo", "suspenso"] })
+      .notNull()
+      .default("ativo"),
+    // Só em suspenso: para onde voltar. Quem nunca entrou volta a "convidado".
+    situacaoAnterior: text("situacao_anterior", {
+      enum: ["convidado", "ativo"],
+    }),
+    // Nome digitado pela empresa. Sem ele, vale o nome da conta.
+    nome: text("nome"),
     criadoEm,
   },
   (t) => [
     uniqueIndex("membro_org_usuario_uq").on(t.organizacaoId, t.usuarioId),
     index("membro_usuario_idx").on(t.usuarioId),
     unique("membro_org_id_uq").on(t.organizacaoId, t.id),
+    check(
+      "membro_situacao_ck",
+      sql`${t.situacao} IN ('convidado', 'ativo', 'suspenso')`,
+    ),
+    check(
+      "membro_situacao_anterior_ck",
+      sql`${t.situacaoAnterior} IN ('convidado', 'ativo')`,
+    ),
   ],
 );
 
@@ -232,5 +250,38 @@ export const permissaoAvulsa = pgTable(
       "permissao_avulsa_alcance_ck",
       sql`${t.edificacaoId} IS NULL OR ${t.unidadeId} IS NOT NULL`,
     ),
+  ],
+);
+
+// Convite por e-mail ainda não aceito. Aceitar ou cancelar apaga a linha (o
+// histórico fica na auditoria), então o link só funciona uma vez.
+export const convite = pgTable(
+  "convite",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizacaoId: uuid("organizacao_id")
+      .notNull()
+      .references(() => organizacao.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    nome: text("nome").notNull(),
+    // Cargo que a pessoa recebe ao aceitar, na empresa inteira.
+    cargoId: uuid("cargo_id"),
+    // Só o resumo do token: o token existe apenas no e-mail enviado.
+    tokenHash: text("token_hash").notNull().unique(),
+    expiraEm: timestamp("expira_em", { withTimezone: true }).notNull(),
+    // O provedor recusou o último e-mail: a tela oferece reenviar.
+    envioFalhou: boolean("envio_falhou").notNull().default(false),
+    criadoPor: text("criado_por").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    criadoEm,
+  },
+  (t) => [
+    uniqueIndex("convite_org_email_uq").on(t.organizacaoId, t.email),
+    foreignKey({
+      name: "convite_cargo_fk",
+      columns: [t.organizacaoId, t.cargoId],
+      foreignColumns: [cargo.organizacaoId, cargo.id],
+    }).onDelete("restrict"),
   ],
 );

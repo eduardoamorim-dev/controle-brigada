@@ -16,7 +16,7 @@ export function BarraDoTopo({
         titulo={
           <div className="flex items-center gap-2">
             <Simbolo tamanho="medio" className="max-[20rem]:hidden" />
-            <p className="min-w-0 text-apoio font-semibold wrap-anywhere">
+            <p className="min-w-0 text-corpo font-semibold wrap-anywhere">
               {conta.empresa}
             </p>
           </div>
@@ -25,7 +25,7 @@ export function BarraDoTopo({
         {(fechar) => <Navegacao itens={itens} aoEscolher={fechar} />}
       </Gaveta>
       {/* Com a letra gigante não há espaço ao lado: o nome desce, inteiro. */}
-      <p className="line-clamp-3 min-w-0 flex-1 text-apoio font-semibold wrap-anywhere max-[20rem]:order-last max-[20rem]:line-clamp-none max-[20rem]:basis-full">
+      <p className="line-clamp-3 min-w-0 flex-1 text-corpo font-semibold wrap-anywhere max-[20rem]:order-last max-[20rem]:line-clamp-none max-[20rem]:basis-full">
         {conta.empresa}
       </p>
       <div className="ml-auto">

@@ -39,14 +39,8 @@ export const auth = betterAuth({
     // Ninguém entra antes de confirmar o e-mail, e o cadastro não abre sessão.
     // O link não é o da biblioteca (um JWT que vale várias vezes): é o nosso,
     // de uso único, em confirmacao.ts.
-    // PENDÊNCIA: conta só com CPF (brigadista sem e-mail) usaria um endereço
-    // interno, que ninguém consegue confirmar, e não entraria. Decidir antes do
-    // cadastro de brigadistas. Não marque endereço interno como confirmado sem
-    // essa decisão. trocarSenha e redefinicao.ts também contam com isso: endereço
-    // interno nunca é confirmado, e por isso não recebe aviso nem link.
-    // PENDÊNCIA, junto da de cima e antes do cadastro de brigadistas: o tipo da
-    // conta (e-mail ou CPF) precisa de coluna própria com CHECK. Hoje ele é
-    // deduzido de username + emailVerified (redefinicao.ts).
+    // Conta só com CPF (tipoConta "cpf") tem e-mail interno nunca confirmado.
+    // Ela não passa pela entrada da biblioteca: ver conta-cpf.ts e acoes.ts.
     requireEmailVerification: true,
     autoSignIn: false,
   },
@@ -54,6 +48,7 @@ export const auth = betterAuth({
   user: {
     additionalFields: {
       // input: false = não pode ser definido por quem está se cadastrando.
+      tipoConta: { type: "string", defaultValue: "email", input: false },
       trocarSenha: { type: "boolean", defaultValue: false, input: false },
       superAdmin: { type: "boolean", defaultValue: false, input: false },
     },

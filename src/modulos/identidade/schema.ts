@@ -1,5 +1,7 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
   integer,
   pgTable,
@@ -12,26 +14,47 @@ import {
 // Não pertencem a nenhuma empresa: uma pessoa tem uma conta só, mesmo
 // trabalhando em várias empresas.
 
-export const user = pgTable("user", {
-  id: text("id").primaryKey(),
-  name: text("name").notNull(),
-  // Quem entra só por CPF recebe um endereço interno, que nunca recebe e-mail.
-  email: text("email").notNull().unique(),
-  emailVerified: boolean("email_verified").notNull().default(false),
-  image: text("image"),
-  // CPF, só os 11 dígitos. É o "nome de usuário" do login sem e-mail.
-  username: text("username").unique(),
-  // Senha provisória criada pelo chefe: obriga a troca no primeiro acesso.
-  trocarSenha: boolean("trocar_senha").notNull().default(false),
-  // Dono da plataforma. Só se liga por comando no servidor, nunca pela tela.
-  superAdmin: boolean("super_admin").notNull().default(false),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const user = pgTable(
+  "user",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    // Quem entra só por CPF recebe um endereço interno, que nunca recebe e-mail.
+    email: text("email").notNull().unique(),
+    emailVerified: boolean("email_verified").notNull().default(false),
+    image: text("image"),
+    // CPF, só os 11 dígitos. É o "nome de usuário" do login sem e-mail.
+    username: text("username").unique(),
+    // Como a pessoa se identifica: "email" (endereço dela, confirmado por link)
+    // ou "cpf" (cadastrada pelo chefe, com endereço interno nunca confirmado).
+    tipoConta: text("tipo_conta", { enum: ["email", "cpf"] })
+      .notNull()
+      .default("email"),
+    // Senha provisória gerada para o chefe entregar: obriga a troca no primeiro acesso.
+    trocarSenha: boolean("trocar_senha").notNull().default(false),
+    // Passado este instante, a senha provisória não entra mais.
+    senhaProvisoriaAte: timestamp("senha_provisoria_ate", {
+      withTimezone: true,
+    }),
+    // Dono da plataforma. Só se liga por comando no servidor, nunca pela tela.
+    superAdmin: boolean("super_admin").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    check("user_tipo_conta_ck", sql`${t.tipoConta} IN ('email', 'cpf')`),
+    // Conta de CPF nunca tem e-mail confirmado: é o que a mantém fora de todo
+    // envio e de toda recuperação por e-mail.
+    check(
+      "user_conta_cpf_ck",
+      sql`${t.tipoConta} <> 'cpf' OR (${t.username} IS NOT NULL AND ${t.email} LIKE '%@interno.invalid' AND NOT ${t.emailVerified})`,
+    ),
+  ],
+);
 
 export const session = pgTable(
   "session",

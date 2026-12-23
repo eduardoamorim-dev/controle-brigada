@@ -31,7 +31,6 @@ export function FormularioDaEmpresa() {
         autoComplete="organization"
         defaultValue={estado.valores?.empresa}
         erro={estado.campos?.empresa}
-        autoFocus
         required
       />
       <Campo
@@ -43,7 +42,7 @@ export function FormularioDaEmpresa() {
         required
       />
       <BotaoEnviar tamanho="grande" className="mt-1 w-full">
-        Continuar
+        Criar empresa
       </BotaoEnviar>
     </form>
   );

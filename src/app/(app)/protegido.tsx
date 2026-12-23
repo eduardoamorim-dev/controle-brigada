@@ -10,10 +10,12 @@ import { SemAcesso } from "./sem-acesso";
  * Só alcança o que o próprio componente lança, não o que os filhos dele
  * lançam depois. Por isso o `exigir()` fica no corpo do conteúdo da página.
  */
-export function protegido(Conteudo: () => Promise<ReactNode>) {
-  return async function ConteudoProtegido() {
+export function protegido<P extends object>(
+  Conteudo: (props: P) => Promise<ReactNode>,
+) {
+  return async function ConteudoProtegido(props: P) {
     try {
-      return await Conteudo();
+      return await Conteudo(props);
     } catch (erro) {
       // Todo o resto segue: redirect() também funciona lançando erro.
       if (erro instanceof AcessoNegado) return <SemAcesso />;

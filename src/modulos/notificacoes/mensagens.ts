@@ -84,3 +84,18 @@ export function emailDeSenhaTrocada(para: string, url: string): Mensagem {
     rodape: "Se foi você, não precisa fazer nada.",
   });
 }
+
+// Sem o nome da empresa, pela mesma regra do alto do arquivo: ele é digitado
+// por quem convida. A tela do link mostra qual é a empresa.
+export function emailDeConvite(para: string, url: string): Mensagem {
+  return montar({
+    para,
+    assunto: "Convite para o Controle de Brigada",
+    paragrafos: [
+      "Uma empresa convidou você para a equipe dela no Controle de Brigada.",
+      "O link vale por 7 dias e só funciona uma vez.",
+    ],
+    links: [{ texto: "Ver o convite", url }],
+    rodape: "Se não esperava este convite, ignore esta mensagem.",
+  });
+}

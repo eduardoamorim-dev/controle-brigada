@@ -1,11 +1,15 @@
 "use client";
 
-import { LayoutDashboard, ShieldCheck } from "lucide-react";
+import { LayoutDashboard, ShieldCheck, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/ui/cn";
 
-const icones = { painel: LayoutDashboard, cargos: ShieldCheck } as const;
+const icones = {
+  painel: LayoutDashboard,
+  pessoas: Users,
+  cargos: ShieldCheck,
+} as const;
 
 export type ItemDeMenu = {
   href: string;
@@ -37,13 +41,13 @@ export function Navegacao({
             onClick={aoEscolher}
             aria-current={ativo ? "page" : undefined}
             className={cn(
-              "flex min-h-controle items-center gap-2 rounded-controle px-3 py-2 text-apoio transition-colors duration-150",
+              "flex min-h-controle items-center gap-2 rounded-controle px-3 py-2 text-corpo transition-colors duration-150",
               ativo
                 ? "bg-painel font-medium text-texto shadow-[0_0_0_1px_var(--linha)]"
                 : "text-texto-suave hover:bg-linha/50 hover:text-texto",
             )}
           >
-            <Icone className="size-[18px] shrink-0" aria-hidden="true" />
+            <Icone className="size-5 shrink-0" aria-hidden="true" />
             <span className="min-w-0 wrap-anywhere">{rotulo}</span>
           </Link>
         );

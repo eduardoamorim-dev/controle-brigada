@@ -58,7 +58,7 @@ export function FormularioDeCadastro() {
       <BotaoEnviar tamanho="grande" className="mt-1 w-full">
         Criar conta
       </BotaoEnviar>
-      <p className="text-center text-sm text-texto-suave">
+      <p className="text-center text-corpo text-texto-suave">
         Já tem conta?{" "}
         <Link
           href="/entrar"

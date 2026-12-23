@@ -14,7 +14,7 @@ export default function NaoEncontrada() {
         titulo="Página não encontrada"
         texto="O endereço não existe ou mudou de lugar."
       >
-        <Link href="/" className={classesDoBotao()}>
+        <Link href="/" className={classesDoBotao({ tamanho: "grande" })}>
           Ir para o início
         </Link>
       </TelaDeEstado>

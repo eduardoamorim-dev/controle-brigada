@@ -4,9 +4,13 @@ import { and, eq } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { db } from "@/db/cliente";
+import { comContexto, db, type Transacao } from "@/db/cliente";
 import { env } from "@/env";
+import { registrarAuditoria } from "@/modulos/auditoria/registrar";
 import { enviarDepois } from "@/modulos/notificacoes/enviar";
+import * as convites from "@/modulos/organizacoes/convites";
+import { vinculosDe } from "@/modulos/organizacoes/equipe";
+import { membro } from "@/modulos/organizacoes/schema";
 import { criarOrganizacao } from "@/modulos/organizacoes/servico";
 import {
   apagarAparelhos,
@@ -18,6 +22,7 @@ import { auth, TAMANHO_MAXIMO_DA_SENHA, TAMANHO_MINIMO_DA_SENHA } from "./auth";
 import { reenviarSePendente, registrarCadastro } from "./cadastro";
 import { temControle } from "./caracteres";
 import { confirmarPorLink } from "./confirmacao";
+import { contaDeCpf, ehEmailInterno } from "./conta-cpf";
 import { cookieDoAparelho } from "./cookie-do-aparelho";
 import { cookieDoCadastro } from "./cookie-do-cadastro";
 import { cpfValido, limparCpf, pareceEmail } from "./cpf";
@@ -69,7 +74,17 @@ export type EstadoDoFormulario = {
   /** Recado que não é erro. */
   aviso?: string;
   /** Para a tela escolher o que oferecer, sem ler o texto do erro. */
-  motivo?: "link-invalido" | "muitas-tentativas" | "criar-senha";
+  motivo?:
+    | "link-invalido"
+    | "muitas-tentativas"
+    | "criar-senha"
+    // Só no convite.
+    | "entrar"
+    | "outra-conta"
+    | "outra-empresa"
+    | "sem-senha"
+    /** Entrou na conta, mas o aceite falhou. */
+    | "entrou";
 };
 
 function texto(formulario: FormData, nome: string): string {
@@ -176,6 +191,19 @@ export async function entrar(
   _anterior: EstadoDoFormulario,
   formulario: FormData,
 ): Promise<EstadoDoFormulario> {
+  const entrada = await autenticar(formulario);
+  if ("recusa" in entrada) return entrada.recusa;
+  redirect("/painel");
+}
+
+/**
+ * A entrada inteira, sem o redirect: limites, trava da conta e aparelho. É o
+ * único caminho para abrir sessão com senha. Não é exportada: o convite a usa
+ * sem sair da própria tela.
+ */
+async function autenticar(
+  formulario: FormData,
+): Promise<{ usuarioId: string } | { recusa: EstadoDoFormulario }> {
   const identificador = texto(formulario, "identificador");
   const senha = senhaDe(formulario, "senha");
   const valores = { identificador };
@@ -186,7 +214,9 @@ export async function entrar(
   const bruto = formulario.get("identificador");
   const adulterado = typeof bruto === "string" && temControle(bruto.trim());
   if ((!identificador && !adulterado) || !senha) {
-    return { erro: "Informe seu e-mail ou CPF e a senha.", valores };
+    return {
+      recusa: { erro: "Informe seu e-mail ou CPF e a senha.", valores },
+    };
   }
 
   const porEmail = pareceEmail(identificador);
@@ -216,60 +246,90 @@ export async function entrar(
       : [origem];
   const tentativa = await reservarTentativa(...contadores);
   if (!tentativa.liberado) {
-    return { erro: muitasTentativas(tentativa.espera), valores };
+    return { recusa: { erro: muitasTentativas(tentativa.espera), valores } };
   }
   // Senha longa demais nunca é a certa. Recusada antes da biblioteca, com a
   // mesma resposta, exista a conta ou não.
   if (!bemFormado || senha.length > TAMANHO_MAXIMO_DA_SENHA) {
     await confirmarFalha(tentativa.reservas);
-    return { erro: ENTRADA_RECUSADA, valores };
+    return { recusa: { erro: ENTRADA_RECUSADA, valores } };
   }
 
   // Lido ANTES de a senha ser conferida (ver senha-em-vigor.ts).
-  const hashConferido = await hashDoLogin(login, porEmail);
+  let hashConferido = await hashDoLogin(login, porEmail);
+  const deCpf = porEmail ? null : await contaDeCpf(login);
 
   let usuarioId: string;
   let token: string | null;
   try {
     const cabecalhos = await headers();
-    const entrada = porEmail
-      ? await auth.api.signInEmail({
-          body: { email: login, password: senha },
-          headers: cabecalhos,
-        })
-      : await auth.api.signInUsername({
-          body: { username: login, password: senha },
-          headers: cabecalhos,
-        });
-    usuarioId = entrada.user.id;
-    token = entrada.token;
+    if (deCpf) {
+      // A biblioteca recusa e-mail não confirmado, e o desta conta nunca é.
+      hashConferido = deCpf.hash;
+      const { password } = await auth.$context;
+      const confere = await password.verify({
+        hash: deCpf.hash,
+        password: senha,
+      });
+      // Senha provisória vencida: a mesma frase de senha errada.
+      if (!confere || deCpf.vencida) {
+        await confirmarFalha(tentativa.reservas);
+        return { recusa: { erro: ENTRADA_RECUSADA, valores } };
+      }
+      const aberta = await auth.api.abrirSessaoConfirmada({
+        body: { usuarioId: deCpf.id },
+        headers: cabecalhos,
+      });
+      usuarioId = deCpf.id;
+      token = aberta.token;
+    } else {
+      const entrada = porEmail
+        ? await auth.api.signInEmail({
+            body: { email: login, password: senha },
+            headers: cabecalhos,
+          })
+        : await auth.api.signInUsername({
+            body: { username: login, password: senha },
+            headers: cabecalhos,
+          });
+      usuarioId = entrada.user.id;
+      token = entrada.token;
+    }
   } catch (erro) {
     const codigo = codigoDaRecusa(erro);
     if (codigo && SENHA_ERRADA.has(codigo)) {
       await confirmarFalha(tentativa.reservas);
-      return { erro: ENTRADA_RECUSADA, valores };
+      return { recusa: { erro: ENTRADA_RECUSADA, valores } };
     }
     await naoContar(tentativa.reservas);
     if (!codigo) throw erro;
     console.error(`[entrar] falha na autenticação (${codigo})`);
-    return { erro: "Não foi possível entrar agora. Tente de novo.", valores };
+    return {
+      recusa: {
+        erro: "Não foi possível entrar agora. Tente de novo.",
+        valores,
+      },
+    };
   }
 
   if (!(await sessaoContinua(usuarioId, token, hashConferido, tokens))) {
     await confirmarFalha(tentativa.reservas);
-    return { erro: ENTRADA_RECUSADA, valores };
+    return { recusa: { erro: ENTRADA_RECUSADA, valores } };
   }
 
   await limparTentativas(conta);
   await devolverTentativas(
     tentativa.reservas.filter((r) => r.contador.chave === origem.chave),
   );
-  redirect("/painel");
+  return { usuarioId };
 }
 
 const esquemaDeCadastro = z.object({
   nome: z.string().min(2, "Informe seu nome.").max(120),
-  email: z.email("Informe um e-mail válido.").max(254),
+  email: z
+    .email("Informe um e-mail válido.")
+    .max(254)
+    .refine((v) => !ehEmailInterno(v), "Informe um e-mail válido."),
   senha: z
     .string()
     .min(
@@ -561,6 +621,36 @@ export async function criarEmpresa(
   redirect("/painel");
 }
 
+/**
+ * Quem foi cadastrado por CPF passa a ser membro ativo ao criar a própria
+ * senha. Cada vínculo é gravado com a empresa dele no contexto.
+ */
+async function ativarNoPrimeiroAcesso(tx: Transacao, usuarioId: string) {
+  const ip = await ipDaRequisicao();
+  const vinculos = await vinculosDe(tx, usuarioId, { usuarioId });
+  for (const { id, organizacaoId, situacao } of vinculos) {
+    if (situacao !== "convidado") continue;
+    await comContexto(
+      { usuarioId, organizacaoId },
+      async (interna) => {
+        await interna
+          .update(membro)
+          .set({ situacao: "ativo" })
+          .where(eq(membro.id, id));
+        await registrarAuditoria(interna, {
+          organizacaoId,
+          atorUsuarioId: usuarioId,
+          acao: "pessoa.primeiro_acesso",
+          alvoTipo: "membro",
+          alvoId: id,
+          ip,
+        });
+      },
+      tx,
+    );
+  }
+}
+
 const esquemaDeTroca = z
   .object({
     atual: z.string().min(1, "Informe a senha atual."),
@@ -612,9 +702,16 @@ export async function trocarSenha(
     // Conferir e gravar sob a trava da conta: uma redefinição que termine no
     // meio não é desfeita por quem só sabia a senha antiga.
     resultado = await db.transaction(async (tx) => {
-      await travarConta(tx, usuarioId);
+      const conta = await travarConta(tx, usuarioId);
       const viva = await tx.$count(session, eq(session.id, sessao.session.id));
       if (!viva) return "sem-sessao";
+      // A provisória venceu com a sessão aberta: não serve mais nem para
+      // trocar. A sessão acaba aqui.
+      const ate = conta?.senhaProvisoriaAte;
+      if (conta?.trocarSenha && ate && ate.getTime() <= Date.now()) {
+        await tx.delete(session).where(eq(session.userId, usuarioId));
+        return "sem-sessao";
+      }
       const hash = await hashDaConta(tx, usuarioId);
       const confere =
         hash !== null &&
@@ -635,8 +732,9 @@ export async function trocarSenha(
       await apagarAparelhos(usuarioId, tx);
       await tx
         .update(user)
-        .set({ trocarSenha: false })
+        .set({ trocarSenha: false, senhaProvisoriaAte: null })
         .where(eq(user.id, usuarioId));
+      await ativarNoPrimeiroAcesso(tx, usuarioId);
       // Um link de senha pedido antes não vale sobre a senha nova.
       await tx
         .delete(redefinicaoSenha)
@@ -659,10 +757,17 @@ export async function trocarSenha(
   // entrada.
   let token: string | null = null;
   try {
-    const entrada = await auth.api.signInEmail({
-      body: { email, password: lido.data.nova },
-      headers: await headers(),
-    });
+    const cabecalhos = await headers();
+    const entrada =
+      sessao.user.tipoConta === "cpf"
+        ? await auth.api.abrirSessaoConfirmada({
+            body: { usuarioId },
+            headers: cabecalhos,
+          })
+        : await auth.api.signInEmail({
+            body: { email, password: lido.data.nova },
+            headers: cabecalhos,
+          });
     token = entrada.token;
   } catch (erro) {
     const codigo = codigoDaRecusa(erro);
@@ -676,6 +781,160 @@ export async function trocarSenha(
     redirect("/entrar?aviso=senha-alterada");
   }
   redirect("/painel");
+}
+
+/** Para a tela do convite saber o que mostrar. Não gasta o link. */
+export async function verConvite(token: string): Promise<
+  | {
+      empresa: string;
+      email: string;
+      nome: string;
+      modo:
+        | "criar-conta"
+        | "entrar"
+        | "aceitar"
+        | "outra-conta"
+        | "outra-empresa";
+      /** Só em "outra-conta". Null é conta de CPF, sem e-mail para mostrar. */
+      contaEmUso?: string | null;
+    }
+  | EstadoDoFormulario
+> {
+  const sessao = await obterSessao();
+  const convite =
+    typeof token === "string"
+      ? await convites.lerConvite(token, sessao?.user.id)
+      : null;
+  if (!convite) return { erro: LINK_INVALIDO, motivo: "link-invalido" };
+  const { temConta, emOutraEmpresa, ...dados } = convite;
+  if (!sessao) return { ...dados, modo: temConta ? "entrar" : "criar-conta" };
+  if (sessao.user.email !== convite.email) {
+    const { tipoConta, email } = sessao.user;
+    const contaEmUso = tipoConta === "cpf" ? null : email;
+    return { ...dados, modo: "outra-conta", contaEmUso };
+  }
+  return { ...dados, modo: emOutraEmpresa ? "outra-empresa" : "aceitar" };
+}
+
+const RECADO_DO_ACEITE = {
+  entrar: "Este e-mail já tem conta. Entre com ela e abra o link de novo.",
+  "outra-conta":
+    "O convite é para outro e-mail. Saia desta conta e abra o link de novo.",
+  "sem-senha": "Informe o seu nome e crie uma senha.",
+  "outra-empresa":
+    "Você já faz parte de outra empresa. Por enquanto, cada conta participa de uma só.",
+} as const;
+
+/** Campos: `token` e, para quem ainda não tem conta, `nome` e `senha`. */
+export async function aceitarConvite(
+  _anterior: EstadoDoFormulario,
+  formulario: FormData,
+): Promise<EstadoDoFormulario> {
+  const token = texto(formulario, "token");
+  const invalido = { erro: LINK_INVALIDO, motivo: "link-invalido" } as const;
+  const convite = await convites.lerConvite(token);
+  if (!convite) return invalido;
+
+  const sessao = await obterSessao();
+  let nome: string | undefined;
+  let hashDaSenha: string | undefined;
+  if (!sessao && !convite.temConta) {
+    const valores = { nome: texto(formulario, "nome") };
+    const lido = esquemaDeCadastro
+      .pick({ nome: true, senha: true })
+      .safeParse({ ...valores, senha: senhaDe(formulario, "senha") });
+    if (!lido.success) return { campos: errosPorCampo(lido.error), valores };
+    const tentativa = await reservarTentativa(contadorDaNovaSenha(token));
+    if (!tentativa.liberado) {
+      return { erro: muitasTentativas(tentativa.espera), valores };
+    }
+    nome = lido.data.nome;
+    hashDaSenha = await (await auth.$context).password.hash(lido.data.senha);
+  }
+
+  const aceite = await convites.aceitarConvite({
+    token,
+    logadoComo: sessao?.user.id,
+    nome,
+    hashDaSenha,
+    ip: await ipDaRequisicao(),
+  });
+  if (!aceite) return invalido;
+  if (aceite.resultado !== "aceito") {
+    const motivo = aceite.resultado;
+    return { erro: RECADO_DO_ACEITE[motivo], motivo };
+  }
+
+  if (!sessao) {
+    await limparTentativas(contadorDaConta(convite.email));
+    // O link já foi gasto: se a sessão não abrir, a pessoa entra com a senha.
+    try {
+      await auth.api.abrirSessaoConfirmada({
+        body: { usuarioId: aceite.usuarioId },
+        headers: await headers(),
+      });
+    } catch (erro) {
+      const tipo = erro instanceof Error ? erro.name : "desconhecido";
+      console.error(`[convite] não foi possível abrir a sessão (${tipo})`);
+      redirect("/entrar?aviso=convite-aceito");
+    }
+    await lembrar(aceite.usuarioId, await tokensDoAparelho());
+  }
+  redirect("/painel");
+}
+
+/**
+ * Campos: `token` e `senha`. Entra na conta do e-mail convidado e aceita, sem
+ * tirar a pessoa da tela. O e-mail vem do convite, nunca do navegador.
+ */
+export async function entrarEAceitarConvite(
+  _anterior: EstadoDoFormulario,
+  formulario: FormData,
+): Promise<EstadoDoFormulario> {
+  const token = texto(formulario, "token");
+  const invalido = { erro: LINK_INVALIDO, motivo: "link-invalido" } as const;
+  const convite = await convites.lerConvite(token);
+  if (!convite) return invalido;
+  // Já há alguém neste navegador: não se troca de conta por baixo.
+  if (await obterSessao()) {
+    const motivo = "outra-conta";
+    return { erro: RECADO_DO_ACEITE[motivo], motivo };
+  }
+
+  const dados = new FormData();
+  dados.set("identificador", convite.email);
+  dados.set("senha", senhaDe(formulario, "senha"));
+  const entrada = await autenticar(dados);
+  // Sem `valores`: a tela não tem campo de e-mail para preencher.
+  if ("recusa" in entrada) return { erro: entrada.recusa.erro };
+
+  let aceite: convites.Aceite | null;
+  try {
+    aceite = await convites.aceitarConvite({
+      token,
+      logadoComo: entrada.usuarioId,
+      ip: await ipDaRequisicao(),
+    });
+  } catch (erro) {
+    // A sessão já abriu: lançar esconderia isso da tela.
+    const tipo = erro instanceof Error ? erro.name : "desconhecido";
+    console.error(`[convite] entrou, mas não aceitou (${tipo})`);
+    return {
+      erro: "Você já entrou. Falta aceitar o convite.",
+      motivo: "entrou",
+    };
+  }
+  if (!aceite) return invalido;
+  if (aceite.resultado !== "aceito") {
+    const motivo = aceite.resultado;
+    return { erro: RECADO_DO_ACEITE[motivo], motivo };
+  }
+  redirect("/painel");
+}
+
+/** Como `sair`, para a tela do convite, que não pode perder o token. */
+export async function sairSemRedirecionar(): Promise<void> {
+  await auth.api.signOut({ headers: await headers() });
 }
 
 export async function sair(): Promise<void> {

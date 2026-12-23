@@ -23,16 +23,16 @@ function mensagemDaFalha(erro: unknown) {
  * token, que só existe na memória, ou do que a pessoa digitou. Aqui a falha
  * vira uma mensagem.
  */
-export async function semCair(
-  acao: () => Promise<EstadoDoFormulario>,
+export async function semCair<E extends EstadoDoFormulario>(
+  acao: () => Promise<E>,
   valores?: EstadoDoFormulario["valores"],
-): Promise<EstadoDoFormulario> {
+): Promise<E> {
   try {
     return await acao();
   } catch (erro) {
     // O redirect do sucesso também chega como erro: esse segue adiante.
     unstable_rethrow(erro);
-    return { erro: mensagemDaFalha(erro), valores };
+    return { erro: mensagemDaFalha(erro), valores } as E;
   }
 }
 

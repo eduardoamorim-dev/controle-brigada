@@ -24,8 +24,8 @@ export function AlternarTema({ className }: { className?: string }) {
       title="Alternar tema"
       className={className}
     >
-      <Moon className="size-[18px] dark:hidden" aria-hidden="true" />
-      <Sun className="hidden size-[18px] dark:block" aria-hidden="true" />
+      <Moon className="size-5 dark:hidden" aria-hidden="true" />
+      <Sun className="hidden size-5 dark:block" aria-hidden="true" />
     </BotaoIcone>
   );
 }

@@ -1,0 +1,1 @@
+ALTER TABLE "membro" ADD CONSTRAINT "membro_situacao_anterior_ck" CHECK ("membro"."situacao_anterior" IN ('convidado', 'ativo'));

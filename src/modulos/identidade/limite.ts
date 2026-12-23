@@ -62,6 +62,18 @@ export const REGRAS = {
   novaSenha: { tipo: "janela", limite: 5, janelaS: 15 * 60 },
   // Quem pegou uma sessão aberta não adivinha a senha atual à vontade.
   trocaDeSenha: { tipo: "crescente", limite: 5, esquecerS: 60 * 60 },
+  // Acessos por CPF criados (e senhas geradas) por uma empresa, por dia.
+  // Também limita quem tenta descobrir quais CPFs têm conta.
+  acessosDaEmpresa: { tipo: "janela", limite: 200, janelaS: 24 * 60 * 60 },
+  // O mesmo, por quem faz e de onde: criar empresa é de graça.
+  acessosDoUsuario: { tipo: "janela", limite: 100, janelaS: 24 * 60 * 60 },
+  acessosDoIp: { tipo: "janela", limite: 150, janelaS: 24 * 60 * 60 },
+  // Recusas de CPF que já tem conta: é o que alguém testaria em massa.
+  recusasDoUsuario: { tipo: "janela", limite: 5, janelaS: 24 * 60 * 60 },
+  recusasDoIp: { tipo: "janela", limite: 10, janelaS: 24 * 60 * 60 },
+  recusasDaEmpresa: { tipo: "janela", limite: 10, janelaS: 24 * 60 * 60 },
+  // Convites por e-mail de uma empresa, por dia.
+  convitesDaEmpresa: { tipo: "janela", limite: 100, janelaS: 24 * 60 * 60 },
 } as const satisfies Record<string, Regra>;
 
 function resumo(valor: string): string {
@@ -134,6 +146,48 @@ export function contadorDoAparelho(aparelhoId: string): Contador {
 // próprias tentativas sem impedir o dono de trocar a senha na dele.
 export function contadorDaTrocaDeSenha(sessaoId: string): Contador {
   return { chave: `senha:${resumo(sessaoId)}`, regra: REGRAS.trocaDeSenha };
+}
+
+type Quem = { organizacaoId: string; usuarioId: string; ip: string };
+
+/** Acessos por CPF criados e senhas geradas: empresa, pessoa e origem. */
+export function contadoresDosAcessos(quem: Quem): Contador[] {
+  return [
+    {
+      chave: `acessos:${resumo(quem.organizacaoId)}`,
+      regra: REGRAS.acessosDaEmpresa,
+    },
+    {
+      chave: `acessos-de:${resumo(quem.usuarioId)}`,
+      regra: REGRAS.acessosDoUsuario,
+    },
+    {
+      chave: `acessos-ip:${resumo(prefixoDoIp(quem.ip))}`,
+      regra: REGRAS.acessosDoIp,
+    },
+  ];
+}
+
+export function contadoresDasRecusasDeCpf(quem: Quem): Contador[] {
+  return [
+    {
+      chave: `recusas:${resumo(quem.organizacaoId)}`,
+      regra: REGRAS.recusasDaEmpresa,
+    },
+    {
+      chave: `recusas-de:${resumo(quem.usuarioId)}`,
+      regra: REGRAS.recusasDoUsuario,
+    },
+    {
+      chave: `recusas-ip:${resumo(prefixoDoIp(quem.ip))}`,
+      regra: REGRAS.recusasDoIp,
+    },
+  ];
+}
+
+export function contadorDosConvitesDaEmpresa(organizacaoId: string): Contador {
+  const chave = `convites:${resumo(organizacaoId)}`;
+  return { chave, regra: REGRAS.convitesDaEmpresa };
 }
 
 /** Comprovante de uma tentativa contada, para poder devolvê-la. */

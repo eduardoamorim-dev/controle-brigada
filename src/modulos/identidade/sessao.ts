@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { db } from "@/db/cliente";
 import { env } from "@/env";
+import { acessoSuspenso } from "@/modulos/organizacoes/acesso-suspenso";
 import {
   type ContextoDaEmpresa,
   carregarContextoDaEmpresa,
@@ -34,11 +35,22 @@ export const obterSessao = cache(async () => {
   const sessao = await auth.api.getSession({ headers: await headers() });
   // E-mail não confirmado não vale como identidade, mesmo que exista uma
   // sessão antiga. Aqui, para todas as telas e ações concordarem.
-  if (!sessao?.user.emailVerified) return null;
+  // A conta de CPF não tem e-mail: quem a identifica é o CPF e a senha.
+  if (!sessao) return null;
+  if (!sessao.user.emailVerified && sessao.user.tipoConta !== "cpf") {
+    return null;
+  }
 
   // Prazo máximo, mesmo com uso: a sessão sai do banco.
   const { createdAt, id } = sessao.session;
   if (passouDoPrazo(createdAt, Boolean(sessao.user.superAdmin))) {
+    await db.delete(session).where(eq(session.id, id));
+    return null;
+  }
+
+  // A suspensão já apaga as sessões. Isto cobre a que tiver sido aberta por
+  // outro caminho (link de confirmação, convite).
+  if (await acessoSuspenso(sessao.user.id)) {
     await db.delete(session).where(eq(session.id, id));
     return null;
   }
@@ -62,7 +74,8 @@ export const exigirUsuario = cache(async (): Promise<UsuarioAtual> => {
   return {
     id: sessao.user.id,
     nome: sessao.user.name,
-    email: sessao.user.email,
+    // O endereço interno da conta de CPF não é coisa para mostrar.
+    email: sessao.user.tipoConta === "cpf" ? "" : sessao.user.email,
   };
 });
 

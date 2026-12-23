@@ -49,9 +49,7 @@ export default function LayoutDeAcesso({ children }: { children: ReactNode }) {
                 </span>
                 <div>
                   <p className="font-medium">{titulo}</p>
-                  <p className="mt-1 text-sm leading-relaxed text-texto-suave">
-                    {texto}
-                  </p>
+                  <p className="mt-1 text-corpo text-texto-suave">{texto}</p>
                 </div>
               </li>
             ))}

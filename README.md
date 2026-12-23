@@ -68,6 +68,7 @@ Com a chave preenchida, o `pnpm dev` envia e-mails de verdade.
 | `pnpm db:migrar` | Aplica as migrações |
 | `pnpm link:confirmacao <e-mail>` | Só em desenvolvimento: imprime o link de confirmação de um cadastro |
 | `pnpm link:senha <e-mail>` | Só em desenvolvimento: imprime o link de criar uma senha nova |
+| `pnpm link:convite <e-mail>` | Só em desenvolvimento: imprime um link novo de um convite pendente |
 | `pnpm superadmin:senha` | Redefine a senha do super admin, no servidor |
 
 ## Queda do Node no Windows (testes)

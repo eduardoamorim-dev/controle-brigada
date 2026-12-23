@@ -2,6 +2,7 @@ import { type ReactNode, Suspense } from "react";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
 import { Simbolo } from "@/ui/marca";
+import { ProvedorDeRecado } from "@/ui/recado";
 import { BarraDoTopo } from "./barra-do-topo";
 import { MenuDaConta } from "./menu-da-conta";
 import { type ItemDeMenu, Navegacao } from "./navegacao";
@@ -16,6 +17,16 @@ async function dadosDoMenu() {
   const itens: ItemDeMenu[] = [
     { href: "/painel", rotulo: "Painel", icone: "painel" },
   ];
+  // O mesmo teste que a consulta da lista faz.
+  if (
+    pode(ator, "brigada.ver") ||
+    pode(ator, "brigada.cadastrar", {}) ||
+    pode(ator, "empresa.convidar", {}) ||
+    pode(ator, "empresa.atribuir", {}) ||
+    pode(ator, "empresa.remover", {})
+  ) {
+    itens.push({ href: "/pessoas", rotulo: "Pessoas", icone: "pessoas" });
+  }
   if (pode(ator, "empresa.cargos", {})) {
     itens.push({
       href: "/empresa/cargos",
@@ -47,10 +58,10 @@ async function Lateral() {
       <div className="flex shrink-0 items-center gap-2 p-3">
         <Simbolo tamanho="medio" />
         <div className="min-w-0">
-          <p className="line-clamp-3 text-apoio font-semibold wrap-anywhere">
+          <p className="line-clamp-3 text-corpo font-semibold wrap-anywhere">
             {conta.empresa}
           </p>
-          <p className="text-legenda text-texto-suave">Controle de Brigada</p>
+          <p className="text-corpo text-texto-suave">Controle de Brigada</p>
         </div>
       </div>
 
@@ -72,7 +83,7 @@ function TopoCarregando() {
       <div className="size-toque shrink-0 lg:size-controle" />
       <div className="h-4 w-32 min-w-0 rounded bg-linha" />
       <div className="ml-auto flex size-toque shrink-0 items-center justify-center">
-        <div className="size-8 rounded-full bg-linha" />
+        <div className="size-9 rounded-full bg-linha" />
       </div>
     </div>
   );
@@ -83,9 +94,13 @@ function LateralCarregando() {
     <div className="animate-pulse p-3" aria-hidden="true">
       <div className="flex items-center gap-2">
         <Simbolo tamanho="medio" className="opacity-40" />
-        <div className="h-4 w-28 rounded bg-linha" />
+        {/* Duas linhas de 24 px, como o cabeçalho de verdade. */}
+        <div className="grid gap-2 py-1">
+          <div className="h-4 w-28 rounded bg-linha" />
+          <div className="h-4 w-36 rounded bg-linha" />
+        </div>
       </div>
-      <div className="mt-6 grid grid-cols-1 gap-1">
+      <div className="mt-3 grid grid-cols-1 gap-1 py-3">
         <div className="min-h-controle rounded-controle bg-linha/70" />
         <div className="min-h-controle rounded-controle bg-linha/40" />
       </div>
@@ -109,7 +124,7 @@ export default function LayoutDoApp({ children }: { children: ReactNode }) {
       </aside>
 
       <main className="min-w-0 px-pagina pt-topo pb-[calc(var(--margem-topo)+env(safe-area-inset-bottom))]">
-        {children}
+        <ProvedorDeRecado>{children}</ProvedorDeRecado>
       </main>
     </div>
   );

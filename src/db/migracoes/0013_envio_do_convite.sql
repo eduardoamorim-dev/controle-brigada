@@ -1,0 +1,1 @@
+ALTER TABLE "convite" ADD COLUMN "envio_falhou" boolean DEFAULT false NOT NULL;

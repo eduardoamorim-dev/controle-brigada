@@ -16,6 +16,7 @@ export const PREFIXO_DOS_COOKIES = "brigada";
 export const RENOVAM_O_APARELHO = [
   "/painel",
   "/empresa",
+  "/pessoas",
   "/comecar",
   "/trocar-senha",
 ];

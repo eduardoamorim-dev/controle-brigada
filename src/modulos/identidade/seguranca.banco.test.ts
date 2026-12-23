@@ -12,6 +12,7 @@ import { aguardarEnvios, enviador } from "@/modulos/notificacoes/enviar";
 import { caixaDeSaida } from "@/modulos/notificacoes/memoria";
 import { criarConta, trocarSenha } from "./acoes";
 import { auth } from "./auth";
+import { emailInterno } from "./conta-cpf";
 import * as limite from "./limite";
 import { contadorDaNovaSenha } from "./limite";
 import { apagarContasNaoConfirmadas } from "./limpeza";
@@ -226,7 +227,9 @@ describe("marca do navegador que fez o cadastro", () => {
         headers: new Headers(),
       });
     // Controle: a mesma chamada abre a sessão de uma conta comum confirmada.
-    await expect(abrir(await confirmada())).resolves.toEqual({ ok: true });
+    await expect(abrir(await confirmada())).resolves.toEqual({
+      token: expect.any(String),
+    });
 
     const pendente = novoEmail();
     await cadastrar(pendente);
@@ -280,14 +283,19 @@ describe("pendentes e links", () => {
 
   it("conta só com CPF não recebe reenvio nem link de senha", async () => {
     const email = novoEmail();
+    const interno = emailInterno();
     await cadastrar(email);
     await db
       .update(user)
-      .set({ username: String(Date.now()).slice(-11) })
+      .set({
+        tipoConta: "cpf",
+        username: String(Date.now()).slice(-11),
+        email: interno,
+      })
       .where(eq(user.email, email));
     caixaDeSaida.length = 0;
-    await reenviar(email);
-    await pedirSenha(email);
+    await reenviar(interno);
+    await pedirSenha(interno);
     expect(caixaDeSaida).toHaveLength(0);
   });
 

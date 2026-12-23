@@ -8,55 +8,55 @@ export const CATALOGO = {
   equipamentos: {
     titulo: "Equipamentos",
     permissoes: {
-      "equipamentos.ver": "Ver",
-      "equipamentos.editar": "Cadastrar e editar",
-      "equipamentos.excluir": "Excluir",
-      "equipamentos.etiquetas": "Imprimir etiquetas",
+      "equipamentos.ver": "Ver equipamentos",
+      "equipamentos.editar": "Cadastrar e editar equipamentos",
+      "equipamentos.excluir": "Excluir equipamentos",
+      "equipamentos.etiquetas": "Imprimir etiquetas com QR Code",
     },
   },
   rondas: {
     titulo: "Rondas",
     permissoes: {
-      "rondas.ver": "Ver",
-      "rondas.inspecionar": "Inspecionar",
-      "rondas.distribuir": "Distribuir pavimentos",
+      "rondas.ver": "Ver rondas",
+      "rondas.inspecionar": "Inspecionar equipamentos",
+      "rondas.distribuir": "Distribuir os pavimentos",
       "rondas.aceitar_justificativa":
         "Aceitar justificativa de equipamento inacessível",
-      "rondas.editar_checklists": "Editar checklists",
+      "rondas.editar_checklists": "Editar os checklists",
     },
   },
   nao_conformidades: {
     titulo: "Não-conformidades",
     permissoes: {
-      "nao_conformidades.ver": "Ver",
-      "nao_conformidades.abrir": "Abrir",
-      "nao_conformidades.tratar": "Tratar e concluir",
-      "nao_conformidades.reabrir": "Reabrir",
+      "nao_conformidades.ver": "Ver não-conformidades",
+      "nao_conformidades.abrir": "Abrir não-conformidade",
+      "nao_conformidades.tratar": "Tratar e concluir não-conformidade",
+      "nao_conformidades.reabrir": "Reabrir não-conformidade",
     },
   },
   brigada: {
     titulo: "Brigada",
     permissoes: {
-      "brigada.ver": "Ver",
-      "brigada.cadastrar": "Cadastrar brigadistas e gerar senha provisória",
-      "brigada.organograma": "Gerir organograma",
-      "brigada.treinamentos": "Gerir treinamentos",
-      "brigada.atas": "Gerir atas",
+      "brigada.ver": "Ver as pessoas da brigada",
+      "brigada.cadastrar": "Cadastrar brigadista e gerar senha provisória",
+      "brigada.organograma": "Montar o organograma",
+      "brigada.treinamentos": "Cuidar dos treinamentos",
+      "brigada.atas": "Cuidar das atas",
       "brigada.mural": "Publicar no mural",
     },
   },
   regularizacao: {
     titulo: "Regularização",
     permissoes: {
-      "regularizacao.ver": "Ver",
-      "regularizacao.gerir": "Gerir processos e documentos",
+      "regularizacao.ver": "Ver processos",
+      "regularizacao.gerir": "Cuidar de processos e documentos",
     },
   },
   relatorios: {
     titulo: "Relatórios",
     permissoes: {
-      "relatorios.gerar": "Gerar",
-      "relatorios.exportar": "Exportar",
+      "relatorios.gerar": "Gerar relatório",
+      "relatorios.exportar": "Exportar em PDF e CSV",
     },
   },
   fornecedores: {
@@ -68,12 +68,13 @@ export const CATALOGO = {
   empresa: {
     titulo: "Empresa",
     permissoes: {
-      "empresa.estrutura": "Gerir unidades, edificações e locais",
-      "empresa.convidar": "Convidar pessoas",
-      "empresa.atribuir": "Atribuir cargos e permissões",
+      "empresa.estrutura": "Cuidar de unidades, edificações e locais",
+      "empresa.convidar": "Convidar pessoas por e-mail",
+      "empresa.atribuir": "Dar e tirar cargos",
+      "empresa.remover": "Suspender e reativar pessoas",
       "empresa.cargos": "Criar e editar cargos",
-      "empresa.auditoria": "Ver auditoria",
-      "empresa.dados": "Editar dados da empresa",
+      "empresa.auditoria": "Ver a auditoria",
+      "empresa.dados": "Editar os dados da empresa",
     },
   },
 } as const;

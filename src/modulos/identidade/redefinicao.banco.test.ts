@@ -11,6 +11,7 @@ import {
   enviadorDeMemoria,
 } from "@/modulos/notificacoes/memoria";
 import { definirNovaSenha, trocarSenha, validarLinkDeSenha } from "./acoes";
+import { emailInterno } from "./conta-cpf";
 import { PISO_DO_CADASTRO_MS } from "./piso";
 import { aparelho, redefinicaoSenha, user } from "./schema";
 import {
@@ -167,16 +168,17 @@ describe("esqueci a senha", () => {
   it("conta só com CPF: silêncio, e nada a confirma", async () => {
     const email = novoEmail();
     await cadastrar(email);
+    const interno = emailInterno();
     await db
       .update(user)
-      .set({ username: cpfAleatorio() })
+      .set({ tipoConta: "cpf", username: cpfAleatorio(), email: interno })
       .where(eq(user.email, email));
     caixaDeSaida.length = 0;
-    expect(await pedirSenha(email)).toMatchObject({
+    expect(await pedirSenha(interno)).toMatchObject({
       aviso: expect.any(String),
     });
     expect(caixaDeSaida).toHaveLength(0);
-    expect((await contaDe(email))[0].emailVerified).toBe(false);
+    expect((await contaDe(interno))[0].emailVerified).toBe(false);
   });
 
   it("de 10 definições simultâneas, no máximo uma vale", async () => {

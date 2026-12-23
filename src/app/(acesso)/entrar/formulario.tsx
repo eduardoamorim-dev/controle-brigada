@@ -49,7 +49,7 @@ export function FormularioDeEntrada() {
       <BotaoEnviar tamanho="grande" className="mt-1 w-full">
         Entrar
       </BotaoEnviar>
-      <p className="text-center text-sm text-texto-suave">
+      <p className="text-center text-corpo text-texto-suave">
         Sua empresa ainda não usa?{" "}
         <Link
           href="/criar-conta"

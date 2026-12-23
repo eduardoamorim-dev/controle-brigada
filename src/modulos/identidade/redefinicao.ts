@@ -23,19 +23,17 @@ import { endereco, novoToken, resumoDoToken } from "./token-de-link";
 export const VALIDADE_DA_REDEFINICAO_S = 15 * 60;
 
 /**
- * Conta só com CPF tem um endereço interno: é a que tem CPF e nunca confirmou
- * e-mail. A senha dela é redefinida pelo chefe (ainda por fazer), e nada aqui a
- * confirma. O super admin também não: a senha dele se redefine no servidor
- * (pnpm superadmin:senha).
+ * A senha de quem entra só com CPF é redefinida pelo chefe
+ * (organizacoes/pessoas.ts): o endereço interno dela não recebe nada. A do
+ * super admin se redefine no servidor (pnpm superadmin:senha).
  *
- * Conta nunca confirmada e sem CPF passa: o link prova a posse do e-mail.
+ * Conta de e-mail nunca confirmada passa: o link prova a posse do endereço.
  */
 export function redefinePorEmail(conta: {
-  username: string | null;
-  emailVerified: boolean;
+  tipoConta: string;
   superAdmin?: boolean | null;
 }): boolean {
-  return !conta.superAdmin && (conta.emailVerified || !conta.username);
+  return !conta.superAdmin && conta.tipoConta !== "cpf";
 }
 
 /** Um link novo, se o e-mail tem uma conta que se redefine assim. */
@@ -69,8 +67,7 @@ const valendo = (token: string) =>
 export async function linkDeSenhaVale(token: string): Promise<boolean> {
   const [link] = await db
     .select({
-      username: user.username,
-      emailVerified: user.emailVerified,
+      tipoConta: user.tipoConta,
       superAdmin: user.superAdmin,
     })
     .from(redefinicaoSenha)

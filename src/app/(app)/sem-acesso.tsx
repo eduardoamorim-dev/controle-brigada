@@ -10,7 +10,7 @@ export function SemAcesso() {
       titulo="Você não tem acesso a esta página"
       texto="O seu cargo não inclui essa permissão. Se precisar dela, fale com quem administra a empresa."
     >
-      <Link href="/painel" className={classesDoBotao()}>
+      <Link href="/painel" className={classesDoBotao({ tamanho: "grande" })}>
         Voltar ao painel
       </Link>
     </TelaDeEstado>

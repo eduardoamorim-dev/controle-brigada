@@ -71,6 +71,48 @@
       "when": 1798001461918,
       "tag": "0009_marca_do_cadastro",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798059087329,
+      "tag": "0010_pessoas",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798059088763,
+      "tag": "0011_isolamento_dos_convites",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798059097118,
+      "tag": "0012_membro_sem_ativo",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798061566718,
+      "tag": "0013_envio_do_convite",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798062639994,
+      "tag": "0014_suspensao",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798063370091,
+      "tag": "0015_check_situacao_anterior",
+      "breakpoints": true
     }
   ]
 }

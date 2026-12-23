@@ -1,0 +1,431 @@
+"use client";
+
+import { ChevronDown, Trash2, TriangleAlert } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { criarCargo, editarCargo } from "@/modulos/organizacoes/acoes";
+import { CATALOGO, type Permissao } from "@/modulos/organizacoes/permissoes";
+import { AvisoDeErro } from "@/ui/aviso";
+import { Botao } from "@/ui/botao";
+import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
+import { Caixa } from "@/ui/caixa";
+import { Campo } from "@/ui/campo";
+import { classesDoBotao } from "@/ui/classes-botao";
+import { cn } from "@/ui/cn";
+import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { marcarNovo } from "@/ui/item-novo";
+import { useRecado } from "@/ui/recado";
+import { useEnvio } from "../../use-envio";
+import { type CargoAExcluir, ExcluirCargo } from "./excluir-cargo";
+
+/** Permissões que decidem coisa grande levam um aviso sempre à vista. */
+const AVISOS: Partial<Record<Permissao, string>> = {
+  "equipamentos.excluir":
+    "Quem tem esta permissão pode apagar equipamentos da empresa.",
+  "empresa.atribuir":
+    "Quem tem esta permissão decide o acesso das outras pessoas, dentro do que ela mesma pode fazer.",
+  "empresa.remover":
+    "Quem tem esta permissão pode tirar o acesso de outras pessoas ao sistema.",
+  "empresa.dados":
+    "Quem tem esta permissão pode mudar o nome e os dados da empresa.",
+};
+
+const areas = Object.entries(CATALOGO).map(([id, area]) => {
+  const itens = Object.entries(area.permissoes) as [Permissao, string][];
+  return {
+    id,
+    titulo: area.titulo,
+    itens,
+    ver: itens.find(([c]) => c.endsWith(".ver"))?.[0],
+  };
+});
+
+const LISTA = "/empresa/cargos";
+const SUMIU = "Este cargo não existe mais.";
+
+export type DadosDoFormulario = {
+  titulo: string;
+  texto: string;
+  /** Presente só ao editar. */
+  cargo?: { id: string; versao: string };
+  nome: string;
+  descricao: string;
+  marcadas: Permissao[];
+  /** O que quem está editando pode dar ou tirar. */
+  minhas: Permissao[];
+  /** Tirar "Criar e editar cargos" daqui tira o acesso de quem edita. */
+  perderiaAcesso?: boolean;
+  excluir?: CargoAExcluir;
+  /** O Master: só para ver. */
+  travado?: boolean;
+};
+
+export function FormularioDoCargo(props: DadosDoFormulario) {
+  const { cargo, travado = false } = props;
+  const router = useRouter();
+  const recado = useRecado();
+  const formulario = useRef<HTMLFormElement>(null);
+  const [nome, setNome] = useState(props.nome);
+  const [descricao, setDescricao] = useState(props.descricao);
+  const [marcadas, setMarcadas] = useState(() => new Set(props.marcadas));
+  const [abertos, setAbertos] = useState(() => new Set([areas[0].id]));
+  const [dialogo, setDialogo] = useState<"perder" | "sair" | "excluir">();
+  const [erroDeNome, setErroDeNome] = useState<string>();
+  const minhas = new Set(props.minhas);
+
+  const { estado, enviando, enviar } = useEnvio(
+    cargo ? editarCargo : criarCargo,
+    (r) => {
+      // Só a criação devolve id: é o cargo que acende na lista.
+      if ("id" in r) marcarNovo(String(r.id));
+      recado(r.aviso ?? "Cargo salvo.");
+      router.push(LISTA);
+    },
+  );
+
+  // Com erro, o foco vai ao primeiro campo com problema, ou ao aviso.
+  useEffect(() => {
+    if (!estado.erro && !estado.campos && !erroDeNome) return;
+    const alvo =
+      formulario.current?.querySelector<HTMLElement>("[aria-invalid=true]") ??
+      formulario.current?.querySelector<HTMLElement>("[data-aviso]");
+    alvo?.focus();
+  }, [estado, erroDeNome]);
+
+  const mudou =
+    nome !== props.nome ||
+    descricao !== props.descricao ||
+    marcadas.size !== props.marcadas.length ||
+    props.marcadas.some((p) => !marcadas.has(p));
+
+  function mudar(codigos: Permissao[], marcar: boolean) {
+    setMarcadas((antes) => {
+      const depois = new Set(antes);
+      for (const c of codigos) {
+        if (!minhas.has(c)) continue;
+        if (marcar) depois.add(c);
+        else depois.delete(c);
+      }
+      // Quem faz algo em uma área precisa ver a área.
+      for (const { itens, ver } of areas) {
+        if (ver && minhas.has(ver) && itens.some(([c]) => depois.has(c))) {
+          depois.add(ver);
+        }
+      }
+      return depois;
+    });
+  }
+
+  function salvar(confirmado = false) {
+    if (nome.trim().length < 2) {
+      setErroDeNome("Informe o nome do cargo.");
+      return;
+    }
+    setErroDeNome(undefined);
+    if (
+      !confirmado &&
+      props.perderiaAcesso &&
+      !marcadas.has("empresa.cargos")
+    ) {
+      setDialogo("perder");
+      return;
+    }
+    setDialogo(undefined);
+    if (formulario.current) enviar(new FormData(formulario.current));
+  }
+
+  const segurarSaida = (e: { preventDefault: () => void }) => {
+    if (!mudou || travado) return;
+    e.preventDefault();
+    setDialogo("sair");
+  };
+
+  return (
+    <>
+      <CabecalhoDaPagina
+        titulo={props.titulo}
+        texto={props.texto}
+        voltar={{
+          href: LISTA,
+          rotulo: "Cargos e permissões",
+          aoNavegar: segurarSaida,
+        }}
+      />
+
+      <form
+        ref={formulario}
+        noValidate
+        className="mt-secao"
+        onSubmit={(e) => {
+          e.preventDefault();
+          salvar();
+        }}
+      >
+        {cargo && <input type="hidden" name="id" value={cargo.id} />}
+        {cargo && <input type="hidden" name="versao" value={cargo.versao} />}
+        {[...marcadas].map((p) => (
+          <input key={p} type="hidden" name="permissoes" value={p} />
+        ))}
+
+        {(estado.erro || estado.campos?.permissoes) && (
+          <div data-aviso tabIndex={-1} className="mb-6 max-w-formulario">
+            <AvisoDeErro mensagem={estado.erro ?? estado.campos?.permissoes} />
+            {estado.erro === SUMIU && (
+              <Link
+                href={LISTA}
+                className={classesDoBotao({
+                  variante: "secundario",
+                  className: "mt-3",
+                })}
+              >
+                Voltar aos cargos
+              </Link>
+            )}
+          </div>
+        )}
+
+        <fieldset
+          disabled={travado || enviando}
+          className="grid min-w-0 grid-cols-1 gap-5 md:grid-cols-[repeat(2,minmax(0,var(--container-formulario)))]"
+        >
+          <Campo
+            rotulo="Nome do cargo"
+            name="nome"
+            value={nome}
+            onChange={(e) => setNome(e.target.value)}
+            maxLength={60}
+            erro={erroDeNome ?? estado.campos?.nome}
+            autoComplete="off"
+            className="scroll-mb-24"
+          />
+          <Campo
+            rotulo="Descrição (opcional)"
+            name="descricao"
+            value={descricao}
+            onChange={(e) => setDescricao(e.target.value)}
+            maxLength={200}
+            ajuda="Aparece na lista de cargos."
+            erro={estado.campos?.descricao}
+            autoComplete="off"
+            className="scroll-mb-24"
+          />
+        </fieldset>
+
+        <h2 className="mt-secao text-secao">O que este cargo pode fazer</h2>
+        <div className="mt-4 gap-grade md:columns-[21rem]">
+          {areas.map((area) => {
+            const aberto = abertos.has(area.id);
+            const contagem = `${area.itens.filter(([c]) => marcadas.has(c)).length} de ${area.itens.length}`;
+            const possiveis = area.itens
+              .map(([c]) => c)
+              .filter((c) => minhas.has(c));
+            const tudo = possiveis.every((c) => marcadas.has(c));
+            const titulo = (
+              <>
+                <span className="min-w-0 flex-1 text-left text-subtitulo wrap-anywhere">
+                  {area.titulo}
+                </span>
+                <span className="whitespace-nowrap text-corpo tabular-nums text-texto-suave">
+                  {contagem}
+                </span>
+              </>
+            );
+
+            return (
+              <section
+                key={area.id}
+                className="mb-grade break-inside-avoid rounded-cartao border border-linha bg-painel shadow-cartao"
+              >
+                <h3>
+                  <button
+                    type="button"
+                    aria-expanded={aberto}
+                    onClick={() =>
+                      setAbertos((antes) => {
+                        const depois = new Set(antes);
+                        if (!depois.delete(area.id)) depois.add(area.id);
+                        return depois;
+                      })
+                    }
+                    className="flex min-h-14 w-full items-center gap-3 rounded-cartao px-cartao py-2 md:hidden"
+                  >
+                    {titulo}
+                    <ChevronDown
+                      className={cn(
+                        "size-5 shrink-0 transition-transform duration-200",
+                        aberto && "rotate-180",
+                      )}
+                      aria-hidden="true"
+                    />
+                  </button>
+                  <span className="flex min-h-14 items-center gap-3 border-b border-linha px-cartao py-2 max-md:hidden">
+                    {titulo}
+                  </span>
+                </h3>
+                {/* Só o CSS fecha: servidor e navegador desenham igual. */}
+                <div
+                  className={cn(
+                    "grid grid-cols-1 motion-safe:transition-[grid-template-rows,opacity,visibility] motion-safe:duration-200",
+                    !aberto &&
+                      "max-md:invisible max-md:grid-rows-[0fr] max-md:opacity-0",
+                  )}
+                >
+                  <fieldset
+                    disabled={travado || enviando}
+                    // relative: os inputs escondidos do Checkbox são absolutos e, sem
+                    // isto, escapam do bloco fechado e esticam a página.
+                    className="relative min-h-0 min-w-0 overflow-hidden"
+                  >
+                    <legend className="sr-only">{area.titulo}</legend>
+                    <div className="px-cartao pb-3 max-md:border-t max-md:border-linha md:pt-1">
+                      {area.itens.map(([codigo, rotulo]) => {
+                        const sem = !minhas.has(codigo);
+                        const presa =
+                          codigo === area.ver &&
+                          area.itens.some(
+                            ([c]) => c !== codigo && marcadas.has(c),
+                          ) &&
+                          marcadas.has(codigo);
+                        return (
+                          <Caixa
+                            key={codigo}
+                            rotulo={rotulo}
+                            marcada={marcadas.has(codigo)}
+                            aoMudar={(m) => mudar([codigo], m)}
+                            travada={travado || sem || presa}
+                            motivo={
+                              travado
+                                ? undefined
+                                : sem
+                                  ? "Você não tem esta permissão, por isso não pode mudar aqui."
+                                  : presa
+                                    ? "Necessária para as outras desta área."
+                                    : undefined
+                            }
+                            ajuda={
+                              AVISOS[codigo] && (
+                                <p className="flex items-start gap-2 text-atencao">
+                                  <TriangleAlert
+                                    className="mt-0.5 size-5 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                  {AVISOS[codigo]}
+                                </p>
+                              )
+                            }
+                          />
+                        );
+                      })}
+                      {!travado && possiveis.length >= 3 && (
+                        <Botao
+                          type="button"
+                          variante="discreto"
+                          onClick={() => mudar(possiveis, !tudo)}
+                        >
+                          {tudo ? "Desmarcar tudo" : "Marcar tudo"}
+                        </Botao>
+                      )}
+                    </div>
+                  </fieldset>
+                </div>
+              </section>
+            );
+          })}
+        </div>
+
+        {props.excluir && (
+          <div className="mt-4 border-t border-linha py-6">
+            <Botao
+              type="button"
+              variante="perigo"
+              onClick={() => setDialogo("excluir")}
+            >
+              <Trash2 className="size-5 shrink-0" aria-hidden="true" />
+              Excluir cargo
+            </Botao>
+          </div>
+        )}
+
+        {!travado && (
+          <div className="sticky bottom-0 z-10 -mx-pagina flex flex-wrap items-center gap-3 border-t border-linha bg-fundo px-pagina pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+            <Botao
+              type="submit"
+              tamanho="grande"
+              carregando={enviando}
+              className="max-md:flex-1"
+            >
+              {cargo ? "Salvar cargo" : "Criar cargo"}
+            </Botao>
+            <Link
+              href={LISTA}
+              onNavigate={segurarSaida}
+              className={classesDoBotao({
+                variante: "secundario",
+                tamanho: "grande",
+              })}
+            >
+              Cancelar
+            </Link>
+            <p className="ml-auto text-corpo tabular-nums text-texto-suave max-md:hidden">
+              {marcadas.size === 1
+                ? "1 permissão marcada"
+                : `${marcadas.size} permissões marcadas`}
+            </p>
+          </div>
+        )}
+      </form>
+
+      <Dialogo
+        alerta
+        aberto={dialogo === "perder"}
+        aoFechar={() => setDialogo(undefined)}
+        titulo="Você vai perder este acesso"
+        texto="Depois de salvar, você não consegue mais abrir esta tela. Outra pessoa vai precisar devolver a permissão."
+      >
+        <BotoesDoDialogo>
+          <Botao tamanho="grande" onClick={() => salvar(true)}>
+            Salvar mesmo assim
+          </Botao>
+          <Botao
+            variante="secundario"
+            tamanho="grande"
+            onClick={() => setDialogo(undefined)}
+          >
+            Cancelar
+          </Botao>
+        </BotoesDoDialogo>
+      </Dialogo>
+
+      <Dialogo
+        alerta
+        aberto={dialogo === "sair"}
+        aoFechar={() => setDialogo(undefined)}
+        titulo="Sair sem salvar?"
+        texto="O que você mudou neste cargo vai se perder."
+      >
+        <BotoesDoDialogo>
+          <Botao tamanho="grande" onClick={() => setDialogo(undefined)}>
+            Continuar editando
+          </Botao>
+          <Botao
+            variante="secundario"
+            tamanho="grande"
+            onClick={() => router.push(LISTA)}
+          >
+            Sair sem salvar
+          </Botao>
+        </BotoesDoDialogo>
+      </Dialogo>
+
+      {props.excluir && (
+        <ExcluirCargo
+          {...props.excluir}
+          aberto={dialogo === "excluir"}
+          aoFechar={() => setDialogo(undefined)}
+          aoExcluir={() => router.push(LISTA)}
+        />
+      )}
+    </>
+  );
+}

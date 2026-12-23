@@ -16,8 +16,11 @@ export function AvisoDeErro({ mensagem }: { mensagem?: string }) {
           exit={{ opacity: 0, height: 0 }}
           className="overflow-hidden"
         >
-          <div className="flex items-start gap-2 rounded-controle bg-critico-suave px-3 py-3 text-sm text-critico">
-            <CircleAlert className="mt-px size-4 shrink-0" aria-hidden="true" />
+          <div className="flex items-start gap-2 rounded-controle bg-critico-suave px-3 py-3 text-corpo text-critico">
+            <CircleAlert
+              className="mt-0.5 size-5 shrink-0"
+              aria-hidden="true"
+            />
             <span className="min-w-0 wrap-anywhere">{mensagem}</span>
           </div>
         </motion.div>
@@ -52,9 +55,9 @@ export function AvisoDeSucesso({
             exit={{ opacity: 0, height: 0 }}
             className="overflow-hidden"
           >
-            <div className="flex items-start gap-2 rounded-controle bg-ok-suave px-3 py-3 text-apoio text-ok">
+            <div className="flex items-start gap-2 rounded-controle bg-ok-suave px-3 py-3 text-corpo text-ok">
               <CircleCheck
-                className="mt-px size-4 shrink-0"
+                className="mt-0.5 size-5 shrink-0"
                 aria-hidden="true"
               />
               <span className="min-w-0 wrap-anywhere">{mensagem}</span>

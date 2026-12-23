@@ -10,7 +10,7 @@ export function LinkIsolado({
   return (
     <Link
       className={cn(
-        "inline-flex min-h-toque items-center justify-center rounded-controle px-2 text-apoio font-medium text-acao-texto hover:underline",
+        "inline-flex min-h-toque items-center justify-center rounded-controle px-2 text-corpo font-medium text-acao-texto hover:underline",
         className,
       )}
       {...resto}
