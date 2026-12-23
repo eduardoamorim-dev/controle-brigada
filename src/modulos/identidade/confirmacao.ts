@@ -11,12 +11,12 @@ import { account, confirmacaoEmail, session, user } from "./schema";
 import { endereco, novoToken, resumoDoToken } from "./token-de-link";
 
 // Abrir o link confirma o e-mail, sem pedir senha. Cada cadastro pendente leva
-// o próprio nome e o hash da própria senha junto do próprio link, e é essa
-// senha que passa a valer. Um novo cadastro com o mesmo e-mail não mexe nos
-// anteriores: um terceiro não troca a senha nem derruba o link de ninguém.
+// o próprio nome e o hash da própria senha junto do próprio link. Com um só
+// cadastro, é essa senha que passa a valer. Com mais de um, nenhuma vale: quem
+// tem a caixa de entrada cria a própria.
 
 export const VALIDADE_DO_LINK_S = 60 * 60 * 24;
-/** Link mais novo que isto, além de confirmar, já abre a sessão. */
+/** Só link mais novo que isto, no navegador do cadastro, já abre a sessão. */
 export const ENTRA_DIRETO_ATE_S = 60 * 60;
 export const PENDENTES_POR_CONTA = 5;
 
@@ -134,29 +134,39 @@ async function apararPendentes(usuarioId: string): Promise<void> {
 }
 
 /**
- * `copia`: é um reenvio, com senha já guardada em outro lugar. Se o provedor
- * recusar, a linha sai, para falhas seguidas não expulsarem um link que chegou.
+ * Grava o cadastro pendente já, e devolve o envio para depois. `copia`: é um
+ * reenvio, com senha já guardada em outro lugar. Se o provedor recusar, a linha
+ * sai, para falhas seguidas não expulsarem um link que chegou.
  */
-export async function enviarLinkDeConfirmacao(
+export async function prepararLinkDeConfirmacao(
   conta: { id: string; email: string },
   credencial: Credencial,
   { copia = false } = {},
-): Promise<void> {
+): Promise<() => Promise<void>> {
   const link = await guardarPendente(conta.id, credencial, true);
-  if (!link) return;
-  try {
-    await enviador.enviar(emailDeConfirmacao(conta.email, link.url));
-  } catch (erro) {
-    if (copia) {
-      await db
-        .delete(confirmacaoEmail)
-        .where(eq(confirmacaoEmail.tokenHash, link.tokenHash));
-    } else {
-      await caberNoTeto(conta.id, link.tokenHash);
+  return async () => {
+    if (!link) return;
+    try {
+      await enviador.enviar(emailDeConfirmacao(conta.email, link.url));
+    } catch (erro) {
+      if (copia) {
+        await db
+          .delete(confirmacaoEmail)
+          .where(eq(confirmacaoEmail.tokenHash, link.tokenHash));
+      } else {
+        await caberNoTeto(conta.id, link.tokenHash);
+      }
+      throw erro;
     }
-    throw erro;
-  }
-  await apararPendentes(conta.id);
+    await apararPendentes(conta.id);
+  };
+}
+
+export async function enviarLinkDeConfirmacao(
+  ...dados: Parameters<typeof prepararLinkDeConfirmacao>
+): Promise<void> {
+  const enviar = await prepararLinkDeConfirmacao(...dados);
+  await enviar();
 }
 
 /**

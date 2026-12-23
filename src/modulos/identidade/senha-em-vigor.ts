@@ -1,21 +1,16 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import { db, type Transacao } from "@/db/cliente";
+import { lembrarAparelho } from "./aparelho";
 import { account, session, user } from "./schema";
+import { travarConta } from "./trava-da-conta";
+
+export { travarConta };
 
 // Entre conferir a senha e gravar a sessão, uma redefinição pode terminar, e a
 // sessão de quem só sabe a senha antiga nasceria depois da limpeza. Por isso a
 // entrada lê o hash antes e confere de novo depois, na mesma fila da
 // redefinição: a trava da linha da conta. Essa trava vem sempre primeiro.
-
-export async function travarConta(tx: Transacao, usuarioId: string) {
-  const [conta] = await tx
-    .select()
-    .from(user)
-    .where(eq(user.id, usuarioId))
-    .for("update");
-  return conta;
-}
 
 export async function hashDaConta(
   executor: typeof db | Transacao,
@@ -50,18 +45,31 @@ export async function hashDoLogin(
 
 /**
  * Depois de criar a sessão: se a senha da conta não é mais a que foi conferida,
- * apaga a sessão e devolve false. Quem chama apaga o cookie.
+ * apaga a sessão. Se é, lembra o aparelho sob a mesma trava, para uma
+ * redefinição não terminar entre as duas coisas. `aparelho` é o novo valor do
+ * cookie; quem chama grava ou apaga os cookies.
  */
 export async function manterSessao(
   usuarioId: string,
   token: string,
   hashConferido: string | null,
-): Promise<boolean> {
+  aparelhos: string[],
+): Promise<{ continua: boolean; aparelho: string | null }> {
   return db.transaction(async (tx) => {
     await travarConta(tx, usuarioId);
     const atual = await hashDaConta(tx, usuarioId);
-    if (atual !== null && atual === hashConferido) return true;
-    await tx.delete(session).where(eq(session.token, token));
-    return false;
+    if (atual === null || atual !== hashConferido) {
+      await tx.delete(session).where(eq(session.token, token));
+      return { continua: false, aparelho: null };
+    }
+    // Falhar ao lembrar não derruba a entrada: o savepoint desfaz só isso.
+    try {
+      const valor = await lembrarAparelho(usuarioId, aparelhos, tx);
+      return { continua: true, aparelho: valor };
+    } catch (erro) {
+      const tipo = erro instanceof Error ? erro.name : "desconhecido";
+      console.error(`[aparelho] não foi possível lembrar (${tipo})`);
+      return { continua: true, aparelho: null };
+    }
   });
 }

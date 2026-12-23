@@ -1,5 +1,6 @@
-// Criação e limpeza de dados de teste. O banco é o de desenvolvimento, então
-// cada teste usa identificadores aleatórios e apaga só o que criou.
+// Criação e limpeza de dados de teste. Os arquivos de uma rodada dividem o
+// mesmo banco temporário, então cada teste usa identificadores aleatórios e
+// apaga só o que criou.
 import { randomInt, randomUUID } from "node:crypto";
 import { Pool, type PoolClient } from "pg";
 import { urlDoDono } from "./endereco";

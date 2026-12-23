@@ -2,16 +2,16 @@ import "server-only";
 import { APIError } from "better-auth/api";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db/cliente";
-import { enviarDepois } from "@/modulos/notificacoes/enviar";
 import { auth } from "./auth";
 import {
   credencialDoReenvio,
   enviarAvisoDeTentativa,
   enviarLinkDeConfirmacao,
   guardarSemEnviar,
+  prepararLinkDeConfirmacao,
 } from "./confirmacao";
 import { enviarComCota } from "./envio-com-cota";
-import type { Reserva } from "./limite";
+import { devolverTentativas, type Reserva } from "./limite";
 import { semNadaPreso } from "./pendencia";
 import { enviarLinkDeSenha } from "./redefinicao";
 import { account, user } from "./schema";
@@ -95,9 +95,18 @@ export async function registrarCadastro(dados: {
   if (!(await semNadaPreso(db, conta))) {
     if (envio) enviarComCota(envio, () => enviarAvisoDeTentativa(email));
   } else if (envio) {
-    enviarComCota(envio, () => enviarLinkDeConfirmacao(existente, credencial));
+    // A linha é gravada antes da resposta: é ela que diz que há mais de uma
+    // senha. Só o envio fica para depois.
+    let enviar: () => Promise<void>;
+    try {
+      enviar = await prepararLinkDeConfirmacao(existente, credencial);
+    } catch (erro) {
+      await devolverTentativas(envio);
+      throw erro;
+    }
+    enviarComCota(envio, enviar);
   } else {
-    enviarDepois(() => guardarSemEnviar(existente.id, credencial));
+    await guardarSemEnviar(existente.id, credencial);
   }
 }
 

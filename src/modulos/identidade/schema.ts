@@ -149,7 +149,8 @@ export const confirmacaoEmail = pgTable(
     usuarioId: text("usuario_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
-    // O nome e a senha do cadastro que gerou o link. Vazios no reenvio.
+    // O nome e a senha do cadastro que gerou o link; o reenvio copia os dois.
+    // Vazios só em linha antiga.
     nome: text("nome"),
     hashSenha: text("hash_senha"),
     // Resumo da marca do navegador que fez o cadastro; o reenvio copia.

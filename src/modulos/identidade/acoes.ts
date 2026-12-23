@@ -117,6 +117,11 @@ async function tokensDoAparelho(): Promise<string[]> {
   return lerTokens((await cookies()).get(nome)?.value);
 }
 
+async function gravarAparelho(valor: string): Promise<void> {
+  const cookie = cookieDoAparelho(env.NODE_ENV === "production");
+  (await cookies()).set(cookie.nome, valor, cookie.opcoes);
+}
+
 /**
  * Guarda o aparelho depois da entrada. Se falhar, a pessoa entra do mesmo
  * jeito: a sessão já foi criada.
@@ -124,9 +129,7 @@ async function tokensDoAparelho(): Promise<string[]> {
 async function lembrar(usuarioId: string, tokens: string[]): Promise<void> {
   try {
     const valor = await lembrarAparelho(usuarioId, tokens);
-    if (!valor) return;
-    const cookie = cookieDoAparelho(env.NODE_ENV === "production");
-    (await cookies()).set(cookie.nome, valor, cookie.opcoes);
+    if (valor) await gravarAparelho(valor);
   } catch (erro) {
     const tipo = erro instanceof Error ? erro.name : "desconhecido";
     console.error(`[aparelho] não foi possível lembrar (${tipo})`);
@@ -135,20 +138,27 @@ async function lembrar(usuarioId: string, tokens: string[]): Promise<void> {
 
 /**
  * False se a senha mudou enquanto a sessão era criada; aí a sessão e o cookie
- * saem. Se nem der para conferir, o cookie sai do mesmo jeito.
+ * saem. Se nem der para conferir, o cookie sai do mesmo jeito. Se continua, o
+ * aparelho já fica lembrado, na mesma transação da conferência.
  */
 async function sessaoContinua(
   usuarioId: string,
   token: string | null,
   hashConferido: string | null,
+  aparelhos: string[],
 ): Promise<boolean> {
-  let continua = false;
+  let resultado: Awaited<ReturnType<typeof manterSessao>> | null = null;
   try {
-    continua =
-      Boolean(token) &&
-      (await manterSessao(usuarioId, token as string, hashConferido));
+    if (token) {
+      resultado = await manterSessao(
+        usuarioId,
+        token,
+        hashConferido,
+        aparelhos,
+      );
+    }
   } finally {
-    if (!continua) {
+    if (!resultado?.continua) {
       const { name, attributes } = (await auth.$context).authCookies
         .sessionToken;
       // Gravar vazio, e não delete(): o prefixo __Secure- exige os atributos.
@@ -158,7 +168,8 @@ async function sessaoContinua(
       });
     }
   }
-  return continua;
+  if (resultado?.aparelho) await gravarAparelho(resultado.aparelho);
+  return Boolean(resultado?.continua);
 }
 
 export async function entrar(
@@ -244,7 +255,7 @@ export async function entrar(
     return { erro: "Não foi possível entrar agora. Tente de novo.", valores };
   }
 
-  if (!(await sessaoContinua(usuarioId, token, hashConferido))) {
+  if (!(await sessaoContinua(usuarioId, token, hashConferido, tokens))) {
     await confirmarFalha(tentativa.reservas);
     return { erro: ENTRADA_RECUSADA, valores };
   }
@@ -253,7 +264,6 @@ export async function entrar(
   await devolverTentativas(
     tentativa.reservas.filter((r) => r.contador.chave === origem.chave),
   );
-  await lembrar(usuarioId, tokens);
   redirect("/painel");
 }
 
@@ -398,9 +408,14 @@ export async function confirmarEmail(
     const envio = await reservarTentativa(
       ...contadoresDoPedidoDeSenha(conta.email, ip),
     );
-    if (envio.liberado) {
-      enviarComCota(envio.reservas, () => enviarLinkDeSenha(conta.email));
+    // Sem cota, não diz que enviou. O link continua valendo.
+    if (!envio.liberado) {
+      return {
+        erro: muitasTentativas(envio.espera),
+        motivo: "muitas-tentativas",
+      };
     }
+    enviarComCota(envio.reservas, () => enviarLinkDeSenha(conta.email));
     return { aviso: CRIE_A_SENHA, motivo: "criar-senha" };
   }
   // Provou o e-mail: erros antigos de entrada deixam de pesar.
@@ -654,12 +669,12 @@ export async function trocarSenha(
     if (!codigo) throw erro;
     console.error(`[trocar-senha] não abriu a sessão nova (${codigo})`);
   }
-  if (!token || !(await sessaoContinua(usuarioId, token, hashNovo))) {
+  // Os aparelhos antigos já foram apagados: este, que acabou de provar a senha,
+  // volta a ser conhecido. É assim que o brigadista passa a ser no 1º acesso.
+  const aparelhos = await tokensDoAparelho();
+  if (!(await sessaoContinua(usuarioId, token, hashNovo, aparelhos))) {
     redirect("/entrar?aviso=senha-alterada");
   }
-  // Depois de apagar os antigos: este aparelho, que acabou de provar a senha,
-  // volta a ser conhecido. É assim que o brigadista passa a ser no 1º acesso.
-  await lembrar(usuarioId, await tokensDoAparelho());
   redirect("/painel");
 }
 

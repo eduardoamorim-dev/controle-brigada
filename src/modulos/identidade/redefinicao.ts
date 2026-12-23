@@ -124,6 +124,8 @@ export async function redefinirSenha(token: string, hashDaSenha: string) {
     }
     // Nunca confirmada: o nome é o do cadastro mais recente, e não o de quem
     // chegou primeiro.
+    // PENDÊNCIA: o mais recente pode ser o de um terceiro. Quando houver edição
+    // de perfil, deixar a pessoa conferir o nome.
     const [pendente] = await tx
       .select({ nome: confirmacaoEmail.nome })
       .from(confirmacaoEmail)

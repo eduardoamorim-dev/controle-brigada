@@ -1,12 +1,12 @@
 // Redefine a senha do super admin, no servidor (vale em produção). Uso:
 //   pnpm superadmin:senha
 // Tudo é perguntado: senha em argumento ou variável ficaria no histórico.
-import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import {
   redefinirSenhaDoSuperAdmin,
   type Terminal,
 } from "@/modulos/identidade/superadmin";
+import { criarLeitor } from "./leitor";
 
 if (process.argv.length > 2) {
   console.error("Este comando não aceita argumentos: ele pergunta tudo.");
@@ -25,20 +25,15 @@ const saida = new Writable({
     pronto();
   },
 });
-const leitor = createInterface({
-  input: process.stdin,
-  output: saida,
-  terminal: true,
-  historySize: 0,
-});
+const leitor = criarLeitor(process.stdin, saida);
 
 const terminal: Terminal = {
-  perguntar: (pergunta) => leitor.question(pergunta),
+  perguntar: (pergunta) => leitor.perguntar(pergunta),
   async perguntarEmSegredo(pergunta) {
     process.stdout.write(pergunta);
     mudo = true;
     try {
-      return await leitor.question("");
+      return await leitor.perguntar("");
     } finally {
       mudo = false;
       process.stdout.write("\n");
@@ -50,11 +45,12 @@ const terminal: Terminal = {
 // Sem await no topo: o tsx gera CommonJS aqui.
 redefinirSenhaDoSuperAdmin(terminal)
   .then((trocada) => {
-    leitor.close();
+    leitor.fechar();
     process.exit(trocada ? 0 : 1);
   })
   .catch((erro) => {
-    // Só o tipo: a mensagem de um erro pode carregar dado da conta.
+    // Só o tipo: a mensagem de um erro pode carregar dado da conta. Inclui a
+    // entrada encerrada no meio (Ctrl+C, Ctrl+D).
     console.error(`Falhou (${erro instanceof Error ? erro.name : "erro"}).`);
     process.exit(1);
   });

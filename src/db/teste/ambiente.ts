@@ -1,6 +1,7 @@
 import { urlDaAplicacao } from "./endereco";
 
-// Ambiente dos testes que falam com o Postgres de desenvolvimento (porta 5434).
+// Ambiente dos testes que falam com o Postgres da porta 5434, no banco
+// temporário da rodada (banco-temporario.ts).
 // Os valores são os de docker-compose.yml e .env.example, públicos de propósito.
 // Precisa ser o primeiro import do teste: src/env.ts valida ao ser carregado.
 

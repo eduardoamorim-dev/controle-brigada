@@ -99,6 +99,15 @@ describe("adaptador do Resend", () => {
     expect(pedido.signal).toBe(prazo.mock.results[0].value);
   });
 
+  it("um nome de erro que não parece nome fica de fora", async () => {
+    const { enviar } = comResposta(422, {
+      name: "maria@exemplo.test recusada",
+    });
+    await expect(enviar()).rejects.toThrow(
+      /^Falha no envio de e-mail \(422\)$/,
+    );
+  });
+
   it("o erro leva status e nome, nada do corpo", async () => {
     const { enviar } = comResposta(403, {
       name: "validation_error",

@@ -4,6 +4,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, type Transacao } from "@/db/cliente";
 import { DURACAO_DO_APARELHO_S } from "./cookie-do-aparelho";
 import { aparelho, user } from "./schema";
+import { travarConta } from "./trava-da-conta";
 
 // "Aparelho conhecido": depois de uma entrada certa, o navegador guarda um
 // token daquela conta. Com ele, as tentativas daquela conta naquele aparelho
@@ -71,17 +72,13 @@ export async function aparelhoConhecido(
 export async function lembrarAparelho(
   usuarioId: string,
   tokens: string[],
+  executor: Transacao | typeof db = db,
 ): Promise<string | null> {
-  return db.transaction(async (tx) => {
-    // Entradas simultâneas da mesma conta fazem fila, para o teto valer.
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${`aparelho:${usuarioId}`}, 0))`,
-    );
-    const [conta] = await tx
-      .select({ provisoria: user.trocarSenha })
-      .from(user)
-      .where(eq(user.id, usuarioId));
-    if (!conta || conta.provisoria) return null;
+  return executor.transaction(async (tx) => {
+    // Entradas simultâneas da mesma conta fazem fila, para o teto valer. É a
+    // mesma trava de quem troca a senha, e sempre a primeira.
+    const conta = await travarConta(tx, usuarioId);
+    if (!conta || conta.trocarSenha) return null;
 
     const existentes = await tx
       .select({ dono: aparelho.usuarioId, hash: aparelho.tokenHash })

@@ -3,21 +3,32 @@ import { eq, sql } from "drizzle-orm";
 import { Client } from "pg";
 import { describe, expect, it, vi } from "vitest";
 import { db } from "@/db/cliente";
+import { cpfAleatorio } from "@/db/teste/dados";
 import { urlDoDono } from "@/db/teste/endereco";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { requisicao } from "@/db/teste/requisicao";
+import * as envios from "@/modulos/notificacoes/enviar";
 import { aguardarEnvios, enviador } from "@/modulos/notificacoes/enviar";
 import { caixaDeSaida } from "@/modulos/notificacoes/memoria";
-import { trocarSenha } from "./acoes";
+import { criarConta, trocarSenha } from "./acoes";
 import { auth } from "./auth";
+import * as limite from "./limite";
 import { contadorDaNovaSenha } from "./limite";
 import { apagarContasNaoConfirmadas } from "./limpeza";
 import { linkParaNovaSenha, redefinirSenha } from "./redefinicao";
-import { account, aparelho, confirmacaoEmail, user } from "./schema";
+import {
+  account,
+  aparelho,
+  confirmacaoEmail,
+  redefinicaoSenha,
+  user,
+} from "./schema";
+import * as sessao from "./sessao";
 import { redefinirSenhaDoSuperAdmin, type Terminal } from "./superadmin";
 import {
   CONFIRMADO,
   cadastrar,
+  cadastrarComo,
   confirmar,
   contaDe,
   contagem,
@@ -311,6 +322,136 @@ describe("pendentes e links", () => {
   });
 });
 
+describe("casos que escapavam", () => {
+  it("a senha do primeiro cadastro, só na conta, conta no reenvio", async () => {
+    const email = novoEmail();
+    await cadastrarComo(email, "Terceiro", DO_INTRUSO);
+    await db
+      .delete(confirmacaoEmail)
+      .where(eq(confirmacaoEmail.usuarioId, await idDe(email)));
+    await cadastrarComo(email, "Dona", SENHA);
+    caixaDeSaida.length = 0;
+    novoIp();
+    await reenviar(email);
+    expect(ultima()).toContain("/nova-senha#");
+  }, 60_000);
+
+  it("conta sem linha de senha ganha uma na redefinição", async () => {
+    const email = await confirmada();
+    await db.delete(account).where(eq(account.userId, await idDe(email)));
+    await pedirSenha(email);
+    await definir(ultimoToken());
+    expect(await logar(email, OUTRA)).toBe(PAINEL);
+  });
+
+  it("redefinir libera também o contador do CPF", async () => {
+    const email = await confirmada();
+    const cpf = cpfAleatorio();
+    await db.update(user).set({ username: cpf }).where(eq(user.email, email));
+    for (let i = 0; i < 5; i++) await logar(cpf, DO_INTRUSO);
+    expect(await logar(cpf)).toMatchObject({
+      erro: expect.stringMatching(/^Muitas tentativas/),
+    });
+    await pedirSenha(email);
+    await definir(ultimoToken());
+    expect(await logar(cpf, OUTRA)).toBe(PAINEL);
+  }, 60_000);
+
+  // Hoje toda sessão é de e-mail confirmado; a guarda vale para quando conta
+  // só com CPF puder entrar. Por isso a sessão aqui é forjada.
+  it("trocar a senha não escreve para endereço interno", async () => {
+    const email = novoEmail();
+    requisicao.cookie = (await criarContaConfirmada(email, SENHA)).cookie;
+    const real = await sessao.obterSessao();
+    if (!real) throw new Error("sem sessão");
+    vi.spyOn(sessao, "obterSessao").mockResolvedValue({
+      ...real,
+      user: { ...real.user, emailVerified: false },
+    });
+    caixaDeSaida.length = 0;
+    await resposta(() =>
+      trocarSenha({}, formulario({ atual: SENHA, nova: OUTRA })),
+    );
+    await aguardarEnvios();
+    expect(caixaDeSaida).toHaveLength(0);
+  });
+
+  it("o e-mail de confirmação avisa para só confirmar se foi você", async () => {
+    await cadastrar(novoEmail());
+    expect(ultima()).toContain("Só confirme se foi você");
+  });
+
+  it("sem cota, várias senhas não dizem que o link foi enviado", async () => {
+    const email = novoEmail();
+    await cadastrarComo(email, "Terceiro", DO_INTRUSO);
+    await cadastrarComo(email, "Dona", SENHA);
+    const token = ultimoToken();
+    for (let i = 0; i < 3; i++) {
+      expect(await confirmar(token)).toMatchObject(VARIAS);
+    }
+    expect(await confirmar(token)).toMatchObject({
+      motivo: "muitas-tentativas",
+    });
+    expect(await linksDe(email)).toHaveLength(2);
+  }, 60_000);
+
+  it("a linha do segundo cadastro existe antes do envio", async () => {
+    const email = novoEmail();
+    await cadastrarComo(email, "Dona", SENHA);
+    // Nada do segundo plano roda: o que estiver gravado veio antes da resposta.
+    // (Prender só o envio não basta: o piso de 1 s daria tempo de gravar.)
+    const adiadas: (() => Promise<void>)[] = [];
+    vi.spyOn(envios, "enviarDepois").mockImplementation((tarefa) => {
+      adiadas.push(tarefa);
+    });
+    novoIp();
+    await resposta(() =>
+      criarConta({}, formulario({ nome: "Outra", email, senha: DO_INTRUSO })),
+    );
+    expect(await linksDe(email)).toHaveLength(2);
+    expect(adiadas).toHaveLength(1);
+    for (const tarefa of adiadas) await tarefa();
+  }, 60_000);
+
+  it("redefinição logo após a conferência não deixa aparelho", async () => {
+    const email = await confirmada();
+    const limpar = limite.limparTentativas;
+    // O primeiro passo da entrada depois de conferir a sessão.
+    vi.spyOn(limite, "limparTentativas").mockImplementationOnce(
+      async (contador) => {
+        await redefinir(email);
+        await limpar(contador);
+      },
+    );
+    expect(await logar(email, SENHA)).toBe(PAINEL);
+    expect(await sessoesDe(email)).toHaveLength(0);
+    expect(
+      await db
+        .select()
+        .from(aparelho)
+        .where(eq(aparelho.usuarioId, await idDe(email))),
+    ).toHaveLength(0);
+  });
+
+  it("se a senha mudou, o aparelho não é lembrado", async () => {
+    const email = await confirmada();
+    const { password } = await auth.$context;
+    const conferir = password.verify;
+    vi.spyOn(password, "verify").mockImplementationOnce(async (dados) => {
+      const certa = await conferir(dados);
+      await redefinir(email);
+      return certa;
+    });
+    await logar(email, SENHA);
+    expect(
+      await db
+        .select()
+        .from(aparelho)
+        .where(eq(aparelho.usuarioId, await idDe(email))),
+    ).toHaveLength(0);
+  });
+});
+
 describe("super admin não recupera senha por e-mail", () => {
   it("o pedido responde igual e não envia nada", async () => {
     const comum = await pedirSenha(await confirmada());
@@ -376,12 +517,17 @@ describe("comando de senha do super admin", () => {
 
   it("troca, encerra tudo e registra sem a senha", async () => {
     const email = await confirmada();
+    await pedirSenha(email);
     await virarSuperAdmin(email);
     const { usuarioId } = await plantar(email);
+    const linksDeSenha = () =>
+      db.$count(redefinicaoSenha, eq(redefinicaoSenha.usuarioId, usuarioId));
+    expect(await linksDeSenha()).toBe(1);
     const { t, ditos } = terminal([email, DA_DONA, DA_DONA, email]);
 
     expect(await redefinirSenhaDoSuperAdmin(t)).toBe(true);
 
+    expect(await linksDeSenha()).toBe(0);
     expect(await sessoesDe(email)).toHaveLength(0);
     expect(
       await db.select().from(aparelho).where(eq(aparelho.usuarioId, usuarioId)),
