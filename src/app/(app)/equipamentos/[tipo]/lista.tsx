@@ -1048,6 +1048,7 @@ export function Lista({
           }
           foco={doLote.foco}
           aoDarCerto={depoisDoLote}
+          aoNaoGravar={acoes.avisarQueNaoGravou}
           aoFechar={fecharLote}
         />
       )}

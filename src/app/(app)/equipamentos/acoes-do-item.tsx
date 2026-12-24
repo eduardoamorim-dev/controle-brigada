@@ -135,6 +135,7 @@ export function useAcoesDoItem(
           itens={[item]}
           edificacoes={edificacoes}
           foco={aberto.foco}
+          aoNaoGravar={avisarQueNaoGravou}
           aoFechar={fechar}
         />
       )}
