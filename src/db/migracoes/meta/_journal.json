@@ -190,6 +190,13 @@
       "when": 1798127553053,
       "tag": "0026_cargo_com_lugar",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798138378956,
+      "tag": "0027_treinamentos",
+      "breakpoints": true
     }
   ]
 }

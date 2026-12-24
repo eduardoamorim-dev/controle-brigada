@@ -627,6 +627,21 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
       ondeVale();
       extra.destino = { tipo: "pessoas" };
       break;
+    case "treinamento.tipo_criado":
+    case "treinamento.tipo_editado":
+    case "treinamento.criado":
+    case "treinamento.editado":
+    case "treinamento.participantes":
+    case "treinamento.presenca":
+    case "treinamento.presenca_confirmada":
+    case "treinamento.presenca_corrigida":
+    case "treinamento.fechado":
+    case "treinamento.cancelado":
+      // O nome do tipo vai gravado: não é dado de ninguém.
+      campos.alvo = typeof d.nome === "string" ? d.nome : null;
+      if (typeof d.quantidade === "number") campos.quantidade = d.quantidade;
+      ondeVale();
+      break;
     case "equipamento.adicionado":
       campos.onde = caminho(d.localId);
       campos.tipo = um(TIPOS, d.tipo) ?? campos.tipo;

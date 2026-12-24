@@ -162,6 +162,26 @@ const FRASES: Record<string, (c: Campos) => string> = {
     `Convite enviado para ${pessoa(c.pessoa)}, ${comCargo(c.cargo)}${em(c.onde)}`,
   "convite.reenviado": (c) => `${convite(c.pessoa)} enviado de novo`,
   "relatorio.exportado": (c) => `Relatório de ${c.alvo ?? "dados"} exportado`,
+  "treinamento.tipo_criado": (c) =>
+    `Tipo de treinamento ${c.alvo ?? ""} criado`,
+  "treinamento.tipo_editado": (c) =>
+    `Tipo de treinamento ${c.alvo ?? ""} editado`,
+  "treinamento.criado": (c) =>
+    `Treinamento ${c.alvo ?? ""} criado${em(c.onde)}`,
+  "treinamento.editado": (c) =>
+    `Treinamento ${c.alvo ?? ""} editado${em(c.onde)}`,
+  "treinamento.participantes": (c) =>
+    `Lista do treinamento ${c.alvo ?? ""} mudada${em(c.onde)}`,
+  "treinamento.presenca": (c) =>
+    `Presença marcada no treinamento ${c.alvo ?? ""}${em(c.onde)}`,
+  "treinamento.presenca_confirmada": (c) =>
+    `Presença confirmada no treinamento ${c.alvo ?? ""}${em(c.onde)}`,
+  "treinamento.presenca_corrigida": (c) =>
+    `Presença corrigida no treinamento ${c.alvo ?? ""}, já fechado${em(c.onde)}`,
+  "treinamento.fechado": (c) =>
+    `Treinamento ${c.alvo ?? ""} fechado${em(c.onde)}`,
+  "treinamento.cancelado": (c) =>
+    `Treinamento ${c.alvo ?? ""} cancelado${em(c.onde)}`,
   "convite.cargo_mudado": (c) =>
     `${convite(c.pessoa)}: cargo mudou de ${c.de ?? "um cargo excluído"} para ${c.para ?? "um cargo excluído"}`,
   "convite.cancelado": (c) => {

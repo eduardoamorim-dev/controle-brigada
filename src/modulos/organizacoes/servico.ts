@@ -5,6 +5,8 @@ import { z } from "zod";
 import { comContexto, db, type Transacao } from "@/db/cliente";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
 import { travarConta } from "@/modulos/identidade/trava-da-conta";
+import { TIPOS_INICIAIS } from "@/modulos/treinamentos/regras";
+import { tipoDeTreinamento } from "@/modulos/treinamentos/schema";
 import {
   CARGOS_DE_FABRICA,
   ehPermissao,
@@ -81,6 +83,10 @@ export async function criarOrganizacao(dados: {
     await tx
       .insert(unidade)
       .values({ organizacaoId, nome: dados.nomeDaUnidade });
+
+    await tx
+      .insert(tipoDeTreinamento)
+      .values(TIPOS_INICIAIS.map((nome) => ({ organizacaoId, nome })));
 
     const [master] = await tx
       .insert(cargo)

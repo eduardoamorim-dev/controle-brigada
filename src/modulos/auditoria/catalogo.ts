@@ -65,6 +65,17 @@ export const ACOES = {
   "convite.envio_falhou": de("pessoas", "Convite não enviado"),
   "convite.aceito": de("pessoas", "Convite aceito"),
 
+  "treinamento.tipo_criado": de("pessoas", "Tipo de treinamento"),
+  "treinamento.tipo_editado": de("pessoas", "Tipo de treinamento"),
+  "treinamento.criado": de("pessoas", "Treinamento"),
+  "treinamento.editado": de("pessoas", "Treinamento"),
+  "treinamento.participantes": de("pessoas", "Treinamento"),
+  "treinamento.presenca": de("pessoas", "Presença"),
+  "treinamento.presenca_confirmada": de("pessoas", "Presença"),
+  "treinamento.presenca_corrigida": de("pessoas", "Presença corrigida"),
+  "treinamento.fechado": de("pessoas", "Treinamento"),
+  "treinamento.cancelado": de("pessoas", "Treinamento"),
+
   "equipamento.adicionado": de("equipamentos", "Cadastrado"),
   "equipamento.editado": de("equipamentos", "Editado"),
   "equipamento.servico": de("equipamentos", "Serviço registrado"),
