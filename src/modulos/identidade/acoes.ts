@@ -665,6 +665,10 @@ async function ativarNoPrimeiroAcesso(tx: Transacao, usuarioId: string) {
   }
 }
 
+const IGUAL_A_PROVISORIA = "A senha nova precisa ser diferente da provisória.";
+// No perfil a senha atual não é provisória.
+const IGUAL_A_ATUAL = "A senha nova precisa ser diferente da atual.";
+
 const esquemaDeTroca = z
   .object({
     atual: z.string().min(1, "Informe a senha atual."),
@@ -681,12 +685,37 @@ const esquemaDeTroca = z
   })
   .refine((d) => d.atual !== d.nova, {
     path: ["nova"],
-    message: "A senha nova precisa ser diferente da provisória.",
+    message: IGUAL_A_PROVISORIA,
   });
 
 export async function trocarSenha(
   _anterior: EstadoDoFormulario,
   formulario: FormData,
+): Promise<EstadoDoFormulario> {
+  return trocarASenha(formulario, destinoDepoisDeEntrar);
+}
+
+/**
+ * A mesma troca, pedida no perfil: volta ao perfil com o aviso. Tudo o mais é
+ * igual, inclusive derrubar as outras sessões e esquecer os aparelhos.
+ */
+export async function trocarSenhaNoPerfil(
+  _anterior: EstadoDoFormulario,
+  formulario: FormData,
+): Promise<EstadoDoFormulario> {
+  const resposta = await trocarASenha(
+    formulario,
+    async () => "/perfil?aviso=senha-alterada",
+  );
+  return resposta.campos?.nova === IGUAL_A_PROVISORIA
+    ? { ...resposta, campos: { ...resposta.campos, nova: IGUAL_A_ATUAL } }
+    : resposta;
+}
+
+// Sem `export`: neste arquivo, tudo o que se exporta vira endereço público.
+async function trocarASenha(
+  formulario: FormData,
+  destino: (usuarioId: string) => Promise<string>,
 ): Promise<EstadoDoFormulario> {
   const sessao = await obterSessao();
   if (!sessao) redirect("/entrar");
@@ -794,7 +823,7 @@ export async function trocarSenha(
   if (!(await sessaoContinua(usuarioId, token, hashNovo, aparelhos))) {
     redirect("/entrar?aviso=senha-alterada");
   }
-  redirect(await destinoDepoisDeEntrar(usuarioId));
+  redirect(await destino(usuarioId));
 }
 
 /** Para a tela do convite saber o que mostrar. Não gasta o link. */

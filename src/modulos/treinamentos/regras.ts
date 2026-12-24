@@ -21,8 +21,9 @@ import {
 // - até 100 tipos ativos e 500 no total: arquivado não se apaga, para as turmas
 //   antigas continuarem com o nome dele;
 // - até 20.000 turmas na empresa, canceladas inclusive: turma não se apaga;
-// - quem não cuida dos tipos da empresa não recebe os arquivados, e quem só
-//   participa recebe apenas os tipos das próprias turmas;
+// - até 50 turmas criadas por pessoa por dia;
+// - quem não cuida dos tipos da empresa recebe os arquivados só das turmas que
+//   vê, e quem só participa, apenas os tipos das próprias turmas;
 // - a data de uma turma vai até 5 anos para trás.
 
 export const TIPOS_INICIAIS = [
@@ -37,6 +38,8 @@ export const PARTICIPANTES_POR_TREINAMENTO = 500;
 export const TIPOS_POR_EMPRESA = 100;
 export const TIPOS_NO_TOTAL = 500;
 export const TREINAMENTOS_POR_EMPRESA = 20_000;
+/** Pode precisar subir para quem lançar o histórico antigo em lote. */
+export const TREINAMENTOS_POR_PESSOA_POR_DIA = 50;
 export const TREINAMENTOS_POR_PAGINA = 50;
 export const ANOS_PARA_TRAS = 5;
 

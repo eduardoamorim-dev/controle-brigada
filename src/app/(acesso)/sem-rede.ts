@@ -10,6 +10,12 @@ const SEM_REDE =
 const SISTEMA_ATUALIZADO = "O sistema foi atualizado. Recarregue a página.";
 const FALHOU = "Não deu certo agora. Tente de novo em instantes.";
 
+/**
+ * O pedido saiu e a resposta não veio: não dá para afirmar que não gravou.
+ */
+export const ficouSemResposta = (erro: string | undefined) =>
+  erro === SEM_REDE || erro === FALHOU;
+
 function mensagemDaFalha(erro: unknown) {
   // A página é de uma versão antiga, e a ação dela já não existe no servidor.
   if (unstable_isUnrecognizedActionError(erro)) return SISTEMA_ATUALIZADO;

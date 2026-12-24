@@ -35,9 +35,12 @@ export function DialogoDeMover({
   edificacoes,
   aviso,
   aoFicarVelho,
+  aoNaoGravar,
   ...janela
 }: Base & {
   itens: Item[];
+  /** A recusa chegou depois de a janela fechar: a página mostra a frase. */
+  aoNaoGravar?: (frase: string) => void;
   /** Quem dos marcados fica de fora, e por quê. */
   aviso?: string;
   aoFicarVelho?: (semPermissao: boolean) => Promise<string>;
@@ -71,6 +74,16 @@ export function DialogoDeMover({
       acao={mover}
       renovarChave={renovarChave}
       aoJaGravado={aoJaGravado}
+      aoNaoGravar={(erro, caso) =>
+        aoNaoGravar?.(
+          caso === "ja_gravado"
+            ? // O primeiro envio valeu, e a frase do servidor diz isso.
+              erro
+            : caso === "sem_resposta"
+              ? "Não deu para saber se a mudança de lugar foi gravada. Confira o lugar antes de mover de novo."
+              : `A mudança de lugar não foi gravada. ${erro}`,
+        )
+      }
       campos={() => ({
         chave,
         item: itens.map((i) => `${i.id}:${i.versao}`),

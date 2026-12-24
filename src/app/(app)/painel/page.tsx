@@ -21,10 +21,12 @@ import { classesDoBotao } from "@/ui/classes-botao";
 import { EntradaSuave } from "@/ui/entrada-suave";
 import { EstadoVazio } from "@/ui/estado-vazio";
 import { BotaoLerQr } from "../../_ler-qr/botao-ler-qr";
+import { avisosPorLer } from "../mural/por-ler";
 import { FiltrosNoEndereco } from "../rondas/filtros";
 import { ondePlanejo } from "../rondas/planejar/lugares";
 import {
   AtasParaAssinar,
+  AvisosPorLer,
   ComecePorAqui,
   Destaques,
   ESeu,
@@ -32,6 +34,7 @@ import {
   NadaVencido,
   type ParaAssinar,
   PedeAtencao,
+  type PorLer,
   RondasDoMes,
   TreinamentosVencendo,
   type Vencendo,
@@ -88,6 +91,14 @@ async function Conteudo({ busca }: { busca: Busca }) {
       return "falhou" as const;
     },
   );
+  // A mesma leitura do menu, dividida no pedido. Não é cortada pela unidade:
+  // o mural é da pessoa, não do filtro.
+  const porLer: Promise<PorLer> = avisosPorLer().catch((e) => {
+    unstable_rethrow(e);
+    const tipo = e instanceof Error ? e.name : "desconhecido";
+    console.error(`[painel] avisos não carregou (${tipo})`);
+    return "falhou" as const;
+  });
   const [feitos, d] = await Promise.all([
     passosDeComeco(ator),
     painel(ator, { unidadeId }),
@@ -156,6 +167,9 @@ async function Conteudo({ busca }: { busca: Busca }) {
           />
         )}
         {comecando && <Passos ator={ator} feitos={feitos} />}
+        <Suspense>
+          <Avisos porLer={porLer} />
+        </Suspense>
         {semRonda ? (
           <EstadoVazio
             icone={UserCheck}
@@ -185,6 +199,7 @@ async function Conteudo({ busca }: { busca: Busca }) {
                       <SeNadaVence
                         vencendo={vencendo}
                         paraAssinar={paraAssinar}
+                        porLer={porLer}
                       >
                         <EstadoVazio
                           icone={CircleCheck}
@@ -277,21 +292,31 @@ async function SeNadaDeTreinamentoVenceu({
     : null;
 }
 
+async function Avisos({ porLer }: { porLer: Promise<PorLer> }) {
+  return <AvisosPorLer porLer={await porLer} />;
+}
+
 /**
- * Com certificado vencendo ou ata para assinar, não se diz que não há nada
- * pendente. Uma leitura que falhou também não deixa afirmar.
+ * Com certificado vencendo, ata para assinar ou aviso importante por ler, não
+ * se diz que não há nada pendente. Sem uma das leituras, também não.
  */
 async function SeNadaVence({
   vencendo,
   paraAssinar,
+  porLer,
   children,
 }: {
   vencendo: Promise<Vencendo>;
   paraAssinar: Promise<ParaAssinar>;
+  porLer: Promise<PorLer>;
   children: ReactNode;
 }) {
-  const [v, atas] = await Promise.all([vencendo, paraAssinar]);
-  return v.length === 0 && atas !== "falhou" && atas.total === 0
+  const [v, atas, a] = await Promise.all([vencendo, paraAssinar, porLer]);
+  return v.length === 0 &&
+    atas !== "falhou" &&
+    atas.total === 0 &&
+    a !== "falhou" &&
+    a.importantes === 0
     ? children
     : null;
 }

@@ -1,6 +1,6 @@
 import "@/db/teste/ambiente";
 import { randomUUID } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import {
   afterAll,
   beforeAll,
@@ -36,6 +36,7 @@ import {
 } from "@/modulos/organizacoes/servico";
 import * as consulta from "./consulta";
 import * as op from "./operacoes";
+import { AVISOS_POR_PAGINA, cuidaDoMural } from "./regras";
 import { aviso, leituraDeAviso } from "./schema";
 
 vi.mock("server-only", () => ({}));
@@ -839,4 +840,86 @@ describe("massa", () => {
       ),
     );
   }, 120_000);
+});
+
+describe("quem cuida: o corte no banco", () => {
+  it("dá a mesma lista do corte na memória, em 20.000 avisos de cinco lugares", async () => {
+    const e = await empresa();
+    const org = e.ator.organizacaoId;
+    await em(e.ator, (tx) =>
+      tx.execute(sql`insert into aviso
+        (organizacao_id, titulo, texto, prioridade, vale_de, publicado_por,
+         chave, envio, arquivado_em, unidade_id, edificacao_id, criado_em)
+        select ${org}, 'Aviso ' || n, 'texto', 'normal',
+          ${HOJE}::date - (n % 700)::int, 'massa', gen_random_uuid(), 'x',
+          case when n % 3 = 0 then now() end,
+          case n % 5 when 0 then null when 4 then ${e.filial}::uuid
+            else ${e.matriz}::uuid end,
+          case n % 5 when 2 then ${e.p1}::uuid when 3 then ${e.p2}::uuid end,
+          -- Muitos no mesmo instante: o desempate pelo id também conta.
+          now() - make_interval(mins => (n / 7)::int)
+          from generate_series(1, 20000) n`),
+    );
+    const MURAL = ["brigada.mural"];
+    const atores = {
+      "empresa inteira": e.ator,
+      matriz: await pessoa(e, MURAL, e.matriz),
+      filial: await pessoa(e, MURAL, e.filial),
+      p1: await pessoa(e, MURAL, e.matriz, e.p1),
+      p2: await pessoa(e, MURAL, e.matriz, e.p2),
+    };
+    const esperados = {
+      "empresa inteira": 20000,
+      matriz: 12000,
+      filial: 4000,
+      p1: 4000,
+      p2: 4000,
+    };
+    for (const [nome, ator] of Object.entries(atores)) {
+      // O corte de antes: tudo na memória, pela regra de `cuidaDoMural`.
+      const naMemoria = (
+        await em(ator, (tx) =>
+          tx
+            .select({
+              id: aviso.id,
+              unidadeId: aviso.unidadeId,
+              edificacaoId: aviso.edificacaoId,
+            })
+            .from(aviso)
+            .orderBy(desc(aviso.criadoEm), aviso.id),
+        )
+      )
+        .filter((a) => cuidaDoMural(ator, a))
+        .map((a) => a.id);
+      expect(naMemoria, nome).toHaveLength(
+        esperados[nome as keyof typeof esperados],
+      );
+      const paginas = Math.ceil(naMemoria.length / AVISOS_POR_PAGINA);
+      for (const pagina of [
+        0,
+        1,
+        Math.floor(paginas / 2),
+        paginas - 1,
+        paginas,
+      ]) {
+        const r = await consulta.avisosQueCuido(ator, pagina, HOJE);
+        const desde = pagina * AVISOS_POR_PAGINA;
+        expect(
+          r?.itens.map((a) => a.id),
+          `${nome}, página ${pagina}`,
+        ).toEqual(naMemoria.slice(desde, desde + AVISOS_POR_PAGINA));
+        expect([r?.total, r?.temMais]).toEqual([
+          naMemoria.length,
+          desde + AVISOS_POR_PAGINA < naMemoria.length,
+        ]);
+      }
+      const tempos: number[] = [];
+      for (let i = 0; i < 3; i++) {
+        const t = performance.now();
+        await consulta.avisosQueCuido(ator, 0, HOJE);
+        tempos.push(performance.now() - t);
+      }
+      console.log(`[cuida] ${nome}: ${Math.min(...tempos).toFixed(0)} ms`);
+    }
+  }, 180_000);
 });

@@ -13,6 +13,7 @@ import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
+import { ficouSemResposta } from "../../(acesso)/sem-rede";
 import { useEnvio } from "../use-envio";
 
 export type AcaoDeEquipamentos = (
@@ -61,6 +62,7 @@ export function DialogoDeEquipamento({
   aoJaGravado,
   aoFicarVelho,
   valeAinda,
+  aoNaoGravar,
   conferir,
   recado: recadoDaTela,
   aoDarCerto,
@@ -90,6 +92,15 @@ export function DialogoDeEquipamento({
    * sai, porque gravou, mas nada da tela de agora é mexido.
    */
   valeAinda?: () => boolean;
+  /**
+   * A recusa chegou com a janela já fechada, e ninguém a veria: a página que
+   * abriu a janela mostra a frase. "ja_gravado": o primeiro envio valeu.
+   * "sem_resposta": a rede caiu, e não se sabe se gravou.
+   */
+  aoNaoGravar?: (
+    erro: string,
+    caso: "recusado" | "ja_gravado" | "sem_resposta",
+  ) => void;
   /** Falso segura o envio: a tela já mostrou o erro. */
   conferir?: () => boolean;
   /** No lugar do aviso do servidor. */
@@ -103,6 +114,13 @@ export function DialogoDeEquipamento({
   const recado = useRecado();
   const router = useRouter();
   const formulario = useRef<HTMLFormElement>(null);
+  const aberta = useRef(false);
+  useEffect(() => {
+    aberta.current = true;
+    return () => {
+      aberta.current = false;
+    };
+  }, []);
   const { estado, enviando, enviar } = useEnvio<EstadoDeEquipamentos>(
     acao,
     (r) => {
@@ -111,6 +129,19 @@ export function DialogoDeEquipamento({
       if (valeAinda && !valeAinda()) return;
       aoDarCerto?.();
       aoFechar();
+    },
+    (r) => {
+      if (aberta.current) return;
+      const erro = r.erro ?? Object.values(r.campos ?? {})[0];
+      if (!erro) return;
+      aoNaoGravar?.(
+        erro,
+        r.jaGravado
+          ? "ja_gravado"
+          : ficouSemResposta(r.erro)
+            ? "sem_resposta"
+            : "recusado",
+      );
     },
   );
   const erros = estado.campos ?? {};

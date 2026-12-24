@@ -51,13 +51,20 @@ export function useAcoesDoItem(
   const router = useRouter();
   const recado = useRecado();
   const [aberto, setAberto] = useState<Aberto>();
+  // A recusa que chegou depois de a janela fechar. Objeto novo a cada vez, para
+  // a mesma frase ser anunciada de novo.
+  const [naoGravou, setNaoGravou] = useState<{ frase: string }>();
+  const avisarQueNaoGravou = (frase?: string) =>
+    setNaoGravou(frase ? { frase } : undefined);
   const fechar = () => setAberto(undefined);
   const volta = useEnvio(voltarDaManutencao, (r) => {
     if (r.aviso) recado(r.aviso);
   });
 
-  const abrir = (o: Aberto["o"], item: Item, foco: HTMLElement | null) =>
+  const abrir = (o: Aberto["o"], item: Item, foco: HTMLElement | null) => {
+    setNaoGravou(undefined);
     setAberto({ o, item, foco });
+  };
 
   /** Na ordem da especificação. `semServico` e `semEditar`: já há botão. */
   function acoesDe(
@@ -91,6 +98,8 @@ export function useAcoesDoItem(
         icone: manutencao ? Undo2 : Wrench,
         fazer: (foco) => {
           if (!manutencao) return abrir("manutencao", item, foco);
+          // A recusa antiga não fica na frente da resposta deste envio.
+          setNaoGravou(undefined);
           volta.enviar(dadosDe({ id: item.id, versao: String(item.versao) }));
         },
       },
@@ -117,6 +126,7 @@ export function useAcoesDoItem(
           hoje={hoje}
           empresaAnterior={empresaAnterior}
           foco={aberto.foco}
+          aoNaoGravar={avisarQueNaoGravou}
           aoFechar={fechar}
         />
       )}
@@ -125,6 +135,7 @@ export function useAcoesDoItem(
           itens={[item]}
           edificacoes={edificacoes}
           foco={aberto.foco}
+          aoNaoGravar={avisarQueNaoGravou}
           aoFechar={fechar}
         />
       )}
@@ -146,7 +157,9 @@ export function useAcoesDoItem(
     acoesDe,
     abrir,
     janelas,
-    recusa: volta.recusa,
-    resposta: volta.estado,
+    /** Para a janela de lote, que mora na lista. */
+    avisarQueNaoGravou,
+    recusa: naoGravou?.frase ?? volta.recusa,
+    resposta: naoGravou ?? volta.estado,
   };
 }

@@ -27,6 +27,7 @@ const de = <const A extends Area>(area: A, filtro: string) => ({
 
 export const ACOES = {
   "empresa.criada": de("estrutura", "Empresa criada"),
+  "empresa.dados_editados": de("estrutura", "Dados da empresa editados"),
   "unidade.criada": de("estrutura", "Lugar criado"),
   "unidade.renomeada": de("estrutura", "Lugar editado"),
   "unidade.arquivada": de("estrutura", "Lugar arquivado"),

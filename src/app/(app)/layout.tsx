@@ -1,3 +1,4 @@
+import { unstable_rethrow } from "next/navigation";
 import { cache, type ReactNode, Suspense } from "react";
 import { temAtasParaVer } from "@/modulos/atas/consulta";
 import { exigirContexto } from "@/modulos/identidade/sessao";
@@ -7,6 +8,7 @@ import { ProvedorDoMenu } from "@/ui/menu-do-app";
 import { ProvedorDeRecado } from "@/ui/recado";
 import { gruposDoMenu } from "./itens-do-menu";
 import { MenuDaConta, ProvedorDaSaida } from "./menu-da-conta";
+import { avisosPorLer } from "./mural/por-ler";
 import { Empresa, Navegacao, RegistrarMenu } from "./navegacao";
 import { resumoDosCargos } from "./pessoas/lugar";
 
@@ -14,12 +16,22 @@ import { resumoDosCargos } from "./pessoas/lugar";
 // consultado uma vez.
 const dadosDoMenu = cache(async () => {
   const { ator, organizacao, usuario, cargosComLugar } = await exigirContexto();
-  const [temTreinamentos, temAtas] = await Promise.all([
+  const [temTreinamentos, temAtas, porLer] = await Promise.all([
     temTreinamentosParaVer(ator),
     temAtasParaVer(ator),
+    // O número é um extra: se a conta falhar, o menu continua.
+    avisosPorLer()
+      .then((n) => n.total)
+      .catch((e) => {
+        unstable_rethrow(e);
+        // Registra o tipo, sem a mensagem.
+        const tipo = e instanceof Error ? e.name : "desconhecido";
+        console.error(`[menu] avisos não carregou (${tipo})`);
+        return 0;
+      }),
   ]);
   return {
-    grupos: gruposDoMenu(ator, temTreinamentos, temAtas),
+    grupos: gruposDoMenu(ator, temTreinamentos, temAtas, porLer),
     conta: {
       nome: usuario.nome,
       cargos: resumoDosCargos(cargosComLugar) || "Sem cargo",

@@ -16,7 +16,7 @@ import { ehId } from "@/modulos/comum/id";
 import { type Data, hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
 import type { Lugar } from "@/modulos/organizacoes/lugar-do-cargo";
-import { type Ator, pode } from "@/modulos/organizacoes/pode";
+import { type Ator, concessoesPara, pode } from "@/modulos/organizacoes/pode";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
 import { pessoasDaEmpresa } from "@/modulos/treinamentos/comum";
 import { lugaresDosCargos } from "./comum";
@@ -205,6 +205,25 @@ export async function avisosNaoLidos(
   });
 }
 
+/**
+ * O mesmo corte de `cuidaDoMural`, no banco, para contar e paginar lá.
+ * Undefined: todos, por cuidar da empresa inteira. Quem não cuida de lugar
+ * nenhum não vê nenhum.
+ */
+function queCuido(ator: Ator) {
+  const concessoes = concessoesPara(ator, "brigada.mural");
+  if (concessoes.some((c) => !c.unidadeId)) return undefined;
+  if (concessoes.length === 0) return sql`false`;
+  return or(
+    ...concessoes.map((c) =>
+      and(
+        eq(aviso.unidadeId, c.unidadeId as string),
+        c.edificacaoId ? eq(aviso.edificacaoId, c.edificacaoId) : undefined,
+      ),
+    ),
+  );
+}
+
 /** Para quem publica: todos os que a pessoa cuida, com quantos leram. */
 export async function avisosQueCuido(
   ator: Ator,
@@ -214,24 +233,27 @@ export async function avisosQueCuido(
   if (!pode(ator, "brigada.mural")) return null;
   const desde = paginaDe(pagina) * AVISOS_POR_PAGINA;
   return comContexto(contextoDe(ator), async (tx) => {
-    // Sem o texto: só o da página vai para a memória.
-    const todos = (
-      await tx
-        .select({
-          id: aviso.id,
-          titulo: aviso.titulo,
-          prioridade: aviso.prioridade,
-          valeDe: aviso.valeDe,
-          valeAte: aviso.valeAte,
-          unidadeId: aviso.unidadeId,
-          edificacaoId: aviso.edificacaoId,
-          versao: aviso.versao,
-          arquivadoEm: aviso.arquivadoEm,
-        })
-        .from(aviso)
-        .orderBy(desc(aviso.criadoEm), aviso.id)
-    ).filter((a) => cuidaDoMural(ator, a));
-    const daPagina = todos.slice(desde, desde + AVISOS_POR_PAGINA);
+    // O corte e a página no banco: com 20.000 avisos, trazer todos para
+    // cortar aqui levava 170 ms.
+    const meus = queCuido(ator);
+    const total = await tx.$count(aviso, meus);
+    const daPagina = await tx
+      .select({
+        id: aviso.id,
+        titulo: aviso.titulo,
+        prioridade: aviso.prioridade,
+        valeDe: aviso.valeDe,
+        valeAte: aviso.valeAte,
+        unidadeId: aviso.unidadeId,
+        edificacaoId: aviso.edificacaoId,
+        versao: aviso.versao,
+        arquivadoEm: aviso.arquivadoEm,
+      })
+      .from(aviso)
+      .where(meus)
+      .orderBy(desc(aviso.criadoEm), aviso.id)
+      .limit(AVISOS_POR_PAGINA)
+      .offset(desde);
     const ids = daPagina.map((a) => a.id);
     // Por pessoa e por aviso: vale a última versão que ela leu.
     const porAviso = new Map<string, { atuais: number; antigas: number }>();
@@ -259,8 +281,8 @@ export async function avisosQueCuido(
     const textos = await textosDe(tx, ids);
     const lugar = await nomesDosLugares(tx);
     return {
-      total: todos.length,
-      temMais: desde + daPagina.length < todos.length,
+      total,
+      temMais: desde + daPagina.length < total,
       itens: daPagina.map((a) => ({
         ...resumo(a, textos.get(a.id) ?? "", lugar),
         situacao: situacaoDoAviso(

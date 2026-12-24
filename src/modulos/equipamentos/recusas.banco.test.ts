@@ -19,8 +19,11 @@ import {
   carregarContextoDaEmpresa,
   criarOrganizacao,
 } from "@/modulos/organizacoes/servico";
-import { mover, procurarLocais } from "./acoes";
+import { mover, procurarLocais, registrarServico } from "./acoes";
 import { adicionarEquipamentos } from "./cadastro";
+import { equipamentosParaMarcar } from "./consulta";
+import { retirarDeUso } from "./operacoes";
+import { equipamento } from "./schema";
 
 const sessao = vi.hoisted(() => ({ ator: null as unknown }));
 
@@ -97,6 +100,71 @@ function pedido(id: string, versao: number) {
 }
 
 describe("o que a tela recebe", () => {
+  it("lote com um retirado: diz qual, e a releitura o deixa fora", async () => {
+    const [{ localId }] = await comContexto(ator, (tx) =>
+      tx.select().from(equipamento).where(eq(equipamento.id, item)),
+    );
+    const { ids } = await adicionarEquipamentos(
+      ator,
+      {
+        chave: randomUUID(),
+        tipo: "extintor",
+        quantidade: 3,
+        codigo: "LOTE-1",
+        localId,
+        atributos: { agente: "po_abc", carga: "6" },
+      },
+      ip,
+    );
+    const servico = (marcados: string[]) => {
+      const f = new FormData();
+      f.set("chave", randomUUID());
+      for (const id of marcados) f.append("id", id);
+      f.set("feitoEm", "2026-01-10");
+      f.set("servico", "recarga");
+      f.set("recarga.venceEm", "2027-01-10");
+      f.set("empresa", "");
+      return f;
+    };
+    const retira = (id: string) =>
+      retirarDeUso(ator, id, { versao: 1, motivo: "condenado" }, ip);
+    await retira(ids[1]);
+    expect(await registrarServico({}, servico(ids))).toMatchObject({
+      recusa: "indisponivel",
+      erro: "LOTE-2 foi retirado de uso. Tire-o da seleção para continuar.",
+    });
+    // Sozinho, não precisa dizer qual.
+    expect(await registrarServico({}, servico([ids[1]]))).toMatchObject({
+      recusa: "indisponivel",
+      erro: "Este equipamento foi retirado de uso. Volte ao uso antes de mudar.",
+    });
+    // Mover usa a mesma conferência.
+    const f = new FormData();
+    f.set("chave", randomUUID());
+    for (const id of ids) f.append("item", `${id}:${id === ids[1] ? 2 : 1}`);
+    f.set("localId", destino);
+    expect(await mover({}, f)).toMatchObject({
+      recusa: "indisponivel",
+      erro: "LOTE-2 foi retirado de uso. Tire-o da seleção para continuar.",
+    });
+    await retira(ids[2]);
+    expect((await registrarServico({}, servico(ids))).erro).toBe(
+      "LOTE-2 e mais 1 foram retirados de uso. Tire-os da seleção para continuar.",
+    );
+    // O que a tela relê para remontar o lote não traz os retirados.
+    const marcaveis = (await equipamentosParaMarcar(ator, null)).itens.map(
+      (i) => i.id,
+    );
+    expect(marcaveis).toContain(ids[0]);
+    expect(marcaveis).not.toContain(ids[1]);
+    expect(marcaveis).not.toContain(ids[2]);
+    const certo = await registrarServico(
+      {},
+      servico(ids.filter((id) => marcaveis.includes(id))),
+    );
+    expect([certo.erro, certo.recusa]).toEqual([undefined, undefined]);
+  });
+
   it("versão velha e item fora do alcance vêm com código e a mesma frase", async () => {
     expect(await mover({}, pedido(item, 99))).toMatchObject({
       recusa: "versao",
@@ -209,6 +277,37 @@ describe("o que a tela recebe", () => {
           ),
         ),
     );
+    // Local de prédio que a pessoa não vê e local que não existe: a mesma
+    // resposta, no mesmo campo.
+    const [doAnexo] = (
+      await adicionarEquipamentos(
+        ator,
+        {
+          chave: randomUUID(),
+          tipo: "extintor",
+          quantidade: 1,
+          codigo: "ANX-1",
+          localId: noAnexo.id,
+          atributos: { agente: "po_abc", carga: "6" },
+        },
+        ip,
+      )
+    ).ids;
+    const daqui = (localId: string) => {
+      const f = pedido(doAnexo, 1);
+      f.set("localId", localId);
+      return f;
+    };
+    // `destino` fica no Galpão, que ela deixou de ver.
+    const oculto = await mover({}, daqui(destino));
+    const inexistente = await mover({}, daqui(randomUUID()));
+    expect(oculto.campos?.localId).toBeTruthy();
+    expect([oculto.campos, oculto.erro, oculto.recusa]).toEqual([
+      inexistente.campos,
+      inexistente.erro,
+      inexistente.recusa,
+    ]);
+    expect(oculto.erro).toBeUndefined();
     const invisivel = await mover({}, paraOAnexo());
     expect(invisivel).toMatchObject({
       recusa: "indisponivel",

@@ -9,6 +9,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { LinhaDeAlerta } from "@/modulos/alertas/consulta";
 import { DO_PRAZO, DO_TIPO, diasEntre } from "@/modulos/equipamentos/regras";
 import { Etiqueta } from "@/ui/etiqueta";
@@ -20,6 +21,10 @@ const dias = (n: number) => conta(n, "dia", "dias");
 
 const onde = (e: LinhaDeAlerta["endereco"]) =>
   e ? [e.edificacao, ...e.caminho].join(" › ") : "";
+
+// A turma pode ser da unidade toda: aí o prédio vem vazio.
+const ondeFoiATurma = (e: LinhaDeAlerta["endereco"]) =>
+  e ? [e.unidade, e.edificacao].filter(Boolean).join(" › ") : "";
 
 const quando = (d: Date) =>
   new Intl.DateTimeFormat("pt-BR", {
@@ -33,8 +38,37 @@ const quando = (d: Date) =>
 const ficha = (a: { tipo: keyof typeof DO_TIPO; equipamentoId: string }) =>
   `/equipamentos/${DO_TIPO[a.tipo].endereco}/${a.equipamentoId}`;
 
-function partes(a: LinhaDeAlerta, hoje: string) {
+function partes(
+  a: LinhaDeAlerta,
+  hoje: string,
+): {
+  titulo: string;
+  /** Sem endereço: o título é só texto. */
+  href?: string;
+  textos: string[];
+  etiquetas: ReactNode[];
+  lugar?: string;
+} {
   switch (a.linha) {
+    case "treinamento": {
+      const situacao = a.vencido ? "vencido" : "breve";
+      return {
+        // O servidor só manda certificado de quem a pessoa vê.
+        titulo: a.pessoa ?? "Pessoa da brigada",
+        // Sem a turma (a pessoa não pode abri-la), o título não é link.
+        href: a.treinamentoId ? `/treinamentos/${a.treinamentoId}` : undefined,
+        textos: [a.curso],
+        lugar: ondeFoiATurma(a.endereco),
+        etiquetas: [
+          <span key="t" className="flex flex-wrap items-center gap-2">
+            <EtiquetaDePrazo situacao={situacao}>
+              {textoDoPrazo(situacao, diasEntre(hoje, a.venceEm))}
+            </EtiquetaDePrazo>
+            <span className="text-corpo">Certificado</span>
+          </span>,
+        ],
+      };
+    }
     case "prazo": {
       const prazos = [
         a.vencido && {
@@ -147,16 +181,22 @@ export function Linha({
   hoje: string;
 }) {
   const p = partes(alerta, hoje);
-  const lugar = onde(alerta.endereco);
+  const lugar = p.lugar ?? onde(alerta.endereco);
   return (
     <li className="grid grid-cols-1 gap-2 py-4 wrap-anywhere md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] md:gap-6">
       <div className="min-w-0">
-        <Link
-          href={p.href}
-          className="flex min-h-12 items-center text-subtitulo underline underline-offset-4"
-        >
-          {p.titulo}
-        </Link>
+        {p.href ? (
+          <Link
+            href={p.href}
+            className="flex min-h-12 items-center text-subtitulo underline underline-offset-4"
+          >
+            {p.titulo}
+          </Link>
+        ) : (
+          <p className="flex min-h-12 items-center text-subtitulo">
+            {p.titulo}
+          </p>
+        )}
         {p.textos.filter(Boolean).map((t) => (
           <p key={t} className="text-corpo">
             {t}

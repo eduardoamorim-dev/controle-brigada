@@ -951,6 +951,7 @@ export function Lista({
                 disabled={comServico.length === 0}
                 onClick={(e) => {
                   anularPedidos();
+                  acoes.avisarQueNaoGravou();
                   setDoLote({
                     vale: vezDoLote.nova(),
                     o: "servico",
@@ -967,6 +968,7 @@ export function Lista({
                 variante="secundario"
                 onClick={(e) => {
                   anularPedidos();
+                  acoes.avisarQueNaoGravou();
                   setDoLote({
                     vale: vezDoLote.nova(),
                     o: "mover",
@@ -1028,6 +1030,7 @@ export function Lista({
             )
           }
           aoDarCerto={depoisDoLote}
+          aoNaoGravar={acoes.avisarQueNaoGravou}
           aoFechar={fecharLote}
         />
       )}
@@ -1045,6 +1048,7 @@ export function Lista({
           }
           foco={doLote.foco}
           aoDarCerto={depoisDoLote}
+          aoNaoGravar={acoes.avisarQueNaoGravou}
           aoFechar={fecharLote}
         />
       )}

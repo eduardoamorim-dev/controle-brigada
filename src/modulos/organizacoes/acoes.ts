@@ -10,6 +10,7 @@ import { exigirContexto } from "@/modulos/identidade/sessao";
 import { agir as agirCom, texto, textos } from "./agir";
 import * as cargos from "./cargos";
 import * as convites from "./convites";
+import * as empresa from "./dados-da-empresa";
 import * as pessoas from "./pessoas";
 import { AcessoNegado, type Ator } from "./pode";
 import { RegraDeNegocio } from "./regra";
@@ -28,6 +29,7 @@ const agir = (
 ) => agirCom<EstadoDaEquipe>(pagina, operacao, valores);
 
 const CARGOS = "/empresa/cargos";
+const DADOS = "/empresa/dados";
 const PESSOAS = "/pessoas";
 
 function dadosDoCargo(f: FormData) {
@@ -63,6 +65,26 @@ export async function editarCargo(_a: EstadoDaEquipe, f: FormData) {
     },
     { nome, descricao },
   );
+}
+
+/** Campos: `nome` e `versao` (a que a página leu). */
+export async function salvarDadosDaEmpresa(_a: EstadoDaEquipe, f: FormData) {
+  const nome = texto(f, "nome");
+  const resposta = await agir(
+    DADOS,
+    async (ator, ip) => {
+      const { mudou } = await empresa.editarDadosDaEmpresa(
+        ator,
+        { nome, versao: texto(f, "versao") },
+        ip,
+      );
+      return { aviso: mudou ? "Dados salvos." : "Nada mudou." };
+    },
+    { nome },
+  );
+  // O nome da empresa aparece no menu de todas as páginas.
+  if (resposta.aviso) revalidatePath("/(app)", "layout");
+  return resposta;
 }
 
 export async function excluirCargo(_a: EstadoDaEquipe, f: FormData) {
