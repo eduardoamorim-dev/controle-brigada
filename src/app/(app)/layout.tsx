@@ -1,13 +1,13 @@
 import { unstable_rethrow } from "next/navigation";
 import { cache, type ReactNode, Suspense } from "react";
 import { exigirContexto } from "@/modulos/identidade/sessao";
-import { avisosNaoLidos } from "@/modulos/mural/consulta";
 import { temTreinamentosParaVer } from "@/modulos/treinamentos/consulta";
 import { Simbolo } from "@/ui/marca";
 import { ProvedorDoMenu } from "@/ui/menu-do-app";
 import { ProvedorDeRecado } from "@/ui/recado";
 import { gruposDoMenu } from "./itens-do-menu";
 import { MenuDaConta, ProvedorDaSaida } from "./menu-da-conta";
+import { avisosPorLer } from "./mural/por-ler";
 import { Empresa, Navegacao, RegistrarMenu } from "./navegacao";
 import { resumoDosCargos } from "./pessoas/lugar";
 
@@ -18,7 +18,7 @@ const dadosDoMenu = cache(async () => {
   const [temTreinamentos, porLer] = await Promise.all([
     temTreinamentosParaVer(ator),
     // O número é um extra: se a conta falhar, o menu continua.
-    avisosNaoLidos(ator)
+    avisosPorLer()
       .then((n) => n.total)
       .catch((e) => {
         unstable_rethrow(e);

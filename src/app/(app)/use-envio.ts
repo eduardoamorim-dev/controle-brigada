@@ -12,6 +12,8 @@ type Acao<E> = (anterior: E, dados: FormData) => Promise<E>;
 export function useEnvio<E extends EstadoDoFormulario = EstadoDaEquipe>(
   acao: Acao<E>,
   aoDarCerto?: (resposta: E) => void,
+  /** A cada recusa, mesmo com a tela que enviou já fechada. */
+  aoRecusar?: (resposta: E) => void,
 ) {
   const [estado, setEstado] = useState<E>({} as E);
   const [enviando, iniciar] = useTransition();
@@ -33,7 +35,10 @@ export function useEnvio<E extends EstadoDoFormulario = EstadoDaEquipe>(
           emVoo.current.delete(chave);
         },
       );
-      if (resposta.erro || resposta.campos) recusada.current = resposta;
+      if (resposta.erro || resposta.campos) {
+        recusada.current = resposta;
+        aoRecusar?.(resposta);
+      }
       iniciar(() => {
         setEstado(recusada.current ?? resposta);
         if (!resposta.erro && !resposta.campos) aoDarCerto?.(resposta);

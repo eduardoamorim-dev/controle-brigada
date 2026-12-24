@@ -35,9 +35,12 @@ export function DialogoDeServico({
   empresaAnterior,
   aoDarCerto,
   aoJaGravado,
+  aoNaoGravar,
   ...janela
 }: Base & {
   aoJaGravado?: () => void;
+  /** A página mostra a frase: a janela já não está lá para mostrar. */
+  aoNaoGravar?: (frase: string) => void;
   aoFicarVelho?: (semPermissao: boolean) => Promise<string>;
   valeAinda?: () => boolean;
   itens: Item[];
@@ -87,6 +90,16 @@ export function DialogoDeServico({
       acao={registrarServico}
       renovarChave={renovarChave}
       aoJaGravado={aoJaGravado}
+      aoNaoGravar={(erro, caso) =>
+        aoNaoGravar?.(
+          caso === "ja_gravado"
+            ? // O primeiro envio valeu, e a frase do servidor diz isso.
+              erro
+            : caso === "sem_resposta"
+              ? "Não deu para saber se o serviço foi gravado. Confira no histórico antes de registrar de novo."
+              : `O serviço não foi gravado. ${erro}`,
+        )
+      }
       campos={() => ({
         chave,
         id: itens.map((i) => i.id),

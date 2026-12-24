@@ -5,6 +5,7 @@ import { ChevronRight, CircleAlert, CircleCheck } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { LinhaDeAlerta } from "@/modulos/alertas/consulta";
+import type { avisosNaoLidos } from "@/modulos/mural/consulta";
 import type { painel } from "@/modulos/painel/consulta";
 import type { oQueVence } from "@/modulos/treinamentos/consulta";
 import { BarraDeProgresso } from "@/ui/barra-de-progresso";
@@ -307,6 +308,35 @@ export function PedeAtencao({
         </div>
       )}
       {falhou && <ParteComFalha />}
+    </Parte>
+  );
+}
+
+export type PorLer = Awaited<ReturnType<typeof avisosNaoLidos>> | "falhou";
+
+/** Aviso importante que a pessoa ainda não leu: some quando ela abre. */
+export function AvisosPorLer({ porLer }: { porLer: PorLer }) {
+  if (porLer !== "falhou" && porLer.importantes === 0) return null;
+  const mais =
+    porLer === "falhou" ? 0 : porLer.importantes - porLer.pendentes.length;
+  return (
+    <Parte id="avisos" titulo="Avisos importantes por ler">
+      {porLer === "falhou" ? (
+        <ParteComFalha />
+      ) : (
+        <ul className={caixa}>
+          {porLer.pendentes.map((a) => (
+            <LinhaLink key={a.id} href={`/mural/${a.id}`} critica>
+              {a.titulo}
+            </LinhaLink>
+          ))}
+          {mais > 0 && (
+            <LinhaLink href="/mural">
+              {mais === 1 ? "Mais 1 no mural" : `Mais ${mais} no mural`}
+            </LinhaLink>
+          )}
+        </ul>
+      )}
     </Parte>
   );
 }

@@ -81,13 +81,28 @@ export function Aviso({ ficha }: { ficha: Ficha }) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: roda por versão
   useEffect(() => {
     if (!ficha.pode.marcarComoLido || tentada.current === ficha.versao) return;
-    // Um instante depois: a tela que é montada e logo trocada (LimparAoSair em
-    // desenvolvimento) cancela o envio, e sai um só.
-    const depois = setTimeout(() => {
-      tentada.current = ficha.versao;
-      ler.mandar({ id: ficha.id, versao: ficha.versao }, ficha.id);
-    }, 150);
-    return () => clearTimeout(depois);
+    let depois: ReturnType<typeof setTimeout> | undefined;
+    const naFrente = () => document.visibilityState === "visible";
+    const tentar = () => {
+      clearTimeout(depois);
+      // Aba aberta em segundo plano: a pessoa ainda não viu o aviso. Fica
+      // esperando ela chegar.
+      if (!naFrente()) return;
+      // Um instante depois: a tela que é montada e logo trocada (LimparAoSair
+      // em desenvolvimento) cancela o envio, e sai um só.
+      depois = setTimeout(() => {
+        if (!naFrente()) return;
+        document.removeEventListener("visibilitychange", tentar);
+        tentada.current = ficha.versao;
+        ler.mandar({ id: ficha.id, versao: ficha.versao }, ficha.id);
+      }, 150);
+    };
+    tentar();
+    document.addEventListener("visibilitychange", tentar);
+    return () => {
+      clearTimeout(depois);
+      document.removeEventListener("visibilitychange", tentar);
+    };
   }, [ficha.versao]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: roda por resposta
   useEffect(() => {
