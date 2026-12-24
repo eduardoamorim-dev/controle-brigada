@@ -1613,6 +1613,27 @@ describe("depois da revisão de segurança", () => {
       const dela = await ficha(semVer, id);
       expect([dela?.assinaturas, dela?.assinaturasSemConta]).toEqual([2, []]);
     }
+    // Sem dono só fica pela conta apagada: a aplicação não cria uma assim, nem
+    // com o nome de quem saiu. A recusa é da regra de linha (42501).
+    await expect(
+      em(e.ator, (tx) =>
+        tx.insert(ataAssinatura).values({
+          organizacaoId: e.ator.organizacaoId,
+          ataId: id,
+          membroId: null,
+          nome: "Forjada",
+          versaoDoTexto: 2,
+        }),
+      ),
+    ).rejects.toMatchObject({ code: "42501" });
+    await expect(
+      em(e.ator, (tx) =>
+        tx.execute(sql`insert into ata_assinatura
+          (organizacao_id, ata_id, nome, versao_do_texto)
+          values (${e.ator.organizacaoId}, ${id}, 'Forjada', 1)`),
+      ),
+    ).rejects.toMatchObject({ code: "42501" });
+    expect((await ficha(e.ator, id))?.assinaturas).toBe(2);
     // Quem ficou e assinou continua sem poder sair da lista, no banco também.
     await expect(
       em(e.ator, (tx) =>
@@ -1663,7 +1684,6 @@ describe("massa", () => {
           from ata a, generate_series(1, 5) n`);
     });
     // Como dono: a aplicação não pode, e o Postgres pularia as tabelas calado.
-    // Sem estatística, o plano destas consultas é sorte.
     await comoDono(
       "analyze ata, ata_participante, ata_assinatura, ata_deliberacao, ata_versao",
     );

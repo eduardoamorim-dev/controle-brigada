@@ -206,7 +206,10 @@ export const ataAssinatura = pgTable(
   {
     organizacaoId: organizacaoId(),
     ataId: uuid("ata_id").notNull(),
-    /** Nulo quando a conta da pessoa foi apagada: a assinatura fica. */
+    /**
+     * Nulo quando a conta da pessoa foi apagada: a assinatura fica. Nunca nasce
+     * nulo: a regra `so_com_dono` da migração recusa.
+     */
     membroId: uuid("membro_id"),
     /** O nome de quem assinou, como era na hora: sobrevive à conta. */
     nome: text("nome").notNull(),

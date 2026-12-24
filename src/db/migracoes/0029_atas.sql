@@ -147,6 +147,13 @@ CREATE POLICY so_de_rascunho ON "ata_deliberacao" AS RESTRICTIVE FOR DELETE
      WHERE a.id = ata_deliberacao.ata_id AND a.situacao = 'rascunho'
   ));
 --> statement-breakpoint
+-- Assinatura nasce sempre com dono: quem assina é um membro, e a chave
+-- estrangeira confere que ele está na lista. Sem dono ela só fica quando a
+-- conta da pessoa é apagada (o "set null" da chave não passa por estas
+-- regras). Sem isto, a linha sem dono entraria com qualquer nome.
+CREATE POLICY so_com_dono ON "ata_assinatura" AS RESTRICTIVE FOR INSERT
+  WITH CHECK (membro_id IS NOT NULL);
+--> statement-breakpoint
 -- O texto publicado e a assinatura só se acrescentam: nada do que foi assinado
 -- se reescreve, e "assinei" não se desfaz.
 REVOKE UPDATE, DELETE, TRUNCATE ON ata_versao, ata_assinatura FROM brigada_app;
