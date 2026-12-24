@@ -1,0 +1,717 @@
+import "server-only";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  lt,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { comContexto, semLacoAninhado, type Transacao } from "@/db/cliente";
+import { montarCsv } from "@/modulos/auditoria/csv";
+import { registrarAuditoria } from "@/modulos/auditoria/registrar";
+import { auditoria } from "@/modulos/auditoria/schema";
+import { ehId } from "@/modulos/comum/id";
+import { descrever } from "@/modulos/equipamentos/atributos";
+import { type Endereco, enderecos } from "@/modulos/equipamentos/comum";
+import {
+  DO_PRAZO,
+  DO_TIPO,
+  ehData,
+  hojeEmBrasilia,
+  PRAZOS,
+  pior,
+  SITUACOES,
+  type Situacao,
+  type SituacaoDePrazo,
+  situacaoDoPrazo,
+  somarDias,
+  TIPOS,
+  type Tipo,
+} from "@/modulos/equipamentos/regras";
+import { equipamento, prazo } from "@/modulos/equipamentos/schema";
+import { local } from "@/modulos/estrutura/schema";
+import { contextoDe } from "@/modulos/organizacoes/equipe";
+import { contem, type Lugar } from "@/modulos/organizacoes/lugar-do-cargo";
+import type { Permissao } from "@/modulos/organizacoes/permissoes";
+import { equipeNa } from "@/modulos/organizacoes/pessoas";
+import {
+  AcessoNegado,
+  type Ator,
+  concessoesPara,
+  pode,
+} from "@/modulos/organizacoes/pode";
+import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
+import { edificacao, membro, unidade } from "@/modulos/organizacoes/schema";
+import { nomesDosUsuarios } from "@/modulos/rondas/comum";
+import {
+  GRAVIDADES,
+  type Gravidade,
+  SITUACOES_DA_NC,
+  type SituacaoDaNc,
+} from "@/modulos/rondas/regras";
+import { inspecao, naoConformidade, ronda } from "@/modulos/rondas/schema";
+import {
+  type ArquivoDoRelatorio,
+  type FiltrosDoRelatorio,
+  RELATORIOS,
+  type Relatorio,
+} from "./tipos";
+
+// Os relatórios em CSV. Cada linha sai só se a pessoa, naquele lugar, vê o dado
+// e pode tirar relatório dele.
+//
+// PROVISÓRIO, até o dono decidir; em cada um ficou a opção mais restritiva:
+// 1. "Exportar em PDF e CSV" só vale na empresa inteira, como no catálogo e no
+//    arquivo da auditoria. A alternativa é valer também num lugar.
+// 2. O arquivo pede "Gerar relatório" E "Exportar": ainda não há relatório na
+//    tela que separe os dois.
+// 3. Em pessoas, quem gera só num lugar leva só os cargos dados dentro dele, e
+//    não os que vêm de cima, ainda que a lista os mostre.
+
+export const LINHAS_POR_ARQUIVO = 10_000;
+const ARQUIVOS_POR_HORA = 20;
+
+/** O que se precisa ver para o relatório de cada um. */
+const VER: Record<Relatorio, Permissao> = {
+  equipamentos: "equipamentos.ver",
+  inspecoes: "rondas.ver",
+  "nao-conformidades": "nao_conformidades.ver",
+  pessoas: "brigada.ver",
+};
+
+/** Estas cortam as linhas pelo lugar de cada uma. */
+const noLugarDe = (qual: Relatorio): Permissao[] => [
+  VER[qual],
+  "relatorios.gerar",
+];
+
+/** Esta se pergunta na empresa inteira. */
+const EXPORTAR = "relatorios.exportar" as const;
+
+/** O que falta à pessoa para tirar este relatório de algum lugar. */
+function faltaPara(ator: Ator, qual: Relatorio): Permissao | undefined {
+  if (!pode(ator, EXPORTAR, {})) return EXPORTAR;
+  return noLugarDe(qual).find((p) => !pode(ator, p));
+}
+
+/** Para a tela mostrar o botão. */
+export function podeExportarRelatorio(ator: Ator, qual: Relatorio): boolean {
+  return !faltaPara(ator, qual);
+}
+
+/** A condição de banco para um lugar. Undefined: tudo. Falso: nada. */
+function ondeAlcanca(
+  ator: Ator,
+  permissao: Permissao,
+  predio: AnyPgColumn,
+  unidade: AnyPgColumn,
+) {
+  const concessoes = concessoesPara(ator, permissao);
+  if (concessoes.some((c) => !c.unidadeId)) return undefined;
+  if (concessoes.length === 0) return sql`false`;
+  return or(
+    ...concessoes.map((c) =>
+      c.edificacaoId
+        ? eq(predio, c.edificacaoId)
+        : eq(unidade, c.unidadeId as string),
+    ),
+  );
+}
+
+/** Ver o dado e gerar relatório, os dois no lugar de cada linha. */
+const noRelatorio = (ator: Ator, qual: Relatorio, predio: AnyPgColumn) =>
+  and(
+    ...noLugarDe(qual).map((p) =>
+      ondeAlcanca(ator, p, predio, edificacao.unidadeId),
+    ),
+  );
+
+/** O que cada relatório aplica. Preenchido fora disto é recusado. */
+const USA: Record<Relatorio, readonly (keyof FiltrosDoRelatorio)[]> = {
+  equipamentos: ["situacao", "tipo", "unidadeId", "edificacaoId"],
+  inspecoes: ["de", "ate", "tipo", "unidadeId", "edificacaoId"],
+  "nao-conformidades": [
+    "de",
+    "ate",
+    "situacao",
+    "tipo",
+    "unidadeId",
+    "edificacaoId",
+  ],
+  pessoas: ["unidadeId", "edificacaoId"],
+};
+
+const SITUACOES_DE: Partial<Record<Relatorio, readonly string[]>> = {
+  equipamentos: SITUACOES,
+  "nao-conformidades": SITUACOES_DA_NC,
+};
+
+/**
+ * Do navegador vem qualquer coisa. Um filtro que não se reconhece é recusado, e
+ * nunca ignorado: ignorado, o arquivo sairia com mais do que a pessoa pediu. O
+ * que volta é o que o relatório aplica, e é o que vai para a auditoria.
+ */
+function lerFiltros(qual: Relatorio, bruto: unknown): FiltrosDoRelatorio {
+  if (typeof bruto !== "object" || bruto === null || Array.isArray(bruto)) {
+    throw new RegraDeNegocio("Filtro inválido.", "filtros");
+  }
+  const lidos: FiltrosDoRelatorio = {};
+  for (const [nome, valor] of Object.entries(bruto)) {
+    if (valor === undefined || valor === null || valor === "") continue;
+    const campo = USA[qual].find((c) => c === nome);
+    if (!campo) {
+      throw new RegraDeNegocio(
+        "Este relatório não usa esse filtro.",
+        Object.values(USA)
+          .flat()
+          .find((c) => c === nome) ?? "filtros",
+      );
+    }
+    const recusar = (frase: string) => new RegraDeNegocio(frase, campo);
+    if (typeof valor !== "string") throw recusar("Filtro inválido.");
+    if (campo === "de" || campo === "ate") {
+      if (!ehData(valor)) throw recusar("Data inválida.");
+      lidos[campo] = valor;
+    } else if (campo === "tipo") {
+      if (!TIPOS.some((t) => t === valor)) {
+        throw recusar("Este tipo não existe.");
+      }
+      lidos[campo] = valor;
+    } else if (campo === "situacao") {
+      if (!SITUACOES_DE[qual]?.includes(valor)) {
+        throw recusar("Esta situação não existe.");
+      }
+      lidos[campo] = valor;
+    } else {
+      if (!ehId(valor)) throw recusar("Este lugar não existe.");
+      lidos[campo] = valor.toLowerCase();
+    }
+  }
+  if (lidos.de && lidos.ate && lidos.de > lidos.ate) {
+    throw new RegraDeNegocio("A data final vem antes da inicial.", "ate");
+  }
+  return lidos;
+}
+
+const lugarPedido = (f: FiltrosDoRelatorio, predio: AnyPgColumn) =>
+  and(
+    f.unidadeId ? eq(edificacao.unidadeId, f.unidadeId) : undefined,
+    f.edificacaoId ? eq(predio, f.edificacaoId) : undefined,
+  );
+
+/** Os dois dias entram, no horário de Brasília. */
+function noPeriodo(coluna: AnyPgColumn, { de, ate }: FiltrosDoRelatorio) {
+  const inicio = (dia: string) =>
+    sql`(${dia}::date::timestamp at time zone 'America/Sao_Paulo')`;
+  return and(
+    de ? gte(coluna, inicio(de)) : undefined,
+    ate ? lt(coluna, inicio(somarDias(ate, 1))) : undefined,
+  );
+}
+
+const data = (d: string | null | undefined) =>
+  d ? d.split("-").reverse().join("/") : "";
+const diaDe = (d: Date | null) => (d ? data(hojeEmBrasilia(d)) : "");
+const horaDe = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const onde = (e: Endereco | undefined) => [
+  e?.unidade ?? "",
+  e?.edificacao ?? "",
+  e?.caminho.join(" > ") ?? "",
+];
+const ONDE = ["Unidade", "Edificação", "Local"];
+
+/** O tipo de uma linha, no singular: "Extintor". */
+const nomeDoTipo = (tipo: Tipo) =>
+  DO_TIPO[tipo].um.replace(/^./, (l) => l.toLocaleUpperCase("pt-BR"));
+
+const DA_SITUACAO: Record<Situacao, string> = {
+  em_uso: "Em uso",
+  manutencao: "Em manutenção",
+  retirado: "Retirado",
+};
+const DO_AVISO: Record<SituacaoDePrazo, string> = {
+  vencido: "Vencido",
+  breve: "Vence em breve",
+  sem_data: "Sem data",
+  em_dia: "Em dia",
+};
+const DA_NC: Record<SituacaoDaNc, string> = {
+  aberta: "Aberta",
+  em_atendimento: "Em atendimento",
+  concluida: "Concluída",
+};
+const DA_GRAVIDADE: Record<Gravidade, string> = {
+  alta: "Alta",
+  media: "Média",
+  baixa: "Baixa",
+};
+
+type Tabela = { colunas: string[]; linhas: string[][]; total: number };
+
+async function equipamentos(
+  tx: Transacao,
+  ator: Ator,
+  f: FiltrosDoRelatorio,
+  teto: number,
+): Promise<Tabela> {
+  const tipo = TIPOS.find((t) => t === f.tipo);
+  const situacao = SITUACOES.find((s) => s === f.situacao);
+  // O pavimento de cada local, para ordenar antes do teto.
+  const pavimento = sql`(with recursive p as (
+      select id, id as raiz, ordem, nome from ${local} where pai_id is null
+      union all
+      select f.id, p.raiz, p.ordem, p.nome from ${local} f join p on f.pai_id = p.id
+    ) select * from p) as pavimento`;
+  const filtro = and(
+    noRelatorio(ator, "equipamentos", equipamento.edificacaoId),
+    lugarPedido(f, equipamento.edificacaoId),
+    tipo ? eq(equipamento.tipo, tipo) : undefined,
+    // Como a lista: sem dizer, o que não foi retirado.
+    situacao
+      ? eq(equipamento.situacao, situacao)
+      : ne(equipamento.situacao, "retirado"),
+  );
+  const [{ total }] = await semLacoAninhado(tx, () =>
+    tx
+      .select({ total: count() })
+      .from(equipamento)
+      .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
+      .where(filtro),
+  );
+  const lidos = await semLacoAninhado(tx, () =>
+    tx
+      .select({ q: equipamento })
+      .from(equipamento)
+      .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
+      .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
+      .leftJoin(pavimento, sql`pavimento.id = ${equipamento.localId}`)
+      .where(filtro)
+      .orderBy(
+        unidade.nome,
+        unidade.id,
+        edificacao.nome,
+        edificacao.id,
+        sql`pavimento.ordem`,
+        sql`pavimento.nome`,
+        sql`pavimento.raiz`,
+        sql`${equipamento.codigoOrdem} collate "C"`,
+        equipamento.id,
+      )
+      .limit(teto),
+  );
+  const ids = lidos.map((l) => l.q.id);
+  const prazos = ids.length
+    ? await tx
+        .select()
+        .from(prazo)
+        .where(and(inArray(prazo.equipamentoId, ids), eq(prazo.ativo, true)))
+    : [];
+  const dele = new Map<string, typeof prazos>();
+  for (const p of prazos) {
+    const lista = dele.get(p.equipamentoId);
+    if (lista) lista.push(p);
+    else dele.set(p.equipamentoId, [p]);
+  }
+  const lugares = await enderecos(
+    tx,
+    lidos.map((l) => l.q.localId),
+  );
+  const hoje = hojeEmBrasilia();
+  return {
+    colunas: [
+      "Código",
+      "Tipo",
+      "Descrição",
+      "Situação",
+      ...ONDE,
+      "Ponto de referência",
+      "Situação do prazo",
+      ...PRAZOS.flatMap((p) => [
+        `${DO_PRAZO[p].nome}: feito em`,
+        `${DO_PRAZO[p].nome}: vence em`,
+      ]),
+    ],
+    linhas: lidos.map(({ q }) => {
+      const seus = dele.get(q.id) ?? [];
+      const grave =
+        q.situacao === "retirado"
+          ? null
+          : pior(seus.map((p) => situacaoDoPrazo(p.venceEm, hoje)));
+      return [
+        q.codigo,
+        nomeDoTipo(q.tipo),
+        descrever(q.tipo, q.atributos),
+        DA_SITUACAO[q.situacao],
+        ...onde(lugares.get(q.localId)),
+        q.referencia ?? "",
+        grave ? DO_AVISO[grave] : "",
+        ...PRAZOS.flatMap((nome) => {
+          const p = seus.find((x) => x.tipo === nome);
+          return [data(p?.feitoEm), data(p?.venceEm)];
+        }),
+      ];
+    }),
+    total,
+  };
+}
+
+/**
+ * `pode` para um lugar lido como dois ids de uma linha. Toda permissão daqui
+ * alcança o que está dentro do lugar em que foi dada.
+ */
+const podeAli = (ator: Ator, permissao: Permissao, lugar: Lugar) =>
+  concessoesPara(ator, permissao).some((c) => contem(c, lugar));
+
+/** Nomes só dos prédios em que a pessoa vê a brigada, como nas telas. */
+const podeVerNome = (ator: Ator) => (lugar: Lugar) =>
+  podeAli(ator, "brigada.ver", lugar);
+
+async function inspecoes(
+  tx: Transacao,
+  ator: Ator,
+  f: FiltrosDoRelatorio,
+  teto: number,
+): Promise<Tabela> {
+  const tipo = TIPOS.find((t) => t === f.tipo);
+  // O lugar é o de onde a inspeção foi feita, não o de onde o item está hoje.
+  const filtro = and(
+    noRelatorio(ator, "inspecoes", inspecao.edificacaoId),
+    lugarPedido(f, inspecao.edificacaoId),
+    tipo ? eq(equipamento.tipo, tipo) : undefined,
+    noPeriodo(inspecao.salvaEm, f),
+  );
+  const [{ total }] = await semLacoAninhado(tx, () =>
+    tx
+      .select({ total: count() })
+      .from(inspecao)
+      .innerJoin(edificacao, eq(edificacao.id, inspecao.edificacaoId))
+      .innerJoin(equipamento, eq(equipamento.id, inspecao.equipamentoId))
+      .where(filtro),
+  );
+  const lidas = await semLacoAninhado(tx, () =>
+    tx
+      .select({
+        salvaEm: inspecao.salvaEm,
+        naoConformes: inspecao.naoConformes,
+        observacao: inspecao.observacao,
+        autor: inspecao.atorUsuarioId,
+        aberta: inspecao.aberta,
+        substituida: inspecao.substituidaPor,
+        pavimentoId: inspecao.pavimentoId,
+        edificacaoId: inspecao.edificacaoId,
+        unidadeId: edificacao.unidadeId,
+        codigo: equipamento.codigo,
+        tipo: equipamento.tipo,
+        mes: ronda.mes,
+      })
+      .from(inspecao)
+      .innerJoin(edificacao, eq(edificacao.id, inspecao.edificacaoId))
+      .innerJoin(equipamento, eq(equipamento.id, inspecao.equipamentoId))
+      .innerJoin(ronda, eq(ronda.id, inspecao.rondaId))
+      .where(filtro)
+      // A mais nova primeiro: passando do teto, ficam de fora as antigas.
+      .orderBy(desc(inspecao.salvaEm), inspecao.id)
+      .limit(teto),
+  );
+  const veNome = podeVerNome(ator);
+  const nomes = await nomesDosUsuarios(
+    tx,
+    lidas.filter(veNome).map((l) => l.autor),
+  );
+  // O pavimento é o gravado na inspeção. A sala não fica guardada, e a de hoje
+  // poderia ser outra: só sai o que é certo.
+  const lugares = await enderecos(
+    tx,
+    lidas.map((l) => l.pavimentoId),
+  );
+  return {
+    colunas: [
+      "Data",
+      "Hora",
+      "Mês da ronda",
+      "Código",
+      "Tipo",
+      "Unidade",
+      "Edificação",
+      "Pavimento",
+      "Resultado",
+      "Itens não conformes",
+      "Observação",
+      "Quem fez",
+      "Aberta por",
+      "Substituída",
+    ],
+    linhas: lidas.map((l) => [
+      diaDe(l.salvaEm),
+      horaDe.format(l.salvaEm),
+      l.mes.split("-").reverse().join("/"),
+      l.codigo,
+      nomeDoTipo(l.tipo),
+      ...onde(lugares.get(l.pavimentoId)),
+      l.naoConformes ? "Com problema" : "Conforme",
+      String(l.naoConformes),
+      l.observacao ?? "",
+      veNome(l) ? (nomes.get(l.autor) ?? "") : "",
+      l.aberta === "qr" ? "QR Code" : "Lista",
+      l.substituida ? "Sim" : "Não",
+    ]),
+    total,
+  };
+}
+
+async function naoConformidades(
+  tx: Transacao,
+  ator: Ator,
+  f: FiltrosDoRelatorio,
+  teto: number,
+): Promise<Tabela> {
+  const tipo = TIPOS.find((t) => t === f.tipo);
+  const situacao = SITUACOES_DA_NC.find((s) => s === f.situacao);
+  // Como a lista: o lugar é o de onde o equipamento está hoje.
+  const filtro = and(
+    noRelatorio(ator, "nao-conformidades", equipamento.edificacaoId),
+    lugarPedido(f, equipamento.edificacaoId),
+    tipo ? eq(equipamento.tipo, tipo) : undefined,
+    situacao ? eq(naoConformidade.situacao, situacao) : undefined,
+    noPeriodo(naoConformidade.criadoEm, f),
+  );
+  const [{ total }] = await semLacoAninhado(tx, () =>
+    tx
+      .select({ total: count() })
+      .from(naoConformidade)
+      .innerJoin(equipamento, eq(equipamento.id, naoConformidade.equipamentoId))
+      .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
+      .where(filtro),
+  );
+  const lidas = await semLacoAninhado(tx, () =>
+    tx
+      .select({
+        n: naoConformidade,
+        codigo: equipamento.codigo,
+        tipo: equipamento.tipo,
+        localId: equipamento.localId,
+        edificacaoId: equipamento.edificacaoId,
+        unidadeId: edificacao.unidadeId,
+      })
+      .from(naoConformidade)
+      .innerJoin(equipamento, eq(equipamento.id, naoConformidade.equipamentoId))
+      .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
+      .where(filtro)
+      .orderBy(naoConformidade.numero)
+      .limit(teto),
+  );
+  const usuarioDe = new Map(
+    (
+      await tx.select({ id: membro.id, usuario: membro.usuarioId }).from(membro)
+    ).map((m) => [m.id, m.usuario]),
+  );
+  const veNome = podeVerNome(ator);
+  const nomes = await nomesDosUsuarios(
+    tx,
+    lidas
+      .filter(veNome)
+      .flatMap((l) => usuarioDe.get(l.n.responsavelId ?? "") ?? []),
+  );
+  const lugares = await enderecos(
+    tx,
+    lidas.map((l) => l.localId),
+  );
+  const hoje = hojeEmBrasilia();
+  return {
+    colunas: [
+      "Número",
+      "Aberta em",
+      "Situação",
+      "Gravidade",
+      "Problema",
+      "Código",
+      "Tipo",
+      ...ONDE,
+      "Responsável",
+      "Prazo",
+      "Atrasada",
+      "Concluída em",
+      "Conclusão",
+      "O que foi feito",
+    ],
+    linhas: lidas.map((l) => [
+      String(l.n.numero),
+      diaDe(l.n.criadoEm),
+      DA_NC[l.n.situacao],
+      DA_GRAVIDADE[GRAVIDADES.find((g) => g === l.n.gravidade) ?? "media"],
+      l.n.titulo,
+      l.codigo,
+      nomeDoTipo(l.tipo),
+      ...onde(lugares.get(l.localId)),
+      veNome(l)
+        ? (nomes.get(usuarioDe.get(l.n.responsavelId ?? "") ?? "") ?? "")
+        : "",
+      data(l.n.prazo),
+      l.n.situacao !== "concluida" && l.n.prazo && l.n.prazo < hoje
+        ? "Sim"
+        : "Não",
+      diaDe(l.n.concluidaEm),
+      l.n.conclusao === "engano"
+        ? "Aberta por engano"
+        : l.n.conclusao
+          ? "Resolvida"
+          : "",
+      l.n.oQueFoiFeito ?? "",
+    ]),
+    total,
+  };
+}
+
+// As palavras da lista de Pessoas.
+const DA_PESSOA = {
+  ativo: "Ativa",
+  suspenso: "Suspensa",
+  "primeiro-acesso": "Falta o primeiro acesso",
+  "senha-vencida": "A senha provisória venceu",
+  "convite-enviado": "Convite enviado",
+  "convite-vencido": "Convite vencido",
+  "convite-nao-enviado": "O convite não saiu",
+} as const;
+
+async function pessoas(
+  tx: Transacao,
+  ator: Ator,
+  f: FiltrosDoRelatorio,
+  teto: number,
+): Promise<Tabela> {
+  // A mesma lista da tela, que já decide quem se vê e quem tem o e-mail; o CPF
+  // dela não sai daqui.
+  const equipe = await equipeNa(tx, ator);
+  const aqui = (lugar: Lugar) =>
+    noLugarDe("pessoas").every((p) => podeAli(ator, p, lugar));
+  const tudo = aqui({ unidadeId: null, edificacaoId: null });
+  const pedido = Boolean(f.unidadeId || f.edificacaoId);
+  const linhas = equipe.flatMap((p) => {
+    const cargos = p.cargos.filter(
+      (c) =>
+        aqui(c) &&
+        (!f.unidadeId || c.unidadeId === f.unidadeId) &&
+        (!f.edificacaoId || c.edificacaoId === f.edificacaoId),
+    );
+    // Como na tela: "Sem cargo" vence "Ativa" e "Convite enviado".
+    const situacao =
+      p.cargos.length === 0 &&
+      (p.situacao === "ativo" || p.situacao === "convite-enviado")
+        ? "Sem cargo"
+        : DA_PESSOA[p.situacao];
+    const inicio = [p.nome, p.email ?? "", situacao];
+    if (cargos.length === 0) {
+      return tudo && !pedido ? [[...inicio, "", ""]] : [];
+    }
+    return cargos.map((c) => [
+      ...inicio,
+      c.nome,
+      c.lugar.tipo === "empresa"
+        ? "Empresa inteira"
+        : [c.lugar.unidadeNome, c.lugar.nome].filter(Boolean).join(" > "),
+    ]);
+  });
+  return {
+    colunas: ["Nome", "E-mail", "Situação", "Cargo", "Onde vale"],
+    linhas: linhas.slice(0, teto),
+    total: linhas.length,
+  };
+}
+
+const LEITURAS = {
+  equipamentos,
+  inspecoes,
+  "nao-conformidades": naoConformidades,
+  pessoas,
+} satisfies Record<Relatorio, typeof equipamentos>;
+
+const numero = new Intl.NumberFormat("pt-BR");
+
+/**
+ * Lê, monta o CSV e grava a auditoria na mesma transação: não sai arquivo sem
+ * registro.
+ */
+export async function exportarRelatorio(
+  ator: Ator,
+  qual: Relatorio,
+  filtros: FiltrosDoRelatorio,
+  ip: string,
+  { teto = LINHAS_POR_ARQUIVO } = {},
+): Promise<ArquivoDoRelatorio> {
+  if (!RELATORIOS.includes(qual)) {
+    throw new RegraDeNegocio("Este relatório não existe.");
+  }
+  const falta = faltaPara(ator, qual);
+  if (falta) throw new AcessoNegado(falta);
+  const aplicados = lerFiltros(qual, filtros);
+  return comContexto(contextoDe(ator), async (tx) => {
+    const conferirCota = async () => {
+      const recentes = await tx.$count(
+        auditoria,
+        and(
+          eq(auditoria.organizacaoId, ator.organizacaoId),
+          eq(auditoria.atorUsuarioId, ator.usuarioId),
+          eq(auditoria.acao, "relatorio.exportado"),
+          gte(auditoria.criadoEm, sql`now() - interval '1 hour'`),
+        ),
+      );
+      if (recentes >= ARQUIVOS_POR_HORA) {
+        throw new RegraDeNegocio(
+          "Você já exportou muitas vezes. Tente de novo daqui a uma hora.",
+        );
+      }
+    };
+    // Antes da trava: quem já passou do limite não atrasa os colegas. E de novo
+    // com ela, contra dois pedidos da mesma pessoa ao mesmo tempo.
+    await conferirCota();
+    // Um arquivo por vez em cada empresa, sem fila, como o da auditoria.
+    const { rows } = await tx.execute(
+      sql`select pg_try_advisory_xact_lock(hashtextextended(${`exportar:${ator.organizacaoId}`}, 0)) as livre`,
+    );
+    if (!rows[0].livre) {
+      throw new RegraDeNegocio(
+        "Já há um arquivo sendo gerado. Espere terminar.",
+      );
+    }
+    await conferirCota();
+    const { colunas, linhas, total } = await LEITURAS[qual](
+      tx,
+      ator,
+      aplicados,
+      teto,
+    );
+    await registrarAuditoria(tx, {
+      organizacaoId: ator.organizacaoId,
+      atorUsuarioId: ator.usuarioId,
+      acao: "relatorio.exportado",
+      alvoTipo: "relatorio",
+      // Os filtros aplicados e as contagens; nada do que vai no arquivo.
+      dados: {
+        relatorio: qual,
+        ...aplicados,
+        linhas: linhas.length,
+        total,
+      },
+      ip,
+    });
+    return {
+      arquivo: `${qual}-${hojeEmBrasilia()}.csv`,
+      conteudo: montarCsv([colunas, ...linhas]),
+      linhas: linhas.length,
+      total,
+      ...(total > linhas.length && {
+        aviso: `Saíram as primeiras ${numero.format(linhas.length)} linhas de ${numero.format(total)}; ficaram de fora ${numero.format(total - linhas.length)}. Use os filtros para pegar o restante.`,
+      }),
+    };
+  });
+}

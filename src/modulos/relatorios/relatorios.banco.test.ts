@@ -1,0 +1,643 @@
+import "@/db/teste/ambiente";
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { Client } from "pg";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
+import { comContexto } from "@/db/cliente";
+import {
+  apagarUsuarios,
+  cpfAleatorio,
+  emailAleatorio,
+  ipAleatorio,
+} from "@/db/teste/dados";
+import { urlDoDono } from "@/db/teste/endereco";
+import { criarContaConfirmada } from "@/db/teste/pessoa";
+import { listarAuditoria } from "@/modulos/auditoria/consulta";
+import { registrarAuditoria } from "@/modulos/auditoria/registrar";
+import { auditoria } from "@/modulos/auditoria/schema";
+import { adicionarEquipamentos } from "@/modulos/equipamentos/cadastro";
+import { moverEquipamentos } from "@/modulos/equipamentos/operacoes";
+import { hojeEmBrasilia, somarDias } from "@/modulos/equipamentos/regras";
+import { criarEdificacao } from "@/modulos/estrutura/edificacoes";
+import { criarLocais } from "@/modulos/estrutura/locais";
+import { local } from "@/modulos/estrutura/schema";
+import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
+import { criarCargo } from "@/modulos/organizacoes/cargos";
+import { criarAcessoPorCpf } from "@/modulos/organizacoes/pessoas";
+import type { Ator } from "@/modulos/organizacoes/pode";
+import {
+  atribuicaoCargo,
+  membro,
+  unidade,
+} from "@/modulos/organizacoes/schema";
+import {
+  carregarContextoDaEmpresa,
+  criarOrganizacao,
+  listarCargos,
+} from "@/modulos/organizacoes/servico";
+import * as consultaDeRondas from "@/modulos/rondas/consulta";
+import { salvarInspecao } from "@/modulos/rondas/inspecao";
+import { abrirNaoConformidade } from "@/modulos/rondas/ncs";
+import { criarProgramacoes } from "@/modulos/rondas/planejamento";
+import { naoConformidade } from "@/modulos/rondas/schema";
+import { exportarRelatorio } from "./consulta";
+import { RELATORIOS, type Relatorio } from "./tipos";
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/modulos/rondas/armazenamento", async (original) => {
+  const real =
+    await original<typeof import("@/modulos/rondas/armazenamento")>();
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const pasta = mkdtempSync(`${tmpdir()}/fotos-`);
+  return { ...real, armazenamento: () => real.emDisco(pasta) };
+});
+
+const usuarios: string[] = [];
+const ip = ipAleatorio();
+const hoje = hojeEmBrasilia();
+
+afterAll(async () => {
+  await aguardarEnvios();
+  const criadas: string[] = [];
+  for (const id of usuarios) {
+    const contexto = await carregarContextoDaEmpresa(id);
+    if (!contexto) continue;
+    const linhas = await comContexto(contexto.ator, (tx) =>
+      tx.select({ id: membro.usuarioId }).from(membro),
+    );
+    criadas.push(...linhas.map((l) => l.id));
+  }
+  await apagarUsuarios([...new Set([...usuarios, ...criadas])]);
+}, 60_000);
+
+async function atorDe(usuarioId: string) {
+  const contexto = await carregarContextoDaEmpresa(usuarioId);
+  if (!contexto) throw new Error("sem contexto");
+  return contexto.ator;
+}
+
+/** Matriz com Sede e Anexo, um extintor em cada, inspecionado. */
+async function empresa() {
+  const conta = await criarContaConfirmada(emailAleatorio(), "senha-bem-longa");
+  usuarios.push(conta.id);
+  await criarOrganizacao({
+    usuarioId: conta.id,
+    nomeDaEmpresa: "Relatórios",
+    nomeDaUnidade: "Matriz",
+    ip,
+  });
+  const ator = await atorDe(conta.id);
+  const [matriz] = await comContexto(ator, (tx) => tx.select().from(unidade));
+  const predio = async (nome: string, codigo: string) => {
+    const { id } = await criarEdificacao(
+      ator,
+      { unidadeId: matriz.id, nome, pavimentos: ["Térreo"] },
+      ip,
+    );
+    const [terreo] = await comContexto(ator, (tx) =>
+      tx.select().from(local).where(eq(local.edificacaoId, id)),
+    );
+    const { ids } = await adicionarEquipamentos(
+      ator,
+      {
+        chave: randomUUID(),
+        tipo: "extintor",
+        quantidade: 1,
+        codigo,
+        localId: terreo.id,
+        atributos: { agente: "po_abc", carga: "6" },
+      },
+      ip,
+    );
+    return { id, equipamento: ids[0] };
+  };
+  const sede = await predio("Sede", "SEDE-1");
+  const anexo = await predio("Anexo", "ANEXO-1");
+  return { ator, unidadeId: matriz.id, sede, anexo };
+}
+
+type Empresa = Awaited<ReturnType<typeof empresa>>;
+
+/** Alguém com um cargo próprio, num prédio ou na empresa inteira. */
+async function pessoa(
+  e: Empresa,
+  permissoes: string[],
+  predio?: string,
+  nome?: string,
+) {
+  const { id: cargoId } = await criarCargo(
+    e.ator,
+    { nome: `Cargo ${randomUUID().slice(0, 8)}`, descricao: "", permissoes },
+    ip,
+  );
+  const conta = await criarContaConfirmada(emailAleatorio(), "senha-bem-longa");
+  usuarios.push(conta.id);
+  const { organizacaoId } = e.ator;
+  await comContexto(e.ator, async (tx) => {
+    const [m] = await tx
+      .insert(membro)
+      .values({ organizacaoId, usuarioId: conta.id, nome })
+      .returning();
+    await tx.insert(atribuicaoCargo).values({
+      organizacaoId,
+      membroId: m.id,
+      cargoId,
+      unidadeId: predio ? e.unidadeId : null,
+      edificacaoId: predio ?? null,
+    });
+  });
+  return atorDe(conta.id);
+}
+
+const VE_TUDO = [
+  "equipamentos.ver",
+  "rondas.ver",
+  "nao_conformidades.ver",
+  "brigada.ver",
+];
+const GERA = [...VE_TUDO, "relatorios.gerar"];
+const TIRA = [...GERA, "relatorios.exportar"];
+
+/** Ver e gerar num prédio; "exportar" na empresa inteira. */
+async function doPredio(e: Empresa, predio: string) {
+  const ali = await pessoa(e, GERA, predio);
+  const exporta = await pessoa(e, ["relatorios.exportar"]);
+  return { ...ali, concessoes: [...ali.concessoes, ...exporta.concessoes] };
+}
+
+/** As linhas do CSV, sem o cabeçalho, cada uma como texto. */
+async function linhas(
+  ator: Ator,
+  qual: Relatorio,
+  filtros = {},
+): Promise<string[]> {
+  const r = await exportarRelatorio(ator, qual, filtros, ip);
+  return r.conteudo.trimEnd().split("\r\n").slice(1);
+}
+
+const recusa = async (f: () => Promise<unknown>) => {
+  try {
+    await f();
+    return "ok";
+  } catch (erro) {
+    return (erro as Error).message;
+  }
+};
+
+const SEM_PERMISSAO = "Você não tem permissão para fazer isso.";
+
+const planejar = (e: Empresa) =>
+  criarProgramacoes(
+    e.ator,
+    {
+      tipos: ["extintor"],
+      unidadeId: e.unidadeId,
+      edificacaoIds: null,
+      repeticao: 1,
+      dia: null,
+    },
+    ip,
+  );
+
+async function inspecionar(e: Empresa, equipamentos: string[]) {
+  const [ronda] = (await consultaDeRondas.listarRondas(e.ator)).rondas;
+  for (const equipamento of equipamentos) {
+    const tela = await consultaDeRondas.telaDeInspecao(
+      e.ator,
+      ronda.id,
+      equipamento,
+    );
+    if (!tela) throw new Error("sem tela");
+    await salvarInspecao(
+      e.ator,
+      {
+        id: randomUUID(),
+        rondaId: ronda.id,
+        equipamentoId: equipamento,
+        checklistVersao: tela.checklistVersao,
+        comecouEm: new Date().toISOString(),
+        aberta: "lista",
+        observacao: "@observação",
+        respostas: tela.itens.map((i) => ({
+          itemId: i.id,
+          resposta: "conforme" as const,
+        })),
+      },
+      ip,
+    );
+  }
+}
+
+let a: Empresa;
+const cpf = cpfAleatorio();
+
+beforeAll(async () => {
+  a = await empresa();
+  await planejar(a);
+  await inspecionar(a, [a.sede.equipamento, a.anexo.equipamento]);
+  const { membroId } = await criarAcessoPorCpf(
+    a.ator,
+    {
+      nome: '=HYPERLINK("x";"y")',
+      cpf,
+      cargoId: (await listarCargos(a.ator)).find((c) => c.nome === "Brigadista")
+        ?.id,
+    },
+    ip,
+  );
+  expect(membroId).toBeTruthy();
+}, 60_000);
+
+describe("relatórios", () => {
+  it("cada um sai com o cabeçalho, as datas e a marca do Excel", async () => {
+    const r = await exportarRelatorio(a.ator, "equipamentos", {}, ip);
+    expect(r.conteudo.startsWith('\uFEFF"Código";"Tipo"')).toBe(true);
+    expect(r.arquivo).toBe(`equipamentos-${hoje}.csv`);
+    expect([r.linhas, r.total, r.aviso]).toEqual([2, 2, undefined]);
+    const feitas = await linhas(a.ator, "inspecoes");
+    expect(feitas).toHaveLength(2);
+    expect(feitas[0]).toContain(`"${hoje.split("-").reverse().join("/")}"`);
+    expect(feitas[0]).toContain('"Matriz"');
+    // O que parece fórmula sai como texto.
+    expect(feitas[0]).toContain(`"'@observação"`);
+    const gente = (await linhas(a.ator, "pessoas")).join("\n");
+    expect(gente).toContain(`"'=HYPERLINK(""x"";""y"")"`);
+  });
+
+  it("o CPF não sai, nem mascarado", async () => {
+    const digitos = cpf.replace(/\D/g, "");
+    const pontuado = digitos.replace(
+      /(\d{3})(\d{3})(\d{3})(\d{2})/,
+      "$1.$2.$3-$4",
+    );
+    for (const qual of RELATORIOS) {
+      const { conteudo } = await exportarRelatorio(a.ator, qual, {}, ip);
+      expect(conteudo).not.toContain(digitos);
+      expect(conteudo).not.toContain(pontuado);
+      expect(conteudo).not.toMatch(/\*\*\*|CPF|\d{3}\.\d{3}/i);
+    }
+  });
+
+  it("quem tira de um prédio leva só o prédio, e sem e-mail", async () => {
+    await criarAbertas();
+    await pessoa(a, VE_TUDO, a.anexo.id, "Só do Anexo");
+    await pessoa(a, VE_TUDO, a.sede.id, "Só da Sede");
+    const daSede = await doPredio(a, a.sede.id);
+    for (const qual of RELATORIOS) {
+      const saiu = await linhas(daSede, qual);
+      expect(saiu.length, qual).toBeGreaterThan(0);
+      expect(saiu.join("\n"), qual).not.toContain("Anexo");
+      expect(saiu.join("\n"), qual).not.toContain("@exemplo.test");
+    }
+    const gente = (await linhas(daSede, "pessoas")).join("\n");
+    expect(gente).toContain("Só da Sede");
+    expect(gente).not.toContain("Só do Anexo");
+    // A empresa inteira leva os dois.
+    const todos = (await linhas(a.ator, "pessoas")).join("\n");
+    expect(todos).toContain("Só do Anexo");
+    // Pedir o outro prédio pelo filtro não abre.
+    for (const qual of RELATORIOS) {
+      expect(
+        await linhas(daSede, qual, { edificacaoId: a.anexo.id }),
+        qual,
+      ).toEqual([]);
+    }
+  });
+
+  it("o e-mail só vai para quem já o vê em Pessoas", async () => {
+    // Como o Auditor: vê a brigada e tira relatório, sem ver contatos.
+    const semContato = await pessoa(a, TIRA);
+    const sem = (await linhas(semContato, "pessoas")).join("\n");
+    expect(sem).toContain("Brigadista");
+    expect(sem).not.toContain("@exemplo.test");
+    const doMaster = (await linhas(a.ator, "pessoas")).join("\n");
+    expect(doMaster).toContain("@exemplo.test");
+  });
+
+  it("o corte por lugar vale em Pessoas mesmo para quem vê a brigada toda", async () => {
+    await pessoa(a, VE_TUDO, a.anexo.id, "Fica no Anexo");
+    await pessoa(a, VE_TUDO, a.sede.id, "Fica na Sede");
+    const ve = await pessoa(a, [...VE_TUDO, "relatorios.exportar"]);
+    const gera = await pessoa(a, ["relatorios.gerar"], a.sede.id);
+    const junto = {
+      ...ve,
+      concessoes: [...ve.concessoes, ...gera.concessoes],
+    };
+    const gente = (await linhas(junto, "pessoas")).join("\n");
+    expect(gente).toContain("Fica na Sede");
+    expect(gente).not.toContain("Fica no Anexo");
+    expect(gente).not.toContain("Empresa inteira");
+  });
+
+  it("o nome de quem fez e do responsável só onde a pessoa vê a brigada", async () => {
+    const e = await empresa();
+    await planejar(e);
+    await inspecionar(e, [e.sede.equipamento, e.anexo.equipamento]);
+    await abrirEm(e, [e.sede.equipamento, e.anexo.equipamento]);
+    await comContexto(e.ator, async (tx) => {
+      await tx
+        .update(membro)
+        .set({ nome: "Fulana Que Fez" })
+        .where(eq(membro.id, e.ator.membroId));
+      await tx.update(naoConformidade).set({ responsavelId: e.ator.membroId });
+    });
+    const semBrigada = [
+      "rondas.ver",
+      "nao_conformidades.ver",
+      "relatorios.gerar",
+      "relatorios.exportar",
+    ];
+    const semNomes = await pessoa(e, semBrigada);
+    const naSede = await pessoa(e, ["brigada.ver"], e.sede.id);
+    const soNaSede = {
+      ...semNomes,
+      concessoes: [...semNomes.concessoes, ...naSede.concessoes],
+    };
+    for (const qual of ["inspecoes", "nao-conformidades"] as const) {
+      const sem = await linhas(semNomes, qual);
+      expect(sem, qual).toHaveLength(2);
+      expect(sem.join("\n"), qual).not.toContain("Fulana");
+      const comNome = (await linhas(soNaSede, qual)).filter((l) =>
+        l.includes("Fulana Que Fez"),
+      );
+      expect(comNome, qual).toHaveLength(1);
+      expect(comNome[0], qual).toContain('"Sede"');
+    }
+    // Sem filtrar, vêm todas as situações, pelo número.
+    await comContexto(e.ator, (tx) =>
+      tx
+        .update(naoConformidade)
+        .set({ situacao: "concluida", concluidaEm: new Date() })
+        .where(eq(naoConformidade.numero, 1)),
+    );
+    expect(
+      (await linhas(e.ator, "nao-conformidades")).map((l) => l.split(";")[0]),
+    ).toEqual(['"1"', '"2"']);
+  });
+
+  it("vinte arquivos por hora, e quem passou não pega a trava", async () => {
+    const e = await empresa();
+    const feitos = (quantos: number) =>
+      comContexto(e.ator, async (tx) => {
+        for (let i = 0; i < quantos; i++) {
+          await registrarAuditoria(tx, {
+            organizacaoId: e.ator.organizacaoId,
+            atorUsuarioId: e.ator.usuarioId,
+            acao: "relatorio.exportado",
+            alvoTipo: "relatorio",
+            ip,
+          });
+        }
+      });
+    await feitos(19);
+    expect(await linhas(e.ator, "equipamentos")).toHaveLength(2);
+    const cheio =
+      "Você já exportou muitas vezes. Tente de novo daqui a uma hora.";
+    const pedir = () =>
+      recusa(() => exportarRelatorio(e.ator, "equipamentos", {}, ip));
+    expect(await pedir()).toBe(cheio);
+    // Com a trava na mão de outro, a resposta é a do limite: nem chegou nela.
+    const outro = new Client({ connectionString: urlDoDono() });
+    await outro.connect();
+    onTestFinished(() => outro.end());
+    await outro.query("begin");
+    await outro.query("select pg_advisory_xact_lock(hashtextextended($1, 0))", [
+      `exportar:${e.ator.organizacaoId}`,
+    ]);
+    expect(await pedir()).toBe(cheio);
+    expect(
+      await recusa(() => exportarRelatorio(a.ator, "equipamentos", {}, ip)),
+    ).toBe("ok");
+  });
+
+  it("sem uma das permissões, não sai", async () => {
+    for (const permissoes of [
+      VE_TUDO,
+      [...VE_TUDO, "relatorios.exportar"],
+      [...VE_TUDO, "relatorios.gerar"],
+      ["relatorios.gerar", "relatorios.exportar"],
+    ]) {
+      const ator = await pessoa(a, permissoes);
+      for (const qual of RELATORIOS) {
+        expect(await recusa(() => exportarRelatorio(ator, qual, {}, ip))).toBe(
+          SEM_PERMISSAO,
+        );
+      }
+    }
+    // "Exportar" num prédio não vale, nem com o resto na empresa inteira.
+    const ve = await pessoa(a, GERA);
+    const ali = await pessoa(a, ["relatorios.exportar"], a.sede.id);
+    const junto = { ...ve, concessoes: [...ve.concessoes, ...ali.concessoes] };
+    expect(
+      await recusa(() => exportarRelatorio(junto, "equipamentos", {}, ip)),
+    ).toBe(SEM_PERMISSAO);
+  });
+
+  it("outra empresa não traz nada daqui", async () => {
+    const b = await empresa();
+    for (const qual of RELATORIOS) {
+      const tudo = (await linhas(b.ator, qual)).join("\n");
+      expect(tudo).not.toContain("HYPERLINK");
+      for (const filtros of [
+        { unidadeId: a.unidadeId },
+        { edificacaoId: a.sede.id },
+      ]) {
+        expect(await linhas(b.ator, qual, filtros), qual).toEqual([]);
+      }
+    }
+  });
+
+  it("período e teto com aviso", async () => {
+    const amanha = somarDias(hoje, 1);
+    expect(await linhas(a.ator, "inspecoes", { de: amanha })).toEqual([]);
+    expect(
+      await linhas(a.ator, "inspecoes", { de: hoje, ate: hoje }),
+    ).toHaveLength(2);
+    const cortado = await exportarRelatorio(a.ator, "equipamentos", {}, ip, {
+      teto: 1,
+    });
+    expect([cortado.linhas, cortado.total]).toEqual([1, 2]);
+    expect(cortado.aviso).toMatch(
+      "primeiras 1 linhas de 2; ficaram de fora 1.",
+    );
+  });
+
+  it("filtro que não se reconhece é recusado no campo dele", async () => {
+    const amanha = somarDias(hoje, 1);
+    const casos: [Relatorio, unknown, string][] = [
+      ["equipamentos", { edificacaoId: "sede" }, "edificacaoId"],
+      ["pessoas", { unidadeId: `${a.unidadeId}x` }, "unidadeId"],
+      ["equipamentos", { tipo: "extintores" }, "tipo"],
+      ["equipamentos", { situacao: "aberta" }, "situacao"],
+      ["nao-conformidades", { situacao: "em_uso" }, "situacao"],
+      ["inspecoes", { de: "ontem" }, "de"],
+      ["inspecoes", { ate: "31/12/2026" }, "ate"],
+      ["inspecoes", { ate: `${hoje}T00:00:00Z` }, "ate"],
+      ["inspecoes", { de: 20261224 }, "de"],
+      ["inspecoes", { de: amanha, ate: hoje }, "ate"],
+      ["pessoas", { tipo: "extintor" }, "tipo"],
+      ["equipamentos", { de: hoje }, "de"],
+      ["inspecoes", { situacao: "aberta" }, "situacao"],
+      ["equipamentos", { predio: a.sede.id }, "filtros"],
+      ["equipamentos", { tipo: ["extintor"] }, "tipo"],
+      ["equipamentos", "tudo", "filtros"],
+    ];
+    for (const [qual, filtros, campo] of casos) {
+      const erro = await exportarRelatorio(
+        a.ator,
+        qual,
+        filtros as object,
+        ip,
+      ).then(
+        () => undefined,
+        (e: { campo?: string }) => e,
+      );
+      expect(erro?.campo, JSON.stringify([qual, filtros])).toBe(campo);
+    }
+    // Vazio é não filtrar.
+    expect(
+      await linhas(a.ator, "equipamentos", { tipo: "", situacao: undefined }),
+    ).toHaveLength(2);
+    expect(
+      await linhas(a.ator, "equipamentos", {
+        edificacaoId: a.sede.id.toUpperCase(),
+      }),
+    ).toHaveLength(1);
+  });
+
+  it("a inspeção sai no andar em que foi feita, e o equipamento no de hoje", async () => {
+    const e = await empresa();
+    await planejar(e);
+    await inspecionar(e, [e.sede.equipamento]);
+    await criarLocais(
+      e.ator,
+      {
+        edificacaoId: e.sede.id,
+        paiId: null,
+        tipo: "pavimento",
+        nomes: ["3º andar"],
+      },
+      ip,
+    );
+    const [terceiro] = await comContexto(e.ator, (tx) =>
+      tx.select().from(local).where(eq(local.nome, "3º andar")),
+    );
+    await moverEquipamentos(
+      e.ator,
+      {
+        chave: randomUUID(),
+        itens: [{ id: e.sede.equipamento, versao: 1 }],
+        localId: terceiro.id,
+      },
+      ip,
+    );
+    const [feita] = await linhas(e.ator, "inspecoes");
+    expect(feita).toContain('"Sede";"Térreo"');
+    expect(feita).not.toContain("3º andar");
+    const hojeFica = await linhas(e.ator, "equipamentos", {
+      edificacaoId: e.sede.id,
+    });
+    expect(hojeFica[0]).toContain('"Sede";"3º andar"');
+  });
+
+  it("na ordem de cada um, com as palavras da tela", async () => {
+    const e = await empresa();
+    const codigos = async (ator: Ator) =>
+      (await linhas(ator, "equipamentos")).map((l) => l.split(";")[0]);
+    // Anexo antes de Sede, pelo nome, ainda que criado depois.
+    expect(await codigos(e.ator)).toEqual(['"ANEXO-1"', '"SEDE-1"']);
+    expect((await linhas(e.ator, "equipamentos"))[0]).toContain('"Extintor"');
+    await pessoa(e, VE_TUDO, undefined, "Zulmira");
+    await pessoa(e, VE_TUDO, undefined, "Ana");
+    const gente = await linhas(e.ator, "pessoas");
+    expect(gente[0]).toMatch(/^"Ana";.*;"Ativa";|^"Ana";"";"Ativa";/);
+    expect(gente.at(-1)).toMatch(/^"Zulmira"/);
+    // Inspeções: a mais nova primeiro, e o teto deixa de fora a mais antiga.
+    await planejar(e);
+    await inspecionar(e, [e.sede.equipamento]);
+    await inspecionar(e, [e.anexo.equipamento]);
+    const feitas = await linhas(e.ator, "inspecoes");
+    expect([feitas[0], feitas[1]].map((l) => l.includes('"Anexo"'))).toEqual([
+      true,
+      false,
+    ]);
+    const cortado = await exportarRelatorio(e.ator, "inspecoes", {}, ip, {
+      teto: 1,
+    });
+    expect(cortado.conteudo).toContain('"ANEXO-1"');
+    expect(cortado.conteudo).not.toContain('"SEDE-1"');
+  });
+
+  it("grava a auditoria com os filtros e as contagens, sem conteúdo", async () => {
+    const b = await empresa();
+    await exportarRelatorio(
+      b.ator,
+      "equipamentos",
+      { edificacaoId: b.sede.id, situacao: "em_uso", tipo: "" },
+      ip,
+    );
+    const [registro] = await comContexto(b.ator, (tx) =>
+      tx
+        .select()
+        .from(auditoria)
+        .where(eq(auditoria.acao, "relatorio.exportado")),
+    );
+    expect(registro.dados).toEqual({
+      relatorio: "equipamentos",
+      situacao: "em_uso",
+      edificacaoId: b.sede.id,
+      linhas: 1,
+      total: 1,
+    });
+    const { itens } = await listarAuditoria(b.ator, {});
+    expect(
+      itens.find((i) => i.acao === "relatorio.exportado")?.campos,
+    ).toMatchObject({ alvo: "equipamentos", registros: 1 });
+    // Recusado não grava.
+    const semNada = await pessoa(b, VE_TUDO);
+    await recusa(() => exportarRelatorio(semNada, "pessoas", {}, ip));
+    expect(
+      await comContexto(b.ator, (tx) =>
+        tx.$count(auditoria, eq(auditoria.acao, "relatorio.exportado")),
+      ),
+    ).toBe(1);
+  });
+});
+
+const criarAbertas = () =>
+  abrirEm(a, [a.sede.equipamento, a.anexo.equipamento]);
+
+/** Uma não-conformidade em cada um. */
+async function abrirEm(e: Empresa, equipamentos: string[]) {
+  const { enviarFoto } = await import("@/modulos/rondas/fotos");
+  const jpeg = Buffer.from([
+    0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 10, 0, 10, 1, 1, 0x11, 0, 0xff, 0xda,
+    0, 2, 0x12, 0xff, 0xd9,
+  ]);
+  for (const equipamento of equipamentos) {
+    const foto = await enviarFoto(e.ator, {
+      equipamentoId: equipamento,
+      dados: jpeg,
+      daGaleria: false,
+    });
+    await abrirNaoConformidade(
+      e.ator,
+      {
+        equipamentoId: equipamento,
+        titulo: "-lacre rompido",
+        gravidade: "alta",
+        fotoIds: [foto.id],
+      },
+      ip,
+    );
+  }
+}

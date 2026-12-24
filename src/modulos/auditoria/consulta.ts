@@ -42,6 +42,7 @@ import {
   membro,
   unidade,
 } from "@/modulos/organizacoes/schema";
+import { RELATORIOS, RELATORIOS_NA_FRASE } from "@/modulos/relatorios/tipos";
 import { CONCLUSOES, MOTIVOS_SEM_ACESSO } from "@/modulos/rondas/regras";
 import {
   inspecao,
@@ -825,6 +826,12 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
         campos.motivo = um(CONCLUSOES, d.conclusao);
       }
       if (acao === "nc.reaberta") campos.data = data(d.prazo) ?? null;
+      break;
+    }
+    case "relatorio.exportado": {
+      const qual = um(RELATORIOS, d.relatorio);
+      campos.alvo = qual ? RELATORIOS_NA_FRASE[qual] : null;
+      campos.registros = inteiro(d.linhas);
       break;
     }
     case "auditoria.exportada":

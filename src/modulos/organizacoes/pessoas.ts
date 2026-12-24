@@ -203,6 +203,11 @@ async function nomesDosLugares(tx: Transacao) {
 
 /** Membros e convites pendentes da empresa. */
 export async function listarEquipe(ator: Ator): Promise<Pessoa[]> {
+  return comContexto(contextoDe(ator), (tx) => equipeNa(tx, ator));
+}
+
+/** A mesma lista, dentro de uma transação de quem chama (o relatório). */
+export async function equipeNa(tx: Transacao, ator: Ator): Promise<Pessoa[]> {
   const contatos = VEEM_CONTATO.some((p) => pode(ator, p, {}));
   // Quem só suspende precisa da lista, mas não dos contatos.
   const suspende = pode(ator, "empresa.remover", {});
@@ -212,167 +217,161 @@ export async function listarEquipe(ator: Ator): Promise<Pessoa[]> {
   const veTodos = contatos || pode(ator, "brigada.ver", {});
   const todos = vejoTodaAEquipe(ator);
 
-  return comContexto(contextoDe(ator), async (tx) => {
-    const membros = await tx
-      .select({
-        id: membro.id,
-        nome: membro.nome,
-        situacao: membro.situacao,
-        usuarioId: user.id,
-        nomeDaConta: user.name,
-        email: user.email,
-        cpf: user.username,
-        acesso: user.tipoConta,
-        provisoriaAte: user.senhaProvisoriaAte,
-        superAdmin: user.superAdmin,
-      })
-      .from(membro)
-      .innerJoin(user, eq(user.id, membro.usuarioId));
-    const atribuicoes = await tx
-      .select({
-        membroId: atribuicaoCargo.membroId,
-        id: cargo.id,
-        nome: cargo.nome,
-        master: cargo.master,
-        unidadeId: atribuicaoCargo.unidadeId,
-        edificacaoId: atribuicaoCargo.edificacaoId,
-      })
-      .from(atribuicaoCargo)
-      .innerJoin(cargo, eq(cargo.id, atribuicaoCargo.cargoId));
-    // Convite não se suspende: quem só suspende não precisa vê-los.
-    const convites = veTodos ? await tx.select().from(convite) : [];
-    const cargos = await tx
-      .select({ id: cargo.id, nome: cargo.nome })
-      .from(cargo);
+  const membros = await tx
+    .select({
+      id: membro.id,
+      nome: membro.nome,
+      situacao: membro.situacao,
+      usuarioId: user.id,
+      nomeDaConta: user.name,
+      email: user.email,
+      cpf: user.username,
+      acesso: user.tipoConta,
+      provisoriaAte: user.senhaProvisoriaAte,
+      superAdmin: user.superAdmin,
+    })
+    .from(membro)
+    .innerJoin(user, eq(user.id, membro.usuarioId));
+  const atribuicoes = await tx
+    .select({
+      membroId: atribuicaoCargo.membroId,
+      id: cargo.id,
+      nome: cargo.nome,
+      master: cargo.master,
+      unidadeId: atribuicaoCargo.unidadeId,
+      edificacaoId: atribuicaoCargo.edificacaoId,
+    })
+    .from(atribuicaoCargo)
+    .innerJoin(cargo, eq(cargo.id, atribuicaoCargo.cargoId));
+  // Convite não se suspende: quem só suspende não precisa vê-los.
+  const convites = veTodos ? await tx.select().from(convite) : [];
+  const cargos = await tx
+    .select({ id: cargo.id, nome: cargo.nome })
+    .from(cargo);
 
-    const agora = Date.now();
-    const situacaoDe = (m: (typeof membros)[number]) => {
-      if (m.situacao !== "convidado") return m.situacao;
-      const venceu = m.provisoriaAte && m.provisoriaAte.getTime() <= agora;
-      return venceu ? "senha-vencida" : "primeiro-acesso";
-    };
-    // Quem pode suspender cada um: lido de uma vez, para a lista toda.
-    const porCargo = await tx.select().from(cargoPermissao);
-    const masters = new Set(
-      atribuicoes.filter((a) => a.master).map((a) => a.id),
+  const agora = Date.now();
+  const situacaoDe = (m: (typeof membros)[number]) => {
+    if (m.situacao !== "convidado") return m.situacao;
+    const venceu = m.provisoriaAte && m.provisoriaAte.getTime() <= agora;
+    return venceu ? "senha-vencida" : "primeiro-acesso";
+  };
+  // Quem pode suspender cada um: lido de uma vez, para a lista toda.
+  const porCargo = await tx.select().from(cargoPermissao);
+  const masters = new Set(atribuicoes.filter((a) => a.master).map((a) => a.id));
+  const permissoesDe = (cargoId: string) =>
+    masters.has(cargoId)
+      ? TODAS_AS_PERMISSOES
+      : porCargo
+          .filter((p) => p.cargoId === cargoId)
+          .map((p) => p.permissao)
+          .filter(ehPermissao);
+  const avulsas = suspende ? await tx.select().from(permissaoAvulsa) : [];
+  const souMaster = await temMaster(tx, ator.membroId);
+  const alcanco = (membroId: string) =>
+    estaAcima(
+      ator,
+      souMaster,
+      atribuicoes
+        .filter((a) => a.membroId === membroId)
+        .map((a) => ({
+          master: a.master,
+          permissoes: porCargo
+            .filter((p) => p.cargoId === a.id)
+            .map((p) => p.permissao),
+        })),
+      avulsas.filter((a) => a.membroId === membroId).map((a) => a.permissao),
     );
-    const permissoesDe = (cargoId: string) =>
-      masters.has(cargoId)
-        ? TODAS_AS_PERMISSOES
-        : porCargo
-            .filter((p) => p.cargoId === cargoId)
-            .map((p) => p.permissao)
-            .filter(ehPermissao);
-    const avulsas = suspende ? await tx.select().from(permissaoAvulsa) : [];
-    const souMaster = await temMaster(tx, ator.membroId);
-    const alcanco = (membroId: string) =>
-      estaAcima(
-        ator,
-        souMaster,
-        atribuicoes
-          .filter((a) => a.membroId === membroId)
-          .map((a) => ({
-            master: a.master,
-            permissoes: porCargo
-              .filter((p) => p.cargoId === a.id)
-              .map((p) => p.permissao),
-          })),
-        avulsas.filter((a) => a.membroId === membroId).map((a) => a.permissao),
-      );
-    const nomeDoLugar = await nomesDosLugares(tx);
-    /** Os cargos que vão para a tela: o que não se vê não sai daqui. */
-    const paraMostrar = (
-      donoSouEu: boolean,
-      lista: { id: string; nome: string; master: boolean; lugar: Lugar }[],
-    ): CargoDaPessoa[] =>
-      lista
-        .filter((c) => todos || donoSouEu || vejoCargoEm(ator, c.lugar))
-        .map(({ id, nome, master, lugar }) => ({
-          id,
-          nome,
-          unidadeId: lugar.unidadeId,
-          edificacaoId: lugar.edificacaoId,
-          lugar: nomeDoLugar(lugar),
-          podeTirar:
-            (!master || souMaster) &&
-            pode(ator, "empresa.atribuir", lugarDo(lugar)) &&
-            permissoesDe(id).every((p) =>
-              podeConceder(ator, p, lugarDo(lugar)),
-            ),
-        }))
-        .sort((a, b) => Number(!!a.unidadeId) - Number(!!b.unidadeId));
-    const podeMexer = new Set(
-      membros
-        .filter((m) => suspende && m.usuarioId !== ator.usuarioId)
-        .filter((m) => !m.superAdmin)
-        .filter((m) => alcanco(m.id))
-        .map((m) => m.id),
-    );
-    const lista: Pessoa[] = membros.map((m) => ({
-      tipo: "membro",
-      id: m.id,
-      nome: m.nome ?? m.nomeDaConta,
-      acesso: m.acesso,
-      email: contatos && m.acesso === "email" ? m.email : null,
-      cpf: contatos && m.cpf ? mascararCpf(m.cpf) : null,
-      cargos: paraMostrar(
-        m.usuarioId === ator.usuarioId,
-        atribuicoes
-          .filter((a) => a.membroId === m.id)
-          .map((a) => ({ ...a, lugar: a })),
-      ),
-      situacao: situacaoDe(m),
-      euMesmo: m.usuarioId === ator.usuarioId,
-      podeSuspender: podeMexer.has(m.id) && m.situacao !== "suspenso",
-      podeReativar: podeMexer.has(m.id) && m.situacao === "suspenso",
-    }));
-    // A conferência custa algumas consultas e a resposta só depende de quem
-    // convidou e do cargo.
-    const conferidos = new Map<string, boolean>();
-    const aindaPode = async (c: (typeof convites)[number]) => {
-      const chave = `${c.criadoPor} ${c.cargoId} ${c.unidadeId} ${c.edificacaoId}`;
-      const pronto = conferidos.get(chave);
-      if (pronto !== undefined) return pronto;
-      const resposta = await quemConvidouAindaPode(tx, c);
-      conferidos.set(chave, resposta);
-      return resposta;
-    };
-    for (const c of convites) {
-      // Morto porque quem convidou perdeu o acesso ou o cargo: para a tela é
-      // vencido, e reenviar resolve.
-      const vale = c.expiraEm.getTime() > agora && (await aindaPode(c));
-      const nome = cargos.find((x) => x.id === c.cargoId)?.nome;
-      lista.push({
-        tipo: "convite",
-        id: c.id,
-        nome: c.nome,
-        acesso: "email",
-        email: contatos ? c.email : null,
-        cpf: null,
-        cargos:
-          c.cargoId && nome
-            ? paraMostrar(false, [
-                { id: c.cargoId, nome, master: false, lugar: c },
-              ]).map((x) => ({ ...x, podeTirar: false }))
-            : [],
-        situacao: !vale
-          ? "convite-vencido"
-          : c.envioFalhou
-            ? "convite-nao-enviado"
-            : "convite-enviado",
-        euMesmo: false,
-        podeSuspender: false,
-        podeReativar: false,
-      });
-    }
+  const nomeDoLugar = await nomesDosLugares(tx);
+  /** Os cargos que vão para a tela: o que não se vê não sai daqui. */
+  const paraMostrar = (
+    donoSouEu: boolean,
+    lista: { id: string; nome: string; master: boolean; lugar: Lugar }[],
+  ): CargoDaPessoa[] =>
+    lista
+      .filter((c) => todos || donoSouEu || vejoCargoEm(ator, c.lugar))
+      .map(({ id, nome, master, lugar }) => ({
+        id,
+        nome,
+        unidadeId: lugar.unidadeId,
+        edificacaoId: lugar.edificacaoId,
+        lugar: nomeDoLugar(lugar),
+        podeTirar:
+          (!master || souMaster) &&
+          pode(ator, "empresa.atribuir", lugarDo(lugar)) &&
+          permissoesDe(id).every((p) => podeConceder(ator, p, lugarDo(lugar))),
+      }))
+      .sort((a, b) => Number(!!a.unidadeId) - Number(!!b.unidadeId));
+  const podeMexer = new Set(
+    membros
+      .filter((m) => suspende && m.usuarioId !== ator.usuarioId)
+      .filter((m) => !m.superAdmin)
+      .filter((m) => alcanco(m.id))
+      .map((m) => m.id),
+  );
+  const lista: Pessoa[] = membros.map((m) => ({
+    tipo: "membro",
+    id: m.id,
+    nome: m.nome ?? m.nomeDaConta,
+    acesso: m.acesso,
+    email: contatos && m.acesso === "email" ? m.email : null,
+    cpf: contatos && m.cpf ? mascararCpf(m.cpf) : null,
+    cargos: paraMostrar(
+      m.usuarioId === ator.usuarioId,
+      atribuicoes
+        .filter((a) => a.membroId === m.id)
+        .map((a) => ({ ...a, lugar: a })),
+    ),
+    situacao: situacaoDe(m),
+    euMesmo: m.usuarioId === ator.usuarioId,
+    podeSuspender: podeMexer.has(m.id) && m.situacao !== "suspenso",
+    podeReativar: podeMexer.has(m.id) && m.situacao === "suspenso",
+  }));
+  // A conferência custa algumas consultas e a resposta só depende de quem
+  // convidou e do cargo.
+  const conferidos = new Map<string, boolean>();
+  const aindaPode = async (c: (typeof convites)[number]) => {
+    const chave = `${c.criadoPor} ${c.cargoId} ${c.unidadeId} ${c.edificacaoId}`;
+    const pronto = conferidos.get(chave);
+    if (pronto !== undefined) return pronto;
+    const resposta = await quemConvidouAindaPode(tx, c);
+    conferidos.set(chave, resposta);
+    return resposta;
+  };
+  for (const c of convites) {
+    // Morto porque quem convidou perdeu o acesso ou o cargo: para a tela é
+    // vencido, e reenviar resolve.
+    const vale = c.expiraEm.getTime() > agora && (await aindaPode(c));
+    const nome = cargos.find((x) => x.id === c.cargoId)?.nome;
+    lista.push({
+      tipo: "convite",
+      id: c.id,
+      nome: c.nome,
+      acesso: "email",
+      email: contatos ? c.email : null,
+      cpf: null,
+      cargos:
+        c.cargoId && nome
+          ? paraMostrar(false, [
+              { id: c.cargoId, nome, master: false, lugar: c },
+            ]).map((x) => ({ ...x, podeTirar: false }))
+          : [],
+      situacao: !vale
+        ? "convite-vencido"
+        : c.envioFalhou
+          ? "convite-nao-enviado"
+          : "convite-enviado",
+      euMesmo: false,
+      podeSuspender: false,
+      podeReativar: false,
+    });
+  }
 
-    // Quem só alcança um lugar: quem tem algum cargo que vale ali, e a própria
-    // pessoa. Os cargos já vêm cortados.
-    const visiveis = todos
-      ? lista
-      : lista.filter((p) => p.euMesmo || p.cargos.length > 0);
-    return visiveis.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-  });
+  // Quem só alcança um lugar: quem tem algum cargo que vale ali, e a própria
+  // pessoa. Os cargos já vêm cortados.
+  const visiveis = todos
+    ? lista
+    : lista.filter((p) => p.euMesmo || p.cargos.length > 0);
+  return visiveis.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 }
 
 export type CargoParaDar = {

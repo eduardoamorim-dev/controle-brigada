@@ -102,6 +102,7 @@ export const ACOES = {
   "nc.reaberta": de("nc", "Reaberta"),
 
   "auditoria.exportada": de("auditoria", "Exportação"),
+  "relatorio.exportado": de("auditoria", "Exportação"),
 } as const;
 
 export type Acao = keyof typeof ACOES;

@@ -161,6 +161,7 @@ const FRASES: Record<string, (c: Campos) => string> = {
   "convite.enviado": (c) =>
     `Convite enviado para ${pessoa(c.pessoa)}, ${comCargo(c.cargo)}${em(c.onde)}`,
   "convite.reenviado": (c) => `${convite(c.pessoa)} enviado de novo`,
+  "relatorio.exportado": (c) => `Relatório de ${c.alvo ?? "dados"} exportado`,
   "convite.cargo_mudado": (c) =>
     `${convite(c.pessoa)}: cargo mudou de ${c.de ?? "um cargo excluído"} para ${c.para ?? "um cargo excluído"}`,
   "convite.cancelado": (c) => {
