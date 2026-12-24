@@ -8,6 +8,7 @@ export const ASSUNTOS = [
   "nao_conformidades",
   "rondas",
   "respostas",
+  "treinamentos",
 ] as const;
 export type Assunto = (typeof ASSUNTOS)[number];
 
@@ -101,6 +102,20 @@ export type Problema = {
   em: Date;
 };
 
+/** O certificado de uma pessoa num curso, vencido ou perto de vencer. */
+export type TreinamentoEmAlerta = {
+  membroId: string;
+  /** Já passou pela regra de quem vê a pessoa. Vai à tela como `pessoa`. */
+  nome: string;
+  tipoId: string;
+  /** O nome do tipo de treinamento. Não é `tipo`: esse é o de equipamento. */
+  curso: string;
+  venceEm: Data;
+  vencido: boolean;
+  /** A turma que deu o certificado; null se a pessoa não pode abri-la. */
+  treinamentoId: string | null;
+};
+
 export type Alerta = {
   chave: string;
   assunto: Assunto;
@@ -116,6 +131,7 @@ export type Alerta = {
   | ({ linha: "ronda" } & RondaEmAlerta)
   | ({ linha: "justificativa" } & Justificativa)
   | ({ linha: "problema" } & Problema)
+  | ({ linha: "treinamento" } & TreinamentoEmAlerta)
 );
 
 export type Fontes = {
@@ -205,6 +221,26 @@ export function alertas(f: Fontes, hoje: Data): Alerta[] {
 }
 
 /**
+ * Os certificados viram alertas à parte: só a tela de Alertas os mostra. O
+ * Painel tem a sua própria lista de vencimentos e contaria em dobro.
+ */
+export function alertasDeTreinamento(lista: TreinamentoEmAlerta[]): Alerta[] {
+  return lista.map((t) => {
+    const quando: Quando = t.vencido ? "passou" : "proximos";
+    return {
+      ...t,
+      linha: "treinamento",
+      chave: `treinamento:${t.membroId}:${t.tipoId}`,
+      assunto: "treinamentos",
+      quando: [quando],
+      grupo: quando,
+      data: t.venceEm,
+      desempate: `${t.nome} ${t.curso}`,
+    };
+  });
+}
+
+/**
  * Filtra por assunto e "Quando", e ordena. Com "Quando", vem tudo o que combina
  * em um grupo só: é assim que "5 vencem em até 30 dias" abre 5 linhas, mesmo
  * que uma também tenha outro prazo vencido.
@@ -238,12 +274,15 @@ export function filtrar(
   );
 }
 
+const vence = (a: Alerta) => a.linha === "prazo" || a.linha === "treinamento";
+
 /** "3 vencidos, 2 atrasados, 5 nos próximos 30 dias." */
 export function numerosDosAlertas(lista: Alerta[]) {
   const conta = (quais: (a: Alerta) => boolean) => lista.filter(quais).length;
   return {
-    vencidos: conta((a) => a.linha === "prazo" && a.quando.includes("passou")),
-    atrasados: conta((a) => a.linha !== "prazo" && a.quando.includes("passou")),
+    // Certificado vence, como o prazo: "atrasado" é o que alguém deixou de fazer.
+    vencidos: conta((a) => vence(a) && a.quando.includes("passou")),
+    atrasados: conta((a) => !vence(a) && a.quando.includes("passou")),
     proximos: conta((a) => a.quando.includes("proximos")),
   };
 }

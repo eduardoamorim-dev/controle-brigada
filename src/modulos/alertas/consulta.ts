@@ -1,4 +1,5 @@
 import "server-only";
+import { eq, inArray } from "drizzle-orm";
 import { comContexto, type Transacao } from "@/db/cliente";
 import { ehId } from "@/modulos/comum/id";
 import { enderecos } from "@/modulos/equipamentos/comum";
@@ -18,6 +19,8 @@ import { alcancesDasEdificacoes } from "@/modulos/organizacoes/servico";
 import { nomesDosUsuarios } from "@/modulos/rondas/comum";
 import { listarRondas } from "@/modulos/rondas/consulta";
 import { hojeDasRondas, mesDe, somarAoMes } from "@/modulos/rondas/regras";
+import { oQueVence } from "@/modulos/treinamentos/consulta";
+import { treinamento } from "@/modulos/treinamentos/schema";
 import {
   justificativasEsperando,
   type Lugar,
@@ -32,6 +35,7 @@ import {
   ASSUNTOS,
   type Assunto,
   alertas,
+  alertasDeTreinamento,
   filtrar,
   GRUPOS,
   type Grupo,
@@ -128,6 +132,8 @@ const SO_DO_SERVIDOR = [
   "edificacaoAtualId",
   "porUsuarioId",
   "responsavelId",
+  // O nome do certificado sai em `pessoa`, como nas outras linhas.
+  "nome",
 ] as const;
 
 type ParaATela<T> = T extends unknown
@@ -157,7 +163,14 @@ export type LinhaDeAlerta = ParaATela<Alerta> & {
   pessoa: string | null;
 };
 
-/** Quem nem vê equipamentos, não-conformidades nem rondas não tem alertas. */
+/**
+ * Quem nem vê equipamentos, não-conformidades nem rondas, nem acompanha os
+ * treinamentos de alguém, não tem alertas.
+ *
+ * PROVISÓRIO: quem só participa de treinamentos não entra, mesmo com o próprio
+ * certificado vencendo; ele o vê no Painel. Saber disso pede ler o banco, e
+ * esta conta é feita sem ele, para o menu.
+ */
 export function temAlertas(ator: Ator) {
   return (
     [
@@ -165,6 +178,7 @@ export function temAlertas(ator: Ator) {
       "nao_conformidades.ver",
       "rondas.ver",
       "rondas.aceitar_justificativa",
+      "brigada.treinamentos",
     ] as const
   ).some((p) => pode(ator, p));
 }
@@ -178,6 +192,8 @@ async function doLugar(
   lugar: Lugar,
   lista: Alerta[],
   rondas: RondasDoMes,
+  /** As chaves dos certificados de quem é do lugar; com tipo, nenhuma. */
+  daquiPorCargo: Set<string>,
 ): Promise<Alerta[]> {
   const { unidadeId, edificacaoId, tipo } = lugar;
   if (!unidadeId && !edificacaoId && !tipo) return lista;
@@ -192,12 +208,68 @@ async function doLugar(
     ).map((r) => r.rondaId),
   );
   return lista.filter((a) =>
-    a.linha === "ronda"
-      ? daqui.has(a.rondaId)
-      : (!unidadeId || a.unidadeId === unidadeId) &&
-        (!edificacaoId || a.edificacaoId === edificacaoId) &&
-        (!tipo || a.tipo === tipo),
+    a.linha === "treinamento"
+      ? daquiPorCargo.has(a.chave)
+      : a.linha === "ronda"
+        ? daqui.has(a.rondaId)
+        : (!unidadeId || a.unidadeId === unidadeId) &&
+          (!edificacaoId || a.edificacaoId === edificacaoId) &&
+          (!tipo || a.tipo === tipo),
   );
+}
+
+/** Os certificados que a pessoa acompanha (e os dela), já como alertas. */
+async function treinamentosQueVencem(
+  ator: Ator,
+  lugar: { unidadeId?: string; edificacaoId?: string },
+  hoje: Data,
+): Promise<Alerta[]> {
+  const lista = await oQueVence(ator, lugar, hoje);
+  return alertasDeTreinamento(
+    lista.flatMap((c) =>
+      c.venceEm
+        ? [
+            {
+              membroId: c.membroId,
+              nome: c.nome,
+              tipoId: c.tipoId,
+              curso: c.tipo,
+              venceEm: c.venceEm,
+              vencido: c.situacao === "vencido",
+              treinamentoId: c.treinamentoId,
+            },
+          ]
+        : [],
+    ),
+  );
+}
+
+/** Onde foi a turma de cada certificado, só das que a pessoa pode abrir. */
+async function lugaresDasTurmas(tx: Transacao, lista: Alerta[]) {
+  const ids = lista.flatMap((a) =>
+    a.linha === "treinamento" && a.treinamentoId ? [a.treinamentoId] : [],
+  );
+  const lugares = new Map<string, NonNullable<LinhaDeAlerta["endereco"]>>();
+  if (ids.length === 0) return lugares;
+  const turmas = await tx
+    .select({
+      id: treinamento.id,
+      unidade: unidade.nome,
+      edificacao: edificacao.nome,
+    })
+    .from(treinamento)
+    // Turma da empresa inteira não tem unidade: fica sem endereço.
+    .innerJoin(unidade, eq(unidade.id, treinamento.unidadeId))
+    .leftJoin(edificacao, eq(edificacao.id, treinamento.edificacaoId))
+    .where(inArray(treinamento.id, ids));
+  for (const t of turmas) {
+    lugares.set(t.id, {
+      unidade: t.unidade,
+      edificacao: t.edificacao ?? "",
+      caminho: [],
+    });
+  }
+  return lugares;
 }
 
 /** Quantos há em cada aba: a mesma conta do filtro "Quando" sozinho. */
@@ -269,9 +341,12 @@ async function emLinhas(
       ...paraATela(a),
       endereco: enderecoDe(a),
       pessoa:
-        "edificacaoId" in a && posso(a.edificacaoId, "brigada.ver")
-          ? (nomes.get(quem(a) ?? "") ?? null)
-          : null,
+        a.linha === "treinamento"
+          ? // Quem levantou o certificado já conferiu quem vê a pessoa.
+            a.nome
+          : "edificacaoId" in a && posso(a.edificacaoId, "brigada.ver")
+            ? (nomes.get(quem(a) ?? "") ?? null)
+            : null,
     }),
   );
 }
@@ -317,8 +392,22 @@ export async function listarAlertas(
   const rondas = pode(ator, "rondas.ver")
     ? (await listarRondas(ator)).rondas
     : [];
-  const semFiltro = await levantar(ator, {}, hojeEmBrasilia(), rondas);
-  const tudo = await doLugar(ator, lugar, semFiltro, rondas);
+  const hoje = hojeEmBrasilia();
+  // Juntas, cada uma na sua conexão: os certificados somavam 250 ms à lista
+  // de uma empresa com 100 mil presenças.
+  // O certificado é da pessoa, e a pessoa é do lugar pelos cargos dela: a
+  // mesma conta do Painel. Com tipo de equipamento, sai de propósito.
+  const { unidadeId, edificacaoId } = lugar;
+  const [deEquipamentos, deTreinamentos, doLugarPedido] = await Promise.all([
+    levantar(ator, {}, hoje, rondas),
+    treinamentosQueVencem(ator, {}, hoje),
+    lugar.tipo || !(unidadeId || edificacaoId)
+      ? []
+      : treinamentosQueVencem(ator, { unidadeId, edificacaoId }, hoje),
+  ]);
+  const semFiltro = [...deEquipamentos, ...deTreinamentos];
+  const daquiPorCargo = new Set(doLugarPedido.map((a) => a.chave));
+  const tudo = await doLugar(ator, lugar, semFiltro, rondas, daquiPorCargo);
   const resposta = (["justificativa", "problema"] as const).find(
     (r) => r === filtros.resposta,
   );
@@ -354,6 +443,9 @@ export async function listarAlertas(
           a.linha === "nc" ? `${a.titulo} nº ${a.numero}` : "",
           a.linha === "problema" ? a.problema : "",
           a.linha === "ronda" ? a.unidade : "",
+          // O certificado se acha pela pessoa e pelo curso; o lugar da turma
+          // só é lido para a página.
+          a.linha === "treinamento" ? `${a.nome} ${a.curso}` : "",
           e ? [e.unidade, e.edificacao, ...e.caminho].join(" ") : "",
         ]
           .join(" ")
@@ -363,7 +455,12 @@ export async function listarAlertas(
     }
     const daPagina = lista.slice(desde, desde + ALERTAS_POR_PAGINA);
 
-    const itens = await emLinhas(tx, daPagina, posso, enderecoDe);
+    const dasTurmas = await lugaresDasTurmas(tx, daPagina);
+    const itens = await emLinhas(tx, daPagina, posso, (a) =>
+      a.linha === "treinamento"
+        ? (dasTurmas.get(a.treinamentoId ?? "") ?? null)
+        : enderecoDe(a),
+    );
     const predios = await tx.select().from(edificacao);
     const alcancados = predios.filter((p) =>
       posso(p.id, "equipamentos.ver", "rondas.ver"),

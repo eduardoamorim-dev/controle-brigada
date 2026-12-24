@@ -110,7 +110,7 @@ export function ListaDeAlertas({
           >
             <div className="min-w-0 flex-1">
               <Campo
-                rotulo="Código, problema ou lugar"
+                rotulo="Código, problema, lugar, pessoa ou curso"
                 name="busca"
                 type="search"
                 enterKeyHint="search"

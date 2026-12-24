@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   alertas,
+  alertasDeTreinamento,
   type Fontes,
   filtrar,
   numerosDosAlertas,
@@ -106,5 +107,61 @@ describe("alertas", () => {
       atrasados: 2,
       proximos: 2,
     });
+  });
+});
+
+describe("certificados", () => {
+  const certificado = (nome: string, venceEm: string, vencido: boolean) => ({
+    membroId: nome,
+    nome,
+    tipoId: "t",
+    curso: "Brigada",
+    venceEm,
+    vencido,
+    treinamentoId: null,
+  });
+  const lista = alertasDeTreinamento([
+    certificado("Bia", "2027-01-10", false),
+    certificado("Ana", "2026-12-01", true),
+    certificado("Caio", "2026-12-01", true),
+  ]);
+
+  it("vencido passa, a vencer é dos próximos, e contam como vencimento", () => {
+    expect(lista.map((a) => [a.chave, a.assunto, a.grupo, a.quando])).toEqual([
+      ["treinamento:Bia:t", "treinamentos", "proximos", ["proximos"]],
+      ["treinamento:Ana:t", "treinamentos", "passou", ["passou"]],
+      ["treinamento:Caio:t", "treinamentos", "passou", ["passou"]],
+    ]);
+    expect(numerosDosAlertas(lista)).toEqual({
+      vencidos: 2,
+      atrasados: 0,
+      proximos: 1,
+    });
+  });
+
+  it("entram na ordem dos outros: grupo, data, nome", () => {
+    const com = [
+      ...lista,
+      ...alertas(
+        {
+          ...fontes,
+          prazos: [
+            prazo("E-1", {
+              vencido: { prazo: "recarga", venceEm: "2026-12-10" },
+            }),
+          ],
+        },
+        HOJE,
+      ),
+    ];
+    expect(filtrar(com, {}).map((a) => a.chave)).toEqual([
+      "treinamento:Ana:t",
+      "treinamento:Caio:t",
+      "prazo:E-1",
+      "treinamento:Bia:t",
+    ]);
+    expect(
+      filtrar(com, { assunto: "treinamentos", quando: "passou" }),
+    ).toHaveLength(2);
   });
 });
