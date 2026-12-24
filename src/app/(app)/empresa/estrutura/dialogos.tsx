@@ -111,7 +111,7 @@ export function DialogoDeFormulario({
           enviar(dadosDe(campos()));
         }}
       >
-        <AvisoDeErro mensagem={estado.erro} />
+        <AvisoDeErro mensagem={estado.erro} resposta={estado} />
         <fieldset
           disabled={enviando}
           className="grid min-w-0 grid-cols-1 gap-4"
@@ -159,7 +159,7 @@ export function DialogoArquivar({
   id: string;
 }) {
   const recado = useRecado();
-  const { recusa, enviando, enviar } = useEnvio<EstadoDaEstrutura>(
+  const { estado, recusa, enviando, enviar } = useEnvio<EstadoDaEstrutura>(
     acao,
     (r) => {
       if (r.aviso) recado(r.aviso);
@@ -175,7 +175,7 @@ export function DialogoArquivar({
       titulo={titulo}
       texto={texto}
     >
-      <AvisoDeErro mensagem={recusa} />
+      <AvisoDeErro mensagem={recusa} resposta={estado} />
       <BotoesDoDialogo>
         <Botao
           variante="perigo"
@@ -214,7 +214,7 @@ export function DialogoDeOrdem({
   const [marcado, setMarcado] = useState(escolhido);
   const [anuncio, setAnuncio] = useState("");
   const lista = useRef<HTMLDivElement>(null);
-  const { recusa, enviando, enviar } = useEnvio<EstadoDaEstrutura>(
+  const { estado, recusa, enviando, enviar } = useEnvio<EstadoDaEstrutura>(
     acao,
     (r) => {
       if (r.aviso) recado(r.aviso);
@@ -258,7 +258,7 @@ export function DialogoDeOrdem({
       titulo="Mudar a ordem"
       texto="Escolha um item e use Subir ou Descer."
     >
-      <AvisoDeErro mensagem={recusa} />
+      <AvisoDeErro mensagem={recusa} resposta={estado} />
       <Botao
         variante="discreto"
         className="shrink-0 justify-self-start"

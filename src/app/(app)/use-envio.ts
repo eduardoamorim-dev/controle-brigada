@@ -34,31 +34,34 @@ export function useEnvio<E extends EstadoDoFormulario = EstadoDaEquipe>(
 
 /**
  * Para botão solto, fora de formulário. Avisa a cada resposta recusada, mesmo
- * que o texto repita, e devolve o foco a quem enviou: o botão fica desabilitado
- * no envio e o foco cairia no corpo da página. Chame o retorno no clique.
+ * que o texto repita, e devolve o foco: o botão fica desabilitado no envio e o
+ * foco cairia no corpo da página. Chame o retorno no clique, com o botão e, se
+ * ele puder sumir quando dá certo, o que fica no lugar.
  */
 export function useRecusa(
   { estado, enviando, recusa }: ReturnType<typeof useEnvio<EstadoDoFormulario>>,
   aoRecusar?: (erro?: string) => void,
 ) {
   const origem = useRef<HTMLElement | null>(null);
+  const reserva = useRef<HTMLElement | null>(null);
   // `estado` é outro objeto a cada resposta; o texto pode ser o mesmo.
   // biome-ignore lint/correctness/useExhaustiveDependencies: roda por resposta
   useEffect(() => {
-    if (enviando || !recusa) return;
-    aoRecusar?.(recusa);
-    // No corpo, ou já levado ao título por quem salva o foco: volta ao botão.
+    if (enviando || !origem.current) return;
+    if (recusa) aoRecusar?.(recusa);
+    // No corpo, ou já levado ao título por quem salva o foco: volta.
     const foco = document.activeElement;
     if (
       foco === document.body ||
       foco === origem.current ||
       foco?.tagName === "H1"
     ) {
-      origem.current?.focus();
+      (origem.current.isConnected ? origem : reserva).current?.focus();
     }
   }, [estado, enviando]);
-  return (botao: HTMLElement | null) => {
+  return (botao: HTMLElement | null, noLugar: HTMLElement | null = null) => {
     origem.current = botao;
+    reserva.current = noLugar;
     // Some antes de voltar, para o leitor de tela anunciar de novo.
     aoRecusar?.(undefined);
   };

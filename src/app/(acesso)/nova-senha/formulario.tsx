@@ -123,7 +123,7 @@ function ComLink({ token }: { token: string }) {
       <>
         <Cabecalho titulo="Nova senha" texto="O link ainda não foi aberto." />
         <div className="grid grid-cols-1 gap-5">
-          <AvisoDeErro mensagem={resposta.erro} />
+          <AvisoDeErro mensagem={resposta.erro} resposta={resposta} />
           <Botao tamanho="grande" onClick={() => setTentativa((n) => n + 1)}>
             Tentar de novo
           </Botao>

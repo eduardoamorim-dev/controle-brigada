@@ -83,7 +83,7 @@ export function FormularioDeAndares({
       >
         {estado.erro && (
           <div data-aviso tabIndex={-1} className="max-w-formulario">
-            <AvisoDeErro mensagem={estado.erro} />
+            <AvisoDeErro mensagem={estado.erro} resposta={estado} />
           </div>
         )}
         <fieldset disabled={enviando} className="min-w-0">

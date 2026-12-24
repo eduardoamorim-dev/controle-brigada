@@ -110,7 +110,7 @@ export function FormularioDaEdificacao({
       >
         {estado.erro && (
           <div data-aviso tabIndex={-1} className="max-w-formulario">
-            <AvisoDeErro mensagem={estado.erro} />
+            <AvisoDeErro mensagem={estado.erro} resposta={estado} />
           </div>
         )}
         <fieldset

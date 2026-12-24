@@ -34,11 +34,14 @@ export function ExcluirCargo({
   devolverFocoA?: HTMLElement | null;
 }) {
   const recado = useRecado();
-  const { recusa, enviando, enviar, limpar } = useEnvio(excluirCargo, (r) => {
-    recado(r.aviso ?? "Cargo excluído.");
-    aoFechar();
-    aoExcluir?.();
-  });
+  const { estado, recusa, enviando, enviar, limpar } = useEnvio(
+    excluirCargo,
+    (r) => {
+      recado(r.aviso ?? "Cargo excluído.");
+      aoFechar();
+      aoExcluir?.();
+    },
+  );
   const fechar = () => {
     limpar();
     aoFechar();
@@ -60,7 +63,7 @@ export function ExcluirCargo({
           : "Esta ação não pode ser desfeita."
       }
     >
-      <AvisoDeErro mensagem={recusa} />
+      <AvisoDeErro mensagem={recusa} resposta={estado} />
       <BotoesDoDialogo>
         {emUso ? (
           vePessoas && (

@@ -181,7 +181,7 @@ function Linha({
     reenvia;
 
   const reenviar = (origem: HTMLElement | null) => {
-    antesDeReenviar(origem);
+    antesDeReenviar(origem, mais.current);
     const dados = new FormData();
     dados.set("conviteId", pessoa.id);
     reenvio.enviar(dados);
@@ -367,7 +367,7 @@ function NovaSenha({
         </>
       ) : (
         <>
-          <AvisoDeErro mensagem={recusa} />
+          <AvisoDeErro mensagem={recusa} resposta={estado} />
           <BotoesDoDialogo>
             <Botao
               tamanho="grande"
@@ -401,7 +401,7 @@ function Acesso({
   const { pessoa, foco } = aberto;
   const suspende = aberto.o === "suspender";
   const recado = useRecado();
-  const { recusa, enviando, enviar } = useEnvio(
+  const { estado, recusa, enviando, enviar } = useEnvio(
     suspende ? suspenderPessoa : reativarPessoa,
     (r) => {
       recado(r.aviso ?? (suspende ? "Acesso suspenso." : "Acesso reativado."));
@@ -427,7 +427,7 @@ function Acesso({
           : "A pessoa volta a entrar nesta empresa com a mesma senha e os mesmos cargos."
       }
     >
-      <AvisoDeErro mensagem={recusa} />
+      <AvisoDeErro mensagem={recusa} resposta={estado} />
       <BotoesDoDialogo>
         <Botao
           tamanho="grande"
@@ -460,11 +460,14 @@ function CancelarConvite({
 }) {
   const { pessoa, foco } = aberto;
   const recado = useRecado();
-  const { recusa, enviando, enviar } = useEnvio(cancelarConvite, (r) => {
-    recado(r.aviso ?? "Convite cancelado.");
-    aoCancelar();
-    aoFechar();
-  });
+  const { estado, recusa, enviando, enviar } = useEnvio(
+    cancelarConvite,
+    (r) => {
+      recado(r.aviso ?? "Convite cancelado.");
+      aoCancelar();
+      aoFechar();
+    },
+  );
 
   return (
     <Dialogo
@@ -475,7 +478,7 @@ function CancelarConvite({
       titulo={`Cancelar o convite de ${pessoa.nome.split(/\s+/)[0]}?`}
       texto="O link enviado deixa de funcionar e a pessoa sai da lista."
     >
-      <AvisoDeErro mensagem={recusa} />
+      <AvisoDeErro mensagem={recusa} resposta={estado} />
       <BotoesDoDialogo>
         <Botao
           variante="perigo"

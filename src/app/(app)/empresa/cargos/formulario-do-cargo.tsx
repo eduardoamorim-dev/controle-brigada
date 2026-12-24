@@ -22,7 +22,7 @@ import { type CargoAExcluir, ExcluirCargo } from "./excluir-cargo";
 /** Permissões que decidem coisa grande levam um aviso sempre à vista. */
 const AVISOS: Partial<Record<Permissao, string>> = {
   "equipamentos.excluir":
-    "Quem tem esta permissão pode apagar equipamentos da empresa.",
+    "Quem tem esta permissão pode retirar equipamentos de uso.",
   "empresa.atribuir":
     "Quem tem esta permissão decide o acesso das outras pessoas, dentro do que ela mesma pode fazer.",
   "empresa.remover":
@@ -170,7 +170,10 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
 
         {(estado.erro || estado.campos?.permissoes) && (
           <div data-aviso tabIndex={-1} className="mb-6 max-w-formulario">
-            <AvisoDeErro mensagem={estado.erro ?? estado.campos?.permissoes} />
+            <AvisoDeErro
+              mensagem={estado.erro ?? estado.campos?.permissoes}
+              resposta={estado}
+            />
             {estado.erro === SUMIU && (
               <Link
                 href={LISTA}

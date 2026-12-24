@@ -161,7 +161,7 @@ function Formulario({
             transition={{ duration: 0.18 }}
             className="grid grid-cols-1 gap-6"
           >
-            <AvisoDeErro mensagem={envio.estado.erro} />
+            <AvisoDeErro mensagem={envio.estado.erro} resposta={envio.estado} />
             <div className="grid grid-cols-1 gap-5 md:grid-cols-[repeat(2,minmax(0,var(--container-formulario)))]">
               <Campo
                 rotulo="Nome completo"

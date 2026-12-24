@@ -24,9 +24,6 @@ export function Botao({
 }: Props) {
   return (
     <motion.button
-      // O botão afunda de leve ao toque: resposta imediata, sem chamar atenção.
-      whileTap={disabled || carregando ? undefined : { scale: 0.97 }}
-      transition={{ duration: 0.1 }}
       disabled={disabled || carregando}
       aria-busy={carregando || undefined}
       className={classesDoBotao({ variante, tamanho, className })}

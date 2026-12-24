@@ -44,7 +44,7 @@ export function MudarCargos({
     () => new Set(pessoa.cargos.filter((c) => !c.unidadeId).map((c) => c.id)),
   );
   const [confirmando, setConfirmando] = useState(false);
-  const { recusa, enviando, enviar } = useEnvio(definirCargos, () => {
+  const { estado, recusa, enviando, enviar } = useEnvio(definirCargos, () => {
     recado(`Cargos de ${pessoa.nome.split(/\s+/)[0]} salvos.`);
     aoFechar();
   });
@@ -107,7 +107,7 @@ export function MudarCargos({
       titulo={`Cargos de ${pessoa.nome}`}
       texto="Marque um ou mais. A mudança vale na hora."
     >
-      <AvisoDeErro mensagem={recusa} />
+      <AvisoDeErro mensagem={recusa} resposta={estado} />
       <div className="divide-y divide-linha">
         {cargos.map((c) => {
           const preso = c.master && ultimoMaster && marcados.has(c.id);
@@ -180,10 +180,13 @@ export function MudarCargoDoConvite({
   const recado = useRecado();
   const atual = pessoa.cargos[0]?.id ?? "";
   const [cargoId, setCargoId] = useState(atual);
-  const { recusa, enviando, enviar } = useEnvio(mudarCargoDoConvite, (r) => {
-    recado(r.aviso ?? "Cargo do convite salvo.");
-    aoFechar();
-  });
+  const { estado, recusa, enviando, enviar } = useEnvio(
+    mudarCargoDoConvite,
+    (r) => {
+      recado(r.aviso ?? "Cargo do convite salvo.");
+      aoFechar();
+    },
+  );
   const preso = cargos.some((c) => c.id === atual && !c.posso);
 
   return (
@@ -194,7 +197,7 @@ export function MudarCargoDoConvite({
       titulo={`Cargo de ${pessoa.nome}`}
       texto="É com este cargo que a pessoa entra quando aceitar o convite."
     >
-      <AvisoDeErro mensagem={recusa} />
+      <AvisoDeErro mensagem={recusa} resposta={estado} />
       <Selecao
         rotulo="Cargo"
         value={cargoId}

@@ -340,7 +340,7 @@ export function Edificacao({
           <Etiqueta tom="neutra" icone={Archive}>
             {unidade.arquivada ? "Unidade arquivada" : "Arquivada"}
           </Etiqueta>
-          <AvisoDeErro mensagem={reativar.recusa} />
+          <AvisoDeErro mensagem={reativar.recusa} resposta={reativar.estado} />
           {/* Só quem cuida da empresa inteira reativa a unidade. */}
           {(unidade.arquivada ? daEmpresa : edificacao.podeEditar) &&
             (unidade.arquivada ? (
