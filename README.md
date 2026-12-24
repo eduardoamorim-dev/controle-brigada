@@ -44,7 +44,7 @@ A conta de CPF é uma só no sistema inteiro. Quando ela prende o número (por e
 pnpm superadmin:liberar-cpf
 ```
 
-O comando pergunta o CPF (sem mostrá-lo; não aceita argumento), mostra o nome mascarado e as empresas, e pede a palavra `LIBERAR`. Então encerra sessões e aparelhos e apaga a conta, com os vínculos e os convites que ela fez; cada empresa fica com o registro na auditoria, sem o CPF. **Não tem volta.** Nunca apaga conta de e-mail nem de super admin. Se a conta for o único Master ativo de uma empresa com mais gente, o comando avisa qual é e quantas pessoas tem, e pede também `SEM MASTER`: a empresa fica sem Master, e a auditoria da plataforma registra isso. Se uma empresa vai ficar sem ninguém, o comando avisa que os dados dela continuam guardados, sem acesso. Precisa do mesmo que o comando da senha, acima.
+O comando pergunta o CPF (sem mostrá-lo; não aceita argumento), mostra o nome mascarado e as empresas, e pede a palavra `LIBERAR`. Então encerra sessões e aparelhos e apaga a conta, com os vínculos e os convites que ela fez; cada empresa fica com o registro na auditoria, sem o CPF. **Não tem volta.** Nunca apaga conta de e-mail nem de super admin. Toda empresa precisa de um Master ativo que entre com e-mail, então uma conta de CPF não deveria ser o único Master de nenhuma; se for (dados de antes da regra) e houver mais gente na empresa, o comando avisa qual é e quantas pessoas tem, e pede também `SEM MASTER`: a empresa fica sem Master, e a auditoria da plataforma registra isso. Se uma empresa vai ficar sem ninguém, o comando avisa que os dados dela continuam guardados, sem acesso. Precisa do mesmo que o comando da senha, acima.
 
 ### Links em desenvolvimento
 

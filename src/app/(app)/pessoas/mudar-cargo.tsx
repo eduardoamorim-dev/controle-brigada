@@ -121,7 +121,7 @@ export function MudarCargos({
                 !c.posso
                   ? SEM_PERMISSAO
                   : preso
-                    ? "A empresa precisa de pelo menos um Master. Dê o cargo a outra pessoa antes."
+                    ? "A empresa precisa de pelo menos um Master que entre com e-mail."
                     : undefined
               }
               ajuda={

@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { comContexto, type Transacao } from "@/db/cliente";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
@@ -28,6 +28,7 @@ import {
   cargoQuePossoDar,
   contextoDe,
   EMPRESA,
+  exigirOutroMasterComEmail,
   naEquipe,
   permissoesDoCargo,
   temMaster,
@@ -695,25 +696,7 @@ export async function definirCargos(
     }
     for (const id of saem) {
       const c = await cargoQuePossoDar(tx, ator, souMaster, id);
-      if (!c.master) continue;
-      const outros = await tx
-        .select({ id: membro.id })
-        .from(atribuicaoCargo)
-        .innerJoin(membro, eq(membro.id, atribuicaoCargo.membroId))
-        .where(
-          and(
-            eq(atribuicaoCargo.cargoId, id),
-            isNull(atribuicaoCargo.unidadeId),
-            eq(membro.situacao, "ativo"),
-            ne(membro.id, membroId),
-          ),
-        )
-        .limit(1);
-      if (outros.length === 0) {
-        throw new RegraDeNegocio(
-          "A empresa precisa de pelo menos um Master. Dê o cargo a outra pessoa antes.",
-        );
-      }
+      if (c.master) await exigirOutroMasterComEmail(tx, membroId);
     }
 
     if (saem.length > 0) {
@@ -762,8 +745,6 @@ async function alvoDaSuspensao(
     .from(membro)
     .where(eq(membro.id, membroId));
   if (!alvo) throw new RegraDeNegocio("Pessoa não encontrada.");
-  // É também o que garante um Master ativo: só Master mexe em Master, então
-  // quem age continua sendo um.
   if (alvo.usuarioId === ator.usuarioId) {
     throw new RegraDeNegocio("Você não pode suspender o próprio acesso.");
   }
@@ -808,6 +789,10 @@ export async function suspenderPessoa(
       .where(eq(membro.id, membroId));
     if (situacao === "suspenso") {
       throw new RegraDeNegocio("Esta pessoa já está suspensa.");
+    }
+    // Só Master mexe em Master, mas quem age pode ser um Master de CPF.
+    if (await temMaster(tx, membroId)) {
+      await exigirOutroMasterComEmail(tx, membroId);
     }
     await tx
       .update(membro)

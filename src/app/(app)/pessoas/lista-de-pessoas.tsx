@@ -539,6 +539,16 @@ export function ListaDePessoas({
   const ehMasterAtivo = (p: Pessoa) =>
     p.situacao === "ativo" &&
     p.cargos.some((c) => !c.unidadeId && masters.includes(c.id));
+  // O mesmo critério do servidor: sobra um Master que entre com e-mail (conta
+  // de CPF não recupera a senha). Entre os de CPF, basta sobrar algum.
+  const ehUltimoMaster = (p: Pessoa) =>
+    ehMasterAtivo(p) &&
+    !pessoas.some(
+      (o) =>
+        o.id !== p.id &&
+        ehMasterAtivo(o) &&
+        (p.acesso === "cpf" || o.acesso === "email"),
+    );
 
   return (
     <>
@@ -661,10 +671,7 @@ export function ListaDePessoas({
           <MudarCargos
             pessoa={aberto.pessoa}
             cargos={cargos}
-            ultimoMaster={
-              ehMasterAtivo(aberto.pessoa) &&
-              pessoas.filter(ehMasterAtivo).length === 1
-            }
+            ultimoMaster={ehUltimoMaster(aberto.pessoa)}
             aoFechar={fechar}
             devolverFocoA={aberto.foco}
           />

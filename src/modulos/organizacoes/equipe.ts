@@ -1,9 +1,10 @@
 import "server-only";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { comContexto, type Transacao } from "@/db/cliente";
+import { user } from "@/modulos/identidade/schema";
 import { ehPermissao, type Permissao, TODAS_AS_PERMISSOES } from "./permissoes";
 import { type Ator, exigir, podeConceder } from "./pode";
-import { RegraDeNegocio } from "./regra";
+import { RegraDeNegocio, SEM_MASTER_COM_EMAIL } from "./regra";
 import { atribuicaoCargo, cargo, cargoPermissao, membro } from "./schema";
 import { concessoesDoMembro } from "./servico";
 
@@ -51,6 +52,45 @@ export async function travarEquipe(tx: Transacao, organizacaoId: string) {
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtextextended(${`equipe:${organizacaoId}`}, 0))`,
   );
+}
+
+/**
+ * Chamar antes de o membro deixar de contar como Master (perder o cargo ou ser
+ * suspenso), já com a equipe travada. Toda empresa tem pelo menos um Master
+ * ativo que entra com e-mail (ADR-010): conta de CPF não recupera a senha.
+ */
+export async function exigirOutroMasterComEmail(
+  tx: Transacao,
+  membroId: string,
+) {
+  const [alvo] = await tx
+    .select({ situacao: membro.situacao, tipoConta: user.tipoConta })
+    .from(membro)
+    .innerJoin(user, eq(user.id, membro.usuarioId))
+    .where(eq(membro.id, membroId));
+  // Quem não está ativo já não conta: tirar o cargo dele não piora nada.
+  if (alvo?.situacao !== "ativo") return;
+  const outros = await tx
+    .select({ tipoConta: user.tipoConta })
+    .from(atribuicaoCargo)
+    .innerJoin(cargo, eq(cargo.id, atribuicaoCargo.cargoId))
+    .innerJoin(membro, eq(membro.id, atribuicaoCargo.membroId))
+    .innerJoin(user, eq(user.id, membro.usuarioId))
+    .where(
+      and(
+        eq(cargo.master, true),
+        isNull(atribuicaoCargo.unidadeId),
+        eq(membro.situacao, "ativo"),
+        ne(membro.id, membroId),
+      ),
+    );
+  // Empresa de antes da regra, só com Masters de CPF: dá para tirar um deles
+  // enquanto sobrar outro.
+  const sobra =
+    alvo.tipoConta === "email"
+      ? outros.some((o) => o.tipoConta === "email")
+      : outros.length > 0;
+  if (!sobra) throw new RegraDeNegocio(SEM_MASTER_COM_EMAIL);
 }
 
 /** A pessoa tem o cargo Master na empresa inteira? */

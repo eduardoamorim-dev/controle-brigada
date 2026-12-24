@@ -179,8 +179,9 @@ export async function liberarContaDeCpf(
     }
 
     // Tudo conferido antes da primeira escrita.
-    // Não se recusa: quem ocupou o CPF tornaria impossível liberá-lo criando
-    // uma empresa com mais alguém. Mas quem libera precisa saber.
+    // Defesa para dados antigos: hoje toda empresa tem um Master com e-mail, e
+    // uma conta de CPF nunca é o único. Não se recusa, para o CPF não ficar
+    // impossível de liberar; mas quem libera precisa saber.
     const semMaster: string[] = [];
     for (const v of vinculos) {
       const empresa = await situacaoNaEmpresa(tx, contaId, v);
@@ -297,7 +298,7 @@ export async function liberarCpfNoTerminal(
   );
   for (const e of orfas) {
     terminal.dizer(
-      `ATENÇÃO: a empresa ${e.nome} vai ficar sem Master. Além desta conta, há ${e.outrasPessoas} pessoa(s) nela.`,
+      `ATENÇÃO: a empresa ${e.nome} vai ficar sem Master. Além desta conta, há ${e.outrasPessoas} pessoa(s) nela. Ela já estava fora da regra de ter um Master que entra com e-mail.`,
     );
   }
   const confirmacao = await terminal.perguntar(

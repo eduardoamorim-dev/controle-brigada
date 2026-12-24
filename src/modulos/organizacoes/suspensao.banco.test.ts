@@ -533,3 +533,94 @@ describe("suspender e reativar", () => {
     expect((await linha(e, alvo.membroId))?.situacao).toBe("suspenso");
   });
 });
+
+describe("sempre um Master que entra com e-mail", () => {
+  const RECUSA =
+    "A empresa precisa de pelo menos um Master que entre com e-mail.";
+
+  /** Um Master que entra por CPF, já ativo. */
+  async function masterDeCpf(e: Empresa) {
+    const cpf = cpfAleatorio();
+    const { membroId } = await criarAcessoPorCpf(
+      e.ator,
+      { nome: "Por CPF", cpf, cargoId: e.cargo("Master") },
+      ip,
+    );
+    const [conta] = await db.select().from(user).where(eq(user.username, cpf));
+    usuarios.push(conta.id);
+    await comContexto(e.ator, (tx) =>
+      tx
+        .update(membro)
+        .set({ situacao: "ativo" })
+        .where(eq(membro.id, membroId)),
+    );
+    return { membroId, usuarioId: conta.id };
+  }
+
+  const tirar = (ator: Empresa["ator"], e: Empresa, id: string) =>
+    resposta(() => definirCargos(ator, id, [e.cargo("Brigadista")], ip));
+
+  it("o Master de CPF não tira nem suspende o único com e-mail", async () => {
+    const e = await empresa();
+    const cpf = await masterDeCpf(e);
+    const ator = await atorDe(cpf.usuarioId);
+    const dona = e.ator.membroId;
+    expect(await tirar(ator, e, dona)).toBe(RECUSA);
+    expect(await resposta(() => suspender(ator, dona, ip))).toBe(RECUSA);
+    // Nem a própria pessoa.
+    expect(await tirar(e.ator, e, dona)).toBe(RECUSA);
+  });
+
+  it("o contrário pode: tirar e suspender o Master de CPF", async () => {
+    const e = await empresa();
+    const um = await masterDeCpf(e);
+    const outro = await masterDeCpf(e);
+    expect(await tirar(e.ator, e, um.membroId)).toBeUndefined();
+    await suspender(e.ator, outro.membroId, ip);
+    expect((await linha(e, outro.membroId))?.situacao).toBe("suspenso");
+  });
+
+  it("com outro Master de e-mail, o primeiro pode sair", async () => {
+    const e = await empresa();
+    const segundo = await pessoa(e, e.cargo("Master"));
+    const cpf = await masterDeCpf(e);
+    await suspender(await atorDe(cpf.usuarioId), segundo.membroId, ip);
+    expect(await tirar(e.ator, e, e.ator.membroId)).toBe(RECUSA);
+    await reativar(e.ator, segundo.membroId, ip);
+    expect(await tirar(e.ator, e, e.ator.membroId)).toBeUndefined();
+  });
+
+  it("suspender um e tirar o outro ao mesmo tempo: sobra um", async () => {
+    for (let vez = 0; vez < 3; vez++) {
+      const e = await empresa();
+      const segundo = await pessoa(e, e.cargo("Master"));
+      const cpf = await masterDeCpf(e);
+      const atorCpf = await atorDe(cpf.usuarioId);
+      const r = await Promise.all([
+        resposta(() => suspender(atorCpf, segundo.membroId, ip)),
+        tirar(atorCpf, e, e.ator.membroId),
+      ]);
+      expect(r.filter((x) => x === undefined)).toHaveLength(1);
+      expect(r.filter((x) => x === RECUSA)).toHaveLength(1);
+    }
+  });
+
+  it("empresa de antes da regra: não piora, e sai dela dando Master a um e-mail", async () => {
+    const e = await empresa();
+    const um = await masterDeCpf(e);
+    const dois = await masterDeCpf(e);
+    const comEmail = await pessoa(e, e.cargo("Brigadista"));
+    // A dona deixa de ser Master por fora das regras.
+    await comContexto(e.ator, (tx) =>
+      tx
+        .delete(atribuicaoCargo)
+        .where(eq(atribuicaoCargo.membroId, e.ator.membroId)),
+    );
+    const ator = await atorDe(um.usuarioId);
+    // Ainda sobra um Master: tirar este não muda a conta dos de e-mail.
+    expect(await tirar(ator, e, dois.membroId)).toBeUndefined();
+    expect(await tirar(ator, e, um.membroId)).toBe(RECUSA);
+    await definirCargos(ator, comEmail.membroId, [e.cargo("Master")], ip);
+    expect(await tirar(ator, e, um.membroId)).toBeUndefined();
+  });
+});

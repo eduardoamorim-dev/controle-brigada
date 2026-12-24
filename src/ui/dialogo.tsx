@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { AlertDialog, Dialog } from "radix-ui";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 
 /**
  * Janela por cima da página: no centro no computador, folha presa embaixo no
@@ -29,9 +29,20 @@ export function Dialogo({
   const P = alerta ? AlertDialog : Dialog;
   const origem = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
+  // Layout: roda antes de o Radix levar o foco para dentro da janela.
+  useLayoutEffect(() => {
     if (aberto) origem.current = document.activeElement as HTMLElement | null;
   }, [aberto]);
+
+  // O botão que envia desabilita ou some (a senha gerada toma o lugar dele) e
+  // o foco cairia atrás da janela. Sem dependências: confere a cada desenho.
+  const janela = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const foco = document.activeElement;
+    if (aberto && (foco === document.body || foco?.matches(":disabled"))) {
+      janela.current?.focus();
+    }
+  });
 
   const celular =
     typeof window !== "undefined" &&
@@ -55,6 +66,17 @@ export function Dialogo({
               forceMount
               asChild
               {...(texto ? {} : { "aria-describedby": undefined })}
+              // O AlertDialog só foca um AlertDialog.Cancel, que não usamos:
+              // sem isto o foco fica atrás da janela. Vai para a janela, e
+              // não para um botão: um Enter a mais não confirma nada.
+              onOpenAutoFocus={
+                alerta
+                  ? (e) => {
+                      e.preventDefault();
+                      (e.currentTarget as HTMLElement).focus();
+                    }
+                  : undefined
+              }
               onCloseAutoFocus={(e) => {
                 const alvo = devolverFocoA ?? origem.current;
                 if (alvo?.isConnected) {
@@ -64,6 +86,7 @@ export function Dialogo({
               }}
             >
               <motion.div
+                ref={janela}
                 className="fixed inset-x-0 bottom-0 z-40 flex max-h-[85dvh] flex-col gap-4 overflow-y-auto rounded-t-cartao border border-linha bg-painel p-cartao pb-[calc(var(--recuo-cartao)+env(safe-area-inset-bottom))] shadow-cartao md:inset-0 md:m-auto md:h-fit md:max-w-[28rem] md:rounded-cartao"
                 initial={fora}
                 animate={{ y: 0, opacity: 1 }}
