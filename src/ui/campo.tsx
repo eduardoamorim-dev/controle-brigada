@@ -33,7 +33,7 @@ export function Campo({
         aria-invalid={erro ? true : undefined}
         aria-describedby={descricao}
         className={cn(
-          "min-h-12 w-full rounded-controle border bg-painel px-4 text-corpo text-texto",
+          "min-h-campo w-full rounded-controle border bg-painel px-4 text-corpo text-texto",
           "placeholder:text-texto-suave/70 transition-[border-color,box-shadow] duration-150",
           "focus-visible:outline-none focus-visible:ring-4",
           erro

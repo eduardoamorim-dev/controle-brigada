@@ -80,7 +80,8 @@
   --vao-secao: 2rem;
   --recuo-cartao: 1rem;
   --vao-grade: 1rem;
-  --altura-controle: 2.75rem;
+  --altura-controle: 3rem;
+  --altura-campo: 3rem;
 }
 @media (width >= 40rem) {
   :root {
@@ -95,6 +96,9 @@
     --margem-topo: 2.5rem;
     --vao-secao: 2.5rem;
     --vao-grade: 1.5rem;
+    /* No computador o ponteiro é fino: controle menor cabe mais na tela. */
+    --altura-controle: 2.5rem;
+    --altura-campo: 2.75rem;
   }
 }
 
@@ -104,7 +108,12 @@
   --text-xs: initial;
   --text-sm: initial;
 
-  --spacing-toque: 2.75rem;
+  --spacing-toque: 3rem;
+  /* Listas: linha, faixa (cabeçalho de coluna e grupo) e letra. */
+  --spacing-linha: 2.75rem;
+  --spacing-faixa: 2.25rem;
+  --text-lista: 1rem;
+  --text-lista--line-height: 1.5;
   --spacing-barra: 3.5rem;
   --spacing-abas: 4rem;
   --spacing-lateral: 16.5rem;
@@ -112,6 +121,8 @@
   --container-acesso: 25rem;
   --container-formulario: 35rem;
   --container-leitura: 36rem;
+  --container-janela: 40rem;
+  --container-painel: 30rem;
 
   --text-legenda: 0.875rem;
   --text-legenda--line-height: 1.4286;
@@ -146,6 +157,7 @@
   --spacing-cartao: var(--recuo-cartao);
   --spacing-grade: var(--vao-grade);
   --spacing-controle: var(--altura-controle);
+  --spacing-campo: var(--altura-campo);
 
   --color-fundo: var(--fundo);
   --color-fundo-recuo: var(--fundo-recuo);
@@ -197,6 +209,11 @@
   :focus-visible {
     outline: 2px solid var(--foco);
     outline-offset: 2px;
+  }
+
+  /* Marcado não é a ação da tela: vai na cor do texto, não na do navegador. */
+  input:where([type="checkbox"], [type="radio"]) {
+    accent-color: var(--texto);
   }
 
   /*
@@ -266,6 +283,20 @@
 @keyframes acender {
   from {
     background-color: var(--ok-suave);
+  }
+}
+
+/*
+  Link tem de parecer link sem o mouse em cima (docs/design/sistema.md, seção
+  10): sublinhado fino e discreto, que escurece no hover. Nunca vermelho.
+*/
+@utility link-sublinhado {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--texto-suave);
+  &:hover {
+    text-decoration-color: var(--texto);
   }
 }
 

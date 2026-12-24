@@ -25,7 +25,7 @@ const destaques = [
 
 export default function LayoutDeAcesso({ children }: { children: ReactNode }) {
   return (
-    <div className="grid min-h-dvh grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
+    <div className="grid min-h-dvh grid-cols-1 [--altura-controle:3rem] lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
       <div className="flex min-w-0 flex-col px-pagina pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         <header className="flex items-center justify-between gap-3">
           <Marca />
@@ -44,7 +44,7 @@ export default function LayoutDeAcesso({ children }: { children: ReactNode }) {
           <ul className="mt-10 grid grid-cols-1 gap-6">
             {destaques.map(({ icone: Icone, titulo, texto }) => (
               <li key={titulo} className="flex gap-4">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-controle border border-linha bg-painel text-acao-texto">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-controle border border-linha bg-fundo-recuo text-texto-suave">
                   <Icone className="size-5" aria-hidden="true" />
                 </span>
                 <div>

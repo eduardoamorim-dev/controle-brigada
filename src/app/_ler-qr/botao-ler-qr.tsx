@@ -33,7 +33,7 @@ export function BotaoLerQr({
   return (
     <>
       <Botao
-        tamanho="grande"
+        tamanho={primario ? "ronda" : "grande"}
         variante={primario ? "primario" : "secundario"}
         aria-haspopup="dialog"
         onClick={(e) => setFoco(e.currentTarget)}

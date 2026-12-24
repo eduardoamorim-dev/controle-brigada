@@ -17,7 +17,7 @@ export function Selecao({
         id={id}
         aria-invalid={erro ? true : undefined}
         aria-describedby={erro ? `${id}-erro` : undefined}
-        className="min-h-12 w-full rounded-controle border border-linha-forte bg-painel px-3 text-corpo text-texto aria-invalid:border-critico"
+        className="min-h-campo w-full rounded-controle border border-linha-forte bg-painel px-3 text-corpo text-texto aria-invalid:border-critico"
         {...resto}
       >
         {children}

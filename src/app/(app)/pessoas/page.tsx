@@ -60,12 +60,12 @@ function Esperando() {
       <span className="sr-only">Carregando</span>
       <CabecalhoEsperando comBotao />
       {/* No celular há um segundo botão embaixo do primário. */}
-      <div className="mt-3 h-12 rounded-controle bg-linha md:hidden" />
+      <div className="mt-3 h-campo rounded-controle bg-linha md:hidden" />
       <div className="mt-secao h-6 w-16 rounded bg-linha" />
-      <div className="mt-2 h-12 max-w-sm rounded-controle bg-linha" />
+      <div className="mt-2 h-campo max-w-sm rounded-controle bg-linha" />
       {/* No celular a busca por nome, comum em brigada, fica numa linha a mais. */}
       <div className="mt-4 h-6 w-32 rounded bg-linha md:hidden" />
-      <div className="mt-2 h-12 rounded-controle bg-linha md:hidden" />
+      <div className="mt-2 h-campo rounded-controle bg-linha md:hidden" />
       <div className="mt-4 grid grid-cols-1 rounded-cartao border border-linha">
         {[1, 2, 3, 4, 5].map((n) => (
           <div

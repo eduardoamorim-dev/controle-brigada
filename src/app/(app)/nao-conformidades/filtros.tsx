@@ -52,7 +52,7 @@ export function FiltrosDasNc({
               enterKeyHint="search"
             />
           </div>
-          <Botao type="submit" variante="secundario" tamanho="grande">
+          <Botao type="submit" variante="secundario" tamanho="campo">
             Buscar
           </Botao>
         </form>

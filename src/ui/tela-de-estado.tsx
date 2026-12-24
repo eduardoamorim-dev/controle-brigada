@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { cn } from "./cn";
 
 /**
  * Ocupa o lugar de uma página que não pode ser mostrada: erro, sem acesso
@@ -9,16 +10,24 @@ export function TelaDeEstado({
   icone: Icone,
   titulo,
   texto,
+  erro = false,
   children,
 }: {
   icone: LucideIcon;
   titulo: string;
   texto: string;
+  /** O ícone diz um erro: usa a cor do estado. */
+  erro?: boolean;
   children: ReactNode;
 }) {
   return (
     <div className="mx-auto flex w-full max-w-acesso flex-col items-center py-16 text-center">
-      <span className="flex size-12 items-center justify-center rounded-cartao border border-linha bg-painel text-acao-texto shadow-cartao">
+      <span
+        className={cn(
+          "flex size-12 items-center justify-center rounded-cartao border border-linha bg-fundo-recuo",
+          erro ? "text-critico" : "text-texto-suave",
+        )}
+      >
         <Icone className="size-6" aria-hidden="true" />
       </span>
       <h1 className="mt-4 text-titulo wrap-anywhere">{titulo}</h1>

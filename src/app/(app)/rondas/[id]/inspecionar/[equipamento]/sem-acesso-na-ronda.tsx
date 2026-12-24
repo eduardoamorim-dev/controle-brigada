@@ -114,7 +114,7 @@ function Formulario({
       <fieldset disabled={enviando} className="grid grid-cols-1 gap-1">
         <legend className="sr-only">Motivo</legend>
         {Object.entries(MOTIVOS_SEM_ACESSO).map(([valor, rotulo]) => (
-          <label key={valor} className="flex min-h-12 items-center gap-3">
+          <label key={valor} className="flex min-h-toque items-center gap-3">
             <input
               type="radio"
               name="motivo"

@@ -61,8 +61,8 @@ export function FormularioDeCadastro() {
       <p className="text-center text-corpo text-texto-suave">
         Já tem conta?{" "}
         <Link
-          href="/entrar"
-          className="font-medium text-acao-texto hover:underline"
+          href="/entrar" // Recuo em linha aumenta o alvo do dedo sem mexer na frase.
+          className="py-3 font-medium text-texto link-sublinhado"
         >
           Entrar
         </Link>

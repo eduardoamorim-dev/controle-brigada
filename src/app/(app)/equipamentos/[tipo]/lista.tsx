@@ -622,7 +622,7 @@ export function Lista({
                     )}
                   >
                     {selecionando && selecionaveis.includes(item) && (
-                      <label className="flex size-12 shrink-0 items-center justify-center">
+                      <label className="flex size-toque shrink-0 items-center justify-center">
                         <input
                           type="checkbox"
                           checked={marcado}
@@ -640,7 +640,7 @@ export function Lista({
                         <Link
                           href={`${lista}/${item.id}`}
                           data-codigo
-                          className="inline-flex min-h-11 items-center text-subtitulo underline underline-offset-4"
+                          className="inline-flex min-h-campo items-center text-subtitulo underline underline-offset-4"
                         >
                           {item.codigo}
                         </Link>

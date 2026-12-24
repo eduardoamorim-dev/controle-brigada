@@ -591,9 +591,9 @@ function RondaAberta({
             href={enderecoDe(proximo.id)}
             onClick={(e) => itemProximo && abrir(e, itemProximo)}
             className={classesDoBotao({
-              tamanho: "grande",
               // Com a ronda concluída, o vermelho já é "Ver rondas"; com
               // etiqueta colada, é "Ler QR Code".
+              tamanho: concluida || temEtiqueta ? "grande" : "ronda",
               variante: concluida || temEtiqueta ? "secundario" : "primario",
               className: "w-full md:w-auto",
             })}

@@ -555,12 +555,12 @@ export function FormularioDeEquipamento({
               <div className="grid max-w-formulario grid-cols-1 gap-2">
                 <Botao
                   variante="secundario"
-                  tamanho="grande"
+                  tamanho="campo"
                   aria-invalid={erro("localId") ? true : undefined}
                   aria-describedby={
                     erro("localId") ? "erro-do-local" : undefined
                   }
-                  className="justify-start whitespace-normal text-left wrap-anywhere aria-invalid:border-critico"
+                  className="justify-start px-3! whitespace-normal text-left wrap-anywhere aria-invalid:border-critico"
                   onClick={(e) => setEscolhendo(e.currentTarget)}
                 >
                   {local ? local.caminho : "Escolher o local"}

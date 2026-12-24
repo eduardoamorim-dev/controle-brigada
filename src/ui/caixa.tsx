@@ -32,7 +32,7 @@ export function Caixa({
     <div>
       <label
         htmlFor={id}
-        className="flex min-h-12 items-start gap-3 py-3 has-disabled:cursor-not-allowed"
+        className="flex min-h-toque items-start gap-3 py-3 has-disabled:cursor-not-allowed"
       >
         <Checkbox.Root
           id={id}

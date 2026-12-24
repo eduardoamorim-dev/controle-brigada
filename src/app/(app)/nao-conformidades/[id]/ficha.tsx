@@ -182,7 +182,7 @@ export function Ficha({ ficha, hoje }: { ficha: Dados; hoje: string }) {
           <>
             {principal && (
               <Botao
-                tamanho="grande"
+                tamanho="ronda"
                 onClick={(e) => abrir(principal.qual, e.currentTarget)}
               >
                 {principal.rotulo}

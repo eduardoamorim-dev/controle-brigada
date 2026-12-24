@@ -440,7 +440,7 @@ export function JanelaDeLeitura({
               </Dialog.Title>
               <Dialog.Close
                 aria-label="Fechar"
-                className="flex size-12 shrink-0 items-center justify-center rounded-full hover:bg-fundo-recuo"
+                className="flex size-toque shrink-0 items-center justify-center rounded-full hover:bg-fundo-recuo"
               >
                 <X className="size-6" aria-hidden="true" />
               </Dialog.Close>

@@ -53,7 +53,8 @@ export function FormularioDeEntrada() {
         Sua empresa ainda não usa?{" "}
         <Link
           href="/criar-conta"
-          className="font-medium text-acao-texto hover:underline"
+          // Recuo em linha aumenta o alvo do dedo sem mexer na frase.
+          className="py-3 font-medium text-texto link-sublinhado"
         >
           Criar conta
         </Link>

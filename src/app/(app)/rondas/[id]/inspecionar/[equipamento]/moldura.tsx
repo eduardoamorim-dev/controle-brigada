@@ -47,7 +47,7 @@ export function Moldura({
         <Link
           href={sair}
           aria-label="Sair"
-          className="-ml-3 flex size-12 shrink-0 items-center justify-center rounded-full hover:bg-fundo-recuo"
+          className="-ml-3 flex size-toque shrink-0 items-center justify-center rounded-full hover:bg-fundo-recuo"
         >
           <X className="size-6" aria-hidden="true" />
         </Link>

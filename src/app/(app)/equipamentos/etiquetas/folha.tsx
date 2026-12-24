@@ -133,10 +133,13 @@ export function Rotulo({
         className="min-w-0 flex-1 wrap-anywhere"
         style={{ fontSize: "12pt", lineHeight: 1.2 }}
       >
-        {/* Três linhas: é o código que identifica a peça, não pode sair cortado. */}
+        {/*
+          O código identifica a peça e deve sair inteiro. Na etiqueta alta o QR
+          é maior e sobra menos largura, mas há altura para uma quarta linha.
+        */}
         <p
           title={etiqueta.codigo}
-          className="line-clamp-3 font-bold"
+          className={`font-bold ${papel.altura > 60 ? "line-clamp-4" : "line-clamp-3"}`}
           style={{
             fontSize: etiqueta.codigo.length > 10 ? "14pt" : "22pt",
             lineHeight: 1.1,

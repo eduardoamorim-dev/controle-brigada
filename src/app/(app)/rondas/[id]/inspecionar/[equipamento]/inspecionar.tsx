@@ -581,7 +581,7 @@ export function Inspecionar({
             <>
               {temRascunho && atual ? (
                 <>
-                  <Botao tamanho="grande" onClick={() => irConferir(atual)}>
+                  <Botao tamanho="ronda" onClick={() => irConferir(atual)}>
                     {primeiroPendente(atual) < total
                       ? `Continuar do item ${primeiroPendente(atual) + 1}`
                       : "Conferir e salvar"}
@@ -596,7 +596,7 @@ export function Inspecionar({
                 </>
               ) : (
                 <Botao
-                  tamanho="grande"
+                  tamanho={ja ? "grande" : "ronda"}
                   variante={ja ? "secundario" : "primario"}
                   disabled={rascunho === undefined}
                   onClick={comecar}
@@ -707,7 +707,7 @@ export function Inspecionar({
                     <li key={n.numero}>
                       <Link
                         href={`/nao-conformidades/${n.id}`}
-                        className="inline-flex min-h-controle items-center underline underline-offset-4"
+                        className="inline-flex min-h-campo items-center font-medium text-texto link-sublinhado"
                       >
                         Não-conformidade nº {n.numero} aberta
                       </Link>
@@ -1065,7 +1065,7 @@ export function Inspecionar({
           </>
         ) : (
           <Botao
-            tamanho="grande"
+            tamanho="ronda"
             carregando={salvando}
             disabled={indo > 0}
             onClick={() => salvar(mesNovo?.id)}

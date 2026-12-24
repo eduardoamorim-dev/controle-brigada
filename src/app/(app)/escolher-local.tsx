@@ -230,7 +230,7 @@ export function ArvoreDeLocais({
                   onClick={() => escolher(l.no.id)}
                   style={{ paddingLeft: `${(l.nivel - 1) * 16}px` }}
                   className={cn(
-                    "flex min-h-12 cursor-pointer items-center gap-1 pr-3 text-corpo -outline-offset-2",
+                    "flex min-h-toque cursor-pointer items-center gap-1 pr-3 text-corpo -outline-offset-2",
                     l.no.id === escolhido
                       ? "bg-fundo-recuo font-semibold"
                       : "hover:bg-fundo-recuo",
@@ -244,7 +244,7 @@ export function ArvoreDeLocais({
                       e.stopPropagation();
                       alternar(l.no.id, !l.aberto);
                     }}
-                    className="flex size-11 shrink-0 items-center justify-center"
+                    className="flex size-toque shrink-0 items-center justify-center"
                   >
                     {l.temFilhos && (
                       <ChevronRight

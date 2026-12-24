@@ -12,7 +12,7 @@ export function Carregando({
     <output className="block">
       <Cabecalho titulo={titulo} texto={texto} />
       <div
-        className="min-h-12 animate-pulse rounded-controle bg-linha/60"
+        className="min-h-campo animate-pulse rounded-controle bg-linha/60"
         aria-hidden="true"
       />
     </output>

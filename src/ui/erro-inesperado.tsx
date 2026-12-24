@@ -22,6 +22,7 @@ export function ErroInesperado({ error, retry }: PropsDeErro) {
     <div role="alert">
       <TelaDeEstado
         icone={TriangleAlert}
+        erro
         titulo="Algo deu errado"
         texto="Não conseguimos abrir esta tela. Tente de novo em instantes."
       >

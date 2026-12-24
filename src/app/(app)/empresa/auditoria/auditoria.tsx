@@ -271,7 +271,7 @@ export function Auditoria({
               <Botao
                 type="submit"
                 variante="secundario"
-                tamanho="grande"
+                tamanho="campo"
                 carregando={buscando}
                 className="mt-8"
               >

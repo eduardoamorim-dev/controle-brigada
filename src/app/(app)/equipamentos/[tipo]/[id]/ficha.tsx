@@ -122,7 +122,7 @@ export function Ficha({
       }`}
       className={classesDoBotao({
         variante: etiquetaLida ? "primario" : "secundario",
-        tamanho: "grande",
+        tamanho: etiquetaLida ? "ronda" : "grande",
       })}
     >
       Inspecionar agora
@@ -158,7 +158,7 @@ export function Ficha({
               {temServico && (
                 <Botao
                   variante={primeiroInspecionar ? "secundario" : "primario"}
-                  tamanho="grande"
+                  tamanho={primeiroInspecionar ? "grande" : "ronda"}
                   onClick={(e) =>
                     acoes.abrir("servico", ficha, e.currentTarget)
                   }

@@ -19,7 +19,7 @@ export function EstadoVazio({
 }) {
   return (
     <div className="flex flex-col items-center rounded-cartao border border-linha bg-painel px-cartao py-16 text-center shadow-cartao">
-      <span className="flex size-12 items-center justify-center rounded-cartao border border-linha text-texto-suave">
+      <span className="flex size-12 items-center justify-center rounded-cartao border border-linha bg-fundo-recuo text-texto-suave">
         <Icone className="size-6" aria-hidden="true" />
       </span>
       <h2 className="mt-4 text-subtitulo">{titulo}</h2>

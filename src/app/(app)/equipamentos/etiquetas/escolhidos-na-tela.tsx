@@ -71,7 +71,10 @@ export function EscolhidosNaTela({ empresa }: { empresa: string }) {
       ) : (
         <p className="text-corpo">
           Nenhum dos escolhidos tem etiqueta para imprimir.{" "}
-          <Link href="/equipamentos" className="underline underline-offset-4">
+          <Link
+            href="/equipamentos"
+            className="font-medium text-texto link-sublinhado"
+          >
             Voltar a Equipamentos
           </Link>
         </p>

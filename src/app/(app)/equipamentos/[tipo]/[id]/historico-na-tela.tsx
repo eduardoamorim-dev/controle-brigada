@@ -93,7 +93,7 @@ export function Historico({
             {enderecoDoEvento(e.acao, e.dados) && (
               <Link
                 href={enderecoDoEvento(e.acao, e.dados) ?? ""}
-                className="inline-flex min-h-controle items-center font-medium underline underline-offset-4"
+                className="inline-flex min-h-campo items-center font-medium link-sublinhado"
               >
                 Ver o registro
               </Link>

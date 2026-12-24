@@ -86,7 +86,7 @@ async function Conteudo() {
                   {cargo.pessoas > 0 && vePessoas ? (
                     <Link
                       href={`/pessoas?cargo=${cargo.id}`}
-                      className="inline-flex min-h-toque items-center font-medium text-acao-texto hover:underline"
+                      className="inline-flex min-h-campo items-center font-medium text-texto link-sublinhado"
                     >
                       {quantasPessoas(cargo.pessoas)}
                     </Link>

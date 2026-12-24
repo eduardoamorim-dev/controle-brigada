@@ -31,6 +31,7 @@ export function CabecalhoDaPagina({
     <div className="grid grid-cols-1 gap-2">
       {voltar && (
         <LinkIsolado
+          semSublinhado
           href={voltar.href}
           onNavigate={voltar.aoNavegar}
           className="-ml-2 min-w-0 max-w-full gap-2 justify-self-start wrap-anywhere"
@@ -77,7 +78,9 @@ export function CabecalhoEsperando({ comBotao }: { comBotao?: boolean }) {
           <span className="block w-32 rounded bg-linha md:hidden">&nbsp;</span>
         </div>
       </div>
-      {comBotao && <div className="h-12 rounded-controle bg-linha md:w-44" />}
+      {comBotao && (
+        <div className="h-controle rounded-controle bg-linha md:w-44" />
+      )}
     </div>
   );
 }

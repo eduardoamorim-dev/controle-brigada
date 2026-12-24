@@ -25,7 +25,7 @@ function Avatar({ nome }: { nome: string }) {
   return (
     <span
       aria-hidden="true"
-      className="flex size-9 shrink-0 items-center justify-center rounded-full bg-acao-suave text-legenda font-semibold text-acao-texto"
+      className="flex size-9 shrink-0 items-center justify-center rounded-full bg-linha text-legenda font-semibold text-texto"
     >
       {iniciais(nome)}
     </span>

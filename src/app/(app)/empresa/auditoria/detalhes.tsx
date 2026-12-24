@@ -101,7 +101,7 @@ function Itens({ r, abre }: { r: RegistroCompleto; abre: boolean }) {
             {abre && tipo ? (
               <Link
                 href={`/equipamentos/${DO_TIPO[tipo].endereco}/${i.id}`}
-                className="inline-flex min-h-12 items-center underline underline-offset-4"
+                className="inline-flex min-h-campo items-center font-medium link-sublinhado"
               >
                 {i.codigo}
               </Link>

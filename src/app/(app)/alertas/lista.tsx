@@ -120,7 +120,7 @@ export function ListaDeAlertas({
             <Botao
               type="submit"
               variante="secundario"
-              tamanho="grande"
+              tamanho="campo"
               carregando={buscando}
             >
               Buscar

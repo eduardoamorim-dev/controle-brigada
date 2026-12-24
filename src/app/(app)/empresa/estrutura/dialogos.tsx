@@ -303,7 +303,7 @@ export function DialogoDeOrdem({
           >
             <RadioGroup.Item
               value={i.id}
-              className="group flex min-h-12 w-full items-center gap-3 rounded-controle border-2 border-linha px-3 py-2 text-left text-corpo data-[state=checked]:border-texto"
+              className="group flex min-h-toque w-full items-center gap-3 rounded-controle border-2 border-linha px-3 py-2 text-left text-corpo data-[state=checked]:border-texto"
             >
               <span className="flex size-5 shrink-0 items-center justify-center rounded-full border-2 border-texto-suave group-data-[state=checked]:border-texto">
                 <RadioGroup.Indicator className="size-2.5 rounded-full bg-texto" />

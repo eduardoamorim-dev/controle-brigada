@@ -107,7 +107,11 @@ async function Conteudo({ busca }: { busca: Busca }) {
                     className: "mt-auto w-full",
                   })}
                 >
-                  Ver {nome.toLocaleLowerCase("pt-BR")}
+                  {/* O nome inteiro quebrava no hífen, e o cartão já o traz no título. */}
+                  Ver{" "}
+                  {r.tipo === "rota"
+                    ? "portas e rotas"
+                    : nome.toLocaleLowerCase("pt-BR")}
                 </Link>
               </li>
             );
