@@ -384,6 +384,8 @@ export async function opcoesDoAviso(ator: Ator) {
         )
         .map((u) => ({ id: u.id, nome: u.nome })),
       edificacoes: predios
+        // Prédio aberto em unidade arquivada não é lugar para publicar.
+        .filter((p) => unidades.some((u) => u.id === p.unidadeId))
         .filter((p) =>
           cuidaDoMural(ator, { unidadeId: p.unidadeId, edificacaoId: p.id }),
         )

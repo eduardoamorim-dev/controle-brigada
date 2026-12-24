@@ -25,7 +25,11 @@ import { criarCargo } from "@/modulos/organizacoes/cargos";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
 import { suspenderPessoa } from "@/modulos/organizacoes/pessoas";
 import type { Ator } from "@/modulos/organizacoes/pode";
-import { atribuicaoCargo, membro } from "@/modulos/organizacoes/schema";
+import {
+  atribuicaoCargo,
+  membro,
+  unidade,
+} from "@/modulos/organizacoes/schema";
 import {
   carregarContextoDaEmpresa,
   criarOrganizacao,
@@ -399,25 +403,148 @@ describe("repetir e editar", () => {
   });
 });
 
-describe("teto", () => {
-  it("2.000 na empresa, arquivados inclusive; editar continua", async () => {
+/** Avisos de outra pessoa, direto no banco, para chegar aos tetos. */
+const encher = (e: Empresa, quantos: number, arquivados: boolean) =>
+  em(e.ator, (tx) =>
+    tx.execute(sql`insert into aviso
+      (organizacao_id, titulo, texto, vale_de, publicado_por, chave, envio, arquivado_em)
+      select ${e.ator.organizacaoId}, 'Antigo ' || n, 'texto', ${HOJE}::date,
+        'outra-pessoa', gen_random_uuid(), 'x', ${arquivados ? sql`now()` : sql`null`}::timestamptz
+        from generate_series(1, ${quantos}) n`),
+  );
+
+/** Cinco envios ao mesmo tempo: quantos passam e o que os outros ouvem. */
+const juntos = async (e: Empresa, quantos = 5) => {
+  const r = await Promise.all(
+    Array.from({ length: quantos }, () => recusa(() => publicar(e))),
+  );
+  return {
+    passaram: r.filter((x) => x === "passou").length,
+    frases: [...new Set(r.filter((x) => x !== "passou"))],
+  };
+};
+
+describe("tetos", () => {
+  it("500 ativos; arquivar libera a vaga", async () => {
     const e = await empresa();
-    const org = e.ator.organizacaoId;
-    await em(e.ator, (tx) =>
-      tx.execute(sql`insert into aviso
-        (organizacao_id, titulo, texto, vale_de, publicado_por, chave, envio, arquivado_em)
-        select ${org}, 'Antigo ' || n, 'texto', ${HOJE}::date,
-          ${e.ator.usuarioId}, gen_random_uuid(), 'x',
-          case when n % 2 = 0 then now() end
-          from generate_series(1, 1999) n`),
-    );
+    await encher(e, 499, false);
+    expect(await juntos(e)).toEqual({
+      passaram: 1,
+      frases: [
+        "A empresa tem 500 avisos ativos. Arquive os antigos para publicar.",
+      ],
+    });
+    const meus = await consulta.avisosQueCuido(e.ator, 0, HOJE);
+    const id = meus?.itens[0].id as string;
+    await op.arquivarAviso(e.ator, { id }, ip, HOJE);
+    await publicar(e);
+  }, 60_000);
+
+  it("30 por pessoa no dia; ontem não conta, e o reenvio passa", async () => {
+    const e = await empresa();
     const p = pedido();
     const { id } = await op.criarAviso(e.ator, p, ip);
-    expect(await recusa(() => publicar(e))).toMatch("chegou a 2.000 avisos");
-    // O reenvio do último não é um a mais.
+    expect(await juntos(e, 34)).toEqual({
+      passaram: 29,
+      frases: ["Você já publicou 30 avisos hoje. Publique os próximos amanhã."],
+    });
     expect(await op.criarAviso(e.ator, p, ip)).toEqual({ id });
-    await op.editarAviso(e.ator, { ...p, id, versao: 1 }, ip, HOJE);
+    const outra = await pessoa(e, ["brigada.mural"]);
+    await op.criarAviso(outra, pedido(), ip);
+    await em(e.ator, (tx) =>
+      tx.execute(
+        sql`update aviso set criado_em = criado_em - interval '1 day' where id = ${id}`,
+      ),
+    );
+    await publicar(e);
   }, 60_000);
+
+  it("20.000 no total, sem mandar arquivar", async () => {
+    const e = await empresa();
+    await encher(e, 19_999, true);
+    expect(await juntos(e)).toEqual({
+      passaram: 1,
+      frases: [
+        "A empresa chegou ao limite de 20.000 avisos publicados. Edite um aviso ativo em vez de publicar outro.",
+      ],
+    });
+  }, 90_000);
+
+  it("título e texto mudam até a 200ª versão; o resto continua", async () => {
+    const e = await empresa();
+    const p = pedido();
+    const { id } = await op.criarAviso(e.ator, p, ip);
+    await em(e.ator, (tx) =>
+      tx.update(aviso).set({ versao: 200 }).where(eq(aviso.id, id)),
+    );
+    const editar = (versao: number, muda: Partial<op.DadosDoAviso>) =>
+      op.editarAviso(e.ator, { ...p, ...muda, id, versao }, ip, HOJE);
+    await editar(200, { texto: "A última." });
+    expect(await recusa(() => editar(201, { texto: "Mais uma." }))).toBe(
+      "Este aviso já foi editado muitas vezes. Publique um aviso novo.",
+    );
+    await editar(201, { texto: "A última.", prioridade: "importante" });
+  });
+});
+
+describe("os pontos da revisão", () => {
+  it("vale a versão que já tinha o texto de agora", async () => {
+    const e = await empresa();
+    const p = pedido();
+    const { id } = await op.criarAviso(e.ator, p, ip);
+    await op.editarAviso(
+      e.ator,
+      { ...p, id, versao: 1, prioridade: "importante" },
+      ip,
+      HOJE,
+    );
+    const ler = (versao: number) =>
+      op.marcarComoLido(e.ator, { id, versao }, ip, HOJE);
+    for (const errada of [0, 3, 1.5]) {
+      expect(await recusa(() => ler(errada))).toMatch("O aviso mudou");
+    }
+    await ler(1);
+    const f = await consulta.fichaDoAviso(e.ator, id, HOJE);
+    expect(f?.lidoEm).toBeTruthy();
+  });
+
+  it("prédio aberto em unidade arquivada não é lugar novo", async () => {
+    const e = await empresa();
+    const p = pedido({ edificacaoId: e.p1 });
+    const { id } = await op.criarAviso(e.ator, p, ip);
+    await em(e.ator, (tx) =>
+      tx
+        .update(unidade)
+        .set({ arquivadoEm: new Date() })
+        .where(eq(unidade.id, e.matriz)),
+    );
+    expect(await recusa(() => publicar(e, { edificacaoId: e.p2 }))).toBe(
+      "Este lugar não existe.",
+    );
+    expect((await consulta.opcoesDoAviso(e.ator))?.edificacoes).toEqual([]);
+    // O que já estava lá se edita, e o reenvio do primeiro pedido responde.
+    await op.editarAviso(e.ator, { ...p, id, versao: 1 }, ip, HOJE);
+    expect(await op.criarAviso(e.ator, p, ip)).toEqual({ id });
+  });
+
+  it("a chave de um aviso alheio não serve a quem não cuida dele", async () => {
+    const e = await empresa();
+    const p = pedido({ edificacaoId: e.p1 });
+    await op.criarAviso(e.ator, p, ip);
+    const doP2 = await pessoa(e, ["brigada.mural"], e.matriz, e.p2);
+    for (const envio of [p, { ...p, titulo: "Outro" }]) {
+      expect(await recusa(() => op.criarAviso(doP2, envio, ip))).toMatch(
+        "permissão",
+      );
+    }
+  });
+
+  it("título longo diz o limite", async () => {
+    const e = await empresa();
+    expect(await recusa(() => publicar(e, { titulo: "a".repeat(121) }))).toBe(
+      "O título vai até 120 letras.",
+    );
+  });
 });
 
 describe("editar depois de lido", () => {
@@ -618,22 +745,24 @@ describe("o que se mostra e o que se grava", () => {
 });
 
 describe("massa", () => {
-  it("no teto: 2.000 avisos de 4.000 letras, 40.000 leituras e 50 marcando juntos", async () => {
+  it("nos tetos: 500 ativos, 20.000 no total, 200 versões lidas", async () => {
     const e = await empresa();
     const org = e.ator.organizacaoId;
     const leitores: Ator[] = [];
     for (let i = 0; i < 20; i++) leitores.push(await pessoa(e, []));
     await em(e.ator, async (tx) => {
+      // 449 ativos de 4.000 letras, 19.500 arquivados e, depois, 51 novos.
       await tx.execute(sql`insert into aviso
-        (organizacao_id, titulo, texto, prioridade, vale_de, publicado_por, chave, envio)
+        (organizacao_id, titulo, texto, prioridade, vale_de, publicado_por, chave, envio, arquivado_em)
         select ${org}, 'Aviso ' || n, repeat('a', 4000),
           case when n % 10 = 0 then 'importante' else 'normal' end,
-          ${HOJE}::date - (n % 700)::int, ${e.ator.usuarioId}, gen_random_uuid(), 'x'
-          from generate_series(1, 1949) n`);
+          ${HOJE}::date - (n % 700)::int, 'massa', gen_random_uuid(), 'x',
+          case when n > 449 then now() end
+          from generate_series(1, 19949) n`);
       for (const p of [e.ator, ...leitores]) {
         await tx.execute(sql`insert into leitura_de_aviso
           (organizacao_id, aviso_id, membro_id, versao)
-          select ${org}, id, ${p.membroId}, 1 from aviso`);
+          select ${org}, id, ${p.membroId}, 1 from aviso where arquivado_em is null`);
       }
     });
     const medir = async (nome: string, fn: () => Promise<unknown>) => {
@@ -652,7 +781,28 @@ describe("massa", () => {
     );
     await medir("que cuido", () => consulta.avisosQueCuido(e.ator, 0, HOJE));
     // Cada "li" passa pela fila da empresa, e a tela marca ao abrir.
-    const novo = await publicar(e);
+    const novos = (
+      await em(e.ator, (tx) =>
+        tx
+          .insert(aviso)
+          .values(
+            Array.from({ length: 51 }, () => ({
+              organizacaoId: org,
+              titulo: "Novo",
+              texto: "texto",
+              valeDe: HOJE,
+              publicadoPor: "massa",
+              chave: randomUUID(),
+              envio: "x",
+            })),
+          )
+          .returning({ id: aviso.id }),
+      )
+    ).map((a) => a.id);
+    const [novo, ...outros] = novos;
+    // Nos dois tetos ao mesmo tempo, vale a frase do que não se resolve
+    // arquivando.
+    expect(await recusa(() => publicar(e))).toMatch("limite de 20.000");
     await medir("20 marcando juntos o mesmo", () =>
       Promise.all(
         leitores.map((p) =>
@@ -660,24 +810,27 @@ describe("massa", () => {
         ),
       ),
     );
-    // Editar e reler em laço deixa uma linha por versão.
+    // O máximo por pessoa: uma leitura por versão de texto.
     await em(e.ator, (tx) =>
       tx.execute(sql`insert into leitura_de_aviso
         (organizacao_id, aviso_id, membro_id, versao)
-        select ${org}, ${novo}, ${e.ator.membroId}, n
-          from generate_series(2, 5000) n`),
+        select ${org}, ${novo}, m, n
+          from generate_series(2, 201) n,
+            unnest(array[${sql.join(
+              [e.ator, ...leitores].map((p) => sql`${p.membroId}::uuid`),
+              sql`, `,
+            )}]) m
+        on conflict do nothing`),
     );
-    await medir("ficha com 5.000 versões lidas, outro leitor", () =>
+    await medir("ficha com 4.200 leituras, outro leitor", () =>
       consulta.fichaDoAviso(leitores[0], novo, HOJE),
     );
-    await medir("ficha com 5.000 versões lidas, quem cuida", () =>
+    await medir("ficha com 4.200 leituras, quem cuida", () =>
       consulta.fichaDoAviso(e.ator, novo, HOJE),
     );
-    await medir("não lidos de quem tem as 5.000", () =>
+    await medir("não lidos de quem leu 200 versões", () =>
       consulta.avisosNaoLidos(e.ator, HOJE),
     );
-    const outros: string[] = [];
-    for (let i = 0; i < 50; i++) outros.push(await publicar(e));
     await medir("50 marcando juntos", () =>
       Promise.all(
         outros.map((id, i) =>

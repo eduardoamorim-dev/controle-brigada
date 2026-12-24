@@ -185,7 +185,7 @@ const FRASES: Record<string, (c: Campos) => string> = {
   "aviso.publicado": (c) => `Aviso publicado no mural${em(c.onde)}`,
   "aviso.editado": (c) =>
     c.de
-      ? `Aviso do mural passou de ${c.de} para ${c.onde ?? "a empresa inteira"}`
+      ? `Aviso do mural passou ${c.de === "a empresa inteira" ? "da empresa inteira" : `de ${c.de}`} para ${c.onde ?? "a empresa inteira"}`
       : `Aviso do mural editado${em(c.onde)}`,
   "aviso.arquivado": (c) => `Aviso do mural arquivado${em(c.onde)}`,
   "aviso.lido": (c) => `Aviso do mural lido${em(c.onde)}`,
