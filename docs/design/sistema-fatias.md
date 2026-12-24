@@ -95,6 +95,7 @@ Os cinco da seção 2.1. O do `Botao` já foi corrigido, com o terceiro caso, `T
 - Contagem ao lado de `Alertas` só se vier de uma leitura que a moldura já faz. Não vale uma consulta por página. Hoje a moldura não lê número nenhum: **a 4 sai sem contagem**.
 - Quem vê cada item, item aceso, gaveta e conta: [sistema.md, 4.1](sistema.md#41-menu). ☰, ← ou nada em cada tela, prender no celular e letra muito grande: [sistema.md, 4.2](sistema.md#42-cabeçalho-da-página).
 - Nenhuma tela pode ficar sem ☰ nem ←, fora as duas da senha. Conferir carregando, erro, sem acesso e não encontrado.
+- **Título com a letra em 200%:** desde a fatia 3, em 195 px de largura, o título some em Rondas e no checklist, porque os ícones tomam a linha. A regra de letra muito grande resolve, e entra nesta fatia.
 - **PROVISÓRIO:** o item aparecer para quem planeja, ou edita checklists, sem poder ver rondas. Se o dono disser não, os dois itens pedem também `rondas.ver`.
 
 **Pronta quando:** as duas barras do celular viraram uma, e quem tem poucas permissões não vê grupo vazio.

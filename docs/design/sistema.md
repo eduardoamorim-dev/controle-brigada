@@ -352,7 +352,7 @@ Abaixo de 1024 a barra da empresa acaba, e o cabeçalho da página é a única b
 | --- | --- | --- |
 | As que têm item no menu, com `Programação` e `Checklists` | ☰ | O título. As duas deixam de ter `Rondas ›` |
 | Internas | ← | O título |
-| Inspeção em andamento | ←, para a ronda | O cabeçalho próprio de hoje. Sem ☰ |
+| Inspeção em andamento | O ✕ de hoje, que volta para a ronda | O cabeçalho próprio de hoje. Sem ☰ |
 | Senha pronta, pessoas adicionadas | Nada | O título. Sair perde a senha: a saída é o botão da tela |
 | Carregando | ☰, já funcionando, ou ←, o mesmo da tela que vem | Barra cinza |
 | Sem acesso, erro, não encontrado, com a pessoa dentro do sistema | ☰ | O nome do item aceso no menu; sem nenhum aceso, o da empresa |
