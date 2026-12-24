@@ -6,6 +6,11 @@ import { env } from "@/env";
 import { limparErrosDeConsulta } from "./erros";
 import * as schema from "./schema";
 
+/** Só o código ou o tipo: a mensagem pode trazer dado da conexão. */
+function anotarQueda(erro: Error & { code?: string }) {
+  console.error(`[banco] conexão perdida (${erro.code ?? erro.name})`);
+}
+
 // Em desenvolvimento o Next recarrega módulos; guardar o pool no escopo
 // global evita abrir conexões novas a cada recarga.
 const global_ = globalThis as unknown as { __pool?: Pool };
@@ -22,12 +27,12 @@ const pool =
   });
 if (env.NODE_ENV !== "production") global_.__pool = pool;
 
-// Sem este ouvinte, uma conexão ociosa que cai derruba o processo e o erro
-// impresso traz os dados da conexão.
+// Sem estes ouvintes, uma conexão que cai derruba o processo e o erro impresso
+// traz os dados da conexão. O pool só ouve a conexão ociosa; a que está em uso
+// precisa do ouvinte dela.
 if (pool.listenerCount("error") === 0) {
-  pool.on("error", (erro: Error & { code?: string }) => {
-    console.error(`[banco] conexão perdida (${erro.code ?? erro.name})`);
-  });
+  pool.on("error", anotarQueda);
+  pool.on("connect", (conexao) => conexao.on("error", anotarQueda));
 }
 
 export const db = drizzle(pool, { schema });

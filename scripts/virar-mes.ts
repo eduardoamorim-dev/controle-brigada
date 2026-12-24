@@ -10,6 +10,8 @@ async function main() {
   const url = process.env.DATABASE_URL_MIGRACAO;
   if (!url) throw new Error("falta DATABASE_URL_MIGRACAO");
   const dono = new Client({ connectionString: url });
+  // Conexão que cai sem ouvinte vira exceção com os dados dela.
+  dono.on("error", (erro) => console.error(`conexão perdida (${erro.name})`));
   await dono.connect();
   const { rows } = await dono.query<{ id: string }>(
     "select id from organizacao",

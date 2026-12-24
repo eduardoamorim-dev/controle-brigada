@@ -2,7 +2,7 @@ import "@/db/teste/ambiente";
 import { randomUUID } from "node:crypto";
 import { eq, inArray, isNull, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { comContexto } from "@/db/cliente";
+import { comContexto, db } from "@/db/cliente";
 import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { requisicao } from "@/db/teste/requisicao";
@@ -36,6 +36,7 @@ import {
   criarOrganizacao,
 } from "@/modulos/organizacoes/servico";
 import * as consulta from "@/modulos/rondas/consulta";
+import { porEmDia } from "@/modulos/rondas/consulta";
 import { enviarFoto } from "@/modulos/rondas/fotos";
 import {
   type PedidoDeInspecao,
@@ -770,6 +771,48 @@ describe("o que a leitura responde, caso a caso", () => {
     } finally {
       noDia(15);
       requisicao.gravados.clear();
+    }
+  }, 90_000);
+
+  it("muitas leituras com o mês atrasado fazem uma só virada", async () => {
+    const c = await cenario();
+    await programar(c);
+    await rondaDe(c.ator);
+    noDia(15, 1);
+    try {
+      let soltar = () => {};
+      let travou = () => {};
+      const naFrente = new Promise<void>((r) => {
+        travou = r;
+      });
+      const ocupada = naFila(c.ator, async () => {
+        travou();
+        await new Promise<void>((r) => {
+          soltar = r;
+        });
+      });
+      await naFrente;
+      const pedidos = Array.from({ length: 8 }, () => porEmDia(c.ator));
+      let naEspera = 0;
+      try {
+        await new Promise((resolver) => setTimeout(resolver, 1_000));
+        // Quantas conexões esperam a fila DESTA empresa: os outros arquivos
+        // de teste usam filas próprias ao mesmo tempo.
+        const chave = `equipe:${c.ator.organizacaoId}`;
+        const { rows } = await db.execute(sql`select count(*)::int as n
+          from pg_locks
+          where locktype = 'advisory' and not granted
+            and ((classid::bigint << 32) | objid::bigint)
+              = hashtextextended(${chave}, 0)`);
+        naEspera = Number(rows[0].n);
+      } finally {
+        soltar();
+        await ocupada;
+      }
+      await Promise.all(pedidos);
+      expect(naEspera).toBe(1);
+    } finally {
+      noDia(15);
     }
   }, 90_000);
 

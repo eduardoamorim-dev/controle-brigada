@@ -1,14 +1,5 @@
 import "server-only";
-import {
-  and,
-  eq,
-  inArray,
-  isNotNull,
-  isNull,
-  lt,
-  or,
-  type SQL,
-} from "drizzle-orm";
+import { and, eq, inArray, isNotNull, or, type SQL } from "drizzle-orm";
 import { comContexto, type Transacao } from "@/db/cliente";
 import {
   chaveDoCodigo,
@@ -22,6 +13,7 @@ import { contextoDe } from "@/modulos/organizacoes/equipe";
 import { type Ator, pode } from "@/modulos/organizacoes/pode";
 import { edificacao, membro } from "@/modulos/organizacoes/schema";
 import { alcanceDaEdificacao } from "@/modulos/organizacoes/servico";
+import { atrasadoMaisDeUmMes } from "@/modulos/rondas/ciclo";
 import {
   noAlcance,
   nomesDosUsuarios,
@@ -29,14 +21,8 @@ import {
 } from "@/modulos/rondas/comum";
 import { porEmDia } from "@/modulos/rondas/consulta";
 import { estadosNaRonda, naRonda } from "@/modulos/rondas/lista";
-import {
-  hojeDasRondas,
-  mesDe,
-  rondaAberta,
-  somarAoMes,
-  temRondaNoMes,
-} from "@/modulos/rondas/regras";
-import { programacao, ronda, rondaPavimento } from "@/modulos/rondas/schema";
+import { hojeDasRondas, mesDe, rondaAberta } from "@/modulos/rondas/regras";
+import { ronda, rondaPavimento } from "@/modulos/rondas/schema";
 import { ehCodigoDoQr } from "./endereco";
 
 // O que um código lido, ou digitado, é para esta pessoa. A tela não decide
@@ -47,42 +33,17 @@ import { ehCodigoDoQr } from "./endereco";
 const ESPERA_DO_MES = 2_000;
 
 /**
- * Falta mais de um mês? Aí o fechamento é longo (uma ronda por vez) e fica para
- * o painel e a lista de rondas.
- */
-async function atrasoLongo(ator: Ator) {
-  const mes = mesDe(hojeDasRondas());
-  const passado = somarAoMes(mes, -1);
-  return comContexto(contextoDe(ator), async (tx) => {
-    const [antiga] = await tx
-      .select({ id: ronda.id })
-      .from(ronda)
-      .where(and(isNull(ronda.fechadaEm), lt(ronda.mes, passado)))
-      .limit(1);
-    if (antiga) return true;
-    const ativas = await tx
-      .select()
-      .from(programacao)
-      .where(isNull(programacao.paradaEm));
-    return ativas.some((p) => {
-      let m = p.conferidaAte ? somarAoMes(p.conferidaAte, 1) : p.mesInicial;
-      for (m = m > p.mesInicial ? m : p.mesInicial; m < passado; ) {
-        if (temRondaNoMes(p, m)) return true;
-        m = somarAoMes(m, 1);
-      }
-      return false;
-    });
-  });
-}
-
-/**
  * Põe o mês em dia sem segurar quem está esperando: falha, fila ocupada ou
  * demora não impedem a resposta. Devolve false quando não terminou.
  */
 export async function porEmDiaSemPrender(ator: Ator): Promise<boolean> {
   let relogio: NodeJS.Timeout | undefined;
   try {
-    if (await atrasoLongo(ator)) return false;
+    // Atraso longo fica para o painel e a lista de rondas.
+    const longo = await comContexto(contextoDe(ator), (tx) =>
+      atrasadoMaisDeUmMes(tx, hojeDasRondas()),
+    );
+    if (longo) return false;
     // O que passar do prazo continua sozinho: cada passo é uma transação.
     const feito = porEmDia(ator).then(
       () => true,

@@ -1,3 +1,4 @@
+import type { Acao } from "@/modulos/auditoria/catalogo";
 import "server-only";
 // Nascimento e fechamento das rondas. Não têm quem os peça: rodam pelo comando
 // do dia 1º ou quando alguém abre a tela e a tarefa atrasou. Os dois podem
@@ -79,7 +80,7 @@ async function fechar(
 function registrar(
   tx: Transacao,
   organizacaoId: string,
-  acao: string,
+  acao: Acao,
   alvoTipo: string,
   alvoId: string,
   dados: Record<string, unknown>,
@@ -219,6 +220,18 @@ function aConferir(p: typeof programacao.$inferSelect, mes: string) {
   ].sort()[2];
 }
 
+/** Há ronda, antes de `ate`, num mês que ainda não se conferiu? */
+function temMesPendente(
+  p: typeof programacao.$inferSelect,
+  mes: string,
+  ate: string,
+) {
+  for (let m = aConferir(p, mes); m < ate; m = somarAoMes(m, 1)) {
+    if (temRondaNoMes(p, m)) return true;
+  }
+  return false;
+}
+
 /**
  * Os meses em que ninguém abriu o sistema viram rondas fechadas como estavam,
  * para o buraco aparecer. Um mês por chamada: um ano de uma empresa grande
@@ -320,11 +333,25 @@ export async function atrasado(tx: Transacao, hoje: string) {
   // Pela conta dos meses, sem montar lista: um mês a conferir, uma vez.
   for (const p of await ativas(tx)) {
     if (p.repeticao === 0 && p.mesInicial < mes) return true;
-    for (let m = aConferir(p, mes); m < mes; m = somarAoMes(m, 1)) {
-      if (temRondaNoMes(p, m)) return true;
-    }
+    if (temMesPendente(p, mes, mes)) return true;
   }
   return (await aNascer(tx, mes)).length > 0;
+}
+
+/**
+ * Ficou para trás mais que o mês passado? Pôr em dia é então um trabalho longo,
+ * uma ronda por vez.
+ */
+export async function atrasadoMaisDeUmMes(tx: Transacao, hoje: string) {
+  const mes = mesDe(hoje);
+  const passado = somarAoMes(mes, -1);
+  const [antiga] = await tx
+    .select({ id: ronda.id })
+    .from(ronda)
+    .where(and(isNull(ronda.fechadaEm), lt(ronda.mes, passado)))
+    .limit(1);
+  if (antiga) return true;
+  return (await ativas(tx)).some((p) => temMesPendente(p, mes, passado));
 }
 
 /** O comando do dia 1º: uma empresa por vez, um passo por transação. */

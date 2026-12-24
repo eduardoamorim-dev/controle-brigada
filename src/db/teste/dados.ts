@@ -37,6 +37,11 @@ async function comoDono(operacao: (c: PoolClient) => Promise<void>) {
     idleTimeoutMillis: 0,
     allowExitOnIdle: true,
   });
+  // Conexão que cai sem ouvinte vira exceção com os dados dela.
+  if (dono.listenerCount("connect") === 0) {
+    dono.on("error", () => {});
+    dono.on("connect", (conexao) => conexao.on("error", () => {}));
+  }
   const cliente = await dono.connect();
   try {
     await operacao(cliente);

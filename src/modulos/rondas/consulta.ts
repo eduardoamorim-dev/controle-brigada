@@ -21,6 +21,7 @@ import { equipamento, prazo } from "@/modulos/equipamentos/schema";
 import { contextoDe, naFila } from "@/modulos/organizacoes/equipe";
 import type { Permissao } from "@/modulos/organizacoes/permissoes";
 import { type Ator, concessoesPara, pode } from "@/modulos/organizacoes/pode";
+import { EMPRESA_OCUPADA } from "@/modulos/organizacoes/regra";
 import { edificacao, membro, unidade } from "@/modulos/organizacoes/schema";
 import { alcanceDaEdificacao } from "@/modulos/organizacoes/servico";
 import { itensQueValem } from "./checklists";
@@ -98,11 +99,37 @@ async function alcancadas(tx: Transacao, ator: Ator, permissao: Permissao) {
 }
 
 /** Fecha e abre o que a tarefa do dia 1º ainda não fez. */
-export async function porEmDia(ator: Ator) {
+export async function porEmDia(ator: Ator, podeEsperar = true): Promise<void> {
   const hoje = hojeDasRondas();
   const falta = await comContexto(contextoDe(ator), (tx) => atrasado(tx, hoje));
   if (!falta) return;
-  // Um passo por vez: entre eles a fila da empresa fica livre.
+
+  // Quem chega durante uma virada da mesma empresa espera por ela: cada pedido
+  // na fila do banco segura uma conexão, e trinta secavam o pool de todas as
+  // empresas. Vale dentro de um processo: com várias instâncias, cada uma
+  // ainda põe o seu pedido na fila.
+  const chave = `${ator.organizacaoId}:${mesDe(hoje)}`;
+  const andando = viradas.get(chave);
+  // Na segunda tentativa, junta-se à que estiver em andamento e fica com o
+  // resultado dela.
+  if (andando && !podeEsperar) return andando;
+  if (andando) {
+    return andando.catch((erro) => {
+      // Fila ocupada vale para todos. O resto pode ser de quem começou (perdeu
+      // o acesso, por exemplo): aí tentam de novo, juntos, uma vez.
+      if (erro instanceof Error && erro.message === EMPRESA_OCUPADA) throw erro;
+      return porEmDia(ator, false);
+    });
+  }
+  const minha = virar(ator, hoje).finally(() => viradas.delete(chave));
+  viradas.set(chave, minha);
+  return minha;
+}
+
+const viradas = new Map<string, Promise<void>>();
+
+// Um passo por vez: entre eles a fila da empresa fica livre.
+async function virar(ator: Ator, hoje: string) {
   while ((await naFila(ator, (tx) => emDia(tx, hoje))).falta);
 }
 

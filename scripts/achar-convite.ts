@@ -6,6 +6,10 @@ import { Client } from "pg";
  */
 export async function acharConvite(urlDoDono: string, email: string) {
   const cliente = new Client({ connectionString: urlDoDono });
+  // Conexão que cai sem ouvinte vira exceção com os dados dela.
+  cliente.on("error", (erro) =>
+    console.error(`conexão perdida (${erro.name})`),
+  );
   await cliente.connect();
   try {
     const { rows } = await cliente.query<{
