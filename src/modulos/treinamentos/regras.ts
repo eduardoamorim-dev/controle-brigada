@@ -17,7 +17,13 @@ import {
 // - nome de outra pessoa, fora dela, só de quem já se vê com brigada.ver:
 //   cuidar dos treinamentos sozinho não mostra ninguém;
 // - a pessoa é de um lugar pelo cargo que vale nele;
-// - tipo arquivado e pessoa suspensa não entram no que vence.
+// - tipo arquivado e pessoa suspensa não entram no que vence;
+// - até 100 tipos ativos e 500 no total: arquivado não se apaga, para as turmas
+//   antigas continuarem com o nome dele;
+// - até 20.000 turmas na empresa, canceladas inclusive: turma não se apaga;
+// - quem não cuida dos tipos da empresa não recebe os arquivados, e quem só
+//   participa recebe apenas os tipos das próprias turmas;
+// - a data de uma turma vai até 5 anos para trás.
 
 export const TIPOS_INICIAIS = [
   "Reciclagem anual",
@@ -29,7 +35,10 @@ export const TIPOS_INICIAIS = [
 
 export const PARTICIPANTES_POR_TREINAMENTO = 500;
 export const TIPOS_POR_EMPRESA = 100;
+export const TIPOS_NO_TOTAL = 500;
+export const TREINAMENTOS_POR_EMPRESA = 20_000;
 export const TREINAMENTOS_POR_PAGINA = 50;
+export const ANOS_PARA_TRAS = 5;
 
 export type Presenca = "presente" | "ausente";
 

@@ -1,6 +1,6 @@
 import "@/db/teste/ambiente";
 import { randomUUID } from "node:crypto";
-import { eq, like } from "drizzle-orm";
+import { eq, like, sql } from "drizzle-orm";
 import { Client } from "pg";
 import {
   afterAll,
@@ -21,7 +21,10 @@ import {
   somarDias,
   somarMeses,
 } from "@/modulos/equipamentos/regras";
-import { criarEdificacao } from "@/modulos/estrutura/edificacoes";
+import {
+  arquivarEdificacao,
+  criarEdificacao,
+} from "@/modulos/estrutura/edificacoes";
 import { criarUnidade } from "@/modulos/estrutura/unidades";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
 import { criarCargo } from "@/modulos/organizacoes/cargos";
@@ -534,6 +537,276 @@ describe("repetir o envio", () => {
       ip,
     );
     expect(la.id).not.toBe(primeiro.id);
+  });
+});
+
+describe("datas e teto de tipos", () => {
+  it("com presença marcada, a data não vai para o futuro", async () => {
+    const e = await empresa();
+    const pedido = novo(e, [e.ator]);
+    const { id } = await op.criarTreinamento(e.ator, pedido, ip);
+    await op.marcarPresenca(
+      e.ator,
+      { id, membroIds: [e.ator.membroId], presenca: "ausente" },
+      ip,
+    );
+    const amanha = { ...pedido, id, data: somarDias(hoje, 1) };
+    expect(
+      await recusa(() =>
+        op.editarTreinamento(e.ator, { ...amanha, versao: 1 }, ip),
+      ),
+    ).toMatch("Limpe as presenças");
+    // Para trás pode; e, sem marca, para a frente também.
+    await op.editarTreinamento(
+      e.ator,
+      { ...pedido, id, data: somarDias(hoje, -1), versao: 1 },
+      ip,
+    );
+    await op.marcarPresenca(
+      e.ator,
+      { id, membroIds: [e.ator.membroId], presenca: null },
+      ip,
+    );
+    await op.editarTreinamento(e.ator, { ...amanha, versao: 2 }, ip);
+  });
+
+  it("a data vai até 5 anos para trás; a que já tinha continua", async () => {
+    const e = await empresa();
+    const piso = somarMeses(hoje, -60);
+    const antiga = novo(e, [], { data: somarDias(piso, -1) });
+    expect(await recusa(() => op.criarTreinamento(e.ator, antiga, ip))).toBe(
+      "A data vai até 5 anos para trás.",
+    );
+    const pedido = novo(e, [], { data: piso });
+    const { id } = await op.criarTreinamento(e.ator, pedido, ip);
+    // O tempo passou e a turma ficou mais velha que o piso.
+    const velha = somarMeses(hoje, -72);
+    await comContexto(e.ator, (tx) =>
+      tx.update(treinamento).set({ data: velha }).where(eq(treinamento.id, id)),
+    );
+    await op.editarTreinamento(
+      e.ator,
+      { ...pedido, id, data: velha, cargaHoraria: 8, versao: 1 },
+      ip,
+    );
+  });
+
+  it("o teto de 100 é dos ativos, ao criar e ao reativar", async () => {
+    const e = await empresa();
+    const tipo = (nome: string) => ({ nome, validadeMeses: 12 });
+    const sobram = 100 - TIPOS_INICIAIS.length;
+    let ultimo = "";
+    for (let i = 0; i < sobram; i++) {
+      ultimo = (await op.criarTipo(e.ator, tipo(`Tipo ${i}`), ip)).id;
+    }
+    const cheio = "São no máximo 100 tipos ativos. Arquive um antes.";
+    expect(await recusa(() => op.criarTipo(e.ator, tipo("Demais"), ip))).toBe(
+      cheio,
+    );
+    const arquivado = { ...tipo("Guardado"), id: ultimo };
+    await op.editarTipo(
+      e.ator,
+      { ...arquivado, versao: 1, arquivado: true },
+      ip,
+    );
+    await op.criarTipo(e.ator, tipo("No lugar"), ip);
+    expect(
+      await recusa(() =>
+        op.editarTipo(
+          e.ator,
+          { ...arquivado, versao: 2, arquivado: false },
+          ip,
+        ),
+      ),
+    ).toBe(cheio);
+  }, 60_000);
+});
+
+describe("tetos e listas", () => {
+  it("500 tipos no total: reativar continua", async () => {
+    const e = await empresa();
+    const org = e.ator.organizacaoId;
+    await comContexto(e.ator, (tx) =>
+      tx.execute(sql`insert into ${tipoDeTreinamento}
+        (organizacao_id, nome, arquivado_em)
+        select ${org}, 'Velho ' || n, now()
+          from generate_series(1, ${500 - TIPOS_INICIAIS.length}) n`),
+    );
+    expect(
+      await recusa(() =>
+        op.criarTipo(e.ator, { nome: "Mais um", validadeMeses: 12 }, ip),
+      ),
+    ).toBe(
+      "A empresa já tem 500 tipos, contando os arquivados. Reative um arquivado em vez de criar outro.",
+    );
+    const velho = (await consulta.tiposDeTreinamento(e.ator)).find(
+      (x) => x.arquivado,
+    );
+    if (!velho) throw new Error("sem arquivado");
+    await op.editarTipo(
+      e.ator,
+      {
+        id: velho.id,
+        versao: velho.versao,
+        nome: velho.nome,
+        validadeMeses: 12,
+        arquivado: false,
+      },
+      ip,
+    );
+  });
+
+  it("20.000 turmas na empresa; o reenvio do último passa", async () => {
+    const e = await empresa();
+    const org = e.ator.organizacaoId;
+    await comContexto(e.ator, (tx) =>
+      tx.execute(sql`insert into ${treinamento}
+        (organizacao_id, tipo_id, data, carga_horaria, chave, envio, situacao)
+        select ${org}, ${e.tipo}, ${hoje}::date, 4, gen_random_uuid(), 'x', 'cancelado'
+          from generate_series(1, 19999)`),
+    );
+    const pedido = novo(e, []);
+    const { id } = await op.criarTreinamento(e.ator, pedido, ip);
+    expect(
+      await recusa(() => op.criarTreinamento(e.ator, novo(e, []), ip)),
+    ).toMatch("chegou a 20.000 treinamentos");
+    expect(await op.criarTreinamento(e.ator, pedido, ip)).toEqual({ id });
+  }, 60_000);
+
+  it("a lista corta pelo alcance antes de contar e paginar", async () => {
+    const e = await empresa();
+    const eu = await pessoa(e, "Só participa");
+    const daSede = await pessoa(e, "Vê a sede", ["brigada.ver"], e.sede);
+    const geral = await op.criarTreinamento(e.ator, novo(e, []), ip);
+    const sede = await op.criarTreinamento(
+      e.ator,
+      novo(e, [], { edificacaoId: e.sede }),
+      ip,
+    );
+    const anexo = await op.criarTreinamento(
+      e.ator,
+      novo(e, [eu], {
+        edificacaoId: e.anexo,
+        instrutorId: daSede.membroId,
+        instrutorNome: null,
+      }),
+      ip,
+    );
+    const ids = async (ator: Ator, filtros = {}) => {
+      const r = await consulta.listarTreinamentos(ator, filtros);
+      expect(r.total).toBe(r.itens.length);
+      return r.itens.map((i) => i.id).sort();
+    };
+    const ordem = (...x: { id: string }[]) => x.map((i) => i.id).sort();
+    expect(await ids(e.ator)).toEqual(ordem(geral, sede, anexo));
+    expect(await ids(daSede)).toEqual(ordem(sede, anexo));
+    expect(await ids(daSede, { meus: true })).toEqual(ordem(anexo));
+    expect(await ids(eu)).toEqual(ordem(anexo));
+    expect(await ids(e.ator, { meus: true })).toEqual([]);
+    // Cargo na unidade inteira: os prédios dela, nem o da empresa nem o de outra.
+    const { id: filial } = await criarUnidade(e.ator, "Filial", ip);
+    const daFilial = await op.criarTreinamento(
+      e.ator,
+      novo(e, [], { unidadeId: filial }),
+      ip,
+    );
+    const daMatriz = await pessoa(e, "Vê a matriz", ["brigada.ver"], e.sede);
+    await comContexto(e.ator, (tx) =>
+      tx
+        .update(atribuicaoCargo)
+        .set({ edificacaoId: null })
+        .where(eq(atribuicaoCargo.membroId, daMatriz.membroId)),
+    );
+    const naMatriz = await consulta.listarTreinamentos(
+      await atorDe(daMatriz.usuarioId),
+    );
+    expect(naMatriz.itens.map((i) => i.id).sort()).toEqual(ordem(sede, anexo));
+    expect(await ids(e.ator)).toContain(daFilial.id);
+    const alem = await consulta.listarTreinamentos(e.ator, { pagina: 1 });
+    expect([alem.total, alem.itens.length]).toEqual([4, 0]);
+  });
+
+  it("tipos: arquivado só para quem cuida deles; participante, só os seus", async () => {
+    const e = await empresa();
+    const eu = await pessoa(e, "Participa");
+    const daSede = await pessoa(e, "Vê", ["brigada.ver"], e.sede);
+    const todos = await consulta.tiposDeTreinamento(e.ator);
+    const [meu, outro] = todos;
+    await op.criarTreinamento(e.ator, novo(e, [eu], { tipoId: meu.id }), ip);
+    const nomes = async (ator: Ator) =>
+      (await consulta.tiposDeTreinamento(ator)).map((x) => x.nome);
+    expect(await nomes(eu)).toEqual([meu.nome]);
+    expect(await nomes(daSede)).toHaveLength(todos.length);
+    for (const t of [meu, outro]) {
+      await op.editarTipo(
+        e.ator,
+        { ...t, validadeMeses: 12, arquivado: true },
+        ip,
+      );
+    }
+    expect(await nomes(eu)).toEqual([]);
+    expect(await nomes(daSede)).toHaveLength(todos.length - 2);
+    expect(await nomes(e.ator)).toHaveLength(todos.length);
+  });
+
+  it("prédio arquivado depois não trava a edição; lugar novo arquivado, sim", async () => {
+    const e = await empresa();
+    const pedido = novo(e, [], { edificacaoId: e.sede });
+    const { id } = await op.criarTreinamento(e.ator, pedido, ip);
+    await arquivarEdificacao(e.ator, e.sede, true, ip);
+    await arquivarEdificacao(e.ator, e.anexo, true, ip);
+    await op.editarTreinamento(
+      e.ator,
+      { ...pedido, id, cargaHoraria: 8, versao: 1 },
+      ip,
+    );
+    expect(
+      await recusa(() =>
+        op.editarTreinamento(
+          e.ator,
+          { ...pedido, id, edificacaoId: e.anexo, versao: 2 },
+          ip,
+        ),
+      ),
+    ).toBe("Este lugar não existe.");
+    // A unidade já gravada também continua valendo depois de arquivada.
+    const { id: filial } = await criarUnidade(e.ator, "Filial", ip);
+    const na = novo(e, [], { unidadeId: filial });
+    const turma = await op.criarTreinamento(e.ator, na, ip);
+    await comContexto(e.ator, (tx) =>
+      tx
+        .update(unidade)
+        .set({ arquivadoEm: new Date() })
+        .where(eq(unidade.id, filial)),
+    );
+    await op.editarTreinamento(
+      e.ator,
+      { ...na, id: turma.id, cargaHoraria: 8, versao: 1 },
+      ip,
+    );
+  });
+
+  it("cada situação tem a sua frase", async () => {
+    const e = await empresa();
+    const { id } = await op.criarTreinamento(e.ator, novo(e, [e.ator]), ip);
+    await op.fecharTreinamento(e.ator, { id }, ip);
+    expect(await recusa(() => op.fecharTreinamento(e.ator, { id }, ip))).toBe(
+      "Este treinamento já foi fechado.",
+    );
+    await op.cancelarTreinamento(e.ator, { id }, ip);
+    for (const fn of [
+      () => op.fecharTreinamento(e.ator, { id }, ip),
+      () => op.confirmarPresenca(e.ator, { id }, ip),
+      () => op.mudarParticipantes(e.ator, { id, entram: [], saem: [] }, ip),
+      () =>
+        op.marcarPresenca(
+          e.ator,
+          { id, membroIds: [e.ator.membroId], presenca: "presente" },
+          ip,
+        ),
+    ]) {
+      expect(await recusa(fn)).toBe("Este treinamento foi cancelado.");
+    }
   });
 });
 

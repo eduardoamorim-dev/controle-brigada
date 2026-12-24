@@ -1,12 +1,16 @@
 import "server-only";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { Transacao } from "@/db/cliente";
 import type { Acao } from "@/modulos/auditoria/catalogo";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
 import { ehId } from "@/modulos/comum/id";
 import { resumoDe } from "@/modulos/comum/resumo";
 import { JaGravado, lerChave } from "@/modulos/equipamentos/comum";
-import { ehData, hojeEmBrasilia } from "@/modulos/equipamentos/regras";
+import {
+  ehData,
+  hojeEmBrasilia,
+  somarMeses,
+} from "@/modulos/equipamentos/regras";
 import { naFila } from "@/modulos/organizacoes/equipe";
 import {
   type Lugar,
@@ -17,9 +21,12 @@ import { esquemaDoNome, RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
 import { cuidaEm, leEm, pessoasDaEmpresa } from "./comum";
 import {
+  ANOS_PARA_TRAS,
   PARTICIPANTES_POR_TREINAMENTO,
   type Presenca,
+  TIPOS_NO_TOTAL,
   TIPOS_POR_EMPRESA,
+  TREINAMENTOS_POR_EMPRESA,
 } from "./regras";
 import { participacao, tipoDeTreinamento, treinamento } from "./schema";
 
@@ -27,7 +34,11 @@ import { participacao, tipoDeTreinamento, treinamento } from "./schema";
 
 const SUMIU = "Treinamento não encontrado.";
 const MUDOU = "Alguém mudou isto antes de você. Recarregue a página.";
-const NAO_ABERTO = "Este treinamento já foi fechado.";
+const CANCELADO = "Este treinamento foi cancelado.";
+const naoAberto = (situacao: string) =>
+  new RegraDeNegocio(
+    situacao === "cancelado" ? CANCELADO : "Este treinamento já foi fechado.",
+  );
 const FORA_DA_LISTA = "Esta pessoa não está na lista do treinamento.";
 
 export type DadosDoTipo = {
@@ -119,13 +130,30 @@ async function nomeLivre(tx: Transacao, nome: string, menos?: string) {
   }
 }
 
+/** O teto é dos ativos: vale ao criar e ao reativar. */
+async function cabeMaisUm(tx: Transacao) {
+  const ativos = await tx.$count(
+    tipoDeTreinamento,
+    isNull(tipoDeTreinamento.arquivadoEm),
+  );
+  if (ativos >= TIPOS_POR_EMPRESA) {
+    throw new RegraDeNegocio(
+      `São no máximo ${TIPOS_POR_EMPRESA} tipos ativos. Arquive um antes.`,
+    );
+  }
+}
+
 export async function criarTipo(ator: Ator, dados: DadosDoTipo, ip: string) {
   return mexerNosTipos(ator, async (tx) => {
     const lido = lerTipo(dados);
     await nomeLivre(tx, lido.nome);
-    if ((await tx.$count(tipoDeTreinamento)) >= TIPOS_POR_EMPRESA) {
-      throw new RegraDeNegocio("A empresa já tem tipos demais.");
+    // Antes do teto de ativos: para este, arquivar não resolve.
+    if ((await tx.$count(tipoDeTreinamento)) >= TIPOS_NO_TOTAL) {
+      throw new RegraDeNegocio(
+        `A empresa já tem ${TIPOS_NO_TOTAL} tipos, contando os arquivados. Reative um arquivado em vez de criar outro.`,
+      );
     }
+    await cabeMaisUm(tx);
     const [{ id }] = await tx
       .insert(tipoDeTreinamento)
       .values({ organizacaoId: ator.organizacaoId, ...lido })
@@ -154,7 +182,10 @@ export async function editarTipo(
       throw new RegraDeNegocio("Recarregue a página e tente de novo.");
     }
     const arquivar = dados.arquivado ?? antes.arquivadoEm !== null;
-    if (!arquivar) await nomeLivre(tx, lido.nome, antes.id);
+    if (!arquivar) {
+      await nomeLivre(tx, lido.nome, antes.id);
+      if (antes.arquivadoEm) await cabeMaisUm(tx);
+    }
     await tx
       .update(tipoDeTreinamento)
       .set({
@@ -176,7 +207,11 @@ export async function editarTipo(
 async function resolverLugar(
   tx: Transacao,
   dados: DadosDoTreinamento,
+  antes?: Lugar,
 ): Promise<Lugar> {
+  // Continuar onde já estava vale, mesmo com o lugar arquivado depois.
+  const mesmo = (l: Lugar) =>
+    l.unidadeId === antes?.unidadeId && l.edificacaoId === antes?.edificacaoId;
   const recusa = () =>
     new RegraDeNegocio("Este lugar não existe.", "edificacaoId");
   const { unidadeId, edificacaoId } = dados;
@@ -187,15 +222,19 @@ async function resolverLugar(
           .from(edificacao)
           .where(eq(edificacao.id, edificacaoId))
       : [];
-    if (!p || p.arquivadoEm) throw recusa();
-    return { unidadeId: p.unidadeId, edificacaoId: p.id };
+    if (!p) throw recusa();
+    const lugar = { unidadeId: p.unidadeId, edificacaoId: p.id };
+    if (p.arquivadoEm && !mesmo(lugar)) throw recusa();
+    return lugar;
   }
   if (!unidadeId) return { unidadeId: null, edificacaoId: null };
   const [u] = ehId(unidadeId)
     ? await tx.select().from(unidade).where(eq(unidade.id, unidadeId))
     : [];
-  if (!u || u.arquivadoEm) throw recusa();
-  return { unidadeId: u.id, edificacaoId: null };
+  if (!u) throw recusa();
+  const lugar = { unidadeId: u.id, edificacaoId: null };
+  if (u.arquivadoEm && !mesmo(lugar)) throw recusa();
+  return lugar;
 }
 
 async function lerCampos(
@@ -206,6 +245,17 @@ async function lerCampos(
 ) {
   if (typeof dados.data !== "string" || !ehData(dados.data)) {
     throw new RegraDeNegocio("Data inválida.", "data");
+  }
+  // A que a turma já tinha continua valendo, mesmo que o tempo a tenha
+  // passado do piso. PROVISÓRIO.
+  if (
+    dados.data !== antes?.data &&
+    dados.data < somarMeses(hojeEmBrasilia(), -12 * ANOS_PARA_TRAS)
+  ) {
+    throw new RegraDeNegocio(
+      `A data vai até ${ANOS_PARA_TRAS} anos para trás.`,
+      "data",
+    );
   }
   if (!inteiro(dados.cargaHoraria, 1, 999)) {
     throw new RegraDeNegocio(
@@ -296,6 +346,12 @@ export async function criarTreinamento(
     if (ja) {
       if (ja.envio !== envio) throw new JaGravado();
       return { id: ja.id };
+    }
+    // Na fila da empresa: a contagem não corre com outra criação.
+    if ((await tx.$count(treinamento)) >= TREINAMENTOS_POR_EMPRESA) {
+      throw new RegraDeNegocio(
+        `A empresa chegou a ${TREINAMENTOS_POR_EMPRESA.toLocaleString("pt-BR")} treinamentos, contando os cancelados. Edite uma turma aberta em vez de criar outra.`,
+      );
     }
     const { valores, nomeDoTipo } = await lerCampos(tx, ator, dados);
     await conferirPessoas(tx, ator, ids);
@@ -396,14 +452,31 @@ export async function editarTreinamento(
 ) {
   return sobre(ator, dados?.id, async (tx, t, eu, ator) => {
     exigirCuidar(eu);
-    if (t.situacao !== "aberto") throw new RegraDeNegocio(NAO_ABERTO);
+    if (t.situacao !== "aberto") throw naoAberto(t.situacao);
     if (t.versao !== dados.versao) throw new RegraDeNegocio(MUDOU);
-    const lugar = await resolverLugar(tx, dados);
+    const lugar = await resolverLugar(tx, dados, t);
     // Levar para outro lugar pede cuidar dos dois.
     if (!cuidaEm(ator, lugar)) {
       throw new AcessoNegado("brigada.treinamentos");
     }
     const { valores, nomeDoTipo } = await lerCampos(tx, ator, dados, t);
+    // Senão a presença iria junto para o futuro e, fechado no dia, daria
+    // certificado sem ninguém confirmar de novo.
+    if (valores.data > hojeEmBrasilia()) {
+      const marcadas = await tx.$count(
+        participacao,
+        and(
+          eq(participacao.treinamentoId, t.id),
+          isNotNull(participacao.presenca),
+        ),
+      );
+      if (marcadas > 0) {
+        throw new RegraDeNegocio(
+          "Há presença marcada. Limpe as presenças antes de passar para uma data futura.",
+          "data",
+        );
+      }
+    }
     await tx
       .update(treinamento)
       .set({ ...lugar, ...valores, versao: t.versao + 1 })
@@ -422,7 +495,7 @@ export async function mudarParticipantes(
 ) {
   return sobre(ator, dados?.id, async (tx, t, eu, ator) => {
     exigirCuidar(eu);
-    if (t.situacao === "cancelado") throw new RegraDeNegocio(SUMIU);
+    if (t.situacao === "cancelado") throw new RegraDeNegocio(CANCELADO);
     const pedidos = lerIds(dados.entram);
     const saem = lerIds(dados.saem);
     const atuais = new Set(
@@ -490,7 +563,7 @@ export async function marcarPresenca(
   ip: string,
 ) {
   return sobre(ator, dados?.id, async (tx, t, eu, ator) => {
-    if (t.situacao === "cancelado") throw new RegraDeNegocio(SUMIU);
+    if (t.situacao === "cancelado") throw new RegraDeNegocio(CANCELADO);
     if (!eu.cuido && !(eu.instrutor && t.situacao === "aberto")) {
       throw new AcessoNegado("brigada.treinamentos");
     }
@@ -539,7 +612,7 @@ export async function confirmarPresenca(
 ) {
   return sobre(ator, dados?.id, async (tx, t, eu, ator) => {
     if (!eu.participo) throw new RegraDeNegocio(FORA_DA_LISTA);
-    if (t.situacao !== "aberto") throw new RegraDeNegocio(NAO_ABERTO);
+    if (t.situacao !== "aberto") throw naoAberto(t.situacao);
     podeTerAcontecido(t.data);
     const minha = and(
       eq(participacao.treinamentoId, t.id),
@@ -576,7 +649,7 @@ export async function fecharTreinamento(
 ) {
   return sobre(ator, dados?.id, async (tx, t, eu, ator) => {
     exigirCuidar(eu);
-    if (t.situacao !== "aberto") throw new RegraDeNegocio(NAO_ABERTO);
+    if (t.situacao !== "aberto") throw naoAberto(t.situacao);
     podeTerAcontecido(t.data);
     await tx
       .update(treinamento)

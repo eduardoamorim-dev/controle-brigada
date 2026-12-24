@@ -1,11 +1,11 @@
 import "server-only";
-import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { comContexto, semLacoAninhado, type Transacao } from "@/db/cliente";
 import { ehId } from "@/modulos/comum/id";
 import { type Data, hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
 import { contem, type Lugar } from "@/modulos/organizacoes/lugar-do-cargo";
-import { type Ator, pode } from "@/modulos/organizacoes/pode";
+import { type Ator, concessoesPara, pode } from "@/modulos/organizacoes/pode";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
 import { cuidaEm, leEm, pessoasDaEmpresa } from "./comum";
 import {
@@ -33,12 +33,36 @@ async function nomesDosLugares(tx: Transacao) {
     predios.get(edificacaoId ?? "") ?? unidades.get(unidadeId ?? "") ?? null;
 }
 
+/**
+ * Quem cuida dos tipos (a empresa inteira) recebe todos, para arquivar e
+ * reativar. Os outros, só os ativos; e quem só participa, apenas os das
+ * próprias turmas.
+ */
 export function tiposDeTreinamento(ator: Ator) {
+  const cuidoDosTipos = pode(ator, "brigada.treinamentos", {});
+  const vejoTurmasDeOutros =
+    pode(ator, "brigada.treinamentos") || pode(ator, "brigada.ver");
   return comContexto(contextoDe(ator), async (tx) =>
     (
       await tx
         .select()
         .from(tipoDeTreinamento)
+        .where(
+          cuidoDosTipos
+            ? undefined
+            : and(
+                isNull(tipoDeTreinamento.arquivadoEm),
+                vejoTurmasDeOutros
+                  ? undefined
+                  : inArray(
+                      tipoDeTreinamento.id,
+                      tx
+                        .select({ id: treinamento.tipoId })
+                        .from(treinamento)
+                        .where(minhaTurma(tx, ator)),
+                    ),
+              ),
+        )
         .orderBy(tipoDeTreinamento.nome, tipoDeTreinamento.id)
     ).map((t) => ({
       id: t.id,
@@ -47,6 +71,42 @@ export function tiposDeTreinamento(ator: Ator) {
       versao: t.versao,
       arquivado: t.arquivadoEm !== null,
     })),
+  );
+}
+
+/** A pessoa está na lista ou é a instrutora. */
+const minhaTurma = (tx: Transacao, ator: Ator) =>
+  or(
+    eq(treinamento.instrutorId, ator.membroId),
+    inArray(
+      treinamento.id,
+      tx
+        .select({ id: participacao.treinamentoId })
+        .from(participacao)
+        .where(eq(participacao.membroId, ator.membroId)),
+    ),
+  );
+
+/**
+ * O mesmo corte de `leEm`, no banco, para paginar lá. Undefined: tudo, por ter
+ * a permissão na empresa inteira.
+ */
+function turmasQueLeio(tx: Transacao, ator: Ator) {
+  const concessoes = [
+    ...concessoesPara(ator, "brigada.ver"),
+    ...concessoesPara(ator, "brigada.treinamentos"),
+  ];
+  if (concessoes.some((c) => !c.unidadeId)) return undefined;
+  return or(
+    minhaTurma(tx, ator),
+    ...concessoes.map((c) =>
+      and(
+        eq(treinamento.unidadeId, c.unidadeId as string),
+        c.edificacaoId
+          ? eq(treinamento.edificacaoId, c.edificacaoId)
+          : undefined,
+      ),
+    ),
   );
 }
 
@@ -66,34 +126,48 @@ export async function listarTreinamentos(
     100_000,
   );
   return comContexto(contextoDe(ator), async (tx) => {
-    const minhas = new Map(
-      (
-        await tx
-          .select()
-          .from(participacao)
-          .where(eq(participacao.membroId, ator.membroId))
-      ).map((p) => [p.treinamentoId, p.presenca]),
+    // Conta e pagina no banco, e só lê a página: turma não se apaga.
+    const visiveis = and(
+      ehId(filtros.tipoId) ? eq(treinamento.tipoId, filtros.tipoId) : undefined,
+      situacao ? eq(treinamento.situacao, situacao) : undefined,
+      filtros.meus ? minhaTurma(tx, ator) : turmasQueLeio(tx, ator),
     );
-    const todos = await tx
-      .select()
+    const total = await tx.$count(treinamento, visiveis);
+    const daPagina = await tx
+      .select({
+        id: treinamento.id,
+        tipoId: treinamento.tipoId,
+        data: treinamento.data,
+        cargaHoraria: treinamento.cargaHoraria,
+        situacao: treinamento.situacao,
+        unidadeId: treinamento.unidadeId,
+        edificacaoId: treinamento.edificacaoId,
+      })
       .from(treinamento)
-      .where(
-        and(
-          ehId(filtros.tipoId)
-            ? eq(treinamento.tipoId, filtros.tipoId)
-            : undefined,
-          situacao ? eq(treinamento.situacao, situacao) : undefined,
-        ),
-      )
-      .orderBy(desc(treinamento.data), treinamento.id);
-    const meu = (t: (typeof todos)[number]) =>
-      minhas.has(t.id) || t.instrutorId === ator.membroId;
-    const visiveis = todos.filter(
-      (t) => meu(t) || (!filtros.meus && leEm(ator, t)),
-    );
-    const daPagina = visiveis.slice(
-      pagina * TREINAMENTOS_POR_PAGINA,
-      (pagina + 1) * TREINAMENTOS_POR_PAGINA,
+      .where(visiveis)
+      .orderBy(desc(treinamento.data), treinamento.id)
+      .limit(TREINAMENTOS_POR_PAGINA)
+      .offset(pagina * TREINAMENTOS_POR_PAGINA);
+    const minhas = new Map(
+      daPagina.length === 0
+        ? []
+        : (
+            await tx
+              .select({
+                id: participacao.treinamentoId,
+                presenca: participacao.presenca,
+              })
+              .from(participacao)
+              .where(
+                and(
+                  eq(participacao.membroId, ator.membroId),
+                  inArray(
+                    participacao.treinamentoId,
+                    daPagina.map((t) => t.id),
+                  ),
+                ),
+              )
+          ).map((p) => [p.id, p.presenca]),
     );
     const contagens = new Map(
       daPagina.length === 0
@@ -120,8 +194,8 @@ export async function listarTreinamentos(
     );
     const lugar = await nomesDosLugares(tx);
     return {
-      total: visiveis.length,
-      temMais: (pagina + 1) * TREINAMENTOS_POR_PAGINA < visiveis.length,
+      total,
+      temMais: (pagina + 1) * TREINAMENTOS_POR_PAGINA < total,
       itens: daPagina.map((t) => {
         const c = contagens.get(t.id);
         // Quem só participa não fica sabendo quantos são os outros.
