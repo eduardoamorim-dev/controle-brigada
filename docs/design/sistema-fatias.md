@@ -2,6 +2,28 @@
 
 T-077, 24/12/2026. A ordem para levar o [sistema.md](sistema.md) ao produto. Cada fatia é uma entrega que o dono abre e vê. O que ela mostra está escrito antes de começar.
 
+## Pausa em 24/12/2026
+
+O dono mandou construir as funcionalidades primeiro e cuidar do desenho depois. **As fatias da 6 em diante estão pausadas até ele retomar.** As fatias de 0 a 5 estão prontas; a 5 entrou no commit `2f498ba`. Durante a pausa, as entregas não passam por conferência de desenho.
+
+**Exceção: a 14.1, cargo com lugar, será construída agora, só pela função e sem conferência de desenho.** A aparência se confere na retomada. O que está marcado como PROVISÓRIO nela continua esperando o dono.
+
+**Sobras em aberto.** Ao retomar, cada uma entra na sua fatia:
+
+- **6, Pessoas:**
+  - Depois de `Limpar busca`, o foco se perde. Deve ir ao campo de busca.
+  - A recusa de `Reenviar` aparece acima da lista e pode ficar fora da tela para quem rolou. Deve ser vista de onde a pessoa está.
+  - Com dois `Reenviar` seguidos, conferir para onde vai o foco: a resposta de um não deve tirá-lo de onde a pessoa está.
+- **12, Janelas:**
+  - O texto da pergunta ao sair (`pergunta-ao-sair`) ainda não é o da seção 7 do `sistema.md`.
+  - O Voltar do navegador sai sem perguntar.
+  - Distribuir sai sem perguntar, com mudança sem salvar.
+  - As janelas comuns têm 448 px. O desenho pede 440, em todas de uma vez.
+- **17, Painel:** a leitura da estrutura que decide se o botão `Planejar rondas` aparece derruba o Painel inteiro quando falha. Deve só esconder o botão.
+- **21, Acabamento:**
+  - Com a letra a 200%, a gaveta do menu fica estreita. Deve ocupar a tela toda.
+  - Endereço que não existe abre a página de erro sem o menu.
+
 ## Regras
 
 - **Uma fatia por vez para o dono.** A próxima pode estar em construção; não vai para ele antes da resposta da anterior.
