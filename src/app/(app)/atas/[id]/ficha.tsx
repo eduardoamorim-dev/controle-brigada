@@ -264,12 +264,13 @@ function JanelaDeParticipantes({
   );
 }
 
-function assinaturaDe(p: Participante) {
+function assinaturaDe(p: Participante, cancelada: boolean) {
   if (p.assinou === "atual") {
     return p.assinouEm ? `Assinou em ${diaEHora(p.assinouEm)}` : "Assinou";
   }
   if (p.assinou === "anterior") return "Assinou a versão anterior";
-  return "Falta assinar";
+  // Em ata cancelada ninguém mais assina: não "falta" nada.
+  return cancelada ? "Não assinou" : "Falta assinar";
 }
 
 function LinhaDaDeliberacao({ d, n }: { d: Deliberacao; n: number }) {
@@ -530,7 +531,10 @@ export function Ficha({
           </h2>
           {ficha.situacao !== "rascunho" && ficha.assinaturas !== null && (
             <p className="text-texto-suave">
-              Assinaram a versão atual: {ficha.assinaturas} de{" "}
+              {/* Duas contas separadas, e não "N de M": a primeira inclui
+                  quem assinou e já saiu da empresa, que não é participante e
+                  cujo nome nem sempre vem para quem cuida. */}
+              Assinaram a versão atual: {ficha.assinaturas}. Participantes hoje:{" "}
               {totalDeParticipantes}.
             </p>
           )}
@@ -557,7 +561,9 @@ export function Ficha({
                   {/* A assinatura dos outros só aparece para quem cuida. */}
                   {ficha.situacao !== "rascunho" &&
                     (p.euMesmo || ficha.pode.verAssinaturas) && (
-                      <p className="text-texto-suave">{assinaturaDe(p)}</p>
+                      <p className="text-texto-suave">
+                        {assinaturaDe(p, ficha.situacao === "cancelada")}
+                      </p>
                     )}
                 </li>
               ))}

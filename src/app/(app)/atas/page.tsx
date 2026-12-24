@@ -102,15 +102,23 @@ async function Conteudo({ busca }: { busca: Busca }) {
         {itens.length === 0 ? (
           <EstadoVazio
             icone={FileSignature}
+            // Página além do fim (endereço antigo ou digitado): há atas, só
+            // não nesta página.
             titulo={
-              filtrando ? "Nenhuma ata com estes filtros" : "Nenhuma ata ainda"
+              pagina > 0
+                ? "Esta página não tem atas"
+                : filtrando
+                  ? "Nenhuma ata com estes filtros"
+                  : "Nenhuma ata ainda"
             }
             texto={
-              filtrando
-                ? "Mude os filtros."
-                : podeCriar
-                  ? "Crie a primeira em Nova ata."
-                  : "As atas das reuniões de que você participar aparecem aqui."
+              pagina > 0
+                ? "Volte para a primeira página."
+                : filtrando
+                  ? "Mude os filtros."
+                  : podeCriar
+                    ? "Crie a primeira em Nova ata."
+                    : "As atas das reuniões de que você participar aparecem aqui."
             }
           />
         ) : (
@@ -174,7 +182,13 @@ async function Conteudo({ busca }: { busca: Busca }) {
         )}
         {(pagina > 0 || temMais) && (
           <nav aria-label="Páginas" className="flex gap-3">
-            {pagina > 0 && (
+            {/* Além do fim, a página de antes também estaria vazia. */}
+            {pagina > 0 && itens.length === 0 && (
+              <Link href={daPagina(0)} className={secundario}>
+                Primeira página
+              </Link>
+            )}
+            {pagina > 0 && itens.length > 0 && (
               <Link href={daPagina(pagina - 1)} className={secundario}>
                 Anteriores
               </Link>

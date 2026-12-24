@@ -393,14 +393,17 @@ export function AtasParaAssinar({ atas }: { atas: ParaAssinar }) {
               </li>
             ))}
           </ul>
-          {/* A lista mostra só as primeiras: o número é o de todas. */}
+          {/* A lista mostra só as primeiras. O link abre "as minhas", que
+              traz também as já assinadas: por isso não promete um número de
+              linhas, só diz quantas mais esperam. */}
           {atas.total > atas.pendentes.length && (
             <div>
               <Link
                 href="/atas?meus=1"
                 className={classesDoBotao({ variante: "secundario" })}
               >
-                Ver as {atas.total} atas para assinar
+                Ver as minhas atas (mais {atas.total - atas.pendentes.length}{" "}
+                para assinar)
               </Link>
             </div>
           )}
