@@ -1560,7 +1560,7 @@ describe("o que mais volta ao fim do mês", () => {
                    (dados->>'mesPulado')::boolean as pulado
               from auditoria
              where acao like 'ronda.%' or acao = 'programacao.encerrada'
-             order by criado_em, acao`,
+             order by criado_em, acao, dados->>'mes'`,
       );
     await virarOMes(e.ator.organizacaoId, mesQueVem(2));
     const depois = await linhas();

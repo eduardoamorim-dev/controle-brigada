@@ -717,8 +717,11 @@ export async function definirCargos(
         );
     }
     const mudancas = [
-      ...entram.map((cargoId) => ({ cargoId, acao: "cargo.atribuido" })),
-      ...saem.map((cargoId) => ({ cargoId, acao: "cargo.retirado" })),
+      ...entram.map((cargoId) => ({
+        cargoId,
+        acao: "cargo.atribuido" as const,
+      })),
+      ...saem.map((cargoId) => ({ cargoId, acao: "cargo.retirado" as const })),
     ];
     for (const { cargoId, acao } of mudancas) {
       await registrarAuditoria(tx, {

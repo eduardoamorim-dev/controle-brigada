@@ -1,3 +1,4 @@
+import type { Acao } from "@/modulos/auditoria/catalogo";
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, eq, gt, sql } from "drizzle-orm";
@@ -110,7 +111,7 @@ async function conviteDaEmpresa(tx: Transacao, id: string) {
 function auditar(
   tx: Transacao,
   ator: Ator,
-  acao: string,
+  acao: Acao,
   conviteId: string,
   ip: string,
   dados?: Record<string, unknown>,

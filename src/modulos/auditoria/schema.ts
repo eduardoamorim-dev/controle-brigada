@@ -27,5 +27,15 @@ export const auditoria = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (t) => [index("auditoria_org_data_idx").on(t.organizacaoId, t.criadoEm)],
+  (t) => [
+    // A tela lê por posição (data e id), e filtra por autor ou pelo alvo.
+    index("auditoria_org_data_idx").on(t.organizacaoId, t.criadoEm, t.id),
+    index("auditoria_org_autor_idx").on(
+      t.organizacaoId,
+      t.atorUsuarioId,
+      t.criadoEm,
+      t.id,
+    ),
+    index("auditoria_org_alvo_idx").on(t.organizacaoId, t.alvoId, t.criadoEm),
+  ],
 );

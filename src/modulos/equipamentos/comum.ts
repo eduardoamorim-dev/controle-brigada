@@ -1,3 +1,4 @@
+import type { Acao } from "@/modulos/auditoria/catalogo";
 import "server-only";
 import { eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -313,7 +314,7 @@ export function auditar(
   tx: Transacao,
   ator: Ator,
   ip: string,
-  acao: string,
+  acao: Acao,
   ids: string[],
   dados?: Record<string, unknown>,
 ) {

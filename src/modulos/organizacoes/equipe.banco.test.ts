@@ -1185,7 +1185,7 @@ describe("o que a tela precisa e os achados da vistoria", () => {
     ).toBe("convite-enviado");
   });
 
-  it("a auditoria guarda a descrição e o cargo anterior", async () => {
+  it("a auditoria guarda o cargo anterior, sem o texto da descrição", async () => {
     const e = await empresa();
     const dados = {
       nome: "Noite",
@@ -1201,16 +1201,11 @@ describe("o que a tela precisa e os achados da vistoria", () => {
     await mudarCargoDoConvite(e.ator, c.id, e.cargo("Auditor"), ip);
     const linhas = await auditoriaDe(e.ator);
     const de = (acao: string) => linhas.find((l) => l.acao === acao)?.dados;
-    expect(de("cargo.criado")).toMatchObject({
-      depois: { descricao: "Turno da noite" },
-    });
-    expect(de("cargo.editado")).toMatchObject({
-      antes: { descricao: "Turno da noite" },
-      depois: { descricao: "Outra" },
-    });
-    expect(de("cargo.excluido")).toMatchObject({
-      antes: { descricao: "Outra" },
-    });
+    // Texto livre não se grava: a auditoria não se apaga.
+    expect(JSON.stringify(linhas.map((l) => l.dados))).not.toContain(
+      "Turno da noite",
+    );
+    expect(de("cargo.editado")).toMatchObject({ descricaoMudou: true });
     expect(de("convite.cargo_mudado")).toEqual({
       cargoAnterior: e.cargo("Brigadista"),
       cargoId: e.cargo("Auditor"),

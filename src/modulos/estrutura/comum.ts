@@ -1,3 +1,4 @@
+import type { Acao } from "@/modulos/auditoria/catalogo";
 import "server-only";
 import { eq, ne, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -70,7 +71,7 @@ export function auditar(
   tx: Transacao,
   ator: Ator,
   ip: string,
-  acao: string,
+  acao: Acao,
   alvoTipo: "unidade" | "edificacao" | "local",
   alvoId: string | undefined,
   dados?: Record<string, unknown>,

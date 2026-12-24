@@ -1,12 +1,14 @@
 import "server-only";
 import type { Transacao } from "@/db/cliente";
+import type { Acao, AcaoDaPlataforma } from "./catalogo";
 import { auditoria } from "./schema";
 
 export type RegistroDeAuditoria = {
   organizacaoId: string | null;
   /** Null quando quem agiu é de fora da empresa que lê a linha. */
   atorUsuarioId: string | null;
-  acao: string;
+  /** Fora do catálogo não compila: a tela precisa saber dizer o que foi. */
+  acao: Acao | AcaoDaPlataforma;
   alvoTipo?: string;
   alvoId?: string;
   /** Nunca coloque senha, CPF ou token aqui. */

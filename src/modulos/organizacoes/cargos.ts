@@ -123,7 +123,8 @@ export async function criarCargo(
       acao: "cargo.criado",
       alvoTipo: "cargo",
       alvoId: novo.id,
-      dados: { depois: { nome, descricao, permissoes } },
+      // A descrição é texto livre e a auditoria não se apaga: fica de fora.
+      dados: { depois: { nome, permissoes } },
       ip,
     });
     return novo;
@@ -175,12 +176,12 @@ export async function editarCargo(
       alvoTipo: "cargo",
       alvoId: cargoId,
       dados: {
+        ...(descricao !== atual.descricao && { descricaoMudou: true }),
         antes: {
           nome: atual.nome,
-          descricao: atual.descricao,
           permissoes: antes,
         },
-        depois: { nome, descricao, permissoes },
+        depois: { nome, permissoes },
       },
       ip,
     });
@@ -228,7 +229,6 @@ export async function excluirCargo(
       dados: {
         antes: {
           nome: atual.nome,
-          descricao: atual.descricao,
           permissoes: antes,
         },
       },
