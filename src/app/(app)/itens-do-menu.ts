@@ -82,6 +82,12 @@ export function gruposDoMenu(
     {
       titulo: "Empresa",
       itens: [
+        // Só na empresa inteira, como a página e a gravação.
+        ...se(pode(ator, "empresa.dados", {}), {
+          href: "/empresa/dados",
+          rotulo: "Dados da empresa",
+          icone: "empresa",
+        }),
         ...se(podeAbrirPessoas(ator), {
           href: "/pessoas",
           rotulo: "Pessoas",

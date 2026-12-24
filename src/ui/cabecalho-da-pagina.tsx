@@ -36,6 +36,8 @@ const PRINCIPAIS = [
   "/treinamentos",
   "/mural",
   "/pessoas",
+  "/perfil",
+  "/empresa/dados",
   "/empresa/estrutura",
   "/empresa/cargos",
   "/empresa/auditoria",

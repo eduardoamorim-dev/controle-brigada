@@ -1,6 +1,7 @@
 "use client";
 
-import { ChevronsUpDown, LogOut, SunMoon } from "lucide-react";
+import { ChevronsUpDown, LogOut, SunMoon, UserRound } from "lucide-react";
+import Link from "next/link";
 import { DropdownMenu } from "radix-ui";
 import {
   createContext,
@@ -153,6 +154,13 @@ export function MenuDaConta({ nome, cargos, empresa }: Conta) {
         <p className="mt-2 text-corpo text-texto-suave">{empresa}</p>
       </DropdownMenu.Label>
       <DropdownMenu.Separator className="my-1 h-px bg-linha" />
+      <ItemDoMenu asChild>
+        {/* Na gaveta do celular, escolher fecha a gaveta também. */}
+        <Link href="/perfil" onClick={menu?.escolher}>
+          <UserRound className="size-5 shrink-0" aria-hidden="true" />
+          Meu perfil
+        </Link>
+      </ItemDoMenu>
       <ItemDoMenu onSelect={alternarTema}>
         <SunMoon className="size-5 shrink-0" aria-hidden="true" />
         Alternar tema

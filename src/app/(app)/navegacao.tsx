@@ -2,6 +2,7 @@
 
 import {
   Bell,
+  Briefcase,
   Building2,
   CalendarClock,
   ClipboardCheck,
@@ -37,6 +38,7 @@ const icones = {
   treinamentos: GraduationCap,
   relatorios: FileDown,
   estrutura: Building2,
+  empresa: Briefcase,
   auditoria: ScrollText,
 } as const;
 

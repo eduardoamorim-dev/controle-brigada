@@ -457,6 +457,8 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
       }
       break;
     case "unidade.reordenadas":
+    // Só diz que mudou: os valores não são gravados.
+    case "empresa.dados_editados":
       break;
     case "edificacao.criada":
     case "edificacao.arquivada":
