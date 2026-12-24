@@ -38,6 +38,8 @@ export function DialogoDeServico({
   ...janela
 }: Base & {
   aoJaGravado?: () => void;
+  aoFicarVelho?: (semPermissao: boolean) => Promise<string>;
+  valeAinda?: () => boolean;
   itens: Item[];
   hoje: Data;
   empresaAnterior: string;
@@ -45,7 +47,9 @@ export function DialogoDeServico({
 }) {
   const [chave, renovarChave] = useChave();
   const disponiveis = servicosDe(itens);
-  const [marcados, setMarcados] = useState<Prazo[]>([]);
+  const [escolhidos, setMarcados] = useState<Prazo[]>([]);
+  // O lote pode encolher numa releitura, e levar um serviço junto.
+  const marcados = escolhidos.filter((p) => disponiveis.includes(p));
   const [feitoEm, setFeitoEm] = useState(hoje);
   /** Só o que a pessoa digitou: o resto é calculado. */
   const [digitados, setDigitados] = useState<Partial<Record<Prazo, string>>>(

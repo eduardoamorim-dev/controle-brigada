@@ -50,7 +50,6 @@ import { Selecao } from "@/ui/selecao";
 import { useFocoSalvo } from "../../empresa/estrutura/foco";
 import { MaisAcoes } from "../../empresa/estrutura/mais-acoes";
 import { type DasJanelas, useAcoesDoItem } from "../acoes-do-item";
-import { SEM_PERMISSAO_PARA } from "../dialogo";
 import { DialogoDeServico } from "../dialogos";
 import { EtiquetaDePrazo } from "../etiqueta-de-prazo";
 import {
@@ -281,6 +280,7 @@ export function Lista({
     itens: Item[];
     /** O servidor disse "já gravado": vale o que a lista mostra agora. */
     conferir?: boolean;
+    vale: () => boolean;
   }>();
   const [folha, setFolha] = useState<HTMLElement>();
   const titulo = useRef<HTMLDivElement>(null);
@@ -299,6 +299,9 @@ export function Lista({
   // Fechar a janela do lote também: a releitura dela não vale mais.
   const fecharLote = () => {
     anularPedidos();
+    // Só o fechamento: o Voltar do navegador limpa a seleção com a janela
+    // aberta, e a resposta dela ainda precisa fechá-la.
+    vezDoLote.anular();
     setDoLote(undefined);
   };
   // Também no Voltar do navegador, que troca o filtro sem passar por aqui.
@@ -315,6 +318,8 @@ export function Lista({
   const [marcando, setMarcando] = useState(false);
   // Resposta que chega depois de a seleção mudar não vale.
   const [vezDaSelecao] = useState(criarVez);
+  // À parte: a releitura gasta a vez da seleção, e o lote continua o mesmo.
+  const [vezDoLote] = useState(criarVez);
   const devolverFoco = useRef(false);
   const depoisDoLote = () => {
     devolverFoco.current = true;
@@ -382,7 +387,11 @@ export function Lista({
    * O servidor recusou o lote por algo que mudou: relê os marcados, estejam ou
    * não na página, sem desfazer a marcação.
    */
-  async function reler(doLoteAgora: Item[], recusa: string) {
+  async function reler(
+    doLoteAgora: Item[],
+    semPermissao: boolean,
+    oQue: (um: boolean) => string,
+  ) {
     const vale = vezDaSelecao.nova();
     setMarcando(false);
     const ids = [...marcados.keys()];
@@ -408,14 +417,14 @@ export function Lista({
       setDoLote(undefined);
       recado(
         sairam === 1
-          ? "O marcado mudou e você já não pode movê-lo."
-          : `Os ${sairam} marcados mudaram e você já não pode movê-los.`,
+          ? `O marcado mudou e você já não pode ${oQue(true)}.`
+          : `Os ${sairam} marcados mudaram e você já não pode ${oQue(false)}.`,
       );
       return "";
     }
     setDoLote((d) => d && { ...d, itens: ficam });
     // Ninguém saiu: a permissão nunca existiu, e tentar de novo não adianta.
-    if (sairam === 0 && recusa.startsWith(SEM_PERMISSAO_PARA)) return "";
+    if (sairam === 0 && semPermissao) return "";
     return `A lista foi atualizada${sairam > 0 ? ` (${sairam} ${sairam === 1 ? "saiu" : "saíram"} do lote)` : ""}. Tente de novo.`;
   }
 
@@ -455,10 +464,11 @@ export function Lista({
   useEffect(() => {
     if (!esvaziou) return;
     vezDaSelecao.anular();
+    vezDoLote.anular();
     setMarcando(false);
     setDoLote(undefined);
     recado("Os itens selecionados já não estão nesta lista.");
-  }, [esvaziou, recado, vezDaSelecao]);
+  }, [esvaziou, recado, vezDaSelecao, vezDoLote]);
 
   const comServico = editaveis.filter((i) => i.prazos.length > 0);
 
@@ -942,6 +952,7 @@ export function Lista({
                 onClick={(e) => {
                   anularPedidos();
                   setDoLote({
+                    vale: vezDoLote.nova(),
                     o: "servico",
                     foco: e.currentTarget,
                     itens: comServico,
@@ -957,6 +968,7 @@ export function Lista({
                 onClick={(e) => {
                   anularPedidos();
                   setDoLote({
+                    vale: vezDoLote.nova(),
                     o: "mover",
                     foco: e.currentTarget,
                     itens: editaveis,
@@ -1009,6 +1021,12 @@ export function Lista({
           hoje={janelas.hoje}
           empresaAnterior={janelas.empresaAnterior}
           foco={doLote.foco}
+          valeAinda={doLote.vale}
+          aoFicarVelho={(semPermissao) =>
+            reler(doLote.itens, semPermissao, (um) =>
+              um ? "registrar o serviço dele" : "registrar o serviço deles",
+            )
+          }
           aoDarCerto={depoisDoLote}
           aoFechar={fecharLote}
         />
@@ -1019,7 +1037,12 @@ export function Lista({
           aoJaGravado={aoJaGravado}
           edificacoes={janelas.edificacoes}
           aviso={semEditar}
-          aoFicarVelho={(recusa) => reler(doLote.itens, recusa)}
+          valeAinda={doLote.vale}
+          aoFicarVelho={(semPermissao) =>
+            reler(doLote.itens, semPermissao, (um) =>
+              um ? "movê-lo" : "movê-los",
+            )
+          }
           foco={doLote.foco}
           aoDarCerto={depoisDoLote}
           aoFechar={fecharLote}

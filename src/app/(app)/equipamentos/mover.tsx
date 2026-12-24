@@ -40,7 +40,8 @@ export function DialogoDeMover({
   itens: Item[];
   /** Quem dos marcados fica de fora, e por quê. */
   aviso?: string;
-  aoFicarVelho?: (recusa: string) => Promise<string>;
+  aoFicarVelho?: (semPermissao: boolean) => Promise<string>;
+  valeAinda?: () => boolean;
   aoDarCerto?: () => void;
   aoJaGravado?: () => void;
 }) {

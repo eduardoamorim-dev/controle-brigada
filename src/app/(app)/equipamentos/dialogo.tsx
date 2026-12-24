@@ -40,15 +40,9 @@ export function useChave() {
   return [chave, renovar] as const;
 }
 
-// O começo das recusas que uma releitura resolve. O servidor ainda não manda
-// um código: quando mandar, a troca é só aqui.
-export const SEM_PERMISSAO_PARA = "Você não tem permissão para fazer isso.";
-const PEDEM_RELEITURA = [
-  "Isto mudou enquanto você editava.",
-  "Este equipamento não está mais disponível.",
-  // O item foi para um prédio que a pessoa vê e não edita.
-  SEM_PERMISSAO_PARA,
-];
+// Quem perdeu a permissão em todo lugar, e quem escolheu um destino que não
+// pode, recebem esta frase SEM código: ela também pede releitura.
+const SEM_PERMISSAO = "Você não tem permissão para fazer isso.";
 
 /**
  * Janela com formulário. A recusa de um campo que a janela não mostra vai para
@@ -66,6 +60,7 @@ export function DialogoDeEquipamento({
   renovarChave,
   aoJaGravado,
   aoFicarVelho,
+  valeAinda,
   conferir,
   recado: recadoDaTela,
   aoDarCerto,
@@ -86,10 +81,15 @@ export function DialogoDeEquipamento({
   renovarChave?: () => void;
   aoJaGravado?: () => void;
   /**
-   * Para quem pode reler o que ia gravar: na recusa de versão, relê e devolve a
-   * frase que toma o lugar da recusa. Vazia: a recusa continua na tela.
+   * Para quem pode reler o que ia gravar: na recusa que uma releitura resolve,
+   * relê e devolve a frase que toma o lugar dela. Vazia: a recusa continua.
    */
-  aoFicarVelho?: (recusa: string) => Promise<string>;
+  aoFicarVelho?: (semPermissao: boolean) => Promise<string>;
+  /**
+   * Falso quando a resposta chega depois de a janela já ser outra: o recado
+   * sai, porque gravou, mas nada da tela de agora é mexido.
+   */
+  valeAinda?: () => boolean;
   /** Falso segura o envio: a tela já mostrou o erro. */
   conferir?: () => boolean;
   /** No lugar do aviso do servidor. */
@@ -108,6 +108,7 @@ export function DialogoDeEquipamento({
     (r) => {
       const texto = recadoDaTela?.() ?? r.aviso;
       if (texto) recado(texto);
+      if (valeAinda && !valeAinda()) return;
       aoDarCerto?.();
       aoFechar();
     },
@@ -137,10 +138,11 @@ export function DialogoDeEquipamento({
       aoJaGravado?.();
       router.refresh();
     }
-    const { erro } = estado;
-    if (aoFicarVelho && PEDEM_RELEITURA.some((r) => erro?.startsWith(r))) {
+    const semPermissao =
+      estado.recusa === "permissao" || estado.erro === SEM_PERMISSAO;
+    if (aoFicarVelho && (estado.recusa || semPermissao)) {
       setRelendo(true);
-      aoFicarVelho(erro ?? "")
+      aoFicarVelho(semPermissao)
         .then(
           (frase) => setReleitura({ de: estado, frase }),
           () => {},
