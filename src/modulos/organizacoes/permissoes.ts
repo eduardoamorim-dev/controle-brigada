@@ -108,6 +108,9 @@ export const CARGOS_DE_FABRICA: {
     descricao:
       "Conduz a brigada: distribui a ronda, trata pendências e cadastra brigadistas.",
     permissoes: [
+      // Quem conhece o prédio monta a estrutura (ADR-011). Vale para empresa
+      // nova; nas que já existem o Master marca no cargo.
+      "empresa.estrutura",
       "equipamentos.ver",
       "equipamentos.editar",
       "equipamentos.etiquetas",

@@ -71,6 +71,10 @@ function alcanca(concessao: Lugar, recurso: Lugar): boolean {
  * Sem `recurso`, a pergunta é "pode em algum lugar da empresa?", útil para
  * decidir se um item de menu aparece. A ação em si deve sempre informar o
  * recurso.
+ *
+ * Só olha o alcance, não se o lugar está arquivado. Quem grava em um lugar
+ * confere isso à parte (ver src/modulos/estrutura); equipamentos e rondas vão
+ * precisar fazer o mesmo.
  */
 export function pode(
   ator: Ator,

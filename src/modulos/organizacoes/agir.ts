@@ -1,0 +1,42 @@
+import "server-only";
+import { revalidatePath } from "next/cache";
+import type { EstadoDoFormulario } from "@/modulos/identidade/acoes";
+import { ipDaRequisicao } from "@/modulos/identidade/ip";
+import { exigirContexto } from "@/modulos/identidade/sessao";
+import { AcessoNegado, type Ator } from "./pode";
+import { RegraDeNegocio } from "./regra";
+
+// O que os arquivos de ações têm em comum. Fica fora deles porque num arquivo
+// "use server" tudo o que se exporta vira endereço público.
+
+export function texto(formulario: FormData, nome: string): string {
+  const valor = formulario.get(nome);
+  return typeof valor === "string" ? valor : "";
+}
+
+export const textos = (formulario: FormData, nome: string) =>
+  formulario.getAll(nome).filter((v): v is string => typeof v === "string");
+
+/** Tira a empresa da sessão e traduz a recusa esperada para a tela. */
+export async function agir<Estado extends EstadoDoFormulario>(
+  pagina: string,
+  operacao: (ator: Ator, ip: string) => Promise<Estado>,
+  valores?: Record<string, string>,
+): Promise<Estado> {
+  // Fora do try: o redirect de quem não está logado funciona lançando.
+  const { ator } = await exigirContexto();
+  const ip = await ipDaRequisicao();
+  try {
+    const resposta = await operacao(ator, ip);
+    revalidatePath(pagina);
+    return resposta;
+  } catch (erro) {
+    if (erro instanceof RegraDeNegocio && erro.campo) {
+      return { campos: { [erro.campo]: erro.message }, valores } as Estado;
+    }
+    if (erro instanceof RegraDeNegocio || erro instanceof AcessoNegado) {
+      return { erro: erro.message, valores } as Estado;
+    }
+    throw erro;
+  }
+}

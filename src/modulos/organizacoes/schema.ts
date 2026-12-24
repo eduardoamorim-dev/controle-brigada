@@ -4,6 +4,7 @@ import {
   check,
   foreignKey,
   index,
+  integer,
   pgTable,
   primaryKey,
   text,
@@ -25,6 +26,12 @@ const criadoEm = timestamp("criado_em", { withTimezone: true })
   .notNull()
   .defaultNow();
 
+// Posição entre os irmãos e quando foi arquivado (nada da estrutura se apaga).
+// Quem mexe nas duas é o módulo estrutura; as tabelas ficam aqui porque são o
+// alcance das permissões.
+const ordem = integer("ordem").notNull().default(0);
+const arquivadoEm = timestamp("arquivado_em", { withTimezone: true });
+
 export const organizacao = pgTable("organizacao", {
   id: uuid("id").primaryKey().defaultRandom(),
   nome: text("nome").notNull(),
@@ -39,6 +46,8 @@ export const unidade = pgTable(
       .notNull()
       .references(() => organizacao.id, { onDelete: "cascade" }),
     nome: text("nome").notNull(),
+    ordem,
+    arquivadoEm,
     criadoEm,
   },
   (t) => [
@@ -56,6 +65,8 @@ export const edificacao = pgTable(
       .references(() => organizacao.id, { onDelete: "cascade" }),
     unidadeId: uuid("unidade_id").notNull(),
     nome: text("nome").notNull(),
+    ordem,
+    arquivadoEm,
     criadoEm,
   },
   (t) => [
@@ -202,7 +213,10 @@ export const atribuicaoCargo = pgTable(
         edificacao.unidadeId,
         edificacao.id,
       ],
-    }).onDelete("cascade"),
+    })
+      .onDelete("cascade")
+      // Edificação que muda de unidade leva junto o cargo dado só nela.
+      .onUpdate("cascade"),
     check(
       "atribuicao_cargo_alcance_ck",
       sql`${t.edificacaoId} IS NULL OR ${t.unidadeId} IS NOT NULL`,
@@ -245,7 +259,10 @@ export const permissaoAvulsa = pgTable(
         edificacao.unidadeId,
         edificacao.id,
       ],
-    }).onDelete("cascade"),
+    })
+      .onDelete("cascade")
+      // Edificação que muda de unidade leva junto o cargo dado só nela.
+      .onUpdate("cascade"),
     check(
       "permissao_avulsa_alcance_ck",
       sql`${t.edificacaoId} IS NULL OR ${t.unidadeId} IS NOT NULL`,

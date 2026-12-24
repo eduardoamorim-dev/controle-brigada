@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import type { EstadoDoFormulario } from "@/modulos/identidade/acoes";
 import { ipDaRequisicao } from "@/modulos/identidade/ip";
 import { exigirContexto } from "@/modulos/identidade/sessao";
+import { agir as agirCom, texto, textos } from "./agir";
 import * as cargos from "./cargos";
 import * as convites from "./convites";
 import * as pessoas from "./pessoas";
@@ -20,36 +21,11 @@ export type EstadoDaEquipe = EstadoDoFormulario & {
   id?: string;
 };
 
-function texto(formulario: FormData, nome: string): string {
-  const valor = formulario.get(nome);
-  return typeof valor === "string" ? valor : "";
-}
-
-const textos = (formulario: FormData, nome: string) =>
-  formulario.getAll(nome).filter((v): v is string => typeof v === "string");
-
-async function agir(
+const agir = (
   pagina: string,
   operacao: (ator: Ator, ip: string) => Promise<EstadoDaEquipe>,
   valores?: Record<string, string>,
-): Promise<EstadoDaEquipe> {
-  // Fora do try: o redirect de quem não está logado funciona lançando.
-  const { ator } = await exigirContexto();
-  const ip = await ipDaRequisicao();
-  try {
-    const resposta = await operacao(ator, ip);
-    revalidatePath(pagina);
-    return resposta;
-  } catch (erro) {
-    if (erro instanceof RegraDeNegocio && erro.campo) {
-      return { campos: { [erro.campo]: erro.message }, valores };
-    }
-    if (erro instanceof RegraDeNegocio || erro instanceof AcessoNegado) {
-      return { erro: erro.message, valores };
-    }
-    throw erro;
-  }
-}
+) => agirCom<EstadoDaEquipe>(pagina, operacao, valores);
 
 const CARGOS = "/empresa/cargos";
 const PESSOAS = "/pessoas";

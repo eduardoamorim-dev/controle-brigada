@@ -27,6 +27,14 @@ async function dadosDoMenu() {
   ) {
     itens.push({ href: "/pessoas", rotulo: "Pessoas", icone: "pessoas" });
   }
+  // Em qualquer alcance. Quem só lê chega por outras telas.
+  if (pode(ator, "empresa.estrutura")) {
+    itens.push({
+      href: "/empresa/estrutura",
+      rotulo: "Estrutura",
+      icone: "estrutura",
+    });
+  }
   if (pode(ator, "empresa.cargos", {})) {
     itens.push({
       href: "/empresa/cargos",

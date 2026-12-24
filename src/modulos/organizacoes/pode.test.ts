@@ -157,6 +157,13 @@ describe("catálogo", () => {
     }
   });
 
+  it("o Chefe de brigada monta a estrutura; os outros de fábrica, não", () => {
+    const comEla = CARGOS_DE_FABRICA.filter((c) =>
+      c.permissoes.includes("empresa.estrutura"),
+    );
+    expect(comEla.map((c) => c.nome)).toEqual(["Chefe de brigada"]);
+  });
+
   it("só o master gerencia a empresa: nenhum cargo de fábrica atribui ou edita cargos", () => {
     for (const cargo of CARGOS_DE_FABRICA) {
       expect(cargo.permissoes).not.toContain("empresa.atribuir");

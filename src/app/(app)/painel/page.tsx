@@ -2,6 +2,7 @@ import { Check } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { estruturaPronta } from "@/modulos/estrutura/consulta";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import type { Permissao } from "@/modulos/organizacoes/permissoes";
 import { listarEquipe } from "@/modulos/organizacoes/pessoas";
@@ -33,6 +34,7 @@ type Passo = {
 };
 
 const BRIGADA = "Trazer a brigada";
+const ESTRUTURA = "Montar a estrutura";
 
 const todos: Passo[] = [
   {
@@ -42,11 +44,16 @@ const todos: Passo[] = [
     permissoes: [],
   },
   {
-    titulo: "Montar a estrutura",
+    titulo: ESTRUTURA,
     texto:
       "Unidades, edificações, pavimentos e locais onde ficam os equipamentos.",
     feito: false,
     permissoes: ["empresa.estrutura"],
+    tela: {
+      href: "/empresa/estrutura",
+      botao: "Montar estrutura",
+      ver: { href: "/empresa/estrutura", botao: "Ver estrutura" },
+    },
   },
   {
     titulo: "Cadastrar os equipamentos",
@@ -91,8 +98,13 @@ async function Conteudo() {
   const membros = veTodos
     ? (await listarEquipe(ator)).filter((p) => p.tipo === "membro").length
     : 0;
+  const montada = temPassos && (await estruturaPronta(ator));
+  const feitos: Record<string, boolean> = {
+    [ESTRUTURA]: montada,
+    [BRIGADA]: membros > 1,
+  };
   const passos = todos.map((p) =>
-    p.titulo === BRIGADA ? { ...p, feito: membros > 1 } : p,
+    p.titulo in feitos ? { ...p, feito: feitos[p.titulo] } : p,
   );
   const prontos = passos.filter((p) => p.feito).length;
   // Um só botão vermelho: o primeiro passo que a pessoa consegue fazer agora.

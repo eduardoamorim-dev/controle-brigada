@@ -18,16 +18,13 @@ export function contextoDe(ator: Ator) {
 }
 
 /**
- * Transação de quem vai mexer em cargos ou pessoas. As mudanças de uma empresa
- * fazem fila: sem isso, dois masters tirando o cargo um do outro ao mesmo
- * tempo deixariam a empresa sem nenhum.
+ * A fila da empresa: quem muda cargos, pessoas ou a estrutura espera aqui a vez.
+ * `atual` é o ator com as permissões lidas já na fila: é com ele que se decide.
+ * O de fora pode ter perdido um cargo enquanto esperava.
  */
-export function naEquipe<T>(
+export function naFila<T>(
   ator: Ator,
-  exigida: Permissao,
-  // `atual` é o ator com as permissões lidas já na fila: é com ele que se
-  // decide. O de fora pode ter perdido um cargo enquanto esperava.
-  operacao: (tx: Transacao, souMaster: boolean, atual: Ator) => Promise<T>,
+  operacao: (tx: Transacao, atual: Ator) => Promise<T>,
 ): Promise<T> {
   return comContexto(contextoDe(ator), async (tx) => {
     await travarEquipe(tx, ator.organizacaoId);
@@ -39,10 +36,24 @@ export function naEquipe<T>(
     if (eu?.situacao !== "ativo") {
       throw new RegraDeNegocio("Você não tem permissão para fazer isso.");
     }
-    const atual = {
+    return operacao(tx, {
       ...ator,
       concessoes: await concessoesDoMembro(tx, ator.membroId),
-    };
+    });
+  });
+}
+
+/**
+ * Transação de quem vai mexer em cargos ou pessoas, na empresa inteira. As
+ * mudanças fazem fila: sem isso, dois masters tirando o cargo um do outro ao
+ * mesmo tempo deixariam a empresa sem nenhum.
+ */
+export function naEquipe<T>(
+  ator: Ator,
+  exigida: Permissao,
+  operacao: (tx: Transacao, souMaster: boolean, atual: Ator) => Promise<T>,
+): Promise<T> {
+  return naFila(ator, async (tx, atual) => {
     exigir(atual, exigida, {});
     return operacao(tx, await temMaster(tx, ator.membroId), atual);
   });

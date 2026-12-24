@@ -665,6 +665,10 @@ export async function definirCargos(
   exigir(ator, "empresa.atribuir", {});
   lerId(membroId, "Pessoa não encontrada.");
   const pedidos = [...new Set(cargoIds)];
+  // A lista vem do navegador: nenhuma pessoa tem tantos cargos.
+  if (pedidos.length > 100) {
+    throw new RegraDeNegocio("São cargos demais para uma pessoa.", "cargos");
+  }
   if (pedidos.length === 0) {
     // Pessoa sem cargo não acessa nada.
     throw new RegraDeNegocio(SEM_CARGO, "cargos");

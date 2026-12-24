@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { comContexto, type Transacao } from "@/db/cliente";
+import { comContexto, db, type Transacao } from "@/db/cliente";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
 import { travarConta } from "@/modulos/identidade/trava-da-conta";
 import {
@@ -146,6 +146,8 @@ export async function criarOrganizacao(dados: {
 export async function alcanceDaEdificacao(
   ator: Ator,
   edificacaoId: string,
+  /** Para quem já está numa transação desta empresa. */
+  executor: typeof db | Transacao = db,
 ): Promise<AlcanceDaEdificacao | null> {
   // Um texto qualquer faria o banco responder com erro, não com "nada".
   if (!z.guid().safeParse(edificacaoId).success) return null;
@@ -164,6 +166,7 @@ export async function alcanceDaEdificacao(
         edificacaoId,
       } as AlcanceDaEdificacao;
     },
+    executor,
   );
 }
 
@@ -243,8 +246,17 @@ export async function concessoesDoMembro(
   tx: Transacao,
   membroId: string,
 ): Promise<Concessao[]> {
+  return (await concessoesDosMembros(tx, membroId)).get(membroId) ?? [];
+}
+
+/** O mesmo, de um ou de todos da empresa, com três consultas no total. */
+export async function concessoesDosMembros(
+  tx: Transacao,
+  membroId?: string,
+): Promise<Map<string, Concessao[]>> {
   const atribuicoes = await tx
     .select({
+      membroId: atribuicaoCargo.membroId,
       cargoId: cargo.id,
       master: cargo.master,
       unidadeId: atribuicaoCargo.unidadeId,
@@ -252,7 +264,7 @@ export async function concessoesDoMembro(
     })
     .from(atribuicaoCargo)
     .innerJoin(cargo, eq(cargo.id, atribuicaoCargo.cargoId))
-    .where(eq(atribuicaoCargo.membroId, membroId));
+    .where(membroId ? eq(atribuicaoCargo.membroId, membroId) : undefined);
 
   const permissoesDosCargos = await tx
     .select({
@@ -263,12 +275,13 @@ export async function concessoesDoMembro(
 
   const avulsas = await tx
     .select({
+      membroId: permissaoAvulsa.membroId,
       permissao: permissaoAvulsa.permissao,
       unidadeId: permissaoAvulsa.unidadeId,
       edificacaoId: permissaoAvulsa.edificacaoId,
     })
     .from(permissaoAvulsa)
-    .where(eq(permissaoAvulsa.membroId, membroId));
+    .where(membroId ? eq(permissaoAvulsa.membroId, membroId) : undefined);
 
   const porCargo = new Map<string, Permissao[]>();
   for (const { cargoId, permissao } of permissoesDosCargos) {
@@ -277,13 +290,18 @@ export async function concessoesDoMembro(
     porCargo.set(cargoId, [...(porCargo.get(cargoId) ?? []), permissao]);
   }
 
-  const concessoes: Concessao[] = [];
+  const porMembro = new Map<string, Concessao[]>();
+  const somar = (id: string, concessao: Concessao) => {
+    const dele = porMembro.get(id);
+    if (dele) dele.push(concessao);
+    else porMembro.set(id, [concessao]);
+  };
   for (const a of atribuicoes) {
     const permissoes = a.master
       ? TODAS_AS_PERMISSOES
       : (porCargo.get(a.cargoId) ?? []);
     for (const permissao of permissoes) {
-      concessoes.push({
+      somar(a.membroId, {
         permissao,
         unidadeId: a.unidadeId,
         edificacaoId: a.edificacaoId,
@@ -292,13 +310,13 @@ export async function concessoesDoMembro(
   }
   for (const a of avulsas) {
     if (!ehPermissao(a.permissao)) continue;
-    concessoes.push({
+    somar(a.membroId, {
       permissao: a.permissao,
       unidadeId: a.unidadeId,
       edificacaoId: a.edificacaoId,
     });
   }
-  return concessoes;
+  return porMembro;
 }
 
 export type CargoComPermissoes = {

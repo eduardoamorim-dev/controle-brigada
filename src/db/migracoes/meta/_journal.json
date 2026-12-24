@@ -113,6 +113,20 @@
       "when": 1798063370091,
       "tag": "0015_check_situacao_anterior",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798073397509,
+      "tag": "0016_estrutura",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798073843670,
+      "tag": "0017_cargo_segue_a_edificacao",
+      "breakpoints": true
     }
   ]
 }
