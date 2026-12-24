@@ -37,6 +37,8 @@ import {
   travarEquipe,
   vinculosDe,
 } from "./equipe";
+import { lugarNaAuditoria } from "./lugar-do-cargo";
+import { type LugarPedido, pedidoDe, resolverLugar } from "./lugares";
 import { type Ator, exigir, pode } from "./pode";
 import {
   esquemaDoNome,
@@ -130,7 +132,11 @@ function auditar(
 /** A resposta é a mesma, tenha o e-mail conta no sistema ou não. */
 export async function convidar(
   ator: Ator,
-  dados: { nome: string; email: string; cargoId?: string | null },
+  dados: {
+    nome: string;
+    email: string;
+    cargoId?: string | null;
+  } & LugarPedido,
   ip: string,
 ): Promise<void> {
   exigir(ator, "empresa.convidar", {});
@@ -153,7 +159,8 @@ export async function convidar(
 
   try {
     await naEquipe(ator, "empresa.convidar", async (tx, souMaster, ator) => {
-      await cargoQuePossoDar(tx, ator, souMaster, cargoId);
+      const onde = await resolverLugar(tx, ator, dados);
+      await cargoQuePossoDar(tx, ator, souMaster, cargoId, onde);
       const jaMembro = await tx
         .select({ id: membro.id })
         .from(membro)
@@ -170,11 +177,16 @@ export async function convidar(
         email,
         nome: nome.data,
         cargoId,
+        unidadeId: onde.unidadeId,
+        edificacaoId: onde.edificacaoId,
         tokenHash: resumoDoToken(token),
         expiraEm: vencimento(),
         criadoPor: ator.usuarioId,
       });
-      await auditar(tx, ator, "convite.enviado", id, ip, { cargoId });
+      await auditar(tx, ator, "convite.enviado", id, ip, {
+        cargoId,
+        ...lugarNaAuditoria(onde),
+      });
     });
   } catch (erro) {
     await devolverTentativas(reservas);
@@ -197,9 +209,12 @@ export async function reenviarConvite(
   const token = novoToken();
   try {
     await naEquipe(ator, "empresa.convidar", async (tx, souMaster, ator) => {
-      const { cargoId } = await conviteDaEmpresa(tx, conviteId);
+      const atual = await conviteDaEmpresa(tx, conviteId);
       // Quem reenvia passa a responder pelo convite (ver quemConvidouAindaPode).
-      if (cargoId) await cargoQuePossoDar(tx, ator, souMaster, cargoId);
+      if (atual.cargoId) {
+        const onde = await resolverLugar(tx, ator, pedidoDe(atual));
+        await cargoQuePossoDar(tx, ator, souMaster, atual.cargoId, onde);
+      }
       await tx
         .update(convite)
         .set({
@@ -236,6 +251,8 @@ export async function mudarCargoDoConvite(
   conviteId: string,
   cargoId: string | null,
   ip: string,
+  /** Sem ele, fica onde está. `{}` é a empresa inteira. */
+  lugar?: LugarPedido,
 ): Promise<void> {
   exigir(ator, "empresa.atribuir", {});
   if (!cargoId) throw new RegraDeNegocio(SEM_CARGO, "cargoId");
@@ -244,16 +261,30 @@ export async function mudarCargoDoConvite(
   }
   await naEquipe(ator, "empresa.atribuir", async (tx, souMaster, ator) => {
     const atual = await conviteDaEmpresa(tx, conviteId);
-    for (const id of [atual.cargoId, cargoId]) {
-      if (id) await cargoQuePossoDar(tx, ator, souMaster, id);
+    if (atual.cargoId) {
+      const antes = await resolverLugar(tx, ator, pedidoDe(atual), {
+        arquivado: true,
+      });
+      await cargoQuePossoDar(tx, ator, souMaster, atual.cargoId, antes);
     }
+    const onde = await resolverLugar(tx, ator, lugar ?? pedidoDe(atual));
+    await cargoQuePossoDar(tx, ator, souMaster, cargoId, onde);
     await tx
       .update(convite)
-      .set({ cargoId, criadoPor: ator.usuarioId })
+      .set({
+        cargoId,
+        unidadeId: onde.unidadeId,
+        edificacaoId: onde.edificacaoId,
+        criadoPor: ator.usuarioId,
+      })
       .where(eq(convite.id, conviteId));
     await auditar(tx, ator, "convite.cargo_mudado", conviteId, ip, {
       cargoAnterior: atual.cargoId,
       cargoId,
+      ...lugarNaAuditoria(onde),
+      // O lugar de antes: o mesmo cargo pode passar a valer em muito mais.
+      ...(atual.unidadeId && { unidadeAnteriorId: atual.unidadeId }),
+      ...(atual.edificacaoId && { edificacaoAnteriorId: atual.edificacaoId }),
     });
   });
 }
@@ -295,7 +326,10 @@ export async function quemConvidouAindaPode(
   }
   if (!c.cargoId) return true;
   try {
-    await cargoQuePossoDar(tx, ator, await temMaster(tx, autor.id), c.cargoId);
+    // Lugar arquivado depois do convite: `resolverLugar` recusa.
+    const onde = await resolverLugar(tx, ator, pedidoDe(c));
+    const souMaster = await temMaster(tx, autor.id);
+    await cargoQuePossoDar(tx, ator, souMaster, c.cargoId, onde);
     return true;
   } catch (erro) {
     if (erro instanceof RegraDeNegocio) return false;
@@ -457,6 +491,8 @@ export function aceitarConvite(dados: {
           organizacaoId: c.organizacaoId,
           membroId,
           cargoId: c.cargoId,
+          unidadeId: c.unidadeId,
+          edificacaoId: c.edificacaoId,
         });
       }
     }
@@ -467,7 +503,12 @@ export function aceitarConvite(dados: {
       acao: "convite.aceito",
       alvoTipo: "membro",
       alvoId: membroId,
-      dados: { conviteId: c.id, cargoId: c.cargoId, convidadoPor: c.criadoPor },
+      dados: {
+        conviteId: c.id,
+        cargoId: c.cargoId,
+        ...lugarNaAuditoria(c),
+        convidadoPor: c.criadoPor,
+      },
       ip,
     });
     return { resultado: "aceito", usuarioId };

@@ -3,7 +3,7 @@ import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { comContexto, type Transacao } from "@/db/cliente";
 import { user } from "@/modulos/identidade/schema";
 import { ehPermissao, type Permissao, TODAS_AS_PERMISSOES } from "./permissoes";
-import { type Ator, exigir, podeConceder } from "./pode";
+import { type Alcance, type Ator, exigir, podeConceder } from "./pode";
 import { EMPRESA_OCUPADA, RegraDeNegocio, SEM_MASTER_COM_EMAIL } from "./regra";
 import { atribuicaoCargo, cargo, cargoPermissao, membro } from "./schema";
 import { concessoesDoMembro } from "./servico";
@@ -147,14 +147,16 @@ export async function permissoesDoCargo(
 }
 
 /**
- * A trava "ninguém dá o que não tem", cargo a cargo, na empresa inteira. Vale
- * para dar e para tirar. O Master, só o Master (ADR-009).
+ * A trava "ninguém dá o que não tem", cargo a cargo, no lugar onde ele
+ * vale. Vale para dar e para tirar. O Master, só o Master (ADR-009), e só na
+ * empresa inteira.
  */
 export async function cargoQuePossoDar(
   tx: Transacao,
   ator: Ator,
   souMaster: boolean,
   cargoId: string,
+  onde: Alcance = EMPRESA,
 ) {
   const [c] = await tx
     .select({ id: cargo.id, nome: cargo.nome, master: cargo.master })
@@ -164,8 +166,11 @@ export async function cargoQuePossoDar(
   if (c.master && !souMaster) {
     throw new RegraDeNegocio("Só o Master dá ou tira o Master.", "cargoId");
   }
+  if (c.master && onde.unidadeId) {
+    throw new RegraDeNegocio("O Master vale só na empresa inteira.", "cargoId");
+  }
   const permissoes = await permissoesDoCargo(tx, c);
-  if (permissoes.some((p) => !podeConceder(ator, p, EMPRESA))) {
+  if (permissoes.some((p) => !podeConceder(ator, p, onde))) {
     throw new RegraDeNegocio(
       "Este cargo tem permissões que você não tem.",
       "cargoId",

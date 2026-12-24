@@ -383,6 +383,13 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
   const nomeDaEdificacao = (v: unknown) =>
     n.edificacoes.get(id(v) ?? "")?.nome ?? null;
   const nomeDoCargo = (v: unknown) => n.cargos.get(id(v) ?? "")?.nome ?? null;
+  // O lugar do cargo, quando não é a empresa inteira.
+  const ondeVale = () => {
+    const nome = d.edificacaoId
+      ? nomeDaEdificacao(d.edificacaoId)
+      : nomeDaUnidade(d.unidadeId);
+    if (nome) campos.onde = nome;
+  };
   const nomeDoLocal = (v: unknown) => n.locais.get(id(v) ?? "")?.nome ?? null;
   const caminho = (v: unknown) => {
     const e = n.enderecos.get(id(v) ?? "");
@@ -550,6 +557,7 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
     case "cargo.retirado":
       campos.pessoa = pessoa(alvo);
       campos.cargo = nomeDoCargo(d.cargoId);
+      ondeVale();
       extra.destino = { tipo: "pessoas" };
       break;
     case "pessoa.acesso_criado":
@@ -560,6 +568,7 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
       campos.pessoa = pessoa(alvo);
       if (acao === "pessoa.acesso_criado") {
         campos.cargo = nomeDoCargo(d.cargoId);
+        ondeVale();
       }
       extra.destino = { tipo: "pessoas" };
       break;
@@ -577,8 +586,32 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
       if (pendente || aceito) extra.destino = { tipo: "pessoas" };
       if (acao === "convite.enviado") campos.cargo = nomeDoCargo(d.cargoId);
       if (acao === "convite.cargo_mudado") {
-        campos.de = nomeDoCargo(d.cargoAnterior);
-        campos.para = nomeDoCargo(d.cargoId);
+        // Com lugar de um dos lados, os dois vão junto do cargo.
+        const comLugar = [
+          d.unidadeId,
+          d.edificacaoId,
+          d.unidadeAnteriorId,
+          d.edificacaoAnteriorId,
+        ].some(Boolean);
+        const noLugar = (cargoId: unknown, predio: unknown, uni: unknown) => {
+          const nome = nomeDoCargo(cargoId);
+          if (!nome || !comLugar) return nome;
+          const onde = predio
+            ? nomeDaEdificacao(predio)
+            : uni
+              ? nomeDaUnidade(uni)
+              : "empresa inteira";
+          return onde ? `${nome} (${onde})` : nome;
+        };
+        campos.de = noLugar(
+          d.cargoAnterior,
+          d.edificacaoAnteriorId,
+          d.unidadeAnteriorId,
+        );
+        campos.para = noLugar(d.cargoId, d.edificacaoId, d.unidadeId);
+      }
+      if (acao === "convite.enviado" || acao === "convite.cargo_mudado") {
+        ondeVale();
       }
       if (acao === "convite.cancelado" && typeof d.motivo === "string") {
         campos.motivo = d.motivo.includes("apagada")
@@ -590,6 +623,7 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
     case "convite.aceito":
       campos.pessoa = pessoa(alvo);
       campos.cargo = nomeDoCargo(d.cargoId);
+      ondeVale();
       extra.destino = { tipo: "pessoas" };
       break;
     case "equipamento.adicionado":

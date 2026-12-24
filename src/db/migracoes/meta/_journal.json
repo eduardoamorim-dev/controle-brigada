@@ -183,6 +183,13 @@
       "when": 1798095185333,
       "tag": "0025_auditoria_indices",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798127553053,
+      "tag": "0026_cargo_com_lugar",
+      "breakpoints": true
     }
   ]
 }

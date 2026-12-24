@@ -72,6 +72,28 @@ export async function excluirCargo(_a: EstadoDaEquipe, f: FormData) {
   });
 }
 
+/** Os dois campos de "Onde vale": no máximo um vem preenchido. */
+const lugarDoFormulario = (f: FormData) => ({
+  unidadeId: texto(f, "unidadeId"),
+  edificacaoId: texto(f, "edificacaoId"),
+});
+
+/**
+ * `cargoId` (empresa inteira), `cargoId|unidade|id` ou `cargoId|edificacao|id`.
+ * Qualquer outra forma recusa o pedido todo: texto malformado não pode virar
+ * "empresa inteira", nem ao dar nem ao tirar.
+ */
+function cargoNoLugar(valor: string): pessoas.CargoNoLugar {
+  const partes = valor.split("|");
+  const [cargoId, tipo, id] = partes;
+  if (partes.length === 1) return { cargoId };
+  if (partes.length === 3 && id) {
+    if (tipo === "unidade") return { cargoId, unidadeId: id };
+    if (tipo === "edificacao") return { cargoId, edificacaoId: id };
+  }
+  throw new RegraDeNegocio("Escolha onde vale.", "onde");
+}
+
 export async function criarAcessoPorCpf(_a: EstadoDaEquipe, f: FormData) {
   const nome = texto(f, "nome");
   const cargoId = texto(f, "cargoId");
@@ -79,7 +101,8 @@ export async function criarAcessoPorCpf(_a: EstadoDaEquipe, f: FormData) {
   return agir(
     PESSOAS,
     async (ator, ip) => {
-      const dados = { nome, cpf: texto(f, "cpf"), cargoId };
+      const lugar = lugarDoFormulario(f);
+      const dados = { nome, cpf: texto(f, "cpf"), cargoId, ...lugar };
       const criado = await pessoas.criarAcessoPorCpf(ator, dados, ip);
       return { senha: criado.senha, id: criado.membroId, valores: { nome } };
     },
@@ -100,7 +123,8 @@ export async function convidarPessoa(_a: EstadoDaEquipe, f: FormData) {
   return agir(
     PESSOAS,
     async (ator, ip) => {
-      await convites.convidar(ator, { nome, email, cargoId }, ip);
+      const dados = { nome, email, cargoId, ...lugarDoFormulario(f) };
+      await convites.convidar(ator, dados, ip);
       return { aviso: `Convite criado para ${nome.trim()}.` };
     },
     { nome, email, cargoId },
@@ -125,7 +149,13 @@ export async function mudarCargoDoConvite(_a: EstadoDaEquipe, f: FormData) {
   return agir(PESSOAS, async (ator, ip) => {
     const id = texto(f, "conviteId");
     const cargoId = texto(f, "cargoId");
-    await convites.mudarCargoDoConvite(ator, id, cargoId, ip);
+    // Sem os campos, o convite fica onde está: a tela de hoje não os manda.
+    // "Empresa inteira" é o campo presente e vazio.
+    const lugar =
+      f.has("unidadeId") || f.has("edificacaoId")
+        ? lugarDoFormulario(f)
+        : undefined;
+    await convites.mudarCargoDoConvite(ator, id, cargoId, ip, lugar);
     return { aviso: "Cargo do convite salvo." };
   });
 }
@@ -133,7 +163,16 @@ export async function mudarCargoDoConvite(_a: EstadoDaEquipe, f: FormData) {
 export async function definirCargos(_a: EstadoDaEquipe, f: FormData) {
   return agir(PESSOAS, async (ator, ip) => {
     const id = texto(f, "membroId");
-    await pessoas.definirCargos(ator, id, textos(f, "cargos"), ip);
+    // A tela nova manda `formato=mudancas` com `entram` e `saem`; a de hoje, só
+    // `cargos`. Pelo campo, e não pelas listas: salvar sem mudar nada não pode
+    // virar "tire todos".
+    const entram = textos(f, "entram").map(cargoNoLugar);
+    const saem = textos(f, "saem").map(cargoNoLugar);
+    const mudanca =
+      texto(f, "formato") === "mudancas"
+        ? { entram, saem }
+        : textos(f, "cargos");
+    await pessoas.definirCargos(ator, id, mudanca, ip);
     return { aviso: "Cargos salvos." };
   });
 }
@@ -156,6 +195,8 @@ export async function reativarPessoa(_a: EstadoDaEquipe, f: FormData) {
 
 export async function adicionarVarias(dados: {
   cargoId?: string | null;
+  unidadeId?: string | null;
+  edificacaoId?: string | null;
   linhas: pessoas.Linha[];
 }): Promise<{ erro?: string; resultados?: pessoas.ResultadoDaLinha[] }> {
   const { ator } = await exigirContexto();
@@ -169,7 +210,12 @@ export async function adicionarVarias(dados: {
   try {
     const resultados = await pessoas.adicionarVarias(
       ator,
-      { cargoId, linhas },
+      {
+        cargoId,
+        unidadeId: dados?.unidadeId,
+        edificacaoId: dados?.edificacaoId,
+        linhas,
+      },
       ip,
     );
     revalidatePath(PESSOAS);

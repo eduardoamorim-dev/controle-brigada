@@ -1416,7 +1416,7 @@ export async function listarChecklists(ator: Ator) {
         publicadoPor: v.publicadoPor,
       });
     }
-    const nomes = pode(ator, "brigada.ver")
+    const nomes = pode(ator, "brigada.ver", {})
       ? await nomesDosUsuarios(
           tx,
           cartoes.flatMap((c) => c.publicadoPor ?? []),
@@ -1452,7 +1452,7 @@ export async function checklistDaEmpresa(ator: Ator, tipo: string) {
       .where(eq(checklist.tipo, qual))
       .orderBy(desc(checklist.versao))
       .limit(POR_PAGINA);
-    const nomes = pode(ator, "brigada.ver")
+    const nomes = pode(ator, "brigada.ver", {})
       ? await nomesDosUsuarios(tx, [
           ...versoes.flatMap((v) => v.por ?? []),
           ...(rascunho?.alteradoPor ? [rascunho.alteradoPor] : []),

@@ -204,6 +204,11 @@ export const atribuicaoCargo = pgTable(
       columns: [t.organizacaoId, t.unidadeId],
       foreignColumns: [unidade.organizacaoId, unidade.id],
     }).onDelete("cascade"),
+    // O mesmo cargo não se repete no mesmo lugar. `NULLS NOT DISTINCT`: sem
+    // isso, a empresa inteira (nulos) se repetiria.
+    unique("atribuicao_cargo_uq")
+      .on(t.membroId, t.cargoId, t.unidadeId, t.edificacaoId)
+      .nullsNotDistinct(),
     // Sem unidade, a FK abaixo não é conferida; o CHECK fecha essa fresta.
     foreignKey({
       name: "atribuicao_cargo_edificacao_fk",
@@ -281,8 +286,11 @@ export const convite = pgTable(
       .references(() => organizacao.id, { onDelete: "cascade" }),
     email: text("email").notNull(),
     nome: text("nome").notNull(),
-    // Cargo que a pessoa recebe ao aceitar, na empresa inteira.
+    // Cargo que a pessoa recebe ao aceitar, e onde. Sem unidade e sem
+    // edificação = empresa toda.
     cargoId: uuid("cargo_id"),
+    unidadeId: uuid("unidade_id"),
+    edificacaoId: uuid("edificacao_id"),
     // Só o resumo do token: o token existe apenas no e-mail enviado.
     tokenHash: text("token_hash").notNull().unique(),
     expiraEm: timestamp("expira_em", { withTimezone: true }).notNull(),
@@ -300,5 +308,25 @@ export const convite = pgTable(
       columns: [t.organizacaoId, t.cargoId],
       foreignColumns: [cargo.organizacaoId, cargo.id],
     }).onDelete("restrict"),
+    foreignKey({
+      name: "convite_unidade_fk",
+      columns: [t.organizacaoId, t.unidadeId],
+      foreignColumns: [unidade.organizacaoId, unidade.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "convite_edificacao_fk",
+      columns: [t.organizacaoId, t.unidadeId, t.edificacaoId],
+      foreignColumns: [
+        edificacao.organizacaoId,
+        edificacao.unidadeId,
+        edificacao.id,
+      ],
+    })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
+    check(
+      "convite_alcance_ck",
+      sql`${t.edificacaoId} IS NULL OR ${t.unidadeId} IS NOT NULL`,
+    ),
   ],
 );

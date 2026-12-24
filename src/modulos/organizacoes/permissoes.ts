@@ -97,6 +97,23 @@ export function ehPermissao(valor: string): valor is Permissao {
   return conjunto.has(valor);
 }
 
+/**
+ * Conferidas só na empresa inteira: num cargo dado numa unidade ou edificação,
+ * não fazem nada. A tela avisa. Mudar alguma é mudar a regra dela.
+ */
+export const SO_NA_EMPRESA: readonly Permissao[] = [
+  "brigada.cadastrar",
+  "empresa.convidar",
+  "empresa.remover",
+  "empresa.cargos",
+  "empresa.auditoria",
+  "relatorios.exportar",
+  "rondas.editar_checklists",
+];
+
+/** Valem na unidade toda ou na empresa, nunca numa edificação só. */
+export const NAO_EM_EDIFICACAO: readonly Permissao[] = ["rondas.planejar"];
+
 // Cargos que toda empresa recebe ao se cadastrar. O master não aparece
 // aqui porque não tem lista: ele tem sempre o catálogo inteiro.
 export const CARGOS_DE_FABRICA: {

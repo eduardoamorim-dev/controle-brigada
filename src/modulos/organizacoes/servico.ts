@@ -208,6 +208,13 @@ export type ContextoDaEmpresa = {
   organizacao: { id: string; nome: string };
   /** Nomes dos cargos da pessoa, para mostrar na tela. */
   cargos: string[];
+  /** Os mesmos com o lugar; `lugar` nulo é a empresa inteira. */
+  cargosComLugar: {
+    nome: string;
+    lugar: string | null;
+    /** Da edificação: a unidade dela. */
+    unidade: string | null;
+  }[];
   ehMaster: boolean;
 };
 
@@ -250,9 +257,13 @@ export async function carregarContextoDaEmpresa(
           master: cargo.master,
           unidadeId: atribuicaoCargo.unidadeId,
           edificacaoId: atribuicaoCargo.edificacaoId,
+          unidade: unidade.nome,
+          edificacao: edificacao.nome,
         })
         .from(atribuicaoCargo)
         .innerJoin(cargo, eq(cargo.id, atribuicaoCargo.cargoId))
+        .leftJoin(unidade, eq(unidade.id, atribuicaoCargo.unidadeId))
+        .leftJoin(edificacao, eq(edificacao.id, atribuicaoCargo.edificacaoId))
         .where(eq(atribuicaoCargo.membroId, vinculo.membroId));
 
       const concessoes = await concessoesDoMembro(tx, vinculo.membroId);
@@ -266,6 +277,11 @@ export async function carregarContextoDaEmpresa(
         },
         organizacao: { id: vinculo.organizacaoId, nome: vinculo.nome },
         cargos: [...new Set(atribuicoes.map((a) => a.nome))],
+        cargosComLugar: atribuicoes.map((a) => ({
+          nome: a.nome,
+          lugar: a.edificacao ?? a.unidade,
+          unidade: a.edificacao ? a.unidade : null,
+        })),
         ehMaster: atribuicoes.some(
           (a) => a.master && !a.unidadeId && !a.edificacaoId,
         ),

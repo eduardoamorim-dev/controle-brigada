@@ -10,6 +10,8 @@ import {
 } from "@/db/teste/dados";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { requisicao } from "@/db/teste/requisicao";
+import { listarAuditoria } from "@/modulos/auditoria/consulta";
+import { criarEdificacao } from "@/modulos/estrutura/edificacoes";
 import { user } from "@/modulos/identidade/schema";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
 import {
@@ -236,6 +238,123 @@ describe("ações de cargo e de convite", () => {
     await aguardarEnvios();
   });
 
+  it("lugar malformado recusa o pedido todo, ao dar e ao tirar", async () => {
+    const e = await empresaLogada();
+    const brigadista = await cargoDe(e.ator, "Brigadista");
+    const auditor = await cargoDe(e.ator, "Auditor");
+    const { id: membroId } = await criarAcessoPorCpf(
+      {},
+      form({ nome: "João", cpf: cpfAleatorio(), cargoId: brigadista }),
+    );
+    if (!membroId) throw new Error("sem id");
+    const [u] = await comContexto(e.ator, (tx) => tx.select().from(unidade));
+    const { id: sede } = await criarEdificacao(
+      e.ator,
+      { unidadeId: u.id, nome: "Sede", pavimentos: ["Térreo"] },
+      ipAleatorio(),
+    );
+    const cargos = () =>
+      comContexto(e.ator, async (tx) =>
+        (
+          await tx
+            .select()
+            .from(atribuicaoCargo)
+            .where(eq(atribuicaoCargo.membroId, membroId))
+        )
+          .map((a) => `${a.cargoId}@${a.edificacaoId ?? a.unidadeId ?? ""}`)
+          .sort(),
+      );
+    const mudar = (campos: Record<string, string | string[]>) =>
+      definirCargos({}, form({ membroId, formato: "mudancas", ...campos }));
+    const antes = await cargos();
+
+    const ruins = (cargo: string) =>
+      [
+        "|unidade|",
+        "|edificacao|",
+        "|unidade",
+        "|edificacao",
+        "|",
+        "||",
+        `||${sede}`,
+        `|edificacao||${sede}`,
+        `|edificacao|${sede}|${sede}`,
+        `|unidade|${u.id}|`,
+        "|Unidade|x",
+        "| unidade|x",
+        "|unidade| ",
+        "|unidade|null",
+        "|unidade|undefined",
+      ].map((fim) => cargo + fim);
+    for (const item of ruins(auditor)) {
+      // O item bom do mesmo pedido também não se grava.
+      expect(await mudar({ entram: [auditor, item] }), item).not.toEqual(aviso);
+    }
+    for (const item of ruins(brigadista)) {
+      expect(
+        await mudar({ entram: [auditor], saem: [item] }),
+        item,
+      ).not.toEqual(aviso);
+    }
+    expect(await cargos()).toEqual(antes);
+
+    // As duas formas que valem, e o id em maiúsculas.
+    expect(
+      await mudar({
+        entram: [`${auditor}|edificacao|${sede.toUpperCase()}`],
+        saem: [brigadista],
+      }),
+    ).toEqual(aviso);
+    expect(await cargos()).toEqual([`${auditor}@${sede}`]);
+  });
+
+  it("mudar o cargo do convite sem mandar lugar mantém o lugar", async () => {
+    const e = await empresaLogada();
+    const [u] = await comContexto(e.ator, (tx) => tx.select().from(unidade));
+    const { id: sede } = await criarEdificacao(
+      e.ator,
+      { unidadeId: u.id, nome: "Sede", pavimentos: ["Térreo"] },
+      ipAleatorio(),
+    );
+    await convidarPessoa(
+      {},
+      form({
+        nome: "Convidada",
+        email: emailAleatorio(),
+        cargoId: await cargoDe(e.ator, "Brigadista"),
+        edificacaoId: sede,
+      }),
+    );
+    await aguardarEnvios();
+    const lido = async () =>
+      (await comContexto(e.ator, (tx) => tx.select().from(convite)))[0];
+    const { id: conviteId } = await lido();
+    const auditor = await cargoDe(e.ator, "Auditor");
+    await mudarCargoDoConvite({}, form({ conviteId, cargoId: auditor }));
+    expect([(await lido()).cargoId, (await lido()).edificacaoId]).toEqual([
+      auditor,
+      sede,
+    ]);
+    // Empresa inteira: o campo vem, vazio.
+    await mudarCargoDoConvite(
+      {},
+      form({ conviteId, cargoId: auditor, unidadeId: "" }),
+    );
+    expect([(await lido()).unidadeId, (await lido()).edificacaoId]).toEqual([
+      null,
+      null,
+    ]);
+    const { itens } = await listarAuditoria(e.ator, {});
+    const mudancas = itens
+      .filter((r) => r.acao === "convite.cargo_mudado")
+      .map((r) => [r.campos.de, r.campos.para]);
+    expect(mudancas).toContainEqual([
+      "Auditor (Sede)",
+      "Auditor (empresa inteira)",
+    ]);
+    expect(mudancas).toContainEqual(["Brigadista (Sede)", "Auditor (Sede)"]);
+  });
+
   it("definirCargos troca os da empresa e preserva o de uma unidade", async () => {
     const e = await empresaLogada();
     const brigadista = await cargoDe(e.ator, "Brigadista");
@@ -258,6 +377,15 @@ describe("ações de cargo e de convite", () => {
     expect(await definirCargos({}, form({ membroId }))).toEqual({
       campos: { cargos: "Escolha o cargo." },
     });
+    // O formato novo, sem mudança nenhuma, não é "tire todos".
+    expect(
+      await definirCargos({}, form({ membroId, formato: "mudancas" })),
+    ).toEqual(aviso);
+    expect(
+      await comContexto(e.ator, (tx) =>
+        tx.$count(atribuicaoCargo, eq(atribuicaoCargo.membroId, membroId)),
+      ),
+    ).toBe(2);
     expect(
       await definirCargos({}, form({ membroId, cargos: [auditor] })),
     ).toEqual(aviso);

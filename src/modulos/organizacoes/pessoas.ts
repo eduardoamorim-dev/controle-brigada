@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { comContexto, type Transacao } from "@/db/cliente";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
@@ -30,11 +30,26 @@ import {
   EMPRESA,
   exigirOutroMasterComEmail,
   naEquipe,
+  naFila,
   permissoesDoCargo,
   temMaster,
   vinculosDe,
 } from "./equipe";
-import { ehPermissao } from "./permissoes";
+import {
+  contem,
+  type Lugar,
+  lugarNaAuditoria,
+  soOsQuePossoDar,
+  vejoCargoEm,
+} from "./lugar-do-cargo";
+import { type LugarPedido, lugaresEmUso, resolverLugar } from "./lugares";
+import {
+  ehPermissao,
+  NAO_EM_EDIFICACAO,
+  type Permissao,
+  SO_NA_EMPRESA,
+  TODAS_AS_PERMISSOES,
+} from "./permissoes";
 import {
   AcessoNegado,
   type AlcanceDaEdificacao,
@@ -55,8 +70,10 @@ import {
   cargo,
   cargoPermissao,
   convite,
+  edificacao,
   membro,
   permissaoAvulsa,
+  unidade,
 } from "./schema";
 
 // Não diz o motivo. Mesmo assim, a recusa deixa supor que o CPF tem conta: o
@@ -68,6 +85,8 @@ export const LINHAS_POR_VEZ = 100;
 export const SEM_REATIVAR =
   "Não dá para reativar o acesso desta pessoa agora. Fale com ela.";
 const PESSOA_SUMIU = "Pessoa não encontrada.";
+export const SEM_NENHUM_CARGO =
+  "Toda pessoa precisa de pelo menos um cargo. Escolha um.";
 
 function lerId(valor: string, mensagem: string): string {
   if (!z.guid().safeParse(valor).success) throw new RegraDeNegocio(mensagem);
@@ -83,6 +102,24 @@ function lerCargo(valor: string | null | undefined): string {
   return valor;
 }
 
+export type LugarDoCargo = {
+  tipo: "empresa" | "unidade" | "edificacao";
+  /** Nulo na empresa inteira. */
+  nome: string | null;
+  /** Da edificação: a unidade dela. */
+  unidadeNome: string | null;
+  arquivado: boolean;
+};
+
+export type CargoDaPessoa = {
+  id: string;
+  nome: string;
+  unidadeId: string | null;
+  edificacaoId: string | null;
+  lugar: LugarDoCargo;
+  podeTirar: boolean;
+};
+
 export type Pessoa = {
   tipo: "membro" | "convite";
   /** Id do membro ou do convite, conforme o tipo. */
@@ -92,12 +129,8 @@ export type Pessoa = {
   /** Só para quem cadastra, convida ou dá cargo. */
   email: string | null;
   cpf: string | null;
-  cargos: {
-    id: string;
-    nome: string;
-    unidadeId: string | null;
-    edificacaoId: string | null;
-  }[];
+  /** Só os que quem pede vê (ver `vejoCargoEm`); os da empresa vêm antes. */
+  cargos: CargoDaPessoa[];
   situacao:
     | "ativo"
     | "primeiro-acesso"
@@ -127,16 +160,57 @@ function lugarDo(c: { unidadeId: string | null; edificacaoId: string | null }) {
     : { unidadeId, edificacaoId: null };
 }
 
+/**
+ * Quem vê a equipe inteira, com todos os cargos. Os outros veem o que vale no
+ * lugar deles (`vejoCargoEm`). A lista e a gravação perguntam aqui.
+ */
+function vejoTodaAEquipe(ator: Ator): boolean {
+  return (
+    VEEM_CONTATO.some((p) => pode(ator, p, {})) ||
+    pode(ator, "brigada.ver", {}) ||
+    pode(ator, "empresa.remover", {})
+  );
+}
+
+/** Quem abre Pessoas: a condição da página e do item do menu. */
+export function podeAbrirPessoas(ator: Ator): boolean {
+  return (
+    pode(ator, "brigada.ver") ||
+    pode(ator, "empresa.atribuir") ||
+    VEEM_CONTATO.some((p) => pode(ator, p, {})) ||
+    pode(ator, "empresa.remover", {})
+  );
+}
+
+async function nomesDosLugares(tx: Transacao) {
+  const unidades = new Map(
+    (await tx.select().from(unidade)).map((u) => [u.id, u]),
+  );
+  const edificacoes = new Map(
+    (await tx.select().from(edificacao)).map((e) => [e.id, e]),
+  );
+  return ({ unidadeId, edificacaoId }: Lugar): LugarDoCargo => {
+    const u = unidades.get(unidadeId ?? "");
+    const e = edificacoes.get(edificacaoId ?? "");
+    return {
+      tipo: e ? "edificacao" : u ? "unidade" : "empresa",
+      nome: e?.nome ?? u?.nome ?? null,
+      unidadeNome: e ? (u?.nome ?? null) : null,
+      arquivado: Boolean(e?.arquivadoEm || u?.arquivadoEm),
+    };
+  };
+}
+
 /** Membros e convites pendentes da empresa. */
 export async function listarEquipe(ator: Ator): Promise<Pessoa[]> {
   const contatos = VEEM_CONTATO.some((p) => pode(ator, p, {}));
   // Quem só suspende precisa da lista, mas não dos contatos.
   const suspende = pode(ator, "empresa.remover", {});
-  if (!contatos && !suspende && !pode(ator, "brigada.ver")) {
+  if (!contatos && !suspende && !podeAbrirPessoas(ator)) {
     throw new AcessoNegado("brigada.ver");
   }
   const veTodos = contatos || pode(ator, "brigada.ver", {});
-  const todos = suspende || veTodos;
+  const todos = vejoTodaAEquipe(ator);
 
   return comContexto(contextoDe(ator), async (tx) => {
     const membros = await tx
@@ -178,9 +252,19 @@ export async function listarEquipe(ator: Ator): Promise<Pessoa[]> {
       return venceu ? "senha-vencida" : "primeiro-acesso";
     };
     // Quem pode suspender cada um: lido de uma vez, para a lista toda.
-    const porCargo = suspende ? await tx.select().from(cargoPermissao) : [];
+    const porCargo = await tx.select().from(cargoPermissao);
+    const masters = new Set(
+      atribuicoes.filter((a) => a.master).map((a) => a.id),
+    );
+    const permissoesDe = (cargoId: string) =>
+      masters.has(cargoId)
+        ? TODAS_AS_PERMISSOES
+        : porCargo
+            .filter((p) => p.cargoId === cargoId)
+            .map((p) => p.permissao)
+            .filter(ehPermissao);
     const avulsas = suspende ? await tx.select().from(permissaoAvulsa) : [];
-    const souMaster = suspende && (await temMaster(tx, ator.membroId));
+    const souMaster = await temMaster(tx, ator.membroId);
     const alcanco = (membroId: string) =>
       estaAcima(
         ator,
@@ -195,6 +279,28 @@ export async function listarEquipe(ator: Ator): Promise<Pessoa[]> {
           })),
         avulsas.filter((a) => a.membroId === membroId).map((a) => a.permissao),
       );
+    const nomeDoLugar = await nomesDosLugares(tx);
+    /** Os cargos que vão para a tela: o que não se vê não sai daqui. */
+    const paraMostrar = (
+      donoSouEu: boolean,
+      lista: { id: string; nome: string; master: boolean; lugar: Lugar }[],
+    ): CargoDaPessoa[] =>
+      lista
+        .filter((c) => todos || donoSouEu || vejoCargoEm(ator, c.lugar))
+        .map(({ id, nome, master, lugar }) => ({
+          id,
+          nome,
+          unidadeId: lugar.unidadeId,
+          edificacaoId: lugar.edificacaoId,
+          lugar: nomeDoLugar(lugar),
+          podeTirar:
+            (!master || souMaster) &&
+            pode(ator, "empresa.atribuir", lugarDo(lugar)) &&
+            permissoesDe(id).every((p) =>
+              podeConceder(ator, p, lugarDo(lugar)),
+            ),
+        }))
+        .sort((a, b) => Number(!!a.unidadeId) - Number(!!b.unidadeId));
     const podeMexer = new Set(
       membros
         .filter((m) => suspende && m.usuarioId !== ator.usuarioId)
@@ -209,9 +315,12 @@ export async function listarEquipe(ator: Ator): Promise<Pessoa[]> {
       acesso: m.acesso,
       email: contatos && m.acesso === "email" ? m.email : null,
       cpf: contatos && m.cpf ? mascararCpf(m.cpf) : null,
-      cargos: atribuicoes
-        .filter((a) => a.membroId === m.id)
-        .map(({ membroId: _, master: __, ...c }) => c),
+      cargos: paraMostrar(
+        m.usuarioId === ator.usuarioId,
+        atribuicoes
+          .filter((a) => a.membroId === m.id)
+          .map((a) => ({ ...a, lugar: a })),
+      ),
       situacao: situacaoDe(m),
       euMesmo: m.usuarioId === ator.usuarioId,
       podeSuspender: podeMexer.has(m.id) && m.situacao !== "suspenso",
@@ -221,7 +330,7 @@ export async function listarEquipe(ator: Ator): Promise<Pessoa[]> {
     // convidou e do cargo.
     const conferidos = new Map<string, boolean>();
     const aindaPode = async (c: (typeof convites)[number]) => {
-      const chave = `${c.criadoPor} ${c.cargoId}`;
+      const chave = `${c.criadoPor} ${c.cargoId} ${c.unidadeId} ${c.edificacaoId}`;
       const pronto = conferidos.get(chave);
       if (pronto !== undefined) return pronto;
       const resposta = await quemConvidouAindaPode(tx, c);
@@ -242,7 +351,9 @@ export async function listarEquipe(ator: Ator): Promise<Pessoa[]> {
         cpf: null,
         cargos:
           c.cargoId && nome
-            ? [{ id: c.cargoId, nome, unidadeId: null, edificacaoId: null }]
+            ? paraMostrar(false, [
+                { id: c.cargoId, nome, master: false, lugar: c },
+              ]).map((x) => ({ ...x, podeTirar: false }))
             : [],
         situacao: !vale
           ? "convite-vencido"
@@ -255,17 +366,11 @@ export async function listarEquipe(ator: Ator): Promise<Pessoa[]> {
       });
     }
 
-    // Quem só vê uma unidade ou edificação: quem tem cargo ali ou na empresa
-    // inteira, e a própria pessoa.
+    // Quem só alcança um lugar: quem tem algum cargo que vale ali, e a própria
+    // pessoa. Os cargos já vêm cortados.
     const visiveis = todos
       ? lista
-      : lista.filter(
-          (p) =>
-            p.euMesmo ||
-            p.cargos.some(
-              (c) => !c.unidadeId || pode(ator, "brigada.ver", lugarDo(c)),
-            ),
-        );
+      : lista.filter((p) => p.euMesmo || p.cargos.length > 0);
     return visiveis.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   });
 }
@@ -274,35 +379,80 @@ export type CargoParaDar = {
   id: string;
   nome: string;
   descricao: string | null;
+  /** Na empresa inteira. */
   posso: boolean;
   master: boolean;
   /** Quem tem este cargo pode mudar o cargo dos outros (empresa.atribuir). */
   daCargos: boolean;
 };
 
-/** Os cargos da empresa, marcando os que quem pergunta pode dar. */
-export async function listarCargosParaDar(ator: Ator): Promise<CargoParaDar[]> {
-  if (!VEEM_CONTATO.some((p) => pode(ator, p, {}))) {
+export type CargoComLugares = CargoParaDar & {
+  /** Onde a trava "ninguém dá o que não tem" deixa este cargo ser dado. */
+  ondePosso: {
+    empresa: boolean;
+    unidades: string[];
+    edificacoes: string[];
+  };
+  /** Permissões dele que só funcionam na empresa inteira. */
+  soNaEmpresa: Permissao[];
+  /** E as que não funcionam numa edificação só. */
+  naoEmEdificacao: Permissao[];
+};
+
+/** Os cargos da empresa, marcando onde quem pergunta pode dar cada um. */
+export async function listarCargosParaDar(
+  ator: Ator,
+): Promise<CargoComLugares[]> {
+  if (
+    !VEEM_CONTATO.some((p) => pode(ator, p, {})) &&
+    !pode(ator, "empresa.atribuir")
+  ) {
     throw new AcessoNegado("empresa.atribuir");
   }
+  const soOsMeus = soOsQuePossoDar(ator);
   return comContexto(contextoDe(ator), async (tx) => {
     const souMaster = await temMaster(tx, ator.membroId);
     const cargos = await tx
       .select()
       .from(cargo)
       .orderBy(cargo.criadoEm, cargo.nome);
-    const lista: CargoParaDar[] = [];
+    const lugares = await lugaresEmUso(tx);
+    const lista: CargoComLugares[] = [];
     for (const c of cargos) {
       const permissoes = await permissoesDoCargo(tx, c);
+      const da = (lugar: Lugar) =>
+        (!c.master || (souMaster && !lugar.unidadeId)) &&
+        // Quem só atribui num lugar, só oferece onde atribui.
+        (!soOsMeus || pode(ator, "empresa.atribuir", lugarDo(lugar))) &&
+        permissoes.every((p) => podeConceder(ator, p, lugarDo(lugar)));
+      const ondePosso = {
+        empresa: da(EMPRESA),
+        unidades: lugares
+          .filter((u) => da({ unidadeId: u.id, edificacaoId: null }))
+          .map((u) => u.id),
+        edificacoes: lugares.flatMap((u) =>
+          u.edificacoes
+            .filter((e) => da({ unidadeId: u.id, edificacaoId: e.id }))
+            .map((e) => e.id),
+        ),
+      };
+      const emAlgum =
+        ondePosso.empresa ||
+        ondePosso.unidades.length > 0 ||
+        ondePosso.edificacoes.length > 0;
+      if (soOsMeus && !emAlgum) continue;
       lista.push({
         id: c.id,
         nome: c.nome,
         descricao: c.descricao,
         master: c.master,
         daCargos: permissoes.includes("empresa.atribuir"),
-        posso:
-          (!c.master || souMaster) &&
-          permissoes.every((p) => podeConceder(ator, p, EMPRESA)),
+        posso: ondePosso.empresa,
+        ondePosso,
+        soNaEmpresa: permissoes.filter((p) => SO_NA_EMPRESA.includes(p)),
+        naoEmEdificacao: permissoes.filter((p) =>
+          NAO_EM_EDIFICACAO.includes(p),
+        ),
       });
     }
     return lista;
@@ -399,7 +549,11 @@ async function liberarCpf(
  */
 export async function criarAcessoPorCpf(
   ator: Ator,
-  dados: { nome: string; cpf: string; cargoId?: string | null },
+  dados: {
+    nome: string;
+    cpf: string;
+    cargoId?: string | null;
+  } & LugarPedido,
   ip: string,
 ): Promise<{ membroId: string; senha: string }> {
   exigir(ator, "brigada.cadastrar", {});
@@ -435,7 +589,8 @@ export async function criarAcessoPorCpf(
       ator,
       "brigada.cadastrar",
       async (tx, souMaster, ator) => {
-        await cargoQuePossoDar(tx, ator, souMaster, cargoId);
+        const onde = await resolverLugar(tx, ator, dados);
+        await cargoQuePossoDar(tx, ator, souMaster, cargoId, onde);
 
         const [existente] = await tx
           .select({ id: user.id })
@@ -489,9 +644,13 @@ export async function criarAcessoPorCpf(
             situacao: "convidado",
           })
           .returning({ id: membro.id });
-        await tx
-          .insert(atribuicaoCargo)
-          .values({ organizacaoId, membroId: novo.id, cargoId });
+        await tx.insert(atribuicaoCargo).values({
+          organizacaoId,
+          membroId: novo.id,
+          cargoId,
+          unidadeId: onde.unidadeId,
+          edificacaoId: onde.edificacaoId,
+        });
         await registrarAuditoria(tx, {
           organizacaoId,
           atorUsuarioId: ator.usuarioId,
@@ -500,6 +659,7 @@ export async function criarAcessoPorCpf(
           alvoId: novo.id,
           dados: {
             cargoId,
+            ...lugarNaAuditoria(onde),
             senhaProvisoria: "gerada",
             ...(cpfLiberado && { cpfLiberado }),
           },
@@ -652,90 +812,178 @@ export async function gerarNovaSenha(
   return { senha };
 }
 
+export type CargoNoLugar = { cargoId: string } & LugarPedido;
+export type MudancaDeCargos = { entram: CargoNoLugar[]; saem: CargoNoLugar[] };
+
+const JA_TEM = {
+  empresa: "A pessoa já tem este cargo na empresa inteira.",
+  unidade: "A pessoa já tem este cargo na unidade toda.",
+};
+
 /**
- * Troca o conjunto de cargos que valem na empresa inteira: os que entram são
- * atribuídos, os que saem são retirados. Cargo dado só em uma unidade ou
- * edificação não é tocado.
+ * Dá e tira cargos de uma pessoa, cada um no seu lugar, tudo ou nada. Recebe o
+ * que entra e o que sai, e não o conjunto final, para não desfazer o que outra
+ * pessoa mudou no meio.
+ *
+ * Uma lista de ids é o formato da tela antiga: o conjunto dos cargos da empresa
+ * inteira, sem tocar nos dados numa unidade ou edificação.
  */
 export async function definirCargos(
   ator: Ator,
   membroId: string,
-  cargoIds: string[],
+  mudanca: string[] | MudancaDeCargos,
   ip: string,
 ): Promise<void> {
-  exigir(ator, "empresa.atribuir", {});
-  lerId(membroId, "Pessoa não encontrada.");
-  const pedidos = [...new Set(cargoIds)];
+  if (
+    !pode(ator, "empresa.atribuir", Array.isArray(mudanca) ? {} : undefined)
+  ) {
+    throw new AcessoNegado("empresa.atribuir");
+  }
+  lerId(membroId, PESSOA_SUMIU);
   // A lista vem do navegador: nenhuma pessoa tem tantos cargos.
-  if (pedidos.length > 100) {
+  const tamanho = Array.isArray(mudanca)
+    ? mudanca.length
+    : mudanca.entram.length + mudanca.saem.length;
+  if (tamanho > 100) {
     throw new RegraDeNegocio("São cargos demais para uma pessoa.", "cargos");
   }
-  if (pedidos.length === 0) {
-    // Pessoa sem cargo não acessa nada.
-    throw new RegraDeNegocio(SEM_CARGO, "cargos");
+  // Pessoa sem cargo não acessa nada. A tela antiga não mexe no que é de uma
+  // unidade ou edificação, e segue recusando a lista vazia.
+  const semNenhum = new RegraDeNegocio(
+    Array.isArray(mudanca) ? SEM_CARGO : SEM_NENHUM_CARGO,
+    "cargos",
+  );
+  if (Array.isArray(mudanca) && mudanca.length === 0) throw semNenhum;
+  const itens = Array.isArray(mudanca)
+    ? mudanca.map((cargoId) => ({ cargoId }))
+    : [...mudanca.entram, ...mudanca.saem];
+  for (const { cargoId } of itens) {
+    lerId(cargoId, "Este cargo não existe mais.");
   }
-  for (const id of pedidos) lerId(id, "Este cargo não existe mais.");
   const { organizacaoId } = ator;
 
-  await naEquipe(ator, "empresa.atribuir", async (tx, souMaster, ator) => {
+  await naFila(ator, async (tx, ator) => {
+    const souMaster = await temMaster(tx, ator.membroId);
     const [alvo] = await tx
       .select({ id: membro.id })
       .from(membro)
       .where(eq(membro.id, membroId));
-    if (!alvo) throw new RegraDeNegocio("Pessoa não encontrada.");
-    const naEmpresa = and(
-      eq(atribuicaoCargo.membroId, membroId),
-      isNull(atribuicaoCargo.unidadeId),
-    );
-    const atuais = (
-      await tx
-        .select({ cargoId: atribuicaoCargo.cargoId })
+    if (!alvo) throw new RegraDeNegocio(PESSOA_SUMIU);
+    const daPessoa = () =>
+      tx
+        .select()
         .from(atribuicaoCargo)
-        .where(naEmpresa)
-    ).map((a) => a.cargoId);
-
-    const entram = pedidos.filter((id) => !atuais.includes(id));
-    const saem = [...new Set(atuais.filter((id) => !pedidos.includes(id)))];
-    for (const id of entram) {
-      await cargoQuePossoDar(tx, ator, souMaster, id);
-    }
-    for (const id of saem) {
-      const c = await cargoQuePossoDar(tx, ator, souMaster, id);
-      if (c.master) await exigirOutroMasterComEmail(tx, membroId);
+        .where(eq(atribuicaoCargo.membroId, membroId));
+    let atuais = await daPessoa();
+    // Quem não aparece na lista dessa pessoa também não mexe nela.
+    if (
+      membroId !== ator.membroId &&
+      !vejoTodaAEquipe(ator) &&
+      !atuais.some((a) => vejoCargoEm(ator, a))
+    ) {
+      throw new RegraDeNegocio(PESSOA_SUMIU);
     }
 
-    if (saem.length > 0) {
-      await tx
-        .delete(atribuicaoCargo)
-        .where(and(naEmpresa, inArray(atribuicaoCargo.cargoId, saem)));
+    let { entram, saem }: MudancaDeCargos = Array.isArray(mudanca)
+      ? { entram: [], saem: [] }
+      : mudanca;
+    if (Array.isArray(mudanca)) {
+      const naEmpresa = atuais
+        .filter((a) => !a.unidadeId)
+        .map((a) => a.cargoId);
+      entram = [...new Set(mudanca)]
+        .filter((id) => !naEmpresa.includes(id))
+        .map((cargoId) => ({ cargoId }));
+      saem = naEmpresa
+        .filter((id) => !mudanca.includes(id))
+        .map((cargoId) => ({ cargoId }));
     }
-    if (entram.length > 0) {
-      await tx
-        .insert(atribuicaoCargo)
-        .values(
-          entram.map((cargoId) => ({ organizacaoId, membroId, cargoId })),
-        );
-    }
-    const mudancas = [
-      ...entram.map((cargoId) => ({
-        cargoId,
-        acao: "cargo.atribuido" as const,
-      })),
-      ...saem.map((cargoId) => ({ cargoId, acao: "cargo.retirado" as const })),
-    ];
-    for (const { cargoId, acao } of mudancas) {
-      await registrarAuditoria(tx, {
+
+    /** O lugar lido do banco e as duas travas, para dar e para tirar. */
+    const conferido = async (item: CargoNoLugar, arquivado: boolean) => {
+      const onde = await resolverLugar(tx, ator, item, { arquivado });
+      exigir(ator, "empresa.atribuir", onde);
+      const c = await cargoQuePossoDar(tx, ator, souMaster, item.cargoId, onde);
+      const cargoId = item.cargoId.toLowerCase();
+      return { cargoId, master: c.master, onde };
+    };
+    const tirar = async (linhas: typeof atuais) => {
+      if (linhas.length === 0) return;
+      await tx.delete(atribuicaoCargo).where(
+        inArray(
+          atribuicaoCargo.id,
+          linhas.map((l) => l.id),
+        ),
+      );
+      for (const l of linhas) await registrar("cargo.retirado", l.cargoId, l);
+      atuais = atuais.filter((a) => !linhas.includes(a));
+    };
+    const registrar = (
+      acao: "cargo.atribuido" | "cargo.retirado",
+      cargoId: string,
+      onde: Lugar,
+    ) =>
+      registrarAuditoria(tx, {
         organizacaoId,
         atorUsuarioId: ator.usuarioId,
         acao,
         alvoTipo: "membro",
         alvoId: membroId,
-        dados: { cargoId },
+        dados: { cargoId, ...lugarNaAuditoria(onde) },
         ip,
       });
+
+    // Tudo conferido antes de gravar qualquer coisa.
+    const tirados: Awaited<ReturnType<typeof conferido>>[] = [];
+    for (const item of saem) tirados.push(await conferido(item, true));
+    const dados: typeof tirados = [];
+    for (const item of entram) dados.push(await conferido(item, false));
+    // O maior primeiro, para o menor do mesmo pedido ser recusado.
+    const porTamanho = ({ onde }: (typeof tirados)[number]) =>
+      onde.edificacaoId ? 2 : onde.unidadeId ? 1 : 0;
+    dados.sort((a, b) => porTamanho(a) - porTamanho(b));
+
+    // Primeiro o que sai: mover um cargo é tirar de um lugar e dar em outro.
+    for (const { cargoId, master, onde } of tirados) {
+      const linhas = atuais.filter(
+        (a) => a.cargoId === cargoId && mesmoLugar(a, onde),
+      );
+      // Outra pessoa já tirou: não há o que fazer.
+      if (linhas.length === 0) continue;
+      if (master) await exigirOutroMasterComEmail(tx, membroId);
+      await tirar(linhas);
     }
+    for (const { cargoId, onde } of dados) {
+      const doCargo = atuais.filter((a) => a.cargoId === cargoId);
+      if (doCargo.some((a) => mesmoLugar(a, onde))) continue;
+      const maior = doCargo.find((a) => contem(a, onde));
+      if (maior) {
+        throw new RegraDeNegocio(
+          maior.unidadeId ? JA_TEM.unidade : JA_TEM.empresa,
+          "cargos",
+        );
+      }
+      // Dado num lugar maior, os de dentro deixam de fazer sentido.
+      await tirar(doCargo.filter((a) => contem(onde, a)));
+      const [nova] = await tx
+        .insert(atribuicaoCargo)
+        .values({
+          organizacaoId,
+          membroId,
+          cargoId,
+          unidadeId: onde.unidadeId,
+          edificacaoId: onde.edificacaoId,
+        })
+        .returning();
+      atuais.push(nova);
+      await registrar("cargo.atribuido", cargoId, onde);
+    }
+    if (atuais.length === 0) throw semNenhum;
   });
 }
+
+const mesmoLugar = (a: Lugar, b: Lugar) =>
+  a.unidadeId === b.unidadeId && a.edificacaoId === b.edificacaoId;
 
 /** Quem vai ser suspenso ou reativado, já conferido. */
 async function alvoDaSuspensao(
@@ -896,7 +1144,7 @@ export type ResultadoDaLinha = {
  */
 export async function adicionarVarias(
   ator: Ator,
-  dados: { cargoId?: string | null; linhas: Linha[] },
+  dados: { cargoId?: string | null; linhas: Linha[] } & LugarPedido,
   ip: string,
 ): Promise<ResultadoDaLinha[]> {
   const porEmail = pode(ator, "empresa.convidar", {});
@@ -911,8 +1159,15 @@ export async function adicionarVarias(
   await naEquipe(
     ator,
     porCpf ? "brigada.cadastrar" : "empresa.convidar",
-    (tx, souMaster, atual) => cargoQuePossoDar(tx, atual, souMaster, cargoId),
+    async (tx, souMaster, atual) => {
+      const onde = await resolverLugar(tx, atual, dados);
+      await cargoQuePossoDar(tx, atual, souMaster, cargoId, onde);
+    },
   );
+  const lugar = {
+    unidadeId: dados.unidadeId,
+    edificacaoId: dados.edificacaoId,
+  };
 
   const vistas = new Set<string>();
   // Esgotada a cota de recusas, as outras linhas de CPF nem tentam.
@@ -939,12 +1194,12 @@ export async function adicionarVarias(
       const nome = typeof pessoa.nome === "string" ? pessoa.nome : "";
       try {
         if (email) {
-          await convidar(ator, { nome, email, cargoId }, ip);
+          await convidar(ator, { nome, email, cargoId, ...lugar }, ip);
           resultados.push({ linha, ok: true });
         } else {
           const criado = await criarAcessoPorCpf(
             ator,
-            { nome, cpf, cargoId },
+            { nome, cpf, cargoId, ...lugar },
             ip,
           );
           resultados.push({ linha, ok: true, senha: criado.senha });
