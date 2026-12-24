@@ -67,6 +67,11 @@ export type NoDaBrigada = Lugar & {
   pessoas: number;
   /** Os cargos dados aqui, com quantas pessoas cada um, pelo nome. */
   cargos: CargoNoLugar[];
+  /**
+   * Só quando a árvore veio cortada: a lista de cargos deste lugar parou no
+   * meio, ou nem foi lida. `pessoas` continua certo.
+   */
+  cargosIncompletos: boolean;
 };
 
 /**
@@ -94,6 +99,7 @@ export async function brigadaPorLugar(ator: Ator) {
         from ${atribuicaoCargo} ac
        where ${vejo}
        group by ac.unidade_id, ac.edificacao_id
+       order by ac.unidade_id nulls first, ac.edificacao_id nulls first
        limit ${LINHAS_DA_ARVORE + 1}`);
     const linhas = porCargo as (Lugar & CargoNoLugar)[];
     const lugares = porLugar as (Lugar & { pessoas: number })[];
@@ -136,6 +142,13 @@ export async function brigadaPorLugar(ator: Ator) {
       ).map((p) => [p.id, p]),
     );
 
+    // As duas leituras andam na mesma ordem de lugar. Cortada a de cargos, o
+    // lugar da primeira linha que ficou de fora e os seguintes têm a lista
+    // incompleta; os de antes vieram inteiros.
+    const parouEm =
+      linhas.length > LINHAS_DA_ARVORE
+        ? chaveDe(linhas[LINHAS_DA_ARVORE])
+        : null;
     const cargosDe = new Map<string, CargoNoLugar[]>();
     for (const { unidadeId, edificacaoId, ...c } of linhas.slice(
       0,
@@ -161,6 +174,10 @@ export async function brigadaPorLugar(ator: Ator) {
           arquivado: Boolean(p?.arquivado || u?.arquivado),
           pessoas,
           cargos: cargosDe.get(chaveDe({ unidadeId, edificacaoId })) ?? [],
+          cargosIncompletos:
+            parouEm !== null &&
+            (chaveDe({ unidadeId, edificacaoId }) === parouEm ||
+              !cargosDe.has(chaveDe({ unidadeId, edificacaoId }))),
         } satisfies NoDaBrigada;
       });
     // A empresa primeiro; cada unidade seguida dos prédios dela, pelo nome.

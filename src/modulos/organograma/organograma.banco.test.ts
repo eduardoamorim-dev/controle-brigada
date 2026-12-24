@@ -339,6 +339,42 @@ describe("as pessoas de um lugar", () => {
   });
 });
 
+describe("árvore cortada", () => {
+  it("diz que cortou e marca os lugares com a lista de cargos incompleta", async () => {
+    // O teto de verdade é 2.000 linhas; aqui ele desce para 3.
+    vi.resetModules();
+    vi.doMock("./regras", async (original) => ({
+      ...(await original<typeof import("./regras")>()),
+      LINHAS_DA_ARVORE: 3,
+    }));
+    const { brigadaPorLugar: comTetoBaixo } = await import("./consulta");
+    vi.doUnmock("./regras");
+    const r = await comTetoBaixo(e.ator);
+    expect(r.cortado).toBe(true);
+    // A leitura anda empresa, unidades, prédios: os 3 cargos da empresa cabem,
+    // e do quarto lugar em diante a lista não foi lida.
+    const marcas = r.nos.map((n) => [
+      n.nome ?? "Empresa",
+      n.cargos.length,
+      n.cargosIncompletos,
+    ]);
+    expect(marcas.filter(([, , incompleto]) => !incompleto)).toEqual([
+      ["Empresa", 3, false],
+    ]);
+    expect(marcas.filter(([, , incompleto]) => incompleto)).toHaveLength(
+      r.nos.length - 1,
+    );
+    expect(marcas.filter(([, cargos]) => cargos === 0).length).toBeGreaterThan(
+      0,
+    );
+    expect(r.nos.every((n) => n.pessoas > 0)).toBe(true);
+    // Sem corte, nenhum nó vem marcado.
+    const inteira = await brigadaPorLugar(e.ator);
+    expect(inteira.cortado).toBe(false);
+    expect(inteira.nos.some((n) => n.cargosIncompletos)).toBe(false);
+  });
+});
+
 describe("páginas e massa", () => {
   it("3.000 pessoas num prédio: lê uma página por vez", async () => {
     const g = await empresa();
