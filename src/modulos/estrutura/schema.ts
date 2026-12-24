@@ -42,6 +42,9 @@ export const local = pgTable(
   },
   (t) => [
     index("local_edificacao_idx").on(t.organizacaoId, t.edificacaoId),
+    // Quem desce a árvore procura pelo pai. Sem isto, com a estatística do
+    // Postgres velha, a contagem de uma empresa grande levava segundos.
+    index("local_pai_idx").on(t.paiId),
     unique("local_org_edificacao_id_uq").on(
       t.organizacaoId,
       t.edificacaoId,

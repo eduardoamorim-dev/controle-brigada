@@ -1,0 +1,1217 @@
+import "@/db/teste/ambiente";
+import { randomUUID } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { comContexto } from "@/db/cliente";
+import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
+import { criarContaConfirmada } from "@/db/teste/pessoa";
+import { requisicao } from "@/db/teste/requisicao";
+import { auditoria } from "@/modulos/auditoria/schema";
+import {
+  arvoreDaEdificacao,
+  estruturaDaEmpresa,
+} from "@/modulos/estrutura/consulta";
+import {
+  arquivarEdificacao,
+  criarEdificacao,
+} from "@/modulos/estrutura/edificacoes";
+import { arquivarLocal, criarLocais } from "@/modulos/estrutura/locais";
+import { local } from "@/modulos/estrutura/schema";
+import { arquivarUnidade, criarUnidade } from "@/modulos/estrutura/unidades";
+import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
+import { criarCargo } from "@/modulos/organizacoes/cargos";
+import type { Ator } from "@/modulos/organizacoes/pode";
+import type { RegraDeNegocio } from "@/modulos/organizacoes/regra";
+import {
+  atribuicaoCargo,
+  edificacao,
+  membro,
+  unidade,
+} from "@/modulos/organizacoes/schema";
+import {
+  carregarContextoDaEmpresa,
+  criarOrganizacao,
+} from "@/modulos/organizacoes/servico";
+import * as acoes from "./acoes";
+import {
+  adicionarEquipamentos,
+  editarEquipamento,
+  type NovosEquipamentos,
+} from "./cadastro";
+import {
+  edificacoesParaEquipamentos,
+  fichaDoEquipamento,
+  historicoDoEquipamento,
+  listarEquipamentos,
+  proximoCodigo,
+  resumoPorTipo,
+  temEquipamento,
+  ultimaEmpresa,
+} from "./consulta";
+import {
+  corrigirData,
+  enviarParaManutencao,
+  moverEquipamentos,
+  registrarServico,
+  retirarDeUso,
+  voltarAoUso,
+  voltarDaManutencao,
+} from "./operacoes";
+import { equipamento, equipamentoEvento, prazo } from "./schema";
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+vi.mock("next/headers", async () => {
+  const { nextHeaders } = await import("@/db/teste/requisicao");
+  return nextHeaders;
+});
+vi.mock("next/navigation", async () => {
+  const { nextNavigation } = await import("@/db/teste/requisicao");
+  return nextNavigation;
+});
+
+const SENHA = "uma-senha-bem-longa";
+const HOJE = "2026-12-23";
+const usuarios: string[] = [];
+/** Para chamar as ações como essa pessoa. */
+const cookies = new Map<string, string>();
+let ip = "";
+
+beforeEach(async () => {
+  await aguardarEnvios();
+  ip = ipAleatorio();
+  requisicao.ip = ip;
+  requisicao.cookie = "";
+});
+
+afterAll(async () => {
+  await aguardarEnvios();
+  await apagarUsuarios(usuarios);
+});
+
+async function atorDe(usuarioId: string) {
+  const contexto = await carregarContextoDaEmpresa(usuarioId);
+  if (!contexto) throw new Error("sem acesso");
+  return contexto.ator;
+}
+
+/** Empresa com uma edificação, um pavimento e uma sala dentro dele. */
+async function empresa() {
+  const dona = await criarContaConfirmada(emailAleatorio(), SENHA);
+  usuarios.push(dona.id);
+  await criarOrganizacao({
+    usuarioId: dona.id,
+    nomeDaEmpresa: "Equipamentos",
+    nomeDaUnidade: "Matriz",
+    ip,
+  });
+  const ator = await atorDe(dona.id);
+  const [matriz] = await estruturaDaEmpresa(ator);
+  const predio = await novoPredio(ator, matriz.id, "Sede");
+  return { ator, matriz: matriz.id, cookie: dona.cookie, ...predio };
+}
+
+async function novoPredio(ator: Ator, unidadeId: string, nome: string) {
+  const { id } = await criarEdificacao(
+    ator,
+    { unidadeId, nome, pavimentos: ["Térreo"] },
+    ip,
+  );
+  const locais = () =>
+    comContexto(ator, (tx) =>
+      tx.select().from(local).where(eq(local.edificacaoId, id)),
+    );
+  const [terreo] = await locais();
+  await criarLocais(
+    ator,
+    { edificacaoId: id, paiId: terreo.id, tipo: "setor", nomes: ["Cozinha"] },
+    ip,
+  );
+  const cozinha = (await locais()).find((l) => l.nome === "Cozinha");
+  if (!cozinha) throw new Error("sem cozinha");
+  return { predio: id, terreo: terreo.id, cozinha: cozinha.id };
+}
+
+/** Alguém com um cargo que vale só em uma edificação. */
+async function pessoaNoPredio(
+  dono: Ator,
+  permissoes: string[],
+  unidadeId: string,
+  edificacaoId: string,
+) {
+  const { id: cargoId } = await criarCargo(
+    dono,
+    { nome: `Cargo ${randomUUID().slice(0, 8)}`, descricao: "", permissoes },
+    ip,
+  );
+  const conta = await criarContaConfirmada(emailAleatorio(), SENHA);
+  usuarios.push(conta.id);
+  const { organizacaoId } = dono;
+  await comContexto(dono, async (tx) => {
+    const [m] = await tx
+      .insert(membro)
+      .values({ organizacaoId, usuarioId: conta.id })
+      .returning();
+    await tx.insert(atribuicaoCargo).values({
+      organizacaoId,
+      membroId: m.id,
+      cargoId,
+      unidadeId,
+      edificacaoId,
+    });
+  });
+  const ator = await atorDe(conta.id);
+  cookies.set(ator.usuarioId, conta.cookie);
+  return ator;
+}
+
+const extintores = (
+  localId: string,
+  muda: Partial<NovosEquipamentos> = {},
+): NovosEquipamentos => ({
+  chave: randomUUID(),
+  tipo: "extintor",
+  quantidade: 1,
+  codigo: "EXT-001",
+  localId,
+  atributos: { agente: "po_abc", carga: "6" },
+  ...muda,
+});
+
+const adicionar = (
+  ator: Ator,
+  localId: string,
+  muda: Partial<NovosEquipamentos> = {},
+) => adicionarEquipamentos(ator, extintores(localId, muda), ip, HOJE);
+
+const lista = (ator: Ator, filtros = {}) =>
+  listarEquipamentos(ator, "extintor", filtros, { hoje: HOJE });
+
+async function recusa(acao: () => Promise<unknown>) {
+  try {
+    await acao();
+  } catch (erro) {
+    return (erro as RegraDeNegocio).message;
+  }
+  throw new Error("deveria ter recusado");
+}
+
+const versaoDe = async (ator: Ator, id: string) =>
+  (await fichaDoEquipamento(ator, id, HOJE))?.versao ?? 0;
+
+describe("cadastro", () => {
+  it("cria vários com prazos, histórico e uma linha de auditoria", async () => {
+    const e = await empresa();
+    expect(await temEquipamento(e.ator)).toBe(false);
+    expect(await proximoCodigo(e.ator, "extintor")).toBe("EXT-001");
+
+    const { ids, codigos } = await adicionar(e.ator, e.cozinha, {
+      quantidade: 3,
+      codigo: "EXT-009",
+      referencia: "Na porta",
+      atributos: { agente: "co2", carga: "6" },
+      prazos: { recarga: { feitoEm: "2026-01-10", venceEm: "2027-01-10" } },
+      cada: [{}, { referencia: "Ao fundo", selo: "123" }],
+    });
+    expect(codigos).toEqual(["EXT-009", "EXT-010", "EXT-011"]);
+    expect(await temEquipamento(e.ator)).toBe(true);
+    expect(await proximoCodigo(e.ator, "extintor")).toBe("EXT-012");
+
+    const ficha = await fichaDoEquipamento(e.ator, ids[1], HOJE);
+    expect(ficha).toMatchObject({
+      codigo: "EXT-010",
+      referencia: "Ao fundo",
+      atributos: { agente: "co2", carga: 6, selo: "123" },
+      caminho: ["Térreo", "Cozinha"],
+      pior: "breve",
+    });
+    expect(ficha?.prazos.map((p) => [p.tipo, p.situacao])).toEqual([
+      ["inspecao_co2", "sem_data"],
+      ["recarga", "breve"],
+      ["teste_hidrostatico", "sem_data"],
+    ]);
+    const historico = await historicoDoEquipamento(e.ator, ids[1]);
+    expect(historico?.eventos.map((v) => v.acao)).toEqual(["cadastrado"]);
+    const registros = await comContexto(e.ator, (tx) =>
+      tx
+        .select()
+        .from(auditoria)
+        .where(eq(auditoria.acao, "equipamento.adicionado")),
+    );
+    expect(registros).toHaveLength(1);
+  });
+
+  it("o mesmo envio de novo não cria outra vez", async () => {
+    const e = await empresa();
+    const dados = extintores(e.terreo, { quantidade: 2 });
+    const um = await adicionarEquipamentos(e.ator, dados, ip, HOJE);
+    const dois = await adicionarEquipamentos(e.ator, dados, ip, HOJE);
+    expect(dois).toEqual(um);
+    expect((await lista(e.ator)).total).toBe(2);
+  });
+
+  it("código é único na empresa, sem olhar maiúscula e contando retirados", async () => {
+    const e = await empresa();
+    const { ids } = await adicionar(e.ator, e.terreo, { codigo: "EXT-002" });
+    await retirarDeUso(
+      e.ator,
+      ids[0],
+      { versao: 1, motivo: "condenado" },
+      ip,
+      HOJE,
+    );
+    expect(
+      await recusa(() =>
+        adicionar(e.ator, e.terreo, { quantidade: 3, codigo: "ext-001" }),
+      ),
+    ).toBe("O código EXT-002 já está em uso.");
+    // Nenhum dos três entrou.
+    expect((await lista(e.ator)).total).toBe(0);
+    // Em outra empresa o código está livre.
+    const outra = await empresa();
+    await adicionar(outra.ator, outra.terreo, { codigo: "EXT-002" });
+  });
+
+  it("dois cadastros ao mesmo tempo não ficam com o mesmo código", async () => {
+    const e = await empresa();
+    const r = await Promise.allSettled([
+      adicionar(e.ator, e.terreo),
+      adicionar(e.ator, e.terreo),
+    ]);
+    expect(r.map((x) => x.status).sort()).toEqual(["fulfilled", "rejected"]);
+  });
+
+  it("recusa o que não vale, dizendo o quê", async () => {
+    const e = await empresa();
+    const ruim = (muda: Partial<NovosEquipamentos>) =>
+      recusa(() => adicionar(e.ator, e.terreo, muda));
+    expect(await ruim({ quantidade: 51 })).toBe("Informe um número de 1 a 50.");
+    expect(await ruim({ quantidade: 100_000 })).toBe(
+      "Informe um número de 1 a 50.",
+    );
+    expect(await ruim({ codigo: " " })).toBe("Informe um código.");
+    expect(await ruim({ quantidade: 2, codigo: "PORTARIA" })).toMatch(
+      "terminar em número",
+    );
+    expect(await ruim({ localId: "" })).toBe("Escolha o local.");
+    expect(await ruim({ atributos: { carga: "6" } })).toBe("Escolha o agente.");
+    expect(await ruim({ prazos: { recarga: { feitoEm: "2026-12-24" } } })).toBe(
+      "Esta data ainda não chegou.",
+    );
+    await arquivarLocal(e.ator, e.cozinha, true, ip);
+    expect(await recusa(() => adicionar(e.ator, e.cozinha))).toBe(
+      "Este local foi arquivado. Escolha outro.",
+    );
+  });
+
+  it("a ação devolve o que foi digitado junto do erro", async () => {
+    const e = await empresa();
+    requisicao.cookie = e.cookie;
+    const f = new FormData();
+    for (const [k, v] of Object.entries({
+      chave: randomUUID(),
+      tipo: "extintor",
+      quantidade: "1",
+      codigo: "EXT-001",
+      localId: e.terreo,
+      "dado.agente": "po_abc",
+      "dado.carga": "6",
+    })) {
+      f.set(k, v);
+    }
+    expect(await acoes.adicionar({}, f)).toMatchObject({
+      aviso: "1 extintor adicionado.",
+    });
+    f.set("chave", randomUUID());
+    const de_novo = await acoes.adicionar({}, f);
+    expect(de_novo.campos?.codigo).toMatch("já está em uso");
+    expect(de_novo.valores?.codigo).toBe("EXT-001");
+  });
+});
+
+describe("os seis tipos pelo formulário", () => {
+  it("cadastra um de cada, com os campos do tipo", async () => {
+    const e = await empresa();
+    requisicao.cookie = e.cookie;
+    const enviar = (tipo: string, codigo: string, dados: object) => {
+      const f = new FormData();
+      const campos = {
+        chave: randomUUID(),
+        tipo,
+        codigo,
+        quantidade: "1",
+        localId: e.terreo,
+        ...Object.fromEntries(
+          Object.entries(dados).map(([k, v]) => [`dado.${k}`, v]),
+        ),
+      };
+      for (const [k, v] of Object.entries(campos)) f.set(k, v as string);
+      return acoes.adicionar({}, f);
+    };
+    const casos: [string, object, string[]][] = [
+      [
+        "extintor",
+        { agente: "agua", carga: "10" },
+        ["recarga", "teste_hidrostatico"],
+      ],
+      ["hidrante", { tipo: "parede", mangueiras: "2" }, ["ensaio_mangueira"]],
+      ["hidrante", { tipo: "recalque", mangueiras: "0" }, []],
+      ["iluminacao", { tipo: "bloco" }, ["bateria"]],
+      ["sinalizacao", { categoria: "alerta" }, []],
+      ["alarme", { tipo: "central" }, ["bateria"]],
+      ["alarme", { tipo: "fumaca" }, []],
+      ["rota", { tipo: "porta", antipanico: "tem" }, []],
+    ];
+    for (const [i, [tipo, dados, prazos]] of casos.entries()) {
+      const r = await enviar(tipo, `C-${i}`, dados);
+      expect(r.aviso, tipo).toMatch(/^1 .+ adicionado\.$/);
+      const ficha = await fichaDoEquipamento(e.ator, r.ids?.[0] ?? "", HOJE);
+      expect(ficha?.prazos.map((p) => p.tipo).sort(), tipo).toEqual(prazos);
+    }
+    const falta = await enviar("hidrante", "C-99", { mangueiras: "1" });
+    expect(falta.campos).toEqual({ "dado.tipo": "Escolha o tipo." });
+  });
+});
+
+describe("tetos", () => {
+  it("no máximo 100 por seleção e 20.000 na empresa", async () => {
+    const e = await empresa();
+    const muitos = Array.from({ length: 101 }, () => randomUUID());
+    expect(
+      await recusa(() =>
+        registrarServico(
+          e.ator,
+          {
+            chave: randomUUID(),
+            ids: muitos,
+            feitoEm: "2026-12-01",
+            servicos: [{ prazo: "recarga", venceEm: "2027-12-01" }],
+          },
+          ip,
+          HOJE,
+        ),
+      ),
+    ).toMatch("no máximo 100");
+    expect(
+      await recusa(() =>
+        moverEquipamentos(
+          e.ator,
+          {
+            chave: randomUUID(),
+            itens: muitos.map((id) => ({ id, versao: 1 })),
+            localId: e.terreo,
+          },
+          ip,
+        ),
+      ),
+    ).toMatch("no máximo 100");
+
+    const org = e.ator.organizacaoId;
+    await comContexto(e.ator, (tx) =>
+      tx.execute(sql`insert into equipamento
+        (organizacao_id, edificacao_id, local_id, tipo, codigo, codigo_chave, codigo_ordem, atributos, qr)
+        select ${org}, ${e.predio}, ${e.terreo}, 'rota', 'T-' || n, 'T-' || n, 'T-' || n, '{}', ${org} || n
+          from generate_series(1, 19999) n`),
+    );
+    expect(
+      await recusa(() => adicionar(e.ator, e.terreo, { quantidade: 2 })),
+    ).toMatch("até 20.000");
+    await adicionar(e.ator, e.terreo);
+  }, 60_000);
+});
+
+describe("serviço, correção e edição", () => {
+  it("registra, guarda o anterior, recusa data mais antiga e corrige", async () => {
+    const e = await empresa();
+    const { ids } = await adicionar(e.ator, e.terreo, { quantidade: 2 });
+    await enviarParaManutencao(e.ator, ids[0], { versao: 1 }, ip, HOJE);
+    await registrarServico(
+      e.ator,
+      {
+        chave: randomUUID(),
+        ids,
+        feitoEm: "2026-12-01",
+        servicos: [
+          { prazo: "recarga", venceEm: "2027-12-01" },
+          // Não há CO₂ aqui: a inspeção não vale para nenhum.
+          { prazo: "inspecao_co2", venceEm: "2027-06-01" },
+        ],
+        empresa: "Fogo Zero",
+        voltouAoUso: true,
+      },
+      ip,
+      HOJE,
+    );
+    const ficha = await fichaDoEquipamento(e.ator, ids[0], HOJE);
+    expect(ficha?.situacao).toBe("em_uso");
+    expect(ficha?.prazos.map((p) => p.tipo)).toEqual([
+      "recarga",
+      "teste_hidrostatico",
+    ]);
+    expect(await ultimaEmpresa(e.ator)).toBe("Fogo Zero");
+
+    const antigo = {
+      chave: randomUUID(),
+      ids: [ids[0]],
+      feitoEm: "2026-11-01",
+      servicos: [{ prazo: "recarga", venceEm: "2027-11-01" }],
+    };
+    expect(
+      await recusa(() => registrarServico(e.ator, antigo, ip, HOJE)),
+    ).toMatch("Corrigir data");
+
+    await corrigirData(
+      e.ator,
+      ids[0],
+      {
+        prazo: "recarga",
+        feitoEm: "2026-11-01",
+        venceEm: "2027-11-01",
+        versao: await versaoDe(e.ator, ids[0]),
+      },
+      ip,
+      HOJE,
+    );
+    const historico = await historicoDoEquipamento(e.ator, ids[0]);
+    expect(historico?.eventos[0]).toMatchObject({
+      acao: "data_corrigida",
+      dados: {
+        antes: { feitoEm: "2026-12-01", venceEm: "2027-12-01" },
+        depois: { feitoEm: "2026-11-01", venceEm: "2027-11-01" },
+      },
+    });
+  });
+
+  it("virar CO₂ cria a inspeção; deixar de ser a esconde sem apagar", async () => {
+    const e = await empresa();
+    const { ids } = await adicionar(e.ator, e.terreo);
+    const editar = async (agente: string) =>
+      editarEquipamento(
+        e.ator,
+        ids[0],
+        {
+          versao: await versaoDe(e.ator, ids[0]),
+          codigo: "EXT-001",
+          atributos: { agente, carga: "6" },
+        },
+        ip,
+      );
+    const tipos = async () =>
+      (await fichaDoEquipamento(e.ator, ids[0], HOJE))?.prazos.map(
+        (p) => p.tipo,
+      );
+    await editar("co2");
+    expect(await tipos()).toContain("inspecao_co2");
+    await editar("agua");
+    expect(await tipos()).not.toContain("inspecao_co2");
+    const guardados = await comContexto(e.ator, (tx) =>
+      tx.select().from(prazo).where(eq(prazo.equipamentoId, ids[0])),
+    );
+    expect(guardados).toHaveLength(3);
+  });
+
+  it("não grava por cima do que outra pessoa mudou", async () => {
+    const e = await empresa();
+    const { ids } = await adicionar(e.ator, e.terreo);
+    const dados = {
+      versao: 1,
+      codigo: "EXT-001",
+      atributos: { agente: "po_abc", carga: "4" },
+    };
+    await editarEquipamento(e.ator, ids[0], dados, ip);
+    expect(
+      await recusa(() => editarEquipamento(e.ator, ids[0], dados, ip)),
+    ).toMatch("mudou enquanto");
+    expect(
+      await recusa(() =>
+        moverEquipamentos(
+          e.ator,
+          {
+            chave: randomUUID(),
+            itens: [{ id: ids[0], versao: 1 }],
+            localId: e.cozinha,
+          },
+          ip,
+        ),
+      ),
+    ).toMatch("mudou enquanto");
+  });
+});
+
+describe("lista", () => {
+  it("o mais urgente primeiro, e cada contagem é o número de linhas", async () => {
+    const e = await empresa();
+    const com = (codigo: string, venceEm: string | null) =>
+      adicionar(e.ator, e.cozinha, {
+        codigo,
+        prazos: {
+          recarga: { venceEm },
+          teste_hidrostatico: { venceEm: venceEm && "2029-01-01" },
+        },
+      });
+    await com("EXT-10", "2028-01-01");
+    await com("EXT-9", "2028-01-01");
+    await com("EXT-3", null);
+    await com("EXT-4", "2027-01-05");
+    await com("EXT-5", "2026-01-05");
+    const { itens, contagens, total } = await lista(e.ator);
+    expect(itens.map((i) => i.codigo)).toEqual([
+      "EXT-5",
+      "EXT-4",
+      "EXT-3",
+      "EXT-9",
+      "EXT-10",
+    ]);
+    expect(total).toBe(5);
+    expect(contagens).toEqual({ vencido: 1, breve: 1, sem_data: 1 });
+    for (const prazoFiltrado of ["vencido", "breve", "sem_data"] as const) {
+      const r = await lista(e.ator, { prazo: prazoFiltrado });
+      expect(r.total).toBe(contagens[prazoFiltrado]);
+      expect(r.itens).toHaveLength(r.total);
+    }
+    expect((await lista(e.ator, { prazo: "em_dia" })).total).toBe(2);
+    expect((await lista(e.ator, { busca: "ext-1" })).total).toBe(1);
+    expect((await lista(e.ator, { busca: "%" })).total).toBe(0);
+    expect((await lista(e.ator, { localId: e.terreo })).total).toBe(5);
+    expect((await lista(e.ator, { situacao: "retirado" })).total).toBe(0);
+    const [extintor] = await resumoPorTipo(e.ator, {}, HOJE);
+    expect(extintor).toMatchObject({ tipo: "extintor", emUso: 5, vencido: 1 });
+  });
+});
+
+describe("alcance e isolamento", () => {
+  it("quem cuida de um prédio não vê nem mexe no outro", async () => {
+    const e = await empresa();
+    const anexo = await novoPredio(e.ator, e.matriz, "Anexo");
+    const meu = await adicionar(e.ator, e.terreo);
+    const dele = await adicionar(e.ator, anexo.terreo, { codigo: "EXT-002" });
+    const zelador = await pessoaNoPredio(
+      e.ator,
+      ["equipamentos.ver", "equipamentos.editar"],
+      e.matriz,
+      e.predio,
+    );
+    expect((await lista(zelador)).itens.map((i) => i.id)).toEqual(meu.ids);
+    expect(await fichaDoEquipamento(zelador, dele.ids[0], HOJE)).toBeNull();
+    expect(await historicoDoEquipamento(zelador, dele.ids[0])).toBeNull();
+    expect(
+      (await edificacoesParaEquipamentos(zelador)).map((p) => p.id),
+    ).toEqual([e.predio]);
+    // Um fora do alcance recusa o lote todo.
+    const servico = {
+      chave: randomUUID(),
+      ids: [meu.ids[0], dele.ids[0]],
+      feitoEm: "2026-12-01",
+      servicos: [{ prazo: "recarga", venceEm: "2027-12-01" }],
+    };
+    expect(
+      await recusa(() => registrarServico(zelador, servico, ip, HOJE)),
+    ).toMatch("não está mais disponível");
+    expect((await fichaDoEquipamento(e.ator, meu.ids[0], HOJE))?.versao).toBe(
+      1,
+    );
+    // Nem cadastra nem manda para lá.
+    await recusa(() => adicionar(zelador, anexo.terreo, { codigo: "EXT-003" }));
+    await recusa(() =>
+      moverEquipamentos(
+        zelador,
+        {
+          chave: randomUUID(),
+          itens: [{ id: meu.ids[0], versao: 1 }],
+          localId: anexo.terreo,
+        },
+        ip,
+      ),
+    );
+    // Retirar pede a permissão de retirar.
+    await recusa(() =>
+      retirarDeUso(zelador, meu.ids[0], { versao: 1, motivo: "engano" }, ip),
+    );
+  });
+
+  it("uma empresa não alcança nada da outra", async () => {
+    const a = await empresa();
+    const b = await empresa();
+    const { ids } = await adicionar(a.ator, a.terreo);
+    expect((await lista(b.ator)).total).toBe(0);
+    expect(await temEquipamento(b.ator)).toBe(false);
+    expect(await fichaDoEquipamento(b.ator, ids[0], HOJE)).toBeNull();
+    await recusa(() => adicionar(b.ator, a.terreo));
+    await recusa(() => enviarParaManutencao(b.ator, ids[0], { versao: 1 }, ip));
+    for (const tabela of [equipamento, prazo, equipamentoEvento]) {
+      const vistas = await comContexto(b.ator, (tx) =>
+        tx.select().from(tabela),
+      );
+      expect(vistas).toHaveLength(0);
+      // Apagar é proibido no banco.
+      await expect(
+        comContexto(a.ator, (tx) => tx.delete(tabela)),
+      ).rejects.toThrow();
+    }
+    // O banco não deixa apontar para o local de outra empresa.
+    await expect(
+      comContexto(a.ator, (tx) =>
+        tx
+          .update(equipamento)
+          .set({ localId: b.terreo, edificacaoId: b.predio })
+          .where(eq(equipamento.id, ids[0])),
+      ),
+    ).rejects.toThrow();
+  });
+});
+
+describe("mover, manutenção, retirada e arquivamento", () => {
+  it("move, volta da manutenção, retira e volta ao uso", async () => {
+    const e = await empresa();
+    const { ids } = await adicionar(e.ator, e.terreo, { referencia: "Porta" });
+    const id = ids[0];
+    const itens = async () => [{ id, versao: await versaoDe(e.ator, id) }];
+    expect(
+      await recusa(async () =>
+        moverEquipamentos(
+          e.ator,
+          { chave: randomUUID(), itens: await itens(), localId: e.terreo },
+          ip,
+        ),
+      ),
+    ).toBe("Ele já está neste local.");
+    await moverEquipamentos(
+      e.ator,
+      { chave: randomUUID(), itens: await itens(), localId: e.cozinha },
+      ip,
+    );
+    expect((await fichaDoEquipamento(e.ator, id, HOJE))?.referencia).toBeNull();
+    await enviarParaManutencao(
+      e.ator,
+      id,
+      { versao: await versaoDe(e.ator, id) },
+      ip,
+      HOJE,
+    );
+    await voltarDaManutencao(
+      e.ator,
+      id,
+      { versao: await versaoDe(e.ator, id) },
+      ip,
+    );
+    const retirar = async (motivo: string) =>
+      retirarDeUso(
+        e.ator,
+        id,
+        { versao: await versaoDe(e.ator, id), motivo },
+        ip,
+        HOJE,
+      );
+    expect(await recusa(() => retirar("outro"))).toBe("Conte o motivo.");
+    expect(await recusa(() => retirar(""))).toBe("Escolha o motivo.");
+    await retirar("vendido");
+    expect((await lista(e.ator)).total).toBe(0);
+    expect((await lista(e.ator, { situacao: "retirado" })).total).toBe(1);
+    await arquivarLocal(e.ator, e.cozinha, true, ip);
+    expect(
+      await recusa(async () =>
+        voltarAoUso(e.ator, id, { versao: await versaoDe(e.ator, id) }, ip),
+      ),
+    ).toMatch("arquivado");
+    await voltarAoUso(
+      e.ator,
+      id,
+      { versao: await versaoDe(e.ator, id), localId: e.terreo },
+      ip,
+    );
+    expect((await lista(e.ator)).total).toBe(1);
+  });
+
+  it("não arquiva local, edificação nem unidade com equipamento em uso", async () => {
+    const e = await empresa();
+    // Outra unidade, para a Matriz poder ser arquivada.
+    await criarUnidade(e.ator, "Filial", ip);
+    const { ids } = await adicionar(e.ator, e.cozinha);
+    const tentativas = [
+      () => arquivarLocal(e.ator, e.terreo, true, ip),
+      () => arquivarEdificacao(e.ator, e.predio, true, ip),
+      () => arquivarUnidade(e.ator, e.matriz, true, ip),
+    ];
+    for (const t of tentativas) {
+      expect(await recusa(t)).toMatch("em uso. Mova ou retire");
+    }
+    await retirarDeUso(e.ator, ids[0], { versao: 1, motivo: "engano" }, ip);
+    await arquivarLocal(e.ator, e.terreo, true, ip);
+    await arquivarEdificacao(e.ator, e.predio, true, ip);
+    const restou = await comContexto(e.ator, (tx) =>
+      tx
+        .select({ arquivado: edificacao.arquivadoEm })
+        .from(edificacao)
+        .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
+        .where(eq(edificacao.id, e.predio)),
+    );
+    expect(restou[0].arquivado).not.toBeNull();
+  });
+});
+
+describe("o que a revisão pediu", () => {
+  const cozinhaPara = (localId: string, ids: string[], versao: number) => ({
+    chave: randomUUID(),
+    itens: ids.map((id) => ({ id, versao })),
+    localId,
+  });
+
+  it("o histórico de mover diz o prédio e a unidade, e repetir não duplica", async () => {
+    const e = await empresa();
+    const anexo = await novoPredio(e.ator, e.matriz, "Anexo");
+    const { ids } = await adicionar(e.ator, e.terreo);
+    const envio = cozinhaPara(anexo.terreo, ids, 1);
+    const um = await moverEquipamentos(e.ator, envio, ip);
+    expect(um.onde).toBe("Térreo, Anexo");
+    expect(await moverEquipamentos(e.ator, envio, ip)).toMatchObject({
+      codigos: um.codigos,
+    });
+    const historico = await historicoDoEquipamento(e.ator, ids[0]);
+    expect(historico?.eventos.map((v) => v.acao)).toEqual([
+      "movido",
+      "cadastrado",
+    ]);
+    expect(historico?.eventos[0].dados).toEqual({
+      de: { unidade: "Matriz", edificacao: "Sede", caminho: ["Térreo"] },
+      para: { unidade: "Matriz", edificacao: "Anexo", caminho: ["Térreo"] },
+    });
+  });
+
+  it("repetir o registro de serviço não duplica o histórico", async () => {
+    const e = await empresa();
+    const { ids } = await adicionar(e.ator, e.terreo);
+    const envio = {
+      chave: randomUUID(),
+      ids,
+      feitoEm: "2026-12-01",
+      servicos: [{ prazo: "recarga", venceEm: "2027-12-01" }],
+    };
+    await registrarServico(e.ator, envio, ip, HOJE);
+    await registrarServico(e.ator, envio, ip, HOJE);
+    const historico = await historicoDoEquipamento(e.ator, ids[0]);
+    expect(historico?.eventos).toHaveLength(2);
+  });
+
+  it("voltar ao uso em outro prédio limpa a referência e registra", async () => {
+    const e = await empresa();
+    const anexo = await novoPredio(e.ator, e.matriz, "Anexo");
+    const { ids } = await adicionar(e.ator, e.terreo, { referencia: "Porta" });
+    await retirarDeUso(
+      e.ator,
+      ids[0],
+      { versao: 1, motivo: "engano" },
+      ip,
+      HOJE,
+    );
+    await arquivarLocal(e.ator, e.terreo, true, ip);
+    await voltarAoUso(
+      e.ator,
+      ids[0],
+      { versao: 2, localId: anexo.cozinha },
+      ip,
+    );
+    const ficha = await fichaDoEquipamento(e.ator, ids[0], HOJE);
+    expect(ficha).toMatchObject({ referencia: null, localId: anexo.cozinha });
+    const historico = await historicoDoEquipamento(e.ator, ids[0]);
+    expect(historico?.eventos[0].dados).toMatchObject({
+      de: { edificacao: "Sede" },
+      para: { edificacao: "Anexo", caminho: ["Térreo", "Cozinha"] },
+    });
+  });
+
+  it("retirado não conta prazo, nem na linha", async () => {
+    const e = await empresa();
+    const { ids } = await adicionar(e.ator, e.terreo, {
+      prazos: { recarga: { venceEm: "2026-01-01" } },
+    });
+    await retirarDeUso(
+      e.ator,
+      ids[0],
+      { versao: 1, motivo: "engano" },
+      ip,
+      HOJE,
+    );
+    const r = await lista(e.ator, { situacao: "retirado" });
+    expect(r.contagens).toEqual({ vencido: 0, breve: 0, sem_data: 0 });
+    expect(r.itens[0].pior).toBeNull();
+    expect(r.itens[0].prazos[0]).toMatchObject({
+      venceEm: "2026-01-01",
+      situacao: null,
+      dias: null,
+    });
+    expect(
+      (await lista(e.ator, { situacao: "retirado", prazo: "vencido" })).total,
+    ).toBe(0);
+  });
+
+  it("vencimento sozinho não passa de 5 anos a contar de hoje", async () => {
+    const e = await empresa();
+    const com = (venceEm: string) =>
+      adicionar(e.ator, e.terreo, {
+        prazos: { teste_hidrostatico: { venceEm } },
+      });
+    expect(await recusa(() => com("2099-01-01"))).toMatch("5 anos");
+    expect(await recusa(() => com("2031-12-24"))).toMatch("5 anos");
+    await com("2031-12-23");
+  });
+
+  it("a edição guarda o antes e o depois, e salvar igual não grava", async () => {
+    const e = await empresa();
+    const { ids } = await adicionar(e.ator, e.terreo);
+    const dados = {
+      versao: 1,
+      codigo: "EXT-001",
+      referencia: "Ao lado da porta",
+      atributos: { agente: "po_abc", carga: "4" },
+    };
+    await editarEquipamento(e.ator, ids[0], dados, ip);
+    await editarEquipamento(e.ator, ids[0], { ...dados, versao: 2 }, ip);
+    expect(await versaoDe(e.ator, ids[0])).toBe(2);
+    const historico = await historicoDoEquipamento(e.ator, ids[0]);
+    expect(historico?.eventos).toHaveLength(2);
+    expect(historico?.eventos[0].dados).toEqual({
+      mudancas: {
+        referencia: { mudou: true },
+        "dado.carga": { antes: 6, depois: 4 },
+      },
+    });
+  });
+
+  it("o erro em um dos vários diz qual, e a faixa longa tem recado próprio", async () => {
+    const e = await empresa();
+    expect(
+      await recusa(() =>
+        adicionar(e.ator, e.terreo, {
+          quantidade: 3,
+          cada: [{}, {}, { selo: "x".repeat(41) }],
+        }),
+      ),
+    ).toMatch("EXT-003: ");
+    expect(
+      await recusa(() =>
+        adicionar(e.ator, e.terreo, {
+          quantidade: 2,
+          codigo: `${"A".repeat(29)}9`,
+        }),
+      ),
+    ).toMatch("30 letras");
+  });
+
+  it("só editar, em um prédio: cadastra, vê e escolhe local só nele", async () => {
+    const e = await empresa();
+    const anexo = await novoPredio(e.ator, e.matriz, "Anexo");
+    await adicionar(e.ator, anexo.terreo, { codigo: "EXT-900" });
+    const zelador = await pessoaNoPredio(
+      e.ator,
+      ["equipamentos.editar"],
+      e.matriz,
+      e.predio,
+    );
+    const { ids } = await adicionar(zelador, e.cozinha);
+    expect((await lista(zelador)).itens).toMatchObject([
+      { id: ids[0], podeEditar: true, podeRetirar: false },
+    ]);
+    expect(await temEquipamento(zelador)).toBe(true);
+    for (const para of ["ver", "editar"] as const) {
+      expect(
+        (await edificacoesParaEquipamentos(zelador, para)).map((p) => p.id),
+      ).toEqual([e.predio]);
+    }
+    expect(await edificacoesParaEquipamentos(zelador, "excluir")).toEqual([]);
+    expect(await arvoreDaEdificacao(zelador, e.predio)).not.toBeNull();
+    // Sem brigada.ver, o histórico não diz quem fez.
+    const historico = await historicoDoEquipamento(zelador, ids[0]);
+    expect(historico?.eventos[0].por).toBeNull();
+    const doDono = await historicoDoEquipamento(e.ator, ids[0]);
+    expect(doDono?.eventos[0].por).not.toBeNull();
+  });
+
+  it("no lote misto, a inspeção vai só para o CO₂", async () => {
+    const e = await empresa();
+    const po = await adicionar(e.ator, e.terreo);
+    const co2 = await adicionar(e.ator, e.terreo, {
+      codigo: "EXT-002",
+      atributos: { agente: "co2", carga: "6" },
+    });
+    const ids = [po.ids[0], co2.ids[0]];
+    await registrarServico(
+      e.ator,
+      {
+        chave: randomUUID(),
+        ids,
+        feitoEm: "2026-12-01",
+        servicos: [
+          { prazo: "recarga", venceEm: "2027-12-01" },
+          { prazo: "inspecao_co2", venceEm: "2027-06-01" },
+        ],
+      },
+      ip,
+      HOJE,
+    );
+    const inspecao = async (id: string) =>
+      (await fichaDoEquipamento(e.ator, id, HOJE))?.prazos.find(
+        (p) => p.tipo === "inspecao_co2",
+      )?.venceEm;
+    expect(await inspecao(ids[0])).toBeUndefined();
+    expect(await inspecao(ids[1])).toBe("2027-06-01");
+  });
+
+  it("segunda página da lista e do histórico, filtro por unidade e prédio", async () => {
+    const e = await empresa();
+    const { id: filial } = await criarUnidade(e.ator, "Filial", ip);
+    const longe = await novoPredio(e.ator, filial, "Galpão");
+    const { ids } = await adicionar(e.ator, e.terreo, { quantidade: 50 });
+    await adicionar(e.ator, longe.terreo, { codigo: "EXT-051" });
+    const segunda = await listarEquipamentos(
+      e.ator,
+      "extintor",
+      {},
+      { pagina: 1, hoje: HOJE },
+    );
+    expect(segunda).toMatchObject({ total: 51, temMais: false });
+    expect(segunda.itens.map((i) => i.codigo)).toEqual(["EXT-051"]);
+    expect((await lista(e.ator, { unidadeId: filial })).total).toBe(1);
+    expect((await lista(e.ator, { edificacaoId: e.predio })).total).toBe(50);
+
+    for (let versao = 1; versao <= 20; versao++) {
+      await corrigirData(
+        e.ator,
+        ids[0],
+        { prazo: "recarga", venceEm: "2027-01-01", versao },
+        ip,
+        HOJE,
+      );
+    }
+    const um = await historicoDoEquipamento(e.ator, ids[0]);
+    const dois = await historicoDoEquipamento(e.ator, ids[0], { pagina: 1 });
+    expect(um).toMatchObject({ temMais: true });
+    expect(dois?.eventos.map((v) => v.acao)).toEqual(["cadastrado"]);
+  }, 60_000);
+
+  it("as leituras pedidas pela tela respeitam o alcance", async () => {
+    const e = await empresa();
+    const anexo = await novoPredio(e.ator, e.matriz, "Anexo");
+    const { ids } = await adicionar(e.ator, e.terreo, { referencia: "Porta" });
+    const zelador = await pessoaNoPredio(
+      e.ator,
+      ["equipamentos.editar"],
+      e.matriz,
+      e.predio,
+    );
+    requisicao.cookie = cookies.get(zelador.usuarioId) ?? "";
+    const arvore = await acoes.locaisDaEdificacao(e.predio);
+    expect(arvore?.map((l) => l.nome)).toEqual(["Térreo"]);
+    expect(await acoes.locaisDaEdificacao(anexo.predio, "ver")).toBeNull();
+    expect(await acoes.locaisDaEdificacao(e.predio, "excluir")).toBeNull();
+    const achados = await acoes.listarMaisEquipamentos("extintor", {
+      busca: "port",
+    });
+    expect(achados?.itens.map((i) => i.id)).toEqual(ids);
+    const nada = await acoes.listarMaisEquipamentos(
+      "extintor",
+      { busca: "zzz" },
+      Number.POSITIVE_INFINITY,
+    );
+    expect(nada).toMatchObject({ total: 0, itens: [] });
+    expect((await acoes.maisHistorico(ids[0], 1e300))?.eventos).toEqual([]);
+    expect(await acoes.listarMaisEquipamentos("outro", {})).toBeNull();
+
+    const outra = await empresa();
+    requisicao.cookie = outra.cookie;
+    expect(await acoes.maisHistorico(ids[0])).toBeNull();
+    const vazia = await acoes.listarMaisEquipamentos("extintor", {});
+    expect(vazia?.total).toBe(0);
+  });
+
+  it("com o local antigo aberto, volta para ele", async () => {
+    const e = await empresa();
+    const { ids } = await adicionar(e.ator, e.terreo, { referencia: "Porta" });
+    await retirarDeUso(
+      e.ator,
+      ids[0],
+      { versao: 1, motivo: "outro", observacao: "CPF 529.982.247-25" },
+      ip,
+      HOJE,
+    );
+    const volta = await voltarAoUso(
+      e.ator,
+      ids[0],
+      { versao: 2, localId: e.cozinha },
+      ip,
+    );
+    expect(volta.onde).toBe("Térreo, Sede, Matriz");
+    expect(await fichaDoEquipamento(e.ator, ids[0], HOJE)).toMatchObject({
+      localId: e.terreo,
+      referencia: "Porta",
+    });
+    // O que foi escrito à mão não ficou no que não se apaga.
+    const gravado = await comContexto(e.ator, async (tx) => [
+      await tx.select().from(auditoria),
+      await tx.select().from(equipamentoEvento),
+    ]);
+    expect(JSON.stringify(gravado)).not.toContain("529.982");
+  });
+
+  it("a chave de um pedido não vale para outro", async () => {
+    const e = await empresa();
+    const chave = randomUUID();
+    const { ids } = await adicionar(e.ator, e.terreo, { chave });
+    const itens = [{ id: ids[0], versao: 1 }];
+    const recado = "Recarregue a página e tente de novo.";
+    expect(
+      await recusa(() =>
+        moverEquipamentos(e.ator, { chave, itens, localId: e.cozinha }, ip),
+      ),
+    ).toBe(recado);
+    const mover = { chave: randomUUID(), itens, localId: e.cozinha };
+    await moverEquipamentos(e.ator, mover, ip);
+    // Outra pessoa.
+    const zelador = await pessoaNoPredio(
+      e.ator,
+      ["equipamentos.editar"],
+      e.matriz,
+      e.predio,
+    );
+    expect(await recusa(() => moverEquipamentos(zelador, mover, ip))).toBe(
+      recado,
+    );
+  });
+
+  it("a mesma chave com outros dados não finge que gravou", async () => {
+    const e = await empresa();
+    const anexo = await novoPredio(e.ator, e.matriz, "Anexo");
+    const recado = "O primeiro envio já foi gravado";
+
+    const cadastro = extintores(e.terreo);
+    await adicionarEquipamentos(e.ator, cadastro, ip, HOJE);
+    for (const outro of [
+      { observacao: "Outra" },
+      { atributos: { agente: "co2", carga: "6" } },
+      { codigo: "EXT-050" },
+      { localId: e.cozinha },
+    ]) {
+      expect(
+        await recusa(() =>
+          adicionarEquipamentos(e.ator, { ...cadastro, ...outro }, ip, HOJE),
+        ),
+      ).toMatch(recado);
+    }
+    const [{ id }] = (await lista(e.ator)).itens;
+
+    const servico = {
+      chave: randomUUID(),
+      ids: [id],
+      feitoEm: "2026-12-01",
+      servicos: [{ prazo: "recarga", venceEm: "2027-12-01" }],
+    };
+    await registrarServico(e.ator, servico, ip, HOJE);
+    expect(
+      await recusa(() =>
+        registrarServico(
+          e.ator,
+          { ...servico, feitoEm: "2026-12-02" },
+          ip,
+          HOJE,
+        ),
+      ),
+    ).toMatch(recado);
+
+    const mover = {
+      chave: randomUUID(),
+      itens: [{ id, versao: await versaoDe(e.ator, id) }],
+      localId: e.cozinha,
+    };
+    await moverEquipamentos(e.ator, mover, ip);
+    for (const outro of [{ localId: anexo.cozinha }, { referencia: "Nova" }]) {
+      expect(
+        await recusa(() =>
+          moverEquipamentos(e.ator, { ...mover, ...outro }, ip),
+        ),
+      ).toMatch(recado);
+    }
+    // Igual continua sendo repetição.
+    await adicionarEquipamentos(e.ator, cadastro, ip, HOJE);
+    await registrarServico(e.ator, servico, ip, HOJE);
+    await moverEquipamentos(e.ator, mover, ip);
+    expect((await lista(e.ator)).total).toBe(1);
+
+    // Pela ação, a tela sabe que precisa trocar a chave.
+    requisicao.cookie = e.cookie;
+    const f = new FormData();
+    for (const [k, v] of Object.entries({
+      chave: servico.chave,
+      id,
+      servico: "recarga",
+      feitoEm: "2026-12-03",
+      "recarga.venceEm": "2027-12-03",
+    })) {
+      f.set(k, v);
+    }
+    expect(await acoes.registrarServico({}, f)).toMatchObject({
+      jaGravado: true,
+    });
+  });
+
+  it("a empresa lembrada é a do alcance, e o código não dispara", async () => {
+    const e = await empresa();
+    const anexo = await novoPredio(e.ator, e.matriz, "Anexo");
+    const { ids } = await adicionar(e.ator, anexo.terreo);
+    await enviarParaManutencao(
+      e.ator,
+      ids[0],
+      { versao: 1, empresa: "Fornecedor do Anexo" },
+      ip,
+      HOJE,
+    );
+    const zelador = await pessoaNoPredio(
+      e.ator,
+      ["equipamentos.editar"],
+      e.matriz,
+      e.predio,
+    );
+    expect(await ultimaEmpresa(zelador)).toBeNull();
+    expect(await ultimaEmpresa(e.ator)).toBe("Fornecedor do Anexo");
+    await adicionar(e.ator, e.terreo, { codigo: "EXT-999999999999" });
+    expect(await proximoCodigo(e.ator, "extintor")).toBe("EXT-002");
+    await adicionar(e.ator, e.terreo, { codigo: "EXT-999999" });
+    expect(await proximoCodigo(e.ator, "extintor")).toBe("EXT-1000000");
+    await adicionar(e.ator, e.terreo, { codigo: "EXT-1000000" });
+    expect(await proximoCodigo(e.ator, "extintor")).toBe("EXT-1000001");
+  });
+
+  it("com milhares de códigos altos em sequência, a sugestão é rápida", async () => {
+    const e = await empresa();
+    const org = e.ator.organizacaoId;
+    await comContexto(e.ator, (tx) =>
+      tx.execute(sql`insert into equipamento
+        (organizacao_id, edificacao_id, local_id, tipo, codigo, codigo_chave, codigo_ordem, atributos, qr)
+        select ${org}, ${e.predio}, ${e.terreo}, 'extintor', 'EXT-' || n, 'EXT-' || n, 'EXT-' || n, '{}', ${org} || n
+          from generate_series(999999, 1018999) n where n <> 1018000`),
+    );
+    const antes = performance.now();
+    // O primeiro buraco da sequência.
+    expect(await proximoCodigo(e.ator, "extintor")).toBe("EXT-1018000");
+    expect(
+      await recusa(() => adicionar(e.ator, e.terreo, { codigo: "EXT-999999" })),
+    ).toBe("O código EXT-999999 já está em uso.");
+    // Um por um levava mais de 20 segundos.
+    expect(performance.now() - antes).toBeLessThan(5_000);
+  }, 60_000);
+
+  it("caractere nulo não vira erro do banco", async () => {
+    const e = await empresa();
+    await adicionar(e.ator, e.terreo, { referencia: "Porta" });
+    expect((await lista(e.ator, { busca: "Por\u0000ta" })).total).toBe(1);
+    expect((await lista(e.ator, { busca: "\u0000" })).total).toBe(1);
+    await recusa(() => adicionar(e.ator, e.terreo, { observacao: "a\u0000b" }));
+  });
+
+  it("arquivar e cadastrar ao mesmo tempo: um dos dois é recusado", async () => {
+    const e = await empresa();
+    const r = await Promise.allSettled([
+      arquivarLocal(e.ator, e.cozinha, true, ip),
+      adicionar(e.ator, e.cozinha),
+    ]);
+    expect(r.map((x) => x.status).sort()).toEqual(["fulfilled", "rejected"]);
+  });
+});

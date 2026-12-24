@@ -171,3 +171,26 @@ describe("catálogo", () => {
     }
   });
 });
+
+describe("editar e retirar equipamentos incluem ver", () => {
+  const noPredio = (permissao: Concessao["permissao"]) =>
+    ator([{ permissao, unidadeId: "un1", edificacaoId: "ed1" }]);
+
+  it("só editar no prédio concede ver no prédio, e não na empresa", () => {
+    for (const p of ["equipamentos.editar", "equipamentos.excluir"] as const) {
+      const a = noPredio(p);
+      expect(podeConceder(a, "equipamentos.ver", ed("un1", "ed1"))).toBe(true);
+      expect(podeConceder(a, "equipamentos.ver", ed("un1", "ed2"))).toBe(false);
+      expect(podeConceder(a, "equipamentos.ver", naEmpresa)).toBe(false);
+      expect(pode(a, "equipamentos.ver", ed("un1", "ed1"))).toBe(true);
+    }
+  });
+
+  it("ver não concede editar nem retirar", () => {
+    const a = noPredio("equipamentos.ver");
+    for (const p of ["equipamentos.editar", "equipamentos.excluir"] as const) {
+      expect(podeConceder(a, p, ed("un1", "ed1"))).toBe(false);
+      expect(pode(a, p, ed("un1", "ed1"))).toBe(false);
+    }
+  });
+});

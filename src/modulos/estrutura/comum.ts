@@ -86,19 +86,7 @@ export function auditar(
   });
 }
 
-/**
- * Arquivar um lugar com equipamento em uso vai ser recusado: esconder o lugar
- * tiraria o equipamento da ronda sem ninguém notar. Quando existirem os
- * equipamentos, a conferência entra aqui (unidade, edificação ou local, com tudo
- * o que está dentro).
- */
-export async function exigirSemEquipamentoEmUso(
-  _tx: Transacao,
-  _lugar:
-    | { unidadeId: string }
-    | { edificacaoId: string }
-    | { localId: string },
-): Promise<void> {}
+export { exigirSemEquipamentoEmUso } from "@/modulos/equipamentos/bloqueio";
 
 export type SoAqui = {
   /** A unidade em que o lugar está (nela mesma, o próprio id). */

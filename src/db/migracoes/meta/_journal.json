@@ -127,6 +127,20 @@
       "when": 1798073843670,
       "tag": "0017_cargo_segue_a_edificacao",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798077039943,
+      "tag": "0018_equipamentos",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798079985825,
+      "tag": "0019_envio_do_pedido",
+      "breakpoints": true
     }
   ]
 }

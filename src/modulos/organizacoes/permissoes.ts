@@ -10,7 +10,7 @@ export const CATALOGO = {
     permissoes: {
       "equipamentos.ver": "Ver equipamentos",
       "equipamentos.editar": "Cadastrar e editar equipamentos",
-      "equipamentos.excluir": "Excluir equipamentos",
+      "equipamentos.excluir": "Retirar equipamentos de uso",
       "equipamentos.etiquetas": "Imprimir etiquetas com QR Code",
     },
   },

@@ -64,6 +64,22 @@ function alcanca(concessao: Lugar, recurso: Lugar): boolean {
 }
 
 /**
+ * Quem muda ou retira um equipamento precisa vê-lo: sem isto, a pessoa
+ * cadastraria e não acharia o que cadastrou. PROVISÓRIO.
+ */
+const TAMBEM_DA: Partial<Record<Permissao, readonly Permissao[]>> = {
+  "equipamentos.ver": ["equipamentos.editar", "equipamentos.excluir"],
+};
+
+/** As concessões que dão esta permissão, direta ou por incluí-la. */
+export function concessoesPara(ator: Ator, permissao: Permissao) {
+  const incluem = TAMBEM_DA[permissao] ?? [];
+  return ator.concessoes.filter(
+    (c) => c.permissao === permissao || incluem.includes(c.permissao),
+  );
+}
+
+/**
  * A única pergunta de autorização do sistema: esta pessoa pode fazer isto
  * aqui? Tudo é negado por padrão; só uma concessão que alcance o recurso
  * libera. Não existe concessão que proíba.
@@ -81,8 +97,7 @@ export function pode(
   permissao: Permissao,
   recurso?: Recurso,
 ): boolean {
-  for (const concessao of ator.concessoes) {
-    if (concessao.permissao !== permissao) continue;
+  for (const concessao of concessoesPara(ator, permissao)) {
     if (!recurso) return true;
     if (alcanca(concessao, recurso)) return true;
   }
@@ -99,9 +114,7 @@ export function podeConceder(
   alcance: Alcance,
 ): boolean {
   // O alcance pedido é tratado como um recurso: quem alcança, pode conceder.
-  return ator.concessoes.some(
-    (c) => c.permissao === permissao && alcanca(c, alcance),
-  );
+  return concessoesPara(ator, permissao).some((c) => alcanca(c, alcance));
 }
 
 export class AcessoNegado extends Error {
