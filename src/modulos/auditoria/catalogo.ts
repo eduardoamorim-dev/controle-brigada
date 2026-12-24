@@ -81,6 +81,17 @@ export const ACOES = {
   "aviso.arquivado": de("pessoas", "Aviso do mural"),
   "aviso.lido": de("pessoas", "Aviso lido"),
 
+  "ata.criada": de("pessoas", "Ata"),
+  "ata.editada": de("pessoas", "Ata"),
+  "ata.excluida": de("pessoas", "Ata"),
+  "ata.publicada": de("pessoas", "Ata publicada"),
+  "ata.retificada": de("pessoas", "Ata retificada"),
+  "ata.participantes": de("pessoas", "Ata"),
+  "ata.cancelada": de("pessoas", "Ata cancelada"),
+  "ata.assinada": de("pessoas", "Ata assinada"),
+  "ata.deliberacao_concluida": de("pessoas", "Deliberação de ata"),
+  "ata.deliberacao_reaberta": de("pessoas", "Deliberação de ata"),
+
   "equipamento.adicionado": de("equipamentos", "Cadastrado"),
   "equipamento.editado": de("equipamentos", "Editado"),
   "equipamento.servico": de("equipamentos", "Serviço registrado"),

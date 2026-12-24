@@ -1,0 +1,457 @@
+import "server-only";
+import { and, eq, inArray, isNull, max, ne, or, sql } from "drizzle-orm";
+import { comContexto, type Transacao } from "@/db/cliente";
+import { ehId } from "@/modulos/comum/id";
+import { type Data, hojeEmBrasilia } from "@/modulos/equipamentos/regras";
+import { contextoDe } from "@/modulos/organizacoes/equipe";
+import type { Lugar } from "@/modulos/organizacoes/lugar-do-cargo";
+import { type Ator, pode } from "@/modulos/organizacoes/pode";
+import { edificacao, unidade } from "@/modulos/organizacoes/schema";
+import { pessoasDaEmpresa } from "@/modulos/treinamentos/comum";
+import { papelNaAta } from "./comum";
+import {
+  ATAS_POR_PAGINA,
+  assinou,
+  cuidaDasAtas,
+  faltaAssinar,
+  jaAconteceu,
+  PENDENTES_NA_LISTA,
+  RETIFICACOES_POR_ATA,
+  type SituacaoDaAta,
+  vejoAAta,
+} from "./regras";
+import {
+  ata,
+  ataAssinatura,
+  ataDeliberacao,
+  ataParticipante,
+  ataVersao,
+  SITUACOES_DA_ATA,
+} from "./schema";
+
+const paginaDe = (v: unknown) =>
+  Math.min(Math.max(0, Math.trunc(Number(v) || 0)), 100_000);
+
+const porNome = (a: { nome: string }, b: { nome: string }) =>
+  a.nome.localeCompare(b.nome, "pt-BR");
+
+async function nomesDosLugares(tx: Transacao) {
+  const unidades = new Map(
+    (await tx.select({ id: unidade.id, nome: unidade.nome }).from(unidade)).map(
+      (u) => [u.id, u.nome],
+    ),
+  );
+  const predios = new Map(
+    (
+      await tx
+        .select({ id: edificacao.id, nome: edificacao.nome })
+        .from(edificacao)
+    ).map((e) => [e.id, e.nome]),
+  );
+  /** Null: a empresa inteira. */
+  return ({ unidadeId, edificacaoId }: Lugar): string | null =>
+    predios.get(edificacaoId ?? "") ?? unidades.get(unidadeId ?? "") ?? null;
+}
+
+/** As atas em que a pessoa está na lista. */
+const ondeParticipo = (tx: Transacao, ator: Ator) =>
+  tx
+    .select({ id: ataParticipante.ataId })
+    .from(ataParticipante)
+    .where(eq(ataParticipante.membroId, ator.membroId));
+
+/** As atas em que a pessoa responde por alguma deliberação. */
+const ondeRespondo = (tx: Transacao, ator: Ator) =>
+  tx
+    .select({ id: ataDeliberacao.ataId })
+    .from(ataDeliberacao)
+    .where(eq(ataDeliberacao.responsavelId, ator.membroId));
+
+/** Tem permissão em algum lugar: pode haver ata que ela vê sem estar nela. */
+const temAlcance = (ator: Ator) =>
+  pode(ator, "brigada.atas") || pode(ator, "brigada.ver");
+
+export type FiltrosDeAtas = {
+  situacao?: string;
+  /** Só as em que a pessoa está na lista. */
+  meus?: boolean;
+  pagina?: number;
+};
+
+/**
+ * As atas que a pessoa vê: as que esperam a assinatura dela primeiro, depois a
+ * reunião mais nova. Sem o texto; o título, só o das linhas da página.
+ */
+export async function listarAtas(ator: Ator, filtros: FiltrosDeAtas = {}) {
+  const desde = paginaDe(filtros?.pagina) * ATAS_POR_PAGINA;
+  const situacao = SITUACOES_DA_ATA.find((s) => s === filtros?.situacao);
+  return comContexto(contextoDe(ator), async (tx) => {
+    const participo = new Set((await ondeParticipo(tx, ator)).map((p) => p.id));
+    const respondo = new Set((await ondeRespondo(tx, ator)).map((d) => d.id));
+    const assinadas = new Map(
+      (
+        await tx
+          .select({
+            ataId: ataAssinatura.ataId,
+            versao: max(ataAssinatura.versaoDoTexto),
+          })
+          .from(ataAssinatura)
+          .where(eq(ataAssinatura.membroId, ator.membroId))
+          .groupBy(ataAssinatura.ataId)
+      ).map((s) => [s.ataId, s.versao]),
+    );
+    // Quem não tem permissão em lugar nenhum só pede ao banco as dela.
+    const minhas = [...new Set([...participo, ...respondo])];
+    const linhas =
+      !temAlcance(ator) && minhas.length === 0
+        ? []
+        : await tx
+            .select({
+              id: ata.id,
+              numero: ata.numero,
+              data: ata.data,
+              situacao: ata.situacao,
+              unidadeId: ata.unidadeId,
+              edificacaoId: ata.edificacaoId,
+              versaoDoTexto: ata.versaoDoTexto,
+              criadoEm: ata.criadoEm,
+            })
+            .from(ata)
+            .where(
+              and(
+                situacao ? eq(ata.situacao, situacao) : undefined,
+                temAlcance(ator)
+                  ? undefined
+                  : and(
+                      ne(ata.situacao, "rascunho"),
+                      or(
+                        inArray(ata.id, ondeParticipo(tx, ator)),
+                        inArray(ata.id, ondeRespondo(tx, ator)),
+                      ),
+                    ),
+              ),
+            );
+    const todas = linhas
+      .filter((a) =>
+        vejoAAta(ator, a, {
+          participo: participo.has(a.id),
+          respondo: respondo.has(a.id),
+        }),
+      )
+      .filter((a) => !filtros?.meus || participo.has(a.id))
+      .map((a) => ({
+        ...a,
+        participo: participo.has(a.id),
+        falta: faltaAssinar(a, participo.has(a.id), assinadas.get(a.id)),
+      }))
+      .sort(
+        (x, y) =>
+          Number(y.falta) - Number(x.falta) ||
+          y.data.localeCompare(x.data) ||
+          y.criadoEm.getTime() - x.criadoEm.getTime() ||
+          x.id.localeCompare(y.id),
+      );
+    const daPagina = todas.slice(desde, desde + ATAS_POR_PAGINA);
+    const ids = daPagina.map((a) => a.id);
+    const titulos = new Map<string, string>();
+    const contagem = new Map<string, { pessoas: number; assinaram: number }>();
+    if (ids.length > 0) {
+      for (const t of await tx
+        .select({ id: ata.id, titulo: ata.titulo })
+        .from(ata)
+        .where(inArray(ata.id, ids))) {
+        titulos.set(t.id, t.titulo);
+      }
+      const { rows } = await tx.execute(sql`
+        select a.id,
+               (select count(*)::int from ${ataParticipante} p
+                 where p.ata_id = a.id) as pessoas,
+               (select count(*)::int from ${ataAssinatura} s
+                 where s.ata_id = a.id
+                   and s.versao_do_texto = a.versao_do_texto) as assinaram
+          from ${ata} a
+         where ${inArray(sql`a.id`, ids)}`);
+      for (const c of rows as {
+        id: string;
+        pessoas: number;
+        assinaram: number;
+      }[]) {
+        contagem.set(c.id, c);
+      }
+    }
+    const lugar = await nomesDosLugares(tx);
+    return {
+      total: todas.length,
+      temMais: desde + daPagina.length < todas.length,
+      podeCriar: pode(ator, "brigada.atas"),
+      itens: daPagina.map((a) => {
+        const cuido = cuidaDasAtas(ator, a);
+        return {
+          id: a.id,
+          numero: a.numero,
+          data: a.data,
+          titulo: titulos.get(a.id) ?? "",
+          situacao: a.situacao as SituacaoDaAta,
+          lugar: lugar(a),
+          participo: a.participo,
+          faltaMinhaAssinatura: a.falta,
+          /** Null para quem não cuida, nos dois. */
+          assinaturas: cuido ? (contagem.get(a.id)?.assinaram ?? 0) : null,
+          participantes: cuido ? (contagem.get(a.id)?.pessoas ?? 0) : null,
+        };
+      }),
+    };
+  });
+}
+
+/**
+ * Null: não existe, é de outra empresa ou a pessoa não a vê, sem diferença.
+ */
+export async function fichaDaAta(
+  ator: Ator,
+  id: string,
+  hoje: Data = hojeEmBrasilia(),
+) {
+  if (!ehId(id)) return null;
+  return comContexto(contextoDe(ator), async (tx) => {
+    const [a] = await tx.select().from(ata).where(eq(ata.id, id));
+    if (!a) return null;
+    const eu = await papelNaAta(tx, ator, a.id);
+    if (!vejoAAta(ator, a, eu)) return null;
+    const cuido = cuidaDasAtas(ator, a);
+
+    const lista = await tx
+      .select({ membroId: ataParticipante.membroId })
+      .from(ataParticipante)
+      .where(eq(ataParticipante.ataId, a.id));
+    // A última versão que cada um assinou. Quem não cuida só pede a própria.
+    const ultimas = new Map(
+      (
+        await tx
+          .select({
+            membroId: ataAssinatura.membroId,
+            versao: max(ataAssinatura.versaoDoTexto),
+            em: max(ataAssinatura.assinadoEm),
+          })
+          .from(ataAssinatura)
+          .where(
+            and(
+              eq(ataAssinatura.ataId, a.id),
+              cuido ? undefined : eq(ataAssinatura.membroId, ator.membroId),
+            ),
+          )
+          .groupBy(ataAssinatura.membroId)
+      ).map((s) => [s.membroId, s]),
+    );
+    const pessoas = await pessoasDaEmpresa(tx, ator);
+    // Nome só de quem a pessoa já vê; os outros entram na conta de `outros`.
+    const participantes = lista
+      .flatMap(({ membroId }) => {
+        const p = pessoas.get(membroId);
+        if (!p?.vejo) return [];
+        const euMesmo = membroId === ator.membroId;
+        const s = cuido || euMesmo ? ultimas.get(membroId) : undefined;
+        return [
+          {
+            membroId,
+            nome: p.nome,
+            euMesmo,
+            assinou: assinou(s?.versao, a.versaoDoTexto),
+            assinouEm: s?.em ?? null,
+          },
+        ];
+      })
+      .sort(porNome);
+    const minha = ultimas.get(ator.membroId);
+    const minhaAssinatura = assinou(minha?.versao, a.versaoDoTexto);
+
+    const deliberacoes = await tx
+      .select()
+      .from(ataDeliberacao)
+      .where(eq(ataDeliberacao.ataId, a.id))
+      .orderBy(ataDeliberacao.ordem, ataDeliberacao.id);
+    const versoes = await tx
+      .select({ versao: ataVersao.versao, em: ataVersao.criadoEm })
+      .from(ataVersao)
+      .where(eq(ataVersao.ataId, a.id))
+      .orderBy(ataVersao.versao);
+
+    const publicada = a.situacao === "publicada";
+    const rascunho = a.situacao === "rascunho";
+    return {
+      id: a.id,
+      versao: a.versao,
+      numero: a.numero,
+      data: a.data,
+      situacao: a.situacao as SituacaoDaAta,
+      unidadeId: a.unidadeId,
+      edificacaoId: a.edificacaoId,
+      lugar: (await nomesDosLugares(tx))(a),
+      titulo: a.titulo,
+      texto: a.texto,
+      /** 0 no rascunho. A tela devolve esta ao assinar. */
+      versaoDoTexto: a.versaoDoTexto,
+      minhaAssinatura,
+      assineiEm: minha?.em ?? null,
+      participantes,
+      /** Os que estão na lista e a pessoa não vê. */
+      outros: lista.length - participantes.length,
+      /** Quantos assinaram o texto de agora. Null para quem não cuida. */
+      assinaturas: cuido
+        ? [...ultimas.values()].filter(
+            (s) => assinou(s.versao, a.versaoDoTexto) === "atual",
+          ).length
+        : null,
+      deliberacoes: deliberacoes.map((d) => {
+        const p = pessoas.get(d.responsavelId ?? "");
+        const meu = d.responsavelId === ator.membroId;
+        const vejo = Boolean(p?.vejo) || meu;
+        return {
+          id: d.id,
+          texto: d.texto,
+          // Quem edita devolve o id como veio, mesmo sem ver de quem é.
+          responsavelId: cuido || vejo ? d.responsavelId : null,
+          responsavel: vejo ? (p?.nome ?? null) : null,
+          prazo: d.prazo,
+          situacao: d.situacao,
+          possoConcluir: publicada && (cuido || meu),
+        };
+      }),
+      versoes,
+      pode: {
+        editar: cuido && rascunho,
+        excluir: cuido && rascunho,
+        publicar:
+          cuido && rascunho && lista.length > 0 && jaAconteceu(a.data, hoje),
+        retificar:
+          cuido && publicada && a.versaoDoTexto <= RETIFICACOES_POR_ATA,
+        mudarParticipantes: cuido && publicada,
+        cancelar: cuido && publicada,
+        assinar: eu.participo && publicada && minhaAssinatura !== "atual",
+        verAssinaturas: cuido,
+      },
+    };
+  });
+}
+
+/** O título e o texto de uma versão publicada. Null como na ficha. */
+export async function textoDaVersao(ator: Ator, id: string, versao: number) {
+  if (!ehId(id) || !Number.isInteger(versao) || versao < 1) return null;
+  return comContexto(contextoDe(ator), async (tx) => {
+    const [a] = await tx
+      .select({
+        id: ata.id,
+        situacao: ata.situacao,
+        unidadeId: ata.unidadeId,
+        edificacaoId: ata.edificacaoId,
+      })
+      .from(ata)
+      .where(eq(ata.id, id));
+    if (!a || !vejoAAta(ator, a, await papelNaAta(tx, ator, a.id))) return null;
+    const [v] = await tx
+      .select({
+        versao: ataVersao.versao,
+        titulo: ataVersao.titulo,
+        texto: ataVersao.texto,
+        em: ataVersao.criadoEm,
+      })
+      .from(ataVersao)
+      .where(and(eq(ataVersao.ataId, a.id), eq(ataVersao.versao, versao)));
+    return v ?? null;
+  });
+}
+
+/** Onde a pessoa pode criar ata e quem ela pode pôr. Null: em lugar nenhum. */
+export async function opcoesDaAta(ator: Ator) {
+  if (!pode(ator, "brigada.atas")) return null;
+  return comContexto(contextoDe(ator), async (tx) => {
+    const unidades = await tx
+      .select()
+      .from(unidade)
+      .where(isNull(unidade.arquivadoEm))
+      .orderBy(unidade.nome, unidade.id);
+    const predios = await tx
+      .select()
+      .from(edificacao)
+      .where(isNull(edificacao.arquivadoEm))
+      .orderBy(edificacao.nome, edificacao.id);
+    const pessoas = await pessoasDaEmpresa(tx, ator);
+    return {
+      empresaInteira: cuidaDasAtas(ator, {
+        unidadeId: null,
+        edificacaoId: null,
+      }),
+      unidades: unidades
+        .filter((u) =>
+          cuidaDasAtas(ator, { unidadeId: u.id, edificacaoId: null }),
+        )
+        .map((u) => ({ id: u.id, nome: u.nome })),
+      edificacoes: predios
+        .filter((p) =>
+          cuidaDasAtas(ator, { unidadeId: p.unidadeId, edificacaoId: p.id }),
+        )
+        .map((p) => ({ id: p.id, nome: p.nome, unidadeId: p.unidadeId })),
+      pessoas: [...pessoas.values()]
+        .filter((p) => p.vejo && !p.suspensa)
+        .map((p) => ({ id: p.id, nome: p.nome }))
+        .sort(porNome),
+    };
+  });
+}
+
+/**
+ * Para o menu, em toda página: há o que ver em atas? Quem tem permissão em
+ * algum lugar nem vai ao banco; para os outros, só se está em alguma ata
+ * publicada ou responde por algo nela, sem contar e sem ler nome de ninguém.
+ */
+export async function temAtasParaVer(ator: Ator): Promise<boolean> {
+  if (temAlcance(ator)) return true;
+  return comContexto(contextoDe(ator), async (tx) => {
+    const { rows } = await tx.execute(sql`
+      select exists (
+          select 1 from ${ataParticipante} p
+            join ${ata} a on a.id = p.ata_id
+           where p.membro_id = ${ator.membroId} and a.situacao <> 'rascunho'
+        ) or exists (
+          select 1 from ${ataDeliberacao} d
+            join ${ata} a on a.id = d.ata_id
+           where d.responsavel_id = ${ator.membroId}
+             and a.situacao <> 'rascunho'
+        ) as tem`);
+    return (rows[0] as { tem: boolean }).tem;
+  });
+}
+
+/**
+ * Para o menu e o Painel: as atas publicadas que esperam a assinatura da
+ * pessoa. Uma consulta só, pelos índices do participante e da assinatura.
+ */
+export async function atasParaAssinar(ator: Ator) {
+  return comContexto(contextoDe(ator), async (tx) => {
+    const { rows } = await tx.execute(sql`
+      select a.id, a.numero, a.titulo, a.data, count(*) over ()::int as total
+        from ${ataParticipante} p
+        join ${ata} a on a.id = p.ata_id
+       where p.membro_id = ${ator.membroId}
+         and a.situacao = 'publicada'
+         and not exists (
+           select 1 from ${ataAssinatura} s
+            where s.ata_id = a.id
+              and s.membro_id = p.membro_id
+              and s.versao_do_texto >= a.versao_do_texto
+         )
+       order by a.data desc, a.numero desc
+       limit ${PENDENTES_NA_LISTA}`);
+    const linhas = rows as {
+      id: string;
+      numero: number;
+      titulo: string;
+      data: Data;
+      total: number;
+    }[];
+    return {
+      total: linhas[0]?.total ?? 0,
+      pendentes: linhas.map(({ total: _, ...a }) => a),
+    };
+  });
+}

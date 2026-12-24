@@ -37,6 +37,9 @@ const edificacao = (n?: string | null) => nomeado("Edificação", n, "um lugar")
 const local = (n?: string | null) => nomeado("Local", n, "um lugar");
 const cargo = (n?: string | null) => nomeado("Cargo", n, "um cargo excluído");
 const convite = (n?: string | null) => (n ? `Convite de ${n}` : "um convite");
+/** Com o número depois de publicada; antes, o dia da reunião. */
+const ata = (c: Campos) =>
+  c.numero ? `ata nº ${c.numero}` : `ata da reunião de ${dia(c.data)}`;
 const equipamento = (c: Campos) => c.alvo ?? "um equipamento";
 const lugar = (n?: string | null) => n ?? "um lugar";
 const pessoa = (n?: string | null) => n ?? "uma pessoa";
@@ -189,6 +192,20 @@ const FRASES: Record<string, (c: Campos) => string> = {
       : `Aviso do mural editado${em(c.onde)}`,
   "aviso.arquivado": (c) => `Aviso do mural arquivado${em(c.onde)}`,
   "aviso.lido": (c) => `Aviso do mural lido${em(c.onde)}`,
+  "ata.criada": (c) => `Rascunho de ${ata(c)} criado${em(c.onde)}`,
+  "ata.editada": (c) => `Rascunho de ${ata(c)} editado${em(c.onde)}`,
+  "ata.excluida": (c) => `Rascunho de ${ata(c)} excluído${em(c.onde)}`,
+  "ata.publicada": (c) => `${maiuscula(ata(c))} publicada${em(c.onde)}`,
+  "ata.retificada": (c) =>
+    `${maiuscula(ata(c))} retificada, versão ${c.versao ?? "?"}${em(c.onde)}`,
+  "ata.participantes": (c) => `Participantes da ${ata(c)} mudados${em(c.onde)}`,
+  "ata.cancelada": (c) => `${maiuscula(ata(c))} cancelada${em(c.onde)}`,
+  "ata.assinada": (c) =>
+    `${maiuscula(ata(c))} assinada, versão ${c.versao ?? "?"}${em(c.onde)}`,
+  "ata.deliberacao_concluida": (c) =>
+    `Deliberação da ${ata(c)} concluída${em(c.onde)}`,
+  "ata.deliberacao_reaberta": (c) =>
+    `Deliberação da ${ata(c)} reaberta${em(c.onde)}`,
   "convite.cargo_mudado": (c) =>
     `${convite(c.pessoa)}: cargo mudou de ${c.de ?? "um cargo excluído"} para ${c.para ?? "um cargo excluído"}`,
   "convite.cancelado": (c) => {

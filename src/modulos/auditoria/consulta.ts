@@ -659,6 +659,22 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
       }
       break;
     }
+    case "ata.criada":
+    case "ata.editada":
+    case "ata.excluida":
+    case "ata.publicada":
+    case "ata.retificada":
+    case "ata.participantes":
+    case "ata.cancelada":
+    case "ata.assinada":
+    case "ata.deliberacao_concluida":
+    case "ata.deliberacao_reaberta":
+      // Só número, data, versão e lugar: título e texto não são gravados.
+      if (typeof d.numero === "number") campos.numero = d.numero;
+      if (typeof d.versao === "number") campos.versao = d.versao;
+      campos.data = data(d.data) ?? null;
+      ondeVale();
+      break;
     case "equipamento.adicionado":
       campos.onde = caminho(d.localId);
       campos.tipo = um(TIPOS, d.tipo) ?? campos.tipo;
