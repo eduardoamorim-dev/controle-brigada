@@ -343,9 +343,27 @@ export function recadoDoServico(
   return `Serviço registrado. ${DO_PRAZO[qual].artigo} vence em ${data}.`;
 }
 
+/**
+ * O recado repete o botão: no alarme é "aparelho", e em portas e rotas vale o
+ * que a pessoa escolheu. `escolhido` é o campo "tipo" do formulário.
+ */
+function comoNoBotao(tipo: Tipo, escolhido?: string) {
+  if (tipo === "alarme") return { um: "aparelho", varios: "aparelhos" };
+  // Corredor, escada, rampa e o resto são rota.
+  if (tipo === "rota" && escolhido) {
+    const um = escolhido === "porta" ? "porta" : "rota";
+    return { um, varios: `${um}s`, feminino: true };
+  }
+  return DO_TIPO[tipo];
+}
+
 /** "12 extintores adicionados." */
-export function recadoDoCadastro(tipo: Tipo, quantidade: number): string {
-  const { um, varios, feminino } = DO_TIPO[tipo];
+export function recadoDoCadastro(
+  tipo: Tipo,
+  quantidade: number,
+  escolhido?: string,
+): string {
+  const { um, varios, feminino } = comoNoBotao(tipo, escolhido);
   const adicionado = feminino ? "adicionada" : "adicionado";
   return quantidade === 1
     ? `1 ${um} ${adicionado}.`

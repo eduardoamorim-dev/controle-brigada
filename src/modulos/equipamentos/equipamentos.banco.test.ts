@@ -21,7 +21,7 @@ import { local } from "@/modulos/estrutura/schema";
 import { arquivarUnidade, criarUnidade } from "@/modulos/estrutura/unidades";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
 import { criarCargo, editarCargo } from "@/modulos/organizacoes/cargos";
-import type { Ator } from "@/modulos/organizacoes/pode";
+import { type Ator, pode } from "@/modulos/organizacoes/pode";
 import type { RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import {
   atribuicaoCargo,
@@ -31,6 +31,7 @@ import {
   unidade,
 } from "@/modulos/organizacoes/schema";
 import {
+  alcanceDaEdificacao,
   carregarContextoDaEmpresa,
   criarOrganizacao,
   listarCargos,
@@ -43,10 +44,12 @@ import {
 } from "./cadastro";
 import {
   edificacoesParaEquipamentos,
+  equipamentosParaMarcar,
   equipamentosPorIds,
   fichaDoEquipamento,
   historicoDoEquipamento,
   listarEquipamentos,
+  procurarLocais,
   proximoCodigo,
   resumoPorTipo,
   temEquipamento,
@@ -370,9 +373,14 @@ describe("os seis tipos pelo formulário", () => {
     for (const [i, [tipo, dados, prazos]] of casos.entries()) {
       const r = await enviar(tipo, `C-${i}`, dados);
       expect(r.aviso, tipo).toMatch(/^1 .+ adicionad[oa]\.$/);
+      // O recado repete o botão, com o que a pessoa escolheu no formulário.
+      if (tipo === "alarme") expect(r.aviso).toBe("1 aparelho adicionado.");
+      if (tipo === "rota") expect(r.aviso).toBe("1 porta adicionada.");
       const ficha = await fichaDoEquipamento(e.ator, r.ids?.[0] ?? "", HOJE);
       expect(ficha?.prazos.map((p) => p.tipo).sort(), tipo).toEqual(prazos);
     }
+    const corredor = await enviar("rota", "C-98", { tipo: "corredor" });
+    expect(corredor.aviso).toBe("1 rota adicionada.");
     const falta = await enviar("hidrante", "C-99", { mangueiras: "1" });
     expect(falta.campos).toEqual({ "dado.tipo": "Escolha o tipo." });
   });
@@ -685,6 +693,304 @@ describe("grupos da lista", () => {
     expect([retirados.total, retirados.totalSemFiltro]).toEqual([1, 1]);
     expect(retirados.grupos.sem_prazo).toBe(1);
     expect((await lista(e.ator)).totalSemFiltro).toBe(3);
+  });
+});
+
+describe("todos os tipos, marcar e procurar local", () => {
+  it("sem tipo, um grupo não volta e as contas batem com os cartões", async () => {
+    const e = await empresa();
+    const extintor = (codigo: string, recarga: string) =>
+      adicionar(e.ator, e.terreo, {
+        codigo,
+        prazos: {
+          recarga: { venceEm: recarga },
+          teste_hidrostatico: { venceEm: "2029-01-01" },
+        },
+      });
+    await extintor("EXT-1", "2028-01-01");
+    await extintor("EXT-2", "2026-01-05");
+    const sem = (tipo: "sinalizacao" | "iluminacao", codigo: string) =>
+      adicionar(e.ator, e.terreo, {
+        tipo,
+        codigo,
+        atributos:
+          tipo === "sinalizacao" ? { categoria: "alerta" } : { tipo: "bloco" },
+      });
+    await sem("sinalizacao", "AAA-1");
+    await sem("iluminacao", "ZZZ-1");
+
+    const todos = await listarEquipamentos(e.ator, null, {}, { hoje: HOJE });
+    expect(todos.itens.map((i) => [i.codigo, i.grupo])).toEqual([
+      ["EXT-2", "vencido"],
+      ["ZZZ-1", "sem_data"],
+      ["EXT-1", "em_dia"],
+      ["AAA-1", "sem_prazo"],
+    ]);
+    expect([todos.total, todos.totalSemFiltro]).toEqual([4, 4]);
+    const cartoes = await resumoPorTipo(e.ator, {}, HOJE);
+    let soma = 0;
+    for (const cartao of cartoes) {
+      const dele = await listarEquipamentos(e.ator, cartao.tipo);
+      expect(dele.totalSemFiltro, cartao.tipo).toBe(
+        cartao.emUso + cartao.manutencao,
+      );
+      soma += dele.totalSemFiltro;
+    }
+    expect(soma).toBe(todos.totalSemFiltro);
+
+    requisicao.cookie = e.cookie;
+    expect(await acoes.listarMaisEquipamentos("todos", {})).toMatchObject({
+      total: 4,
+    });
+    expect(await acoes.listarMaisEquipamentos("outro", {})).toBeNull();
+    expect(await acoes.marcarDoFiltro("outro", {})).toBeNull();
+    const ids = todos.itens.map((i) => i.id);
+    expect(await acoes.equipamentosPorIds("todos", ids)).toHaveLength(4);
+  });
+
+  it("marca só o que a pessoa pode pôr em lote, até 100", async () => {
+    const e = await empresa();
+    const anexo = await novoPredio(e.ator, e.matriz, "Anexo");
+    for (const [n, codigo] of [
+      [50, "A-001"],
+      [50, "B-001"],
+      [3, "C-001"],
+    ] as const) {
+      await adicionar(e.ator, e.terreo, { quantidade: n, codigo });
+    }
+    await adicionar(e.ator, anexo.terreo, { codigo: "D-001" });
+
+    const marcar = (ator: Ator, filtros = {}) =>
+      equipamentosParaMarcar(ator, "extintor", filtros, { hoje: HOJE });
+    const todos = await marcar(e.ator);
+    expect([todos.itens.length, todos.total, todos.passouDoTeto]).toEqual([
+      100,
+      104,
+      true,
+    ]);
+    const pagina = await lista(e.ator);
+    expect(todos.itens.slice(0, pagina.itens.length)).toEqual(pagina.itens);
+    const busca = await marcar(e.ator, { busca: "c-0" });
+    expect([busca.total, busca.passouDoTeto]).toEqual([3, false]);
+
+    // Vê os dois prédios, mas só edita o anexo: o resto recusaria o lote.
+    const pessoa = await pessoaNoPredio(
+      e.ator,
+      ["equipamentos.ver", "equipamentos.editar"],
+      e.matriz,
+      anexo.predio,
+    );
+    const dela = await marcar(pessoa);
+    expect(dela.itens.map((i) => i.codigo)).toEqual(["D-001"]);
+    const soVe = await pessoaNoPredio(
+      e.ator,
+      ["equipamentos.ver"],
+      e.matriz,
+      e.predio,
+    );
+    expect((await marcar(soVe)).total).toBe(0);
+    const outra = await empresa();
+    expect((await marcar(outra.ator)).total).toBe(0);
+
+    const [um] = dela.itens;
+    await retirarDeUso(
+      e.ator,
+      um.id,
+      { versao: um.versao, motivo: "condenado" },
+      ip,
+      HOJE,
+    );
+    expect((await marcar(pessoa)).total).toBe(0);
+    expect((await marcar(e.ator, { situacao: "retirado" })).total).toBe(0);
+  });
+
+  it("nos grupos sem data e sem prazo, os tipos saem na ordem das abas", async () => {
+    const e = await empresa();
+    const casos = [
+      ["rota", "A-1", { tipo: "corredor" }],
+      ["alarme", "B-1", { tipo: "fumaca" }],
+      ["sinalizacao", "C-1", { categoria: "alerta" }],
+      ["hidrante", "D-1", { tipo: "recalque", mangueiras: "0" }],
+    ] as const;
+    const ids: string[] = [];
+    for (const [tipo, codigo, atributos] of casos) {
+      const r = await adicionar(e.ator, e.terreo, { tipo, codigo, atributos });
+      ids.push(...r.ids);
+    }
+    const abas = ["hidrante", "sinalizacao", "alarme", "rota"];
+    const todos = await listarEquipamentos(e.ator, null);
+    expect(todos.itens.map((i) => i.tipo)).toEqual(abas);
+    const porIds = await equipamentosPorIds(e.ator, null, ids);
+    expect(porIds.map((i) => i.tipo)).toEqual(abas);
+  });
+
+  it("a permissão de cada item é a mesma de perguntar ao banco", async () => {
+    const e = await empresa();
+    const anexo = await novoPredio(e.ator, e.matriz, "Anexo");
+    const { id: filial } = await criarUnidade(e.ator, "Filial", ip);
+    const longe = await novoPredio(e.ator, filial, "Longe");
+    for (const [i, onde] of [e, anexo, longe].entries()) {
+      await adicionar(e.ator, onde.terreo, { codigo: `EXT-${i + 1}` });
+    }
+    const de = (permissoes: string[], unidadeId: string, predio: string) =>
+      pessoaNoPredio(
+        e.ator,
+        ["equipamentos.ver", ...permissoes],
+        unidadeId,
+        predio,
+      );
+    const perfis: Record<string, Ator> = {
+      dona: e.ator,
+      soVe: await de([], e.matriz, e.predio),
+      edita: await de(["equipamentos.editar"], e.matriz, anexo.predio),
+      retira: await de(["equipamentos.excluir"], filial, longe.predio),
+      etiqueta: await de(["equipamentos.etiquetas"], e.matriz, e.predio),
+    };
+    // Um cargo na unidade, outro em um prédio de outra: os dois alcances juntos.
+    perfis.misto = {
+      ...perfis.soVe,
+      concessoes: [
+        ...perfis.edita.concessoes.map((c) => ({ ...c, edificacaoId: null })),
+        ...perfis.etiqueta.concessoes,
+        ...perfis.retira.concessoes,
+      ],
+    };
+    // Editar na empresa inteira e não etiquetar em lugar nenhum: um dos lados
+    // do "ou" fica sem condição, e não pode sumir.
+    perfis.geral = {
+      ...perfis.soVe,
+      concessoes: [
+        ...perfis.soVe.concessoes,
+        {
+          permissao: "equipamentos.editar",
+          unidadeId: null,
+          edificacaoId: null,
+        },
+      ],
+    };
+    const marcados: Record<string, string[]> = {};
+    for (const [nome, ator] of Object.entries(perfis)) {
+      const { itens } = await listarEquipamentos(ator, "extintor");
+      expect(itens.length, nome).toBeGreaterThan(0);
+      for (const item of itens) {
+        const ali = await alcanceDaEdificacao(ator, item.edificacao.id);
+        if (!ali) throw new Error("sem alcance");
+        expect(
+          [item.podeEditar, item.podeRetirar, item.podeEtiquetar],
+          `${nome} ${item.codigo}`,
+        ).toEqual(
+          (["editar", "excluir", "etiquetas"] as const).map((acao) =>
+            pode(ator, `equipamentos.${acao}`, ali),
+          ),
+        );
+      }
+      const m = await equipamentosParaMarcar(ator, null);
+      expect(m.total, nome).toBe(m.itens.length);
+      marcados[nome] = m.itens.map((i) => i.codigo);
+      expect(marcados[nome], nome).toEqual(
+        itens
+          .filter((i) => i.podeEditar || i.podeEtiquetar)
+          .map((i) => i.codigo),
+      );
+    }
+    expect(marcados).toMatchObject({
+      dona: ["EXT-1", "EXT-2", "EXT-3"],
+      soVe: [],
+      edita: ["EXT-2"],
+      retira: [],
+      etiqueta: ["EXT-1"],
+      misto: ["EXT-1", "EXT-2"],
+      geral: ["EXT-1", "EXT-2", "EXT-3"],
+    });
+    // Marcar não dá permissão: mover continua recusando o que não se edita.
+    const [dele] = (await equipamentosParaMarcar(perfis.etiqueta, null)).itens;
+    await recusa(() =>
+      moverEquipamentos(
+        perfis.etiqueta,
+        {
+          chave: randomUUID(),
+          itens: [{ id: dele.id, versao: dele.versao }],
+          localId: e.cozinha,
+        },
+        ip,
+      ),
+    );
+  });
+
+  it("procura local sem acento, no caminho inteiro e só no alcance", async () => {
+    const e = await empresa();
+    const anexo = await novoPredio(e.ator, e.matriz, "Anexo");
+    const achar = async (ator: Ator, texto: string) =>
+      (await procurarLocais(ator, texto)).locais.map((l) =>
+        [l.edificacao, ...l.caminho].join(" > "),
+      );
+    // Sem texto, na ordem da estrutura.
+    expect(await achar(e.ator, "")).toEqual([
+      "Sede > Térreo",
+      "Sede > Térreo > Cozinha",
+      "Anexo > Térreo",
+      "Anexo > Térreo > Cozinha",
+    ]);
+    expect(await achar(e.ator, "TERREO anexo")).toEqual([
+      "Anexo > Térreo",
+      "Anexo > Térreo > Cozinha",
+    ]);
+    expect(await achar(e.ator, "sede cozinha")).toEqual([
+      "Sede > Térreo > Cozinha",
+    ]);
+
+    const zelador = await pessoaNoPredio(
+      e.ator,
+      ["equipamentos.ver", "equipamentos.editar"],
+      e.matriz,
+      anexo.predio,
+    );
+    expect(await achar(zelador, "cozinha")).toEqual([
+      "Anexo > Térreo > Cozinha",
+    ]);
+    // Sem a permissão pedida, nada.
+    expect((await procurarLocais(zelador, "", "excluir")).locais).toEqual([]);
+    const outra = await empresa();
+    expect(await achar(outra.ator, "anexo")).toEqual([]);
+
+    await criarLocais(
+      e.ator,
+      {
+        edificacaoId: e.predio,
+        paiId: e.terreo,
+        tipo: "setor",
+        nomes: Array.from({ length: 25 }, (_, i) => `Sala ${i + 1}`),
+      },
+      ip,
+    );
+    const salas = await procurarLocais(e.ator, "sala");
+    expect([salas.locais.length, salas.temMais]).toEqual([20, true]);
+
+    // Quem busca junto divide a leitura, e cada um recebe o seu corte, seja
+    // quem for o primeiro a pedir.
+    for (const ordem of [
+      [zelador, e.ator],
+      [e.ator, zelador],
+    ]) {
+      const juntos = await Promise.all(
+        ordem.map((quem) => achar(quem, "cozinha")),
+      );
+      expect(juntos[ordem.indexOf(zelador)]).toEqual([
+        "Anexo > Térreo > Cozinha",
+      ]);
+      expect(juntos[ordem.indexOf(e.ator)]).toEqual([
+        "Sede > Térreo > Cozinha",
+        "Anexo > Térreo > Cozinha",
+      ]);
+    }
+    requisicao.cookie = e.cookie;
+    expect(await acoes.procurarLocais({ toString: 1 } as never)).toMatchObject({
+      temMais: true,
+    });
+
+    // O que está dentro de um arquivado não aparece: o servidor o recusaria.
+    await arquivarLocal(e.ator, anexo.terreo, true, ip);
+    expect(await achar(e.ator, "anexo")).toEqual([]);
   });
 });
 

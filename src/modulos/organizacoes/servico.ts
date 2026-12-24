@@ -138,6 +138,20 @@ export async function criarOrganizacao(dados: {
 }
 
 /**
+ * O mesmo par de `alcanceDaEdificacao`, para quem acabou de ler a edificação do
+ * banco: evita uma consulta por prédio em listas. Recebe a linha inteira, que só
+ * uma leitura produz; id vindo do navegador continua pela função de baixo.
+ */
+export function alcanceDaLinha(
+  linha: typeof edificacao.$inferSelect,
+): AlcanceDaEdificacao {
+  return {
+    unidadeId: linha.unidadeId,
+    edificacaoId: linha.id,
+  } as AlcanceDaEdificacao;
+}
+
+/**
  * O alcance de uma edificação, com a unidade lida do banco. É a única forma de
  * obter um recurso com edificação para `pode()` e `podeConceder()`: do
  * navegador vem só o id dela. Devolve null se o id não é um UUID ou se não há
@@ -160,7 +174,7 @@ export async function alcanceDaEdificacao(
         .from(edificacao)
         .where(eq(edificacao.id, edificacaoId));
       if (!linha) return null;
-      // O único lugar do sistema que produz este tipo.
+      // Com `alcanceDaLinha`, os únicos lugares que produzem este tipo.
       return {
         unidadeId: linha.unidadeId,
         edificacaoId,

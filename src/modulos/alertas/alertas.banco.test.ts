@@ -9,7 +9,9 @@ import { urlDoDono } from "@/db/teste/endereco";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { listarAlertas } from "@/modulos/alertas/consulta";
 import {
+  equipamentosParaMarcar,
   listarEquipamentos,
+  procurarLocais,
   resumoPorTipo,
 } from "@/modulos/equipamentos/consulta";
 import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
@@ -340,6 +342,12 @@ describe("alertas, painel e listas com a estatística velha", () => {
         return [r.itens, r.total, r.totalSemFiltro, r.grupos, r.contagens];
       },
       cartoes: () => resumoPorTipo(ator),
+      todos: async () => {
+        const r = await listarEquipamentos(ator, null);
+        return [r.itens, r.total, r.totalSemFiltro, r.grupos, r.contagens];
+      },
+      marcar: () => equipamentosParaMarcar(ator, null),
+      locais: () => procurarLocais(ator, "p 5 terreo"),
     };
     const lerTudo = async (limite?: number) => {
       const saidas: unknown[] = [];
@@ -382,6 +390,8 @@ describe("alertas, painel e listas com a estatística velha", () => {
       lista: () => listarNaoConformidades(pessoa, { porSituacao: true }),
       equipamentos: () => listarEquipamentos(pessoa, "extintor", lugar),
       cartoes: () => resumoPorTipo(pessoa, lugar),
+      todos: () => listarEquipamentos(pessoa, null, lugar),
+      marcar: () => equipamentosParaMarcar(ator, null, lugar),
     };
     for (const [nome, f] of Object.entries(leituras)) {
       // A melhor de três: a máquina carregada atrasa uma, e não as três.

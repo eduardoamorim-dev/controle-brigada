@@ -1,4 +1,6 @@
 import "server-only";
+// O que as telas das rondas e das não-conformidades leem. Tudo cortado pelo que
+// a pessoa alcança; nome de pessoa só com "Ver as pessoas da brigada" ali.
 import {
   and,
   desc,
@@ -13,8 +15,6 @@ import {
   sql,
 } from "drizzle-orm";
 import { comContexto, semLacoAninhado, type Transacao } from "@/db/cliente";
-// O que as telas das rondas e das não-conformidades leem. Tudo cortado pelo que
-// a pessoa alcança; nome de pessoa só com "Ver as pessoas da brigada" ali.
 import { ehId } from "@/modulos/comum/id";
 import { descrever } from "@/modulos/equipamentos/atributos";
 import { enderecos } from "@/modulos/equipamentos/comum";

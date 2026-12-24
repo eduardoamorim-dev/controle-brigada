@@ -1,5 +1,16 @@
 import "server-only";
-import { and, asc, count, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import { comContexto, semLacoAninhado, type Transacao } from "@/db/cliente";
 import { ehId } from "@/modulos/comum/id";
 import { local } from "@/modulos/estrutura/schema";
@@ -7,12 +18,16 @@ import { user } from "@/modulos/identidade/schema";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
 import { type Ator, concessoesPara, pode } from "@/modulos/organizacoes/pode";
 import { edificacao, membro, unidade } from "@/modulos/organizacoes/schema";
-import { alcanceDaEdificacao } from "@/modulos/organizacoes/servico";
+import {
+  alcanceDaEdificacao,
+  alcanceDaLinha,
+} from "@/modulos/organizacoes/servico";
 import type { Atributos } from "./atributos";
 import { proximoNumero } from "./cadastro";
 import {
   caminhos,
   EDITAR,
+  ETIQUETAS,
   localAberto,
   noAlcance,
   RETIRAR,
@@ -28,6 +43,7 @@ import {
   POR_PAGINA,
   type Prazo,
   pior,
+  SELECAO_POR_VEZ,
   SITUACOES,
   SITUACOES_DE_PRAZO,
   type Situacao,
@@ -67,6 +83,8 @@ export type Item = {
   grupo: GrupoDePrazo;
   podeEditar: boolean;
   podeRetirar: boolean;
+  /** Pode imprimir a etiqueta dali. */
+  podeEtiquetar: boolean;
 };
 
 /**
@@ -154,15 +172,6 @@ async function montarItens(
     tx,
     linhas.map((l) => l.q.localId),
   );
-  // O que a pessoa pode fazer, uma pergunta por edificação da página.
-  const posso = new Map<string, { editar: boolean; retirar: boolean }>();
-  for (const id of new Set(linhas.map((l) => l.q.edificacaoId))) {
-    const alcance = await alcanceDaEdificacao(ator, id, tx);
-    posso.set(id, {
-      editar: Boolean(alcance && pode(ator, EDITAR, alcance)),
-      retirar: Boolean(alcance && pode(ator, RETIRAR, alcance)),
-    });
-  }
   return linhas.map(({ q, e, u }) => {
     const conta = q.situacao !== "retirado";
     const dele = prazos
@@ -175,6 +184,8 @@ async function montarItens(
         dias: conta && p.venceEm ? diasEntre(hoje, p.venceEm) : null,
       }));
     const maisGrave = pior(dele.flatMap((p) => p.situacao ?? []));
+    // A linha já diz em que unidade o prédio está: não se pergunta de novo.
+    const ali = alcanceDaLinha(e);
     return {
       id: q.id,
       tipo: q.tipo,
@@ -190,8 +201,9 @@ async function montarItens(
       prazos: dele,
       pior: maisGrave,
       grupo: maisGrave ?? "sem_prazo",
-      podeEditar: posso.get(q.edificacaoId)?.editar ?? false,
-      podeRetirar: posso.get(q.edificacaoId)?.retirar ?? false,
+      podeEditar: pode(ator, EDITAR, ali),
+      podeRetirar: pode(ator, RETIRAR, ali),
+      podeEtiquetar: pode(ator, ETIQUETAS, ali),
     };
   });
 }
@@ -228,27 +240,8 @@ function lugar({ unidadeId, edificacaoId, localId }: Filtros) {
   );
 }
 
-/**
- * Uma página da lista de um tipo, o mais urgente primeiro. `contagens` ignora o
- * filtro de prazo: cada número é a quantidade de linhas que o atalho abre.
- *
- * `grupos` é diferente: conta cada equipamento uma vez só, com todos os filtros,
- * e soma `total`. `totalSemFiltro` é quantos há do tipo no alcance da pessoa,
- * para o "21 de 24"; com o filtro de retirados, são os retirados.
- */
-export async function listarEquipamentos(
-  ator: Ator,
-  tipo: Tipo,
-  filtros: Filtros = {},
-  { pagina = 0, hoje = hojeEmBrasilia() } = {},
-): Promise<{
-  itens: Item[];
-  total: number;
-  temMais: boolean;
-  contagens: { vencido: number; breve: number; sem_data: number };
-  grupos: Record<GrupoDePrazo, number>;
-  totalSemFiltro: number;
-}> {
+/** Os filtros da lista viram condições: as mesmas para ler e para marcar. */
+function condicoes(ator: Ator, tipo: Tipo | null, filtros: Filtros) {
   // A lista também é lida por ação: o filtro pode vir torto do navegador.
   const situacao = SITUACOES.find((s) => s === filtros.situacao);
   const doPrazo = SITUACOES_DE_PRAZO.find((s) => s === filtros.prazo);
@@ -261,7 +254,10 @@ export async function listarEquipamentos(
           .slice(0, 100)
       : "";
   const padrao = busca ? `%${busca.replace(/[\\%_]/g, "\\$&")}%` : null;
-  const doTipo = and(eq(equipamento.tipo, tipo), noAlcance(ator, VER));
+  const doTipo = and(
+    tipo ? eq(equipamento.tipo, tipo) : undefined,
+    noAlcance(ator, VER),
+  );
   const onde = and(
     doTipo,
     lugar(filtros),
@@ -276,6 +272,49 @@ export async function listarEquipamentos(
         )
       : undefined,
   );
+  return { situacao, doPrazo, doTipo, onde };
+}
+
+/** A ordem das abas, que é a de `TIPOS`, e não a do nome interno. */
+const ordemDoTipo = sql`array_position(array[${sql.raw(
+  TIPOS.map((t) => `'${t}'`).join(","),
+)}]::text[], ${equipamento.tipo})`;
+
+/**
+ * O mais urgente primeiro. Quem está em dia tem data e vem antes de quem não
+ * tem prazo. O tipo e o id fecham a ordem, para as páginas não se cruzarem.
+ */
+const ordemDaLista = (p: Resumo) => [
+  sql`case when ${p.vencido} then 0 when ${p.breve} then 1 when ${p.semData} then 2 else 3 end`,
+  sql`${p.proximo} asc nulls last`,
+  ordemDoTipo,
+  sql`${equipamento.codigoOrdem} collate "C"`,
+  asc(equipamento.id),
+];
+
+/**
+ * Uma página da lista de um tipo, ou de todos (`tipo` null), o mais urgente
+ * primeiro. `contagens` ignora o filtro de prazo: cada número é a quantidade de
+ * linhas que o atalho abre.
+ *
+ * `grupos` é diferente: conta cada equipamento uma vez só, com todos os filtros,
+ * e soma `total`. `totalSemFiltro` é quantos há do tipo no alcance da pessoa,
+ * para o "21 de 24"; com o filtro de retirados, são os retirados.
+ */
+export async function listarEquipamentos(
+  ator: Ator,
+  tipo: Tipo | null,
+  filtros: Filtros = {},
+  { pagina = 0, hoje = hojeEmBrasilia() } = {},
+): Promise<{
+  itens: Item[];
+  total: number;
+  temMais: boolean;
+  contagens: { vencido: number; breve: number; sem_data: number };
+  grupos: Record<GrupoDePrazo, number>;
+  totalSemFiltro: number;
+}> {
+  const { situacao, doPrazo, doTipo, onde } = condicoes(ator, tipo, filtros);
   const desde = lerPagina(pagina) * POR_PAGINA;
 
   return comContexto(contextoDe(ator), async (tx) => {
@@ -328,11 +367,7 @@ export async function listarEquipamentos(
         .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
         .leftJoinLateral(p, sql`true`)
         .where(and(onde, comPrazo))
-        .orderBy(
-          sql`case when ${p.vencido} then 0 when ${p.breve} then 1 when ${p.semData} then 2 else 3 end`,
-          sql`${p.proximo} asc nulls last`,
-          sql`${equipamento.codigoOrdem} collate "C"`,
-        )
+        .orderBy(...ordemDaLista(p))
         .limit(POR_PAGINA)
         .offset(desde),
     );
@@ -356,12 +391,63 @@ export async function listarEquipamentos(
 }
 
 /**
+ * "Marcar os 124": o que o filtro alcança e a pessoa pode pôr em algum lote
+ * (editar ou etiquetar ali, e não retirado), na ordem da lista. Cada item diz o
+ * que vale para ele, e a tela manda a cada ação só os dela. O teto é o menor dos
+ * lotes: mover e registrar serviço recusam mais que isso.
+ */
+export async function equipamentosParaMarcar(
+  ator: Ator,
+  tipo: Tipo | null,
+  filtros: Filtros = {},
+  { hoje = hojeEmBrasilia() } = {},
+): Promise<{ itens: Item[]; total: number; passouDoTeto: boolean }> {
+  const { doPrazo, onde } = condicoes(ator, tipo, filtros);
+  return comContexto(contextoDe(ator), async (tx) => {
+    const p = resumoDosPrazos(tx, hoje);
+    // Sem condição é a empresa inteira: `or` a descartaria e sobraria a outra.
+    const editam = noAlcance(ator, EDITAR);
+    const etiquetam = noAlcance(ator, ETIQUETAS);
+    const marcaveis = and(
+      onde,
+      doPrazo ? COM_PRAZO[doPrazo](p) : undefined,
+      editam && etiquetam ? or(editam, etiquetam) : undefined,
+      ne(equipamento.situacao, "retirado"),
+    );
+    const [{ total }] = await semLacoAninhado(tx, () =>
+      tx
+        .select({ total: count() })
+        .from(equipamento)
+        .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
+        .leftJoinLateral(p, sql`true`)
+        .where(marcaveis),
+    );
+    const linhas = await semLacoAninhado(tx, () =>
+      tx
+        .select({ q: equipamento, e: edificacao, u: unidade })
+        .from(equipamento)
+        .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
+        .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
+        .leftJoinLateral(p, sql`true`)
+        .where(marcaveis)
+        .orderBy(...ordemDaLista(p))
+        .limit(SELECAO_POR_VEZ),
+    );
+    return {
+      itens: await montarItens(tx, ator, linhas, hoje),
+      total,
+      passouDoTeto: total > SELECAO_POR_VEZ,
+    };
+  });
+}
+
+/**
  * Itens pelos ids, para mostrar no alto os recém-criados que caem fora da
  * primeira página. Só o que a pessoa vê; no máximo um lote de cadastro.
  */
 export async function equipamentosPorIds(
   ator: Ator,
-  tipo: Tipo,
+  tipo: Tipo | null,
   ids: string[],
   hoje: Data = hojeEmBrasilia(),
 ): Promise<Item[]> {
@@ -377,12 +463,12 @@ export async function equipamentosPorIds(
       .where(
         and(
           inArray(equipamento.id, pedidos),
-          eq(equipamento.tipo, tipo),
+          tipo ? eq(equipamento.tipo, tipo) : undefined,
           ne(equipamento.situacao, "retirado"),
           noAlcance(ator, VER),
         ),
       )
-      .orderBy(sql`${equipamento.codigoOrdem} collate "C"`);
+      .orderBy(ordemDoTipo, sql`${equipamento.codigoOrdem} collate "C"`);
     return montarItens(tx, ator, linhas, hoje);
   });
 }
@@ -639,8 +725,10 @@ async function edificacoesCom(tx: Transacao, ator: Ator, para: Para) {
     )
     .orderBy(
       asc(unidade.ordem),
+      asc(unidade.criadoEm),
       asc(unidade.id),
       asc(edificacao.ordem),
+      asc(edificacao.criadoEm),
       asc(edificacao.id),
     );
   const concessoes = concessoesPara(ator, PARA[para]);
@@ -672,4 +760,147 @@ export function edificacoesParaEquipamentos(
 ): Promise<{ id: string; nome: string; unidadeId: string; unidade: string }[]> {
   if (!Object.hasOwn(PARA, para)) return Promise.resolve([]);
   return comContexto(contextoDe(ator), (tx) => edificacoesCom(tx, ator, para));
+}
+
+export type LocalAchado = {
+  id: string;
+  unidadeId: string;
+  unidade: string;
+  edificacaoId: string;
+  edificacao: string;
+  /** Do pavimento até o local. */
+  caminho: string[];
+};
+
+const LOCAIS_NA_BUSCA = 20;
+const PALAVRAS_NA_BUSCA = 10;
+/** Uma leitura presa não segura quem chega depois: passado isto, lê-se outra. */
+const VIDA_DA_LEITURA = 5_000;
+
+// O mesmo que `chaveDoNome`, mais barato: são milhares de nomes por leitura.
+const semAcento = (texto: string) =>
+  texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+/** Os locais ativos de uma empresa, pelo pai (local ou edificação). */
+type Arvore = Map<string, { id: string; nome: string; chave: string }[]>;
+
+const arvoresEmLeitura = new Map<string, Promise<Arvore>>();
+
+/**
+ * Ler e preparar a árvore é o caro da busca, e é igual para a empresa inteira:
+ * quem busca junto divide a mesma leitura. Nada fica guardado depois que ela
+ * termina. O isolamento do banco é só por empresa, então o resultado não depende
+ * de quem pediu primeiro; o corte do que cada um alcança é feito por pedido.
+ */
+function arvoreDaEmpresa(ator: Ator): Promise<Arvore> {
+  const chave = ator.organizacaoId;
+  const emCurso = arvoresEmLeitura.get(chave);
+  if (emCurso) return emCurso;
+  const vence = setTimeout(
+    () => arvoresEmLeitura.delete(chave),
+    VIDA_DA_LEITURA,
+  );
+  vence.unref();
+  const minha: Promise<Arvore> = lerArvore(ator).finally(() => {
+    clearTimeout(vence);
+    if (arvoresEmLeitura.get(chave) === minha) arvoresEmLeitura.delete(chave);
+  });
+  arvoresEmLeitura.set(chave, minha);
+  return minha;
+}
+
+async function lerArvore(ator: Ator): Promise<Arvore> {
+  const todos = await comContexto(contextoDe(ator), (tx) =>
+    tx
+      .select({
+        id: local.id,
+        paiId: local.paiId,
+        edificacaoId: local.edificacaoId,
+        nome: local.nome,
+      })
+      .from(local)
+      .where(isNull(local.arquivadoEm))
+      .orderBy(asc(local.ordem), asc(local.criadoEm), asc(local.id)),
+  );
+  const arvore: Arvore = new Map();
+  for (const { id, paiId, edificacaoId, nome } of todos) {
+    const pai = paiId ?? edificacaoId;
+    const no = { id, nome, chave: semAcento(nome) };
+    const irmaos = arvore.get(pai);
+    if (irmaos) irmaos.push(no);
+    else arvore.set(pai, [no]);
+  }
+  return arvore;
+}
+
+/**
+ * Procurar local em todos os prédios em que a pessoa tem a permissão. Cada
+ * palavra tem de aparecer no prédio ou no caminho, sem olhar acento nem
+ * maiúscula. Sem texto, vêm os primeiros, na ordem da estrutura. A árvore é
+ * descida aqui: o que está dentro de um arquivado fica de fora.
+ */
+export async function procurarLocais(
+  ator: Ator,
+  texto = "",
+  para: Para = "editar",
+): Promise<{ locais: LocalAchado[]; temMais: boolean }> {
+  const nada = { locais: [], temMais: false };
+  if (typeof para !== "string" || !Object.hasOwn(PARA, para)) return nada;
+  if (concessoesPara(ator, PARA[para]).length === 0) return nada;
+  // Uma palavra não atravessa dois nomes: dá para conferir nome por nome.
+  const palavras =
+    typeof texto === "string"
+      ? [...new Set(semAcento(texto.slice(0, 100)).split(/\s+/))]
+          .filter(Boolean)
+          .slice(0, PALAVRAS_NA_BUSCA)
+      : [];
+  const [arvore, predios] = await Promise.all([
+    arvoreDaEmpresa(ator),
+    comContexto(contextoDe(ator), (tx) => edificacoesCom(tx, ator, para)),
+  ]);
+  // Quem dividiu a leitura acorda junto: cada um espera a sua vez, e o resto do
+  // servidor passa no meio.
+  await new Promise<void>((pronto) => setImmediate(pronto));
+
+  const locais: LocalAchado[] = [];
+  let temMais = false;
+  const caminho: string[] = [];
+  const faltando = (palavrasAinda: string[], chave: string) =>
+    palavrasAinda.length === 0
+      ? palavrasAinda
+      : palavrasAinda.filter((p) => !chave.includes(p));
+  const descer = (
+    predio: (typeof predios)[number],
+    paiId: string,
+    faltam: string[],
+  ) => {
+    for (const l of arvore.get(paiId) ?? []) {
+      if (temMais) return;
+      const resta = faltando(faltam, l.chave);
+      caminho.push(l.nome);
+      if (resta.length === 0) {
+        if (locais.length === LOCAIS_NA_BUSCA) {
+          temMais = true;
+        } else {
+          locais.push({
+            id: l.id,
+            unidadeId: predio.unidadeId,
+            unidade: predio.unidade,
+            edificacaoId: predio.id,
+            edificacao: predio.nome,
+            caminho: [...caminho],
+          });
+        }
+      }
+      descer(predio, l.id, resta);
+      caminho.pop();
+    }
+  };
+  for (const predio of predios) {
+    descer(predio, predio.id, faltando(palavras, semAcento(predio.nome)));
+  }
+  return { locais, temMais };
 }

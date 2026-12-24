@@ -142,9 +142,11 @@ describe("avisos e recados", () => {
     expect(recadoDoCadastro("extintor", 12)).toBe("12 extintores adicionados.");
     expect(recadoDoCadastro("iluminacao", 1)).toBe("1 luminária adicionada.");
     expect(recadoDoCadastro("sinalizacao", 5)).toBe("5 placas adicionadas.");
-    expect(recadoDoCadastro("alarme", 1)).toBe(
-      "1 aparelho de alarme adicionado.",
-    );
+    expect(recadoDoCadastro("alarme", 1)).toBe("1 aparelho adicionado.");
+    expect(recadoDoCadastro("alarme", 5)).toBe("5 aparelhos adicionados.");
+    expect(recadoDoCadastro("rota", 1, "porta")).toBe("1 porta adicionada.");
+    expect(recadoDoCadastro("rota", 5, "escada")).toBe("5 rotas adicionadas.");
+    // Sem a escolha, o nome do tipo.
     expect(recadoDoCadastro("rota", 2)).toBe("2 portas e rotas adicionadas.");
     expect(
       recadoDoServico([

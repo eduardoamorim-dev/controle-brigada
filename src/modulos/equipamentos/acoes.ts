@@ -111,7 +111,11 @@ export async function adicionar(_a: EstadoDeEquipamentos, f: FormData) {
       ip,
     );
     // Sem tipo válido o cadastro já teria recusado.
-    return { aviso: tipo && recadoDoCadastro(tipo, codigos.length), ids };
+    const escolhido = texto(f, `${DADO}tipo`);
+    return {
+      aviso: tipo && recadoDoCadastro(tipo, codigos.length, escolhido),
+      ids,
+    };
   }, valores);
 }
 
@@ -272,6 +276,10 @@ export async function voltarAoUso(_a: EstadoDeEquipamentos, f: FormData) {
 // ---------------------------------------------------------------- leituras
 // Pedidas depois de a página aberta. Cada uma confere o alcance por dentro.
 
+/** "todos" é a aba sem tipo (null). Qualquer outra coisa não vale. */
+const tipoPedido = (tipo: string) =>
+  tipo === "todos" ? null : TIPOS.find((t) => t === tipo);
+
 /** A busca não vai no endereço, e "Mostrar mais" pede a página seguinte. */
 export async function listarMaisEquipamentos(
   tipo: string,
@@ -279,18 +287,36 @@ export async function listarMaisEquipamentos(
   pagina = 0,
 ) {
   const { ator } = await exigirContexto();
-  const qual = TIPOS.find((t) => t === tipo);
-  if (!qual) return null;
+  const qual = tipoPedido(tipo);
+  if (qual === undefined) return null;
   return consulta.listarEquipamentos(ator, qual, filtros ?? {}, {
     pagina: Number(pagina),
   });
 }
 
+/** "Marcar os N": até 100 do que o filtro alcança, na ordem da lista. */
+export async function marcarDoFiltro(tipo: string, filtros: consulta.Filtros) {
+  const { ator } = await exigirContexto();
+  const qual = tipoPedido(tipo);
+  if (qual === undefined) return null;
+  return consulta.equipamentosParaMarcar(ator, qual, filtros ?? {});
+}
+
 /** Os recém-criados que ficaram fora da página: até 50, na ordem do código. */
 export async function equipamentosPorIds(tipo: string, ids: string[]) {
   const { ator } = await exigirContexto();
-  const qual = TIPOS.find((t) => t === tipo);
-  return qual ? consulta.equipamentosPorIds(ator, qual, ids) : [];
+  const qual = tipoPedido(tipo);
+  return qual === undefined ? [] : consulta.equipamentosPorIds(ator, qual, ids);
+}
+
+/** O campo Local: até 20, em todos os prédios em que a pessoa pode ali. */
+export async function procurarLocais(
+  texto: string,
+  para: consulta.Para = "editar",
+) {
+  const { ator } = await exigirContexto();
+  // O texto vai como veio: a consulta confere o tipo.
+  return consulta.procurarLocais(ator, texto, para);
 }
 
 export async function maisHistorico(id: string, pagina = 0) {
