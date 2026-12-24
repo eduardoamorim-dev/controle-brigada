@@ -5,6 +5,7 @@ export const RELATORIOS = [
   "inspecoes",
   "nao-conformidades",
   "pessoas",
+  "atas",
 ] as const;
 export type Relatorio = (typeof RELATORIOS)[number];
 
@@ -13,14 +14,24 @@ export const RELATORIOS_NA_FRASE: Record<Relatorio, string> = {
   inspecoes: "inspeções",
   "nao-conformidades": "não-conformidades",
   pessoas: "pessoas",
+  atas: "atas",
 };
+
+/** Rascunho não sai no relatório: só quem cuida da ata o vê. */
+export const SITUACOES_DA_ATA_NO_RELATORIO = [
+  "publicada",
+  "cancelada",
+] as const;
 
 /** Cada relatório usa os que fazem sentido para ele e ignora os outros. */
 export type FiltrosDoRelatorio = {
-  /** Inspeções (quando foi salva) e não-conformidades (quando foi aberta). */
+  /**
+   * Inspeções (quando foi salva), não-conformidades (quando foi aberta) e
+   * atas (o dia da reunião).
+   */
   de?: string;
   ate?: string;
-  /** Equipamentos: a situação do equipamento. Não-conformidades: a dela. */
+  /** A situação do equipamento, da não-conformidade ou da ata. */
   situacao?: string;
   tipo?: string;
   unidadeId?: string;

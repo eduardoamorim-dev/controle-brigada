@@ -13,6 +13,13 @@ import {
 } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { comContexto, semLacoAninhado, type Transacao } from "@/db/cliente";
+import { alcancaNoBanco } from "@/modulos/atas/comum";
+import {
+  ata,
+  ataAssinatura,
+  ataDeliberacao,
+  ataParticipante,
+} from "@/modulos/atas/schema";
 import { montarCsv } from "@/modulos/auditoria/csv";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
 import { auditoria } from "@/modulos/auditoria/schema";
@@ -61,6 +68,7 @@ import {
   type FiltrosDoRelatorio,
   RELATORIOS,
   type Relatorio,
+  SITUACOES_DA_ATA_NO_RELATORIO,
 } from "./tipos";
 
 // Os relatórios em CSV. Cada linha sai só se a pessoa, naquele lugar, vê o dado
@@ -77,8 +85,11 @@ import {
 export const LINHAS_POR_ARQUIVO = 10_000;
 const ARQUIVOS_POR_HORA = 20;
 
+/** Os que saem de um prédio, com uma permissão de ver só. */
+type DePredio = Exclude<Relatorio, "atas">;
+
 /** O que se precisa ver para o relatório de cada um. */
-const VER: Record<Relatorio, Permissao> = {
+const VER: Record<DePredio, Permissao> = {
   equipamentos: "equipamentos.ver",
   inspecoes: "rondas.ver",
   "nao-conformidades": "nao_conformidades.ver",
@@ -86,10 +97,13 @@ const VER: Record<Relatorio, Permissao> = {
 };
 
 /** Estas cortam as linhas pelo lugar de cada uma. */
-const noLugarDe = (qual: Relatorio): Permissao[] => [
+const noLugarDe = (qual: DePredio): Permissao[] => [
   VER[qual],
   "relatorios.gerar",
 ];
+
+/** A ata se vê com uma ou com outra, como na lista de atas. */
+const VE_ATAS = ["brigada.ver", "brigada.atas"] as const;
 
 /** Esta se pergunta na empresa inteira. */
 const EXPORTAR = "relatorios.exportar" as const;
@@ -97,6 +111,10 @@ const EXPORTAR = "relatorios.exportar" as const;
 /** O que falta à pessoa para tirar este relatório de algum lugar. */
 function faltaPara(ator: Ator, qual: Relatorio): Permissao | undefined {
   if (!pode(ator, EXPORTAR, {})) return EXPORTAR;
+  if (qual === "atas") {
+    if (!VE_ATAS.some((p) => pode(ator, p))) return "brigada.ver";
+    return pode(ator, "relatorios.gerar") ? undefined : "relatorios.gerar";
+  }
   return noLugarDe(qual).find((p) => !pode(ator, p));
 }
 
@@ -125,7 +143,7 @@ function ondeAlcanca(
 }
 
 /** Ver o dado e gerar relatório, os dois no lugar de cada linha. */
-const noRelatorio = (ator: Ator, qual: Relatorio, predio: AnyPgColumn) =>
+const noRelatorio = (ator: Ator, qual: DePredio, predio: AnyPgColumn) =>
   and(
     ...noLugarDe(qual).map((p) =>
       ondeAlcanca(ator, p, predio, edificacao.unidadeId),
@@ -145,11 +163,13 @@ const USA: Record<Relatorio, readonly (keyof FiltrosDoRelatorio)[]> = {
     "edificacaoId",
   ],
   pessoas: ["unidadeId", "edificacaoId"],
+  atas: ["de", "ate", "situacao", "unidadeId", "edificacaoId"],
 };
 
 const SITUACOES_DE: Partial<Record<Relatorio, readonly string[]>> = {
   equipamentos: SITUACOES,
   "nao-conformidades": SITUACOES_DA_NC,
+  atas: SITUACOES_DA_ATA_NO_RELATORIO,
 };
 
 /**
@@ -628,11 +648,124 @@ async function pessoas(
   };
 }
 
+const DA_ATA = { publicada: "Publicada", cancelada: "Cancelada" } as const;
+
+/**
+ * PROVISÓRIO: rascunho não sai (só quem cuida da ata o vê), e a ata sai para
+ * quem a vê pelo lugar (brigada.ver ou brigada.atas) e gera relatório nele.
+ * Participar da ata, sozinho, não a põe no arquivo. Sem o texto da ata e sem
+ * nome de ninguém: só contagens.
+ */
+async function atas(
+  tx: Transacao,
+  ator: Ator,
+  f: FiltrosDoRelatorio,
+  teto: number,
+): Promise<Tabela> {
+  const situacao = SITUACOES_DA_ATA_NO_RELATORIO.find((s) => s === f.situacao);
+  // A ata tem o apelido `a`: é o que `alcancaNoBanco` espera.
+  const de = sql`
+    from ${ata} a
+    where a.situacao ${situacao ? sql`= ${situacao}` : sql`<> 'rascunho'`}
+      and (${alcancaNoBanco(ator, "brigada.ver")}
+        or ${alcancaNoBanco(ator, "brigada.atas")})
+      and ${alcancaNoBanco(ator, "relatorios.gerar")}
+      and ${f.unidadeId ? sql`a.unidade_id = ${f.unidadeId}` : sql`true`}
+      and ${f.edificacaoId ? sql`a.edificacao_id = ${f.edificacaoId}` : sql`true`}
+      and ${f.de ? sql`a.data >= ${f.de}::date` : sql`true`}
+      and ${f.ate ? sql`a.data <= ${f.ate}::date` : sql`true`}`;
+  const [{ total }] = (
+    await tx.execute(sql`select count(*)::int as total ${de}`)
+  ).rows as { total: number }[];
+  // A mais nova primeiro: passando do teto, ficam de fora as antigas.
+  const { rows } = await tx.execute(sql`
+    select a.numero, a.data, a.titulo, a.situacao,
+           a.versao_do_texto as versao,
+           a.unidade_id as "unidadeId", a.edificacao_id as "edificacaoId",
+           (select count(*)::int from ${ataParticipante} p
+             where p.ata_id = a.id) as participantes,
+           (select count(*)::int from ${ataAssinatura} s
+             where s.ata_id = a.id
+               and s.versao_do_texto = a.versao_do_texto) as assinaram,
+           (select count(*)::int from ${ataAssinatura} s
+             where s.ata_id = a.id and s.membro_id is not null
+               and s.versao_do_texto = a.versao_do_texto) as "daLista",
+           (select count(*)::int from ${ataDeliberacao} d
+             where d.ata_id = a.id and d.situacao = 'aberta') as abertas,
+           (select count(*)::int from ${ataDeliberacao} d
+             where d.ata_id = a.id and d.situacao = 'concluida') as concluidas
+    ${de}
+    order by a.numero desc
+    limit ${teto}`);
+  const lidas = rows as {
+    numero: number;
+    data: string;
+    titulo: string;
+    situacao: keyof typeof DA_ATA;
+    versao: number;
+    unidadeId: string | null;
+    edificacaoId: string | null;
+    participantes: number;
+    assinaram: number;
+    daLista: number;
+    abertas: number;
+    concluidas: number;
+  }[];
+  const unidades = new Map(
+    (await tx.select({ id: unidade.id, nome: unidade.nome }).from(unidade)).map(
+      (u) => [u.id, u.nome],
+    ),
+  );
+  const predios = new Map(
+    (
+      await tx
+        .select({ id: edificacao.id, nome: edificacao.nome })
+        .from(edificacao)
+    ).map((p) => [p.id, p.nome]),
+  );
+  return {
+    colunas: [
+      "Número",
+      "Data da reunião",
+      "Título",
+      "Lugar",
+      "Situação",
+      "Versão do texto",
+      "Participantes",
+      "Assinaram",
+      "Faltam",
+      "Deliberações abertas",
+      "Deliberações concluídas",
+    ],
+    linhas: lidas.map((l) => [
+      String(l.numero),
+      data(l.data),
+      l.titulo,
+      l.unidadeId
+        ? [unidades.get(l.unidadeId), predios.get(l.edificacaoId ?? "")]
+            .filter(Boolean)
+            .join(" > ")
+        : "Empresa inteira",
+      DA_ATA[l.situacao],
+      String(l.versao),
+      String(l.participantes),
+      String(l.assinaram),
+      // Ata cancelada não se assina mais: não falta ninguém. Quem assinou e
+      // teve a conta apagada já não está na lista de participantes.
+      l.situacao === "publicada" ? String(l.participantes - l.daLista) : "",
+      String(l.abertas),
+      String(l.concluidas),
+    ]),
+    total,
+  };
+}
+
 const LEITURAS = {
   equipamentos,
   inspecoes,
   "nao-conformidades": naoConformidades,
   pessoas,
+  atas,
 } satisfies Record<Relatorio, typeof equipamentos>;
 
 const numero = new Intl.NumberFormat("pt-BR");

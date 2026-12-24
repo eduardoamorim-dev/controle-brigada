@@ -20,6 +20,8 @@ import {
 } from "@/db/teste/dados";
 import { urlDoDono } from "@/db/teste/endereco";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
+import * as atas from "@/modulos/atas/operacoes";
+import { ataDeliberacao } from "@/modulos/atas/schema";
 import { listarAuditoria } from "@/modulos/auditoria/consulta";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
 import { auditoria } from "@/modulos/auditoria/schema";
@@ -48,7 +50,7 @@ import { salvarInspecao } from "@/modulos/rondas/inspecao";
 import { abrirNaoConformidade } from "@/modulos/rondas/ncs";
 import { criarProgramacoes } from "@/modulos/rondas/planejamento";
 import { naoConformidade } from "@/modulos/rondas/schema";
-import { exportarRelatorio } from "./consulta";
+import { exportarRelatorio, podeExportarRelatorio } from "./consulta";
 import { RELATORIOS, type Relatorio } from "./tipos";
 
 vi.mock("server-only", () => ({}));
@@ -282,6 +284,24 @@ beforeAll(async () => {
     ip,
   );
   expect(membroId).toBeTruthy();
+  // Uma ata publicada em cada prédio, para o relatório de atas.
+  for (const predio of [a.sede, a.anexo]) {
+    const { id } = await atas.criarAta(
+      a.ator,
+      {
+        chave: randomUUID(),
+        data: hoje,
+        titulo: predio === a.sede ? "Reunião do mês" : "Reunião do Anexo",
+        texto: "Presentes todos.",
+        unidadeId: a.unidadeId,
+        edificacaoId: predio.id,
+        participantes: [a.ator.membroId],
+        deliberacoes: [],
+      },
+      ip,
+    );
+    await atas.publicarAta(a.ator, { id, versao: 1 }, ip);
+  }
 }, 60_000);
 
 describe("relatórios", () => {
@@ -719,3 +739,234 @@ async function abrirEm(e: Empresa, equipamentos: string[]) {
     );
   }
 }
+
+describe("relatório de atas", () => {
+  const TEXTO = "TEXTO-QUE-NAO-SAI";
+  const ontem = somarDias(hoje, -1);
+  const antiga = somarDias(hoje, -40);
+  const dia = (d: string) => d.split("-").reverse().join("/");
+  let c: Empresa;
+  let colega: Ator;
+  let daSede = "";
+
+  /** Uma ata publicada, com a dona e o colega na lista. */
+  async function ata(muda: Partial<atas.DadosDaAta> = {}) {
+    const { id } = await atas.criarAta(
+      c.ator,
+      {
+        chave: randomUUID(),
+        data: ontem,
+        titulo: "Reunião",
+        texto: TEXTO,
+        participantes: [c.ator.membroId, colega.membroId],
+        deliberacoes: [],
+        ...muda,
+      },
+      ip,
+    );
+    await atas.publicarAta(c.ator, { id, versao: 1 }, ip);
+    return id;
+  }
+
+  beforeAll(async () => {
+    c = await empresa();
+    colega = await pessoa(c, ["brigada.ver"], undefined, "Colega");
+    // 1: da empresa inteira, antiga, com duas deliberações, uma concluída, e
+    // uma assinatura.
+    const geral = await ata({
+      data: antiga,
+      titulo: "=Geral",
+      deliberacoes: [
+        {
+          texto: "Trocar a placa",
+          responsavelId: colega.membroId,
+          prazo: hoje,
+        },
+        {
+          texto: "Comprar lanterna",
+          responsavelId: colega.membroId,
+          prazo: hoje,
+        },
+      ],
+    });
+    await atas.assinarAta(colega, { id: geral, versaoDoTexto: 1 }, ip);
+    const [primeira] = await comContexto(c.ator, (tx) =>
+      tx
+        .select({ id: ataDeliberacao.id })
+        .from(ataDeliberacao)
+        .where(eq(ataDeliberacao.ataId, geral))
+        .orderBy(ataDeliberacao.ordem),
+    );
+    await atas.concluirDeliberacao(
+      c.ator,
+      { id: primeira.id, concluida: true },
+      ip,
+    );
+    // 2: da Sede, assinada pelos dois e depois retificada.
+    daSede = await ata({
+      titulo: "Da Sede",
+      unidadeId: c.unidadeId,
+      edificacaoId: c.sede.id,
+    });
+    await atas.assinarAta(c.ator, { id: daSede, versaoDoTexto: 1 }, ip);
+    await atas.assinarAta(colega, { id: daSede, versaoDoTexto: 1 }, ip);
+    await atas.retificarAta(
+      c.ator,
+      { id: daSede, versao: 2, titulo: "Da Sede", texto: `${TEXTO} de novo` },
+      ip,
+    );
+    await atas.assinarAta(colega, { id: daSede, versaoDoTexto: 2 }, ip);
+    // 3: do Anexo, cancelada.
+    const doAnexo = await ata({
+      titulo: "Do Anexo",
+      unidadeId: c.unidadeId,
+      edificacaoId: c.anexo.id,
+    });
+    await atas.cancelarAta(c.ator, { id: doAnexo }, ip);
+    // Um rascunho, que não sai.
+    await atas.criarAta(
+      c.ator,
+      {
+        chave: randomUUID(),
+        data: ontem,
+        titulo: "Rascunho",
+        texto: TEXTO,
+        participantes: [c.ator.membroId],
+        deliberacoes: [],
+      },
+      ip,
+    );
+  }, 60_000);
+
+  it("uma linha por ata, só com contagens, sem o texto e sem rascunho", async () => {
+    const r = await exportarRelatorio(c.ator, "atas", {}, ip);
+    const [cabecalho, ...saidas] = r.conteudo.trimEnd().split("\r\n");
+    expect(cabecalho).toBe(
+      '\uFEFF"Número";"Data da reunião";"Título";"Lugar";"Situação";"Versão do texto";"Participantes";"Assinaram";"Faltam";"Deliberações abertas";"Deliberações concluídas"',
+    );
+    // A mais nova primeiro. Na retificada só conta quem assinou o texto de
+    // agora; na cancelada não falta ninguém.
+    expect(saidas).toEqual([
+      `"3";"${dia(ontem)}";"Do Anexo";"Matriz > Anexo";"Cancelada";"1";"2";"0";"";"0";"0"`,
+      `"2";"${dia(ontem)}";"Da Sede";"Matriz > Sede";"Publicada";"2";"2";"1";"1";"0";"0"`,
+      `"1";"${dia(antiga)}";"'=Geral";"Empresa inteira";"Publicada";"1";"2";"1";"1";"1";"1"`,
+    ]);
+    expect(r.conteudo).not.toContain(TEXTO);
+    expect(r.conteudo).not.toContain("Colega");
+    expect(r.conteudo).not.toContain("Trocar a placa");
+    expect(r.arquivo).toBe(`atas-${hoje}.csv`);
+  });
+
+  it("filtra por dia da reunião, situação e lugar, e recusa o que não usa", async () => {
+    const numeros = async (filtros: object) =>
+      (await linhas(c.ator, "atas", filtros)).map((l) => l.split(";")[0]);
+    expect(await numeros({ ate: antiga })).toEqual(['"1"']);
+    expect(await numeros({ de: ontem, ate: ontem })).toEqual(['"3"', '"2"']);
+    expect(await numeros({ de: hoje })).toEqual([]);
+    expect(await numeros({ situacao: "cancelada" })).toEqual(['"3"']);
+    expect(await numeros({ situacao: "publicada" })).toEqual(['"2"', '"1"']);
+    expect(await numeros({ edificacaoId: c.sede.id })).toEqual(['"2"']);
+    // Pela unidade, a da empresa inteira não vem.
+    expect(await numeros({ unidadeId: c.unidadeId })).toEqual(['"3"', '"2"']);
+    for (const [filtros, campo] of [
+      [{ tipo: "extintor" }, "tipo"],
+      [{ situacao: "rascunho" }, "situacao"],
+      [{ situacao: "em_uso" }, "situacao"],
+      [{ de: hoje, ate: ontem }, "ate"],
+    ] as const) {
+      await expect(
+        exportarRelatorio(c.ator, "atas", filtros, ip),
+      ).rejects.toMatchObject({ campo });
+    }
+  });
+
+  it("teto com aviso: ficam as de número maior", async () => {
+    const r = await exportarRelatorio(c.ator, "atas", {}, ip, { teto: 2 });
+    expect([r.linhas, r.total]).toEqual([2, 3]);
+    expect(r.aviso).toMatch("primeiras 2 linhas de 3; ficaram de fora 1.");
+    expect(r.conteudo).not.toContain("Geral");
+  });
+
+  it("cada pessoa leva só as atas do lugar em que vê e gera relatório", async () => {
+    const titulos = async (ator: Ator) =>
+      (await linhas(ator, "atas")).map((l) => l.split(";")[2]);
+    expect(await titulos(await doPredio(c, c.sede.id))).toEqual(['"Da Sede"']);
+    // Cuidar das atas serve no lugar de ver a brigada.
+    const cuida = await pessoa(c, [
+      "brigada.atas",
+      "relatorios.gerar",
+      "relatorios.exportar",
+    ]);
+    expect(await titulos(cuida)).toHaveLength(3);
+    // Vê a brigada toda, mas gera relatório só no Anexo.
+    const ve = await pessoa(c, ["brigada.ver", "relatorios.exportar"]);
+    const gera = await pessoa(c, ["relatorios.gerar"], c.anexo.id);
+    expect(
+      await titulos({
+        ...ve,
+        concessoes: [...ve.concessoes, ...gera.concessoes],
+      }),
+    ).toEqual(['"Do Anexo"']);
+    // Participar da ata, sem ver a brigada, não a põe no arquivo.
+    const participa = await pessoa(c, [
+      "equipamentos.ver",
+      "relatorios.gerar",
+      "relatorios.exportar",
+    ]);
+    await atas.mudarParticipantes(
+      c.ator,
+      { id: daSede, entram: [participa.membroId], saem: [] },
+      ip,
+    );
+    expect(
+      await recusa(() => exportarRelatorio(participa, "atas", {}, ip)),
+    ).toBe(SEM_PERMISSAO);
+    expect(podeExportarRelatorio(participa, "atas")).toBe(false);
+    expect(podeExportarRelatorio(cuida, "atas")).toBe(true);
+    // Ver só na Sede e gerar só no Anexo: nenhuma ata tem os dois.
+    const veSede = await pessoa(c, ["brigada.ver"], c.sede.id);
+    const exporta = await pessoa(c, ["relatorios.exportar"]);
+    expect(
+      await titulos({
+        ...veSede,
+        concessoes: [
+          ...veSede.concessoes,
+          ...exporta.concessoes,
+          ...gera.concessoes,
+        ],
+      }),
+    ).toEqual([]);
+  });
+
+  it("outra empresa não leva ata daqui, nem pelo filtro de lugar", async () => {
+    const b = await empresa();
+    expect(await linhas(b.ator, "atas")).toEqual([]);
+    expect(await linhas(b.ator, "atas", { edificacaoId: c.sede.id })).toEqual(
+      [],
+    );
+    expect(await linhas(b.ator, "atas", { unidadeId: c.unidadeId })).toEqual(
+      [],
+    );
+  });
+
+  it("grava a auditoria com os filtros e as contagens, sem título", async () => {
+    const b = await empresa();
+    await exportarRelatorio(b.ator, "atas", { situacao: "publicada" }, ip);
+    const [registro] = await comContexto(b.ator, (tx) =>
+      tx
+        .select()
+        .from(auditoria)
+        .where(eq(auditoria.acao, "relatorio.exportado")),
+    );
+    expect(registro.dados).toEqual({
+      relatorio: "atas",
+      situacao: "publicada",
+      linhas: 0,
+      total: 0,
+    });
+    const { itens } = await listarAuditoria(b.ator, {});
+    expect(
+      itens.find((i) => i.acao === "relatorio.exportado")?.campos,
+    ).toMatchObject({ alvo: "atas", registros: 0 });
+  });
+});
