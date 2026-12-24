@@ -287,7 +287,8 @@ Medida para **390 px, uma mão, em pé, às vezes de luva**. Caso de referência
 └──────────────────────────────┘
 ```
 
-- Existe para ninguém responder pelo equipamento errado. Quando houver QR Code, quem ler a etiqueta pula esta tela.
+- Existe para ninguém responder pelo equipamento errado. **Ler a etiqueta não pula esta tela**: ela abre com "Etiqueta lida: EXT-014" no alto (`qr-code.md`, seção 5.3).
+  - *Mudou em 24/12/2026 (T-063):* dizia que a etiqueta pulava a tela. Com uma etiqueta colada no lugar errado, a pessoa responderia pelo equipamento errado sem perceber.
 - Os outros tipos: "Você está neste hidrante?"; para iluminação, sinalização, alarme e rotas, "É este aqui?".
 - O número de itens já vem filtrado pelo "vale para".
 - Avisa o que se sabe: prazo vencido, sem data ou perto; não-conformidade aberta, com link; "Não foi inspecionado em novembro".

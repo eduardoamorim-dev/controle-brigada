@@ -233,7 +233,8 @@ Nenhuma permissão nova. Quem inspeciona mas não tem `equipamentos.ver` vai dir
 
 **O servidor precisa ter:**
 
-1. **`GET /q/<código>`**, que só lê. Valida o formato (16 letras, números, `-` ou `_`), confere a sessão, procura dentro da empresa da sessão e responde com um redirecionamento. Não grava nada.
+1. **`GET /q/<código>`**. Valida o formato (16 letras, números, `-` ou `_`), confere a sessão, procura dentro da empresa da sessão e responde com um redirecionamento. Não muda nada no equipamento, mas **pode gravar**: antes de responder, põe o mês em dia, a mesma virada que o Painel e a lista de rondas já fazem. Se a virada falhar ou demorar, a resposta sai assim mesmo.
+   - *Mudou em 24/12/2026 (T-063):* dizia "Não grava nada". Sem a virada, a primeira leitura do mês procuraria o equipamento na ronda que já acabou. Os dois revisores aceitaram.
 2. **Voltar depois de entrar:** um cookie de 15 minutos, `HttpOnly`, que guarda **só o código do QR** ou o nome de um destino de uma lista fixa. Nunca um endereço: senão, alguém montaria um link que leva para fora. Vale para entrar e para trocar a senha provisória. Some depois de usado.
 3. **Uma resposta só** para código que não existe, de outra empresa, de outra unidade ou malformado: mesma tela, mesmo texto, mesmo tipo de resposta.
 4. **"O que este código é para esta pessoa, nesta ronda"**: uma consulta que devolve uma das linhas da tabela 5.3. A tela não decide sozinha.

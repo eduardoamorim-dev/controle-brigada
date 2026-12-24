@@ -10,8 +10,8 @@ Tarefa T-058, 24/12/2026. Para o Esguicho (telas) e o Mangote (servidor). Letra,
 | --- | --- | --- |
 | Painel | `/painel` | O que fazer agora e como está o mês |
 | Alertas | `/alertas` | A lista de tudo que venceu, atrasou ou está perto |
-| Avisos por e-mail | `/conta/avisos` | Escolher se recebe o resumo |
-| Parar avisos | `/parar-avisos` | Desligar pelo link do e-mail, sem entrar |
+| Avisos por e-mail (**fase 2**) | `/conta/avisos` | Escolher se recebe o resumo |
+| Parar avisos (**fase 2**) | `/parar-avisos` | Desligar pelo link do e-mail, sem entrar |
 
 **O que já era decisão** (vault): o alerta é calculado na hora, e só o envio é gravado; cada alerta leva ao equipamento; os prazos avisam com 30 dias; o alerta segue só o prazo técnico, nunca o interesse de quem anuncia.
 
@@ -196,7 +196,9 @@ No celular ficam dentro de **Filtrar**, como em Equipamentos.
 - De 50 em 50, com "Anteriores" e "Próximas".
 - No computador, três colunas alinhadas: o quê, onde, prazo.
 
-## 6. O resumo por e-mail
+## 6. O resumo por e-mail (fase 2)
+
+> **Fora desta fase.** *Mudou em 24/12/2026 (T-063):* o resumo passou para a fase 2, como já dizia o Roadmap, porque ainda não há agendador nem domínio. Nada foi construído além da conta dos números (`src/modulos/painel/resumo.ts`). O desenho abaixo fica guardado.
 
 **Um e-mail por dia, no máximo.** Sai às 7 horas, no fuso de Brasília, e só se houver novidade desde o último.
 
@@ -242,7 +244,9 @@ Na segunda-feira, o assunto é "Resumo da semana, 28/12/2026", e depois das novi
 
 "Ver os alertas" abre `/alertas`, ou `/painel` para o brigadista. Quem não está com a conta aberta entra e volta para lá.
 
-## 7. Escolher e desligar
+## 7. Escolher e desligar (fase 2)
+
+> **Fora desta fase.** *Mudou em 24/12/2026 (T-063):* sem o resumo, não há o que escolher. "Avisos por e-mail" não aparece no menu da conta, e nenhuma das duas telas existe.
 
 **No menu da conta**, "Avisos por e-mail" (`Mail`), só para quem tem e-mail.
 
@@ -307,7 +311,7 @@ Regras que já valem: vem escrito "Patrocinado"; não muda a ordem, a quantidade
 
 **Em `src/ui`, nada novo.** Usa `CabecalhoDaPagina`, `Selecao`, `Etiqueta`, `BarraDeProgresso`, `EstadoVazio`, `Aviso`, `Escolha`, `Botao`, `EntradaSuave` e `useRecado`. **Na pasta da tela:** "Comece por aqui", a linha com número e seta, e a linha de alerta. `EtiquetaDePrazo` e `EtiquetaDaRonda` já existem.
 
-**O servidor precisa ter:**
+**O servidor precisa ter** (os itens 7 a 12 e o 14 são do e-mail e ficam para a **fase 2**):
 
 1. **Uma consulta do painel**, com a pessoa e a unidade, que devolve os números, "o que é seu" e as rondas. As contas de cada número e de cada lista usam o mesmo filtro.
 2. **Prazos de todos os tipos juntos**, com página. Hoje a lista é de um tipo por vez.
@@ -330,7 +334,7 @@ Regras que já valem: vem escrito "Patrocinado"; não muda a ordem, a quantidade
 - **O domínio**, que está sem registro. Sem ele, o Resend não envia.
 - **O limite gratuito do Resend: 100 por dia e 3.000 por mês**, conferido em busca na web, em 24/12/2026. É a mesma cota dos e-mails de senha e de confirmação. O resumo usa no máximo **60 por dia**, somando todas as empresas; o que passar fica para o dia seguinte, e quem espera há mais tempo vai primeiro. Senha e confirmação nunca esperam. Com umas 60 pessoas recebendo por dia, já é hora do plano pago.
 
-**Ordem de construção:** painel de quem cuida; painel do brigadista; Alertas; preferência; resumo. Os três primeiros não dependem de agendador nem de domínio.
+**Ordem de construção:** painel de quem cuida; painel do brigadista; Alertas. Na **fase 2**: preferência; resumo, que dependem de agendador e de domínio.
 
 ## 11. Decisões PROVISÓRIAS
 
@@ -357,7 +361,7 @@ As mais caras de mudar depois: **2** e **3**, porque mudam o que as pessoas espe
 
 **Dúvidas que não são só de gosto:**
 
-- **O vault e a tarefa não batem.** O Roadmap põe o e-mail de avisos na fase 2 e o fornecedor na fase 3. A tarefa pede o e-mail agora e o fornecedor na fase 2. Segui a tarefa.
+- **Fase do fornecedor.** O Roadmap diz fase 3, e a tarefa T-058 dizia fase 2. O e-mail já foi resolvido: fase 2, como no Roadmap.
 - **Quem responde se um aviso falhar e um prazo vencer?** Já é a pergunta 17 do vault. O rodapé ajuda, mas não substitui um parecer.
 - **Um prédio pode ficar sem ninguém que receba e-mail**, por exemplo com um chefe que só tem CPF. O Master recebe tudo, a menos que desligue. Ninguém é avisado disso ainda.
 
