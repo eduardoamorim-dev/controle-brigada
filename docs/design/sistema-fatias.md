@@ -65,6 +65,9 @@ Os cinco da seção 2.1. O do `Botao` já foi corrigido, com o terceiro caso, `T
 - `Adicionar várias pessoas` ganha `Cancelar`.
 - `--container-formulario` passa a 45rem aqui, porque a barra se alinha pela direita do corpo.
 - O recado continua acima da barra.
+- Os botões de adicionar equipamento usam os nomes da seção 7.1 do `sistema.md`, e os textos que hoje dizem `item de iluminação` e `item de alarme` acompanham.
+- Em Distribuir e Cargo a barra termina na direita da tela, porque o corpo usa a largura toda.
+- No checklist, `Adicionar item` fica onde está nesta fatia: no fim da lista, fora da barra. Sobe na 3.
 
 **Pronta quando:** o botão de salvar está no mesmo ponto em todos os formulários de página.
 
@@ -73,6 +76,8 @@ Os cinco da seção 2.1. O do `Botao` já foi corrigido, com o terceiro caso, `T
 - `cabecalho-da-pagina.tsx` troca `acoes` livres por `caminho`, `mais`, `secundario` e `primario`. São cerca de 30 usos: a peça aceita os dois formatos enquanto se migra, e o antigo sai no fim **desta** fatia.
 - Uma linha de 56 px. Sai o subtítulo; o que era contagem vai para junto da lista, e o que era explicação, para o estado vazio.
 - `Imprimir etiquetas` sobe para o cabeçalho. Em Rondas, `Planejar rondas` é o primário; `Programação` e `Checklists` entram no "⋯", para não sumirem, e saem dele na fatia 4, quando chegam ao menu.
+- No checklist, `Adicionar item` sobe para o cabeçalho, secundário, à direita do "⋯", e sai do fim da lista: com 10 itens ele fica a mais de 1.300 px do alto. Só para quem edita. O item novo entra no fim; ao fechar a janela, a tela rola até ele, a linha acende e recebe o foco. Com 30 itens, o botão continua, desabilitado, com `O checklist vai até 30 itens.` embaixo do cabeçalho. No celular, ícone `+` de 48 px, com o nome `Adicionar item`.
+- Botão discreto só com texto, sozinho à esquerda, recua 16 px para o texto alinhar com o título: `Mesmas pessoas no prédio todo`, `Corrigir data`, `Marcar tudo`.
 - No celular ainda aparece abaixo da barra da empresa, até a fatia 4. Por isso a 3 e a 4 vão ao dono em dias seguidos.
 
 **Pronta quando:** com as telas abertas lado a lado em 1440, o primário cai no mesmo ponto em todas.

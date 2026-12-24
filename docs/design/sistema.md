@@ -41,7 +41,7 @@ As imagens do "depois" são montagens com os tokens reais, não o produto. Nomes
 **Estrutura, de cima para baixo**
 
 1. Cabeçalho: título `Equipamentos`. À direita: "⋯", `Ler QR Code` (secundário) e `Adicionar extintor` (primário).
-2. Abas de tipo com contagem: `Todos`, `Extintores`, `Hidrantes`, `Iluminação`, `Sinalização`, `Alarme`, `Portas e rotas`. O botão primário acompanha a aba: `Adicionar hidrante`, `Adicionar placa`. Em `Todos` ele diz `Adicionar` e abre o menu dos tipos.
+2. Abas de tipo com contagem: `Todos`, `Extintores`, `Hidrantes`, `Iluminação`, `Sinalização`, `Alarme`, `Portas e rotas`. O botão primário acompanha a aba: `Adicionar hidrante`, `Adicionar placa` ([nomes](#71-o-nome-de-cada-tipo)). Em `Todos` ele diz `Adicionar` e abre o menu dos tipos.
 3. Barra: busca `Código, referência ou selo`, que é onde o servidor procura hoje; procurar também pelo local é pedido novo. Depois, `Filtro`, etiquetas, `Limpar`, contagem `21 de 24 extintores`.
 4. Colunas: marcar · Código · O que é · Local · Próximo prazo · Quando · "⋯".
 5. Grupos por prazo, nesta ordem: `Vencido`, `Vence em até 30 dias`, `Sem data`, `Em dia`, `Sem prazo` (tipos que não têm nenhum). Cada equipamento entra em um grupo só, o mais grave. Grupo vazio não aparece.
@@ -368,9 +368,26 @@ Substitui a regra do `layout.md` de que "quebrar é o normal": ela vale na ficha
 - **Erro** aparece ao sair do campo que a pessoa preencheu, ou ao enviar. Nunca antes de tocar nele. Vai embaixo do campo, com ícone, no lugar da ajuda. Ao enviar com erro, o foco vai para o primeiro.
 - **Começar preenchido:** último local usado, próximo código, quantidade 1, data que dá para calcular.
 - **Lista de opções:** até 5 e curtas, botões de escolha; de 6 a 10, lista; acima de 10, lista com busca. No celular, a lista abre em folha.
-- **O principal fica sempre à direita e o `Cancelar` à esquerda dele.** Em janela, no rodapé preso. Em página, em barra presa no pé, alinhada à direita do corpo. No celular dividem a linha, com o principal ocupando o que sobra. Substitui a barra de hoje, com botões à esquerda.
+- **O principal fica sempre à direita e o `Cancelar` à esquerda dele.** Em janela, no rodapé preso. Em página, em barra presa no pé, alinhada à direita do corpo: 720 px no formulário e no checklist; em Distribuir e Cargo, que usam a largura toda, a direita da tela, no mesmo canto do botão principal do cabeçalho. No celular dividem a linha, com o principal ocupando o que sobra. Substitui a barra de hoje, com botões à esquerda.
 - O botão de enviar não fica desabilitado por falta de resposta: ele envia e mostra o que falta. Só desabilita enquanto envia.
 - **Nunca perder o que foi digitado.** Com algo preenchido, clique fora não faz nada, e Esc, "×", `Cancelar` e voltar perguntam: `Descartar o que você preencheu?` / `Continuar preenchendo` / `Descartar`. Essa pergunta troca o rodapé da janela; não abre outra janela por cima. Sem nada preenchido, fecham na hora.
+
+### 7.1 O nome de cada tipo
+
+`Item` é só a pergunta do checklist. Equipamento sempre leva o nome dele.
+
+| Tipo | Um | Vários | No botão |
+| --- | --- | --- | --- |
+| Extintores | extintor | extintores | `Adicionar extintor` · `Adicionar 5 extintores` |
+| Hidrantes e mangueiras | hidrante | hidrantes | `Adicionar hidrante` · `Adicionar 5 hidrantes` |
+| Iluminação de emergência | luminária | luminárias | `Adicionar luminária` · `Adicionar 5 luminárias` |
+| Sinalização | placa | placas | `Adicionar placa` · `Adicionar 5 placas` |
+| Alarme e detecção | aparelho de alarme | aparelhos de alarme | `Adicionar aparelho` · `Adicionar 5 aparelhos` |
+| Portas corta-fogo e rotas de fuga | porta ou rota | portas e rotas | `Adicionar porta ou rota`. No formulário, com o tipo escolhido: `Adicionar porta` · `Adicionar 5 portas`, ou `Adicionar rota` · `Adicionar 5 rotas` |
+
+- São femininos: luminária, placa, porta, rota. `Nenhuma luminária cadastrada`.
+- `de alarme` só cai no botão e na contagem das telas do próprio tipo, onde o título já diz. Em ronda, alerta, histórico e auditoria vai inteiro.
+- `Aparelho` serve para central, detector, acionador e sirene. O nome do tipo, no menu e nas abas, não muda.
 
 ## 8. Janela, painel lateral ou página
 
