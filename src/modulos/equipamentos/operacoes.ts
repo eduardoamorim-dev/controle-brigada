@@ -143,7 +143,12 @@ export async function registrarServico(
     for (const s of servicos) {
       const alvos = atuais.filter((p) => p.tipo === s.prazo);
       for (const p of alvos) {
-        if (p.feitoEm && p.feitoEm > feitoEm) {
+        // Também a data IGUAL: duas pessoas registrando o mesmo serviço
+        // trocariam o vencimento sem aviso e dobrariam o histórico. O reenvio
+        // do mesmo pedido nem chega aqui: a chave responde antes.
+        // PROVISÓRIO: quem regravava a data para mudar o vencimento passa a
+        // usar Corrigir data. Um do lote com a data já gravada recusa o lote.
+        if (p.feitoEm && p.feitoEm >= feitoEm) {
           const codigo = lista.find((e) => e.id === p.equipamentoId)?.codigo;
           throw new RegraDeNegocio(
             `${lista.length > 1 ? `${codigo}: já` : "Já"} há ${DO_PRAZO[s.prazo].um} em ${emPortugues(p.feitoEm)}. Para acertar uma data, use Corrigir data.`,

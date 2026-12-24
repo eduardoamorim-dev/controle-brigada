@@ -442,7 +442,7 @@ describe("tetos", () => {
 });
 
 describe("serviço, correção e edição", () => {
-  it("registra, guarda o anterior, recusa data mais antiga e corrige", async () => {
+  it("registra, guarda o anterior, recusa data igual ou antiga e corrige", async () => {
     const e = await empresa();
     const { ids } = await adicionar(e.ator, e.terreo, { quantidade: 2 });
     await enviarParaManutencao(e.ator, ids[0], { versao: 1 }, ip, HOJE);
@@ -470,6 +470,34 @@ describe("serviço, correção e edição", () => {
       "teste_hidrostatico",
     ]);
     expect(await ultimaEmpresa(e.ator)).toBe("Fogo Zero");
+
+    // A mesma data, por outra pessoa: trocaria o vencimento sem aviso. Um
+    // item já com ela recusa o lote inteiro, como a data mais antiga.
+    const colega = await pessoaNoPredio(
+      e.ator,
+      ["equipamentos.ver", "equipamentos.editar"],
+      e.matriz,
+      e.predio,
+    );
+    const [terceiro] = (await adicionar(e.ator, e.terreo, { codigo: "NOVO-1" }))
+      .ids;
+    const mesmaData = {
+      chave: randomUUID(),
+      ids: [terceiro, ids[0]],
+      feitoEm: "2026-12-01",
+      servicos: [{ prazo: "recarga", venceEm: "2028-12-01" }],
+    };
+    expect(
+      await recusa(() => registrarServico(colega, mesmaData, ip, HOJE)),
+    ).toBe(
+      "EXT-001: já há uma recarga em 01/12/2026. Para acertar uma data, use Corrigir data.",
+    );
+    expect(await versaoDe(e.ator, terceiro)).toBe(1);
+    // Só o que não tinha a data passa, e o mesmo pedido de novo também.
+    const soONovo = { ...mesmaData, chave: randomUUID(), ids: [terceiro] };
+    const primeiro = await registrarServico(colega, soONovo, ip, HOJE);
+    expect(await registrarServico(colega, soONovo, ip, HOJE)).toEqual(primeiro);
+    expect(await versaoDe(e.ator, terceiro)).toBe(2);
 
     const antigo = {
       chave: randomUUID(),

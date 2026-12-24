@@ -852,7 +852,7 @@ async function lerArvore(ator: Ator): Promise<Arvore> {
 
 /**
  * Procurar local em todos os prédios em que a pessoa tem a permissão. Cada
- * palavra tem de aparecer no prédio ou no caminho, sem olhar acento nem
+ * palavra tem de aparecer na unidade, no prédio ou no caminho, sem olhar acento nem
  * maiúscula. Sem texto, vêm os primeiros, na ordem da estrutura. A árvore é
  * descida aqui: o que está dentro de um arquivado fica de fora.
  */
@@ -912,7 +912,10 @@ export async function procurarLocais(
     }
   };
   for (const predio of predios) {
-    descer(predio, predio.id, faltando(palavras, semAcento(predio.nome)));
+    // O nome da unidade também vale: quem tem "Filial" procura por ela. O
+    // corte por alcance já veio nos prédios.
+    const faltam = faltando(palavras, semAcento(predio.unidade));
+    descer(predio, predio.id, faltando(faltam, semAcento(predio.nome)));
   }
   return { locais, temMais };
 }

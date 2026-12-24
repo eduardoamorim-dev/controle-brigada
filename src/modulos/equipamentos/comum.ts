@@ -8,6 +8,7 @@ import { resumoDe } from "@/modulos/comum/resumo";
 import { local } from "@/modulos/estrutura/schema";
 import {
   AcessoNegado,
+  type AlcanceDaEdificacao,
   type Ator,
   concessoesPara,
   exigir,
@@ -31,6 +32,12 @@ export const MUDOU =
 export const SEM_ESTE_LOCAL =
   "Este local não está mais disponível. Recarregue a página.";
 export const LOCAL_ARQUIVADO = "Este local foi arquivado. Escolha outro.";
+
+/**
+ * A pessoa vê o item, mas não pode mexer nele: a frase é a de sempre, e a tela
+ * sabe que precisa reler.
+ */
+export class SemPermissaoNoItem extends AcessoNegado {}
 
 export function lerId(valor: unknown, mensagem: string, campo?: string) {
   const lido = z.guid().safeParse(valor);
@@ -73,6 +80,10 @@ export async function exigirNasEdificacoes(
   edificacaoIds: string[],
   naoHa = SEM_ESTE,
 ) {
+  // Duas voltas: primeiro se vê TODOS, depois se pode em todos. Numa só, um
+  // item visto sem permissão responderia antes de um oculto, e a diferença
+  // contaria que o oculto existe.
+  const vistos: AlcanceDaEdificacao[] = [];
   for (const id of new Set(edificacaoIds)) {
     const alcance = await alcanceDaEdificacao(ator, id, tx);
     if (
@@ -81,8 +92,9 @@ export async function exigirNasEdificacoes(
     ) {
       throw new RegraDeNegocio(naoHa);
     }
-    exigir(ator, permissao, alcance);
+    vistos.push(alcance);
   }
+  for (const alcance of vistos) exigir(ator, permissao, alcance);
 }
 
 /** O local, os de cima, a edificação e a unidade: nenhum arquivado. */
@@ -261,12 +273,21 @@ export async function achar(
     .from(equipamento)
     .where(inArray(equipamento.id, ids));
   if (achados.length !== ids.length) throw new RegraDeNegocio(SEM_ESTE);
-  await exigirNasEdificacoes(
-    tx,
-    ator,
-    permissao,
-    achados.map((e) => e.edificacaoId),
-  );
+  try {
+    await exigirNasEdificacoes(
+      tx,
+      ator,
+      permissao,
+      achados.map((e) => e.edificacaoId),
+    );
+  } catch (erro) {
+    // Só chega aqui quando a pessoa vê todos: um que ela não vê responde
+    // SEM_ESTE antes, na primeira volta.
+    if (erro instanceof AcessoNegado) {
+      throw new SemPermissaoNoItem(erro.permissao);
+    }
+    throw erro;
+  }
   return achados;
 }
 

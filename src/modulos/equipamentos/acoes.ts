@@ -7,7 +7,7 @@ import { agir as agirCom, texto, textos } from "@/modulos/organizacoes/agir";
 import type { Ator } from "@/modulos/organizacoes/pode";
 import { DADO } from "./atributos";
 import { adicionarEquipamentos, editarEquipamento } from "./cadastro";
-import { JaGravado } from "./comum";
+import { JaGravado, MUDOU, SEM_ESTE, SemPermissaoNoItem } from "./comum";
 import * as consulta from "./consulta";
 import * as operacoes from "./operacoes";
 import {
@@ -28,6 +28,15 @@ export type EstadoDeEquipamentos = EstadoDoFormulario & {
    * trocar a chave e deixar a pessoa conferir.
    */
   jaGravado?: true;
+  /**
+   * Vem com o `erro` que uma releitura resolve, para a tela não o reconhecer
+   * pela frase. "versao": mudou desde que a tela leu. "indisponivel": o item
+   * sumiu ou saiu do alcance. "permissao": vê o item, mas não pode mexer nele.
+   *
+   * Atenção: quem perdeu a permissão em TODO lugar recebe a frase SEM código.
+   * A tela não pode decidir se relê olhando só este campo.
+   */
+  recusa?: "versao" | "indisponivel" | "permissao";
   /** Do que acabou de ser criado, para acender na lista. */
   ids?: string[];
   /** Os códigos criados, na mesma ordem dos ids, para o recado. */
@@ -36,22 +45,40 @@ export type EstadoDeEquipamentos = EstadoDoFormulario & {
 
 const PAGINA = "/equipamentos";
 
-const agir = (
+// Pela frase, que é uma constante do servidor: assim o código vale para todo
+// lugar que a lança, hoje e depois.
+const RECUSAS: Record<string, EstadoDeEquipamentos["recusa"]> = {
+  [MUDOU]: "versao",
+  [SEM_ESTE]: "indisponivel",
+};
+
+async function agir(
   operacao: (ator: Ator, ip: string) => Promise<EstadoDeEquipamentos>,
   valores?: Record<string, string>,
-) =>
-  agirCom<EstadoDeEquipamentos>(
+) {
+  // O código desta não sai da frase: a mesma frase responde a quem não pode em
+  // lugar nenhum e a quem escolheu um destino onde não pode, sem item no meio.
+  let semPermissaoNoItem = false;
+  const resposta = await agirCom<EstadoDeEquipamentos>(
     PAGINA,
     async (ator, ip) => {
       try {
         return await operacao(ator, ip);
       } catch (erro) {
+        semPermissaoNoItem = erro instanceof SemPermissaoNoItem;
         if (!(erro instanceof JaGravado)) throw erro;
         return { erro: erro.message, jaGravado: true, valores };
       }
     },
     valores,
   );
+  const recusa = semPermissaoNoItem
+    ? "permissao"
+    : resposta.erro
+      ? RECUSAS[resposta.erro]
+      : undefined;
+  return recusa ? { ...resposta, recusa } : resposta;
+}
 
 /** Os campos de texto como vieram, para a tela não perder o que foi digitado. */
 const digitado = (f: FormData) =>
