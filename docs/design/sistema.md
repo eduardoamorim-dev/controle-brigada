@@ -436,7 +436,9 @@ Responda na ordem. A primeira que der sim decide.
 | Pequeno | 36 px | Só dentro da linha da lista, no computador |
 | Médio | 40 px | Cabeçalho, barra da lista, janela e painel, no computador |
 | Grande | 48 px | Celular e acesso |
-| Ronda | 56 px | Ação principal da ronda e do detalhe, no celular |
+| Ronda | 56 px | Ação principal da ronda, da inspeção (`Começar`, `Concluir`) e do detalhe, no celular |
+| Resposta da inspeção | 64 px | `Conforme`, `Não conforme`, `Não se aplica`, em toda largura |
+| Ao lado ou no lugar de um campo | A do campo: 44 px, e 48 no celular | `Buscar` ao lado da busca; `Escolher o local`, com o recuo do campo, 12 |
 
 Largura é a do rótulo, com recuo de 16; na largura toda, só no celular. O ícone vem antes do texto. Variantes: primário (vermelho), secundário (borda), fantasma, perigo (texto `critico` e borda; cheio só na confirmação). Canto de 10 no controle e 12 na janela.
 
@@ -444,7 +446,7 @@ Largura é a do rótulo, com recuo de 16; na largura toda, só no celular. O íc
 
 - **Avatar com iniciais:** fundo `linha`, letra `texto`.
 - **Quadrinho com ícone** (estado vazio, telas de estado): fundo `fundo-recuo`, borda `linha`, ícone `texto-suave`. Se o ícone diz um estado, usa a cor do estado: `ok` numa conclusão, `critico` num erro.
-- **Caixa e botão de escolha marcados:** `texto`, com o sinal em `fundo`. Não são a ação da tela.
+- **Marcados:** a caixa é cheia em `texto`, com o sinal em `fundo`; a escolha redonda é um anel com ponto, os dois em `texto`. Não são a ação da tela.
 
 **Link.** Tem de parecer link sem passar o mouse. Sempre em `texto`, nunca em vermelho.
 
@@ -455,7 +457,7 @@ Largura é a do rótulo, com recuo de 16; na largura toda, só no celular. O íc
 | Onde o lugar já diz que se clica: menu, abas, caminho do cabeçalho, voltar com seta, identificador na lista | Sem sublinhado parado; ao passar o mouse, o fundo ou a cor muda |
 | Ação importante | Não é link: é botão |
 
-O sublinhado tem 1 px, em `texto-suave`, a 4 px da letra; ao passar o mouse, passa a `texto`. Botão que se parece com link segue a mesma regra.
+O sublinhado tem 1 px, em `texto-suave`, a 4 px da letra; ao passar o mouse, passa a `texto`. Botão que se parece com link segue a mesma regra: **o discreto só com texto**, como `Corrigir data`, `Deixar livre`, `Marcar tudo` e `Limpar busca`, vai em `texto`, peso 500 e sublinhado, com a altura do botão médio. O discreto com ícone, como `← Voltar ao começo` e "⋯", fica sem sublinhado.
 
 **Movimento.** Janela: 160 ms, sobe 8 px com opacidade. Painel: 200 ms, entra 24 px da direita. Menu: 120 ms. Linha nova: fundo `ok-suave` que some em 2 s. Trocar o item do painel não anima. Com movimento reduzido, só opacidade.
 
