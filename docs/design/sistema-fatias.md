@@ -65,6 +65,8 @@ Os cinco da seção 2.1. O do `Botao` já foi corrigido, com o terceiro caso, `T
 - `Adicionar várias pessoas` ganha `Cancelar`.
 - `--container-formulario` passa a 45rem aqui, porque a barra se alinha pela direita do corpo.
 - O recado continua acima da barra.
+- `Imprimir etiquetas` e a conferência de `Adicionar várias pessoas` usam o corpo de 720, como os outros.
+- `Cancelar` com a lista de pessoas colada pergunta antes de sair.
 - Os botões de adicionar equipamento usam os nomes da seção 7.1 do `sistema.md`, e os textos que hoje dizem `item de iluminação` e `item de alarme` acompanham.
 - Em Distribuir e Cargo a barra termina na direita da tela, porque o corpo usa a largura toda.
 - No checklist, `Adicionar item` fica onde está nesta fatia: no fim da lista, fora da barra. Sobe na 3.
@@ -137,12 +139,18 @@ Pessoas primeiro porque todos os dados já estão na tela: dá para acertar a pe
 ### 10. Equipamentos em uma tela
 
 - Decidido pelo dono. Abas por tipo no lugar da página de cartões. `/equipamentos` abre a primeira aba com equipamento, ou `Todos` se o S3 estiver pronto.
+- **Ordem em `Todos`:** urgência, data, tipo, código. O tipo segue a ordem das abas (extintor, hidrante, iluminação, sinalização, alarme, portas e rotas), não a do nome interno.
 - Os endereços de cada tipo continuam valendo: as etiquetas e os links já enviados dependem deles.
 
 ### 11. Marcar várias
 
 - Caixa em toda linha e barra de lote. Some `Selecionar vários`.
 - Só no computador. `Marcar os 124` só com o S4; antes dele, marca-se o que está carregado e a barra diz isso.
+- **Ações:** `Registrar serviço`, `Mover`, `Imprimir etiquetas`. São as que o servidor já faz em lote.
+- **Quem pode marcar:** a caixa aparece na linha em que a pessoa pode fazer pelo menos uma das ações. Quem só imprime etiquetas também marca, e a barra dela só tem `Imprimir etiquetas`. Nenhuma permissão muda.
+- **Servidor:** `marcarDoFiltro` passa a devolver o que a pessoa pode editar **ou** etiquetar, fora os retirados, com o total e o teto contados sobre isso. Cada item, aqui e na lista, diz as duas coisas: se pode editar (já diz) e se pode etiquetar (falta).
+- **Marcados misturados:** cada ação vale só para os marcados em que a pessoa pode fazê-la, e só esses ids são enviados. Se forem menos que os marcados, o botão diz quantos, `Mover 3`, e a janela avisa: `2 dos 5 marcados ficam de fora: você não pode editá-los.` Se for nenhum, a ação não aparece. `Registrar serviço` já deixa de fora quem não tem prazo.
+- **`Mudar situação` em lote saiu do desenho.** Enviar para manutenção pede a empresa, e retirar de uso pede o motivo de cada um. Continuam uma por vez, no "⋯" da linha. Não é pedido de função nova.
 
 ### 12. Janelas
 
@@ -222,6 +230,9 @@ São as duas ações que já existem, com as frases que a tela de Auditoria já 
 ### 13. Adicionar e editar equipamento
 
 - Nasce `lista-com-busca.tsx`, com o Local. Some a janela `Escolher o local`.
+- **Local já preenchido não precisa de busca por id.** O campo guarda o id e o caminho completo juntos. Ao editar, os dois vêm com o equipamento; em `Adicionar outros`, da memória da tela. Ao abrir a lista, o escolhido aparece primeiro, com o sinal, mesmo fora dos 20, e não se repete embaixo. Com texto digitado, só o que a busca achou.
+- Quando `temMais` vier ligado, a última linha diz `Há mais locais. Escreva parte do nome.` Não é clicável.
+- Se o local foi arquivado nesse meio-tempo, quem recusa é o servidor, ao salvar, e o erro aparece no campo.
 - Janela até 8 campos: decidido pelo dono.
 
 ### 14. Adicionar pessoa e edificação

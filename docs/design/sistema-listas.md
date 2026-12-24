@@ -216,7 +216,7 @@ Parada: `texto-suave`. Mouse em cima: `texto`. Ativa: fundo `linha`, `texto`, pe
 ### Cabeçalho
 
 - `Equipamentos › Extintores`, com `Equipamentos` levando aos cartões, que existem até a fatia 10. No celular, ← e `Extintores`.
-- "⋯": `Selecionar vários` e `Imprimir etiquetas`. Secundário: `Ler QR Code`. Primário, pelo tipo: `Adicionar extintor`, `Adicionar hidrante`, `Adicionar item de iluminação`, `Adicionar placa`, `Adicionar item de alarme`, `Adicionar porta ou rota`.
+- "⋯": `Selecionar vários` e `Imprimir etiquetas`. Secundário: `Ler QR Code`. Primário, pelo tipo: `Adicionar extintor`, `Adicionar hidrante`, `Adicionar luminária`, `Adicionar placa`, `Adicionar aparelho`, `Adicionar porta ou rota` ([nomes](sistema.md#71-o-nome-de-cada-tipo)).
 - No celular: "+" e o leitor em ícones; "⋯" não aparece, porque as duas ações são de computador.
 - Sem abas nesta fatia. Somem os botões `6 sem data`: os grupos dizem isso.
 

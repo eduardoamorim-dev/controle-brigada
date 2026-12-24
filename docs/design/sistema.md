@@ -50,7 +50,7 @@ As imagens do "depois" são montagens com os tokens reais, não o produto. Nomes
 
 - Clicar na linha abre a ficha no painel lateral. Ctrl + clique abre a página em outra aba.
 - "⋯" do cabeçalho: `Imprimir etiquetas`. "⋯" da linha: `Abrir ficha` e as ações que já existem em `acoes-do-item`, na ordem da seção 9. Só entra o que a pessoa pode fazer.
-- Marcar uma linha troca a barra de filtros pela barra de lote: `3 marcados` · `Mudar de local` · `Imprimir etiquetas` · `Mudar situação` · `Desmarcar`.
+- Marcar uma linha troca a barra de filtros pela barra de lote: `3 marcados` · `Registrar serviço` · `Mover` · `Imprimir etiquetas` · `Desmarcar`. Mudar a situação é uma por vez, no "⋯" da linha ([por quê](sistema-fatias.md#11-marcar-várias)).
 - Filtros: Unidade, Edificação, Local, Situação, Prazo. Situação começa em "Em uso e em manutenção", como hoje, sem etiqueta: é o normal da tela. Outro valor aparece como etiqueta.
 
 **Celular**
@@ -369,6 +369,9 @@ Substitui a regra do `layout.md` de que "quebrar é o normal": ela vale na ficha
 - **Começar preenchido:** último local usado, próximo código, quantidade 1, data que dá para calcular.
 - **Lista de opções:** até 5 e curtas, botões de escolha; de 6 a 10, lista; acima de 10, lista com busca. No celular, a lista abre em folha.
 - **O principal fica sempre à direita e o `Cancelar` à esquerda dele.** Em janela, no rodapé preso. Em página, em barra presa no pé, alinhada à direita do corpo: 720 px no formulário e no checklist; em Distribuir e Cargo, que usam a largura toda, a direita da tela, no mesmo canto do botão principal do cabeçalho. No celular dividem a linha, com o principal ocupando o que sobra. Substitui a barra de hoje, com botões à esquerda.
+- **A barra fica no pé da tela também em página curta.** O corpo cresce até ela. Assim o botão não muda de lugar entre um formulário e outro, nem desce quando aparece um erro. A inspeção no computador é a exceção: os botões seguem o conteúdo.
+- **Barra que não cabe em uma linha no celular**, com três botões ou na ronda: o principal embaixo, na largura toda; os outros em cima, dividindo a linha por igual. Um só em cima ocupa a largura toda.
+- **Erro geral**, que não é de um campo (sem internet, recusa do servidor), aparece na barra, acima dos botões: é onde a pessoa acabou de tocar.
 - O botão de enviar não fica desabilitado por falta de resposta: ele envia e mostra o que falta. Só desabilita enquanto envia.
 - **Nunca perder o que foi digitado.** Com algo preenchido, clique fora não faz nada, e Esc, "×", `Cancelar` e voltar perguntam: `Descartar o que você preencheu?` / `Continuar preenchendo` / `Descartar`. Essa pergunta troca o rodapé da janela; não abre outra janela por cima. Sem nada preenchido, fecham na hora.
 
@@ -387,6 +390,7 @@ Substitui a regra do `layout.md` de que "quebrar é o normal": ela vale na ficha
 
 - São femininos: luminária, placa, porta, rota. `Nenhuma luminária cadastrada`.
 - `de alarme` só cai no botão e na contagem das telas do próprio tipo, onde o título já diz. Em ronda, alerta, histórico e auditoria vai inteiro.
+- **O recado repete o botão:** `Adicionar porta` dá `1 porta adicionada`; `Adicionar 5 rotas`, `5 rotas adicionadas`; `Adicionar aparelho`, `1 aparelho adicionado`. O título da página continua `Adicionar portas e rotas`: ele vem antes da escolha e não muda enquanto a pessoa preenche.
 - `Aparelho` serve para central, detector, acionador e sirene. O nome do tipo, no menu e nas abas, não muda.
 
 ## 8. Janela, painel lateral ou página
