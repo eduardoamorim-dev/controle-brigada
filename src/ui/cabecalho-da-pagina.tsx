@@ -33,6 +33,7 @@ const PRINCIPAIS = [
   "/nao-conformidades",
   "/rondas/programacao",
   "/rondas/checklists",
+  "/treinamentos",
   "/pessoas",
   "/empresa/estrutura",
   "/empresa/cargos",

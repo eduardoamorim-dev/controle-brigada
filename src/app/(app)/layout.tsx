@@ -1,5 +1,6 @@
-import { type ReactNode, Suspense } from "react";
+import { cache, type ReactNode, Suspense } from "react";
 import { exigirContexto } from "@/modulos/identidade/sessao";
+import { temTreinamentosParaVer } from "@/modulos/treinamentos/consulta";
 import { Simbolo } from "@/ui/marca";
 import { ProvedorDoMenu } from "@/ui/menu-do-app";
 import { ProvedorDeRecado } from "@/ui/recado";
@@ -8,19 +9,19 @@ import { MenuDaConta, ProvedorDaSaida } from "./menu-da-conta";
 import { Empresa, Navegacao, RegistrarMenu } from "./navegacao";
 import { resumoDosCargos } from "./pessoas/lugar";
 
-// `exigirContexto` é guardado por requisição: pedir de novo não consulta o
-// banco outra vez.
-async function dadosDoMenu() {
+// Guardado por requisição: as três partes do menu pedem o mesmo, e o banco é
+// consultado uma vez.
+const dadosDoMenu = cache(async () => {
   const { ator, organizacao, usuario, cargosComLugar } = await exigirContexto();
   return {
-    grupos: gruposDoMenu(ator),
+    grupos: gruposDoMenu(ator, await temTreinamentosParaVer(ator)),
     conta: {
       nome: usuario.nome,
       cargos: resumoDosCargos(cargosComLugar) || "Sem cargo",
       empresa: organizacao.nome,
     },
   };
-}
+});
 
 async function Menu() {
   const { grupos, conta } = await dadosDoMenu();

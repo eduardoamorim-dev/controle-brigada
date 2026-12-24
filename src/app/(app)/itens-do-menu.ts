@@ -15,7 +15,11 @@ import type { GrupoDoMenu, ItemDeMenu } from "./navegacao";
 // rondas mas pode abrir a página. Se o dono disser não, troque para `true`.
 const PEDE_TAMBEM_VER_RONDAS = false;
 
-export function gruposDoMenu(ator: Ator): GrupoDoMenu[] {
+export function gruposDoMenu(
+  ator: Ator,
+  /** Vem do banco: quem não tem permissão só o vê se está em algum. */
+  temTreinamentos: boolean,
+): GrupoDoMenu[] {
   const se = (vale: boolean, item: ItemDeMenu) => (vale ? [item] : []);
   const veRondas = pode(ator, "rondas.ver");
   const planejamento = !PEDE_TAMBEM_VER_RONDAS || veRondas;
@@ -50,6 +54,11 @@ export function gruposDoMenu(ator: Ator): GrupoDoMenu[] {
     {
       titulo: "Planejamento",
       itens: [
+        ...se(temTreinamentos, {
+          href: "/treinamentos",
+          rotulo: "Treinamentos",
+          icone: "treinamentos",
+        }),
         ...se(planejamento && pode(ator, "rondas.planejar"), {
           href: "/rondas/programacao",
           rotulo: "Programação",
