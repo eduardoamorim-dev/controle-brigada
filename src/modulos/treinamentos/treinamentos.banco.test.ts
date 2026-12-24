@@ -744,8 +744,36 @@ describe("tetos e listas", () => {
         ip,
       );
     }
-    expect(await nomes(eu)).toEqual([]);
+    // Arquivado, o tipo da própria turma continua: é o filtro dela.
+    expect(await nomes(eu)).toEqual([meu.nome]);
     expect(await nomes(daSede)).toHaveLength(todos.length - 2);
+    // E quem vê turmas de outros recebe o arquivado das que vê.
+    const [, , terceiro] = todos;
+    await op.criarTreinamento(
+      e.ator,
+      novo(e, [], { tipoId: terceiro.id, edificacaoId: e.sede }),
+      ip,
+    );
+    await op.editarTipo(
+      e.ator,
+      { ...terceiro, validadeMeses: 12, arquivado: true },
+      ip,
+    );
+    expect(await nomes(daSede)).toContain(terceiro.nome);
+    expect(await nomes(daSede)).toHaveLength(todos.length - 2);
+    // O arquivado de uma turma que ela não vê (outro prédio) não chega.
+    const quarto = todos[3];
+    await op.criarTreinamento(
+      e.ator,
+      novo(e, [], { tipoId: quarto.id, edificacaoId: e.anexo }),
+      ip,
+    );
+    await op.editarTipo(
+      e.ator,
+      { ...quarto, validadeMeses: 12, arquivado: true },
+      ip,
+    );
+    expect(await nomes(daSede)).not.toContain(quarto.nome);
     expect(await nomes(e.ator)).toHaveLength(todos.length);
   });
 
@@ -782,6 +810,58 @@ describe("tetos e listas", () => {
     await op.editarTreinamento(
       e.ator,
       { ...na, id: turma.id, cargaHoraria: 8, versao: 1 },
+      ip,
+    );
+  });
+
+  it("50 turmas por pessoa por dia, com envios juntos", async () => {
+    const e = await empresa();
+    const primeiro = novo(e, []);
+    const { id } = await op.criarTreinamento(e.ator, primeiro, ip);
+    const r = await Promise.all(
+      Array.from({ length: 54 }, () =>
+        recusa(() => op.criarTreinamento(e.ator, novo(e, []), ip)),
+      ),
+    );
+    const cheio =
+      "Você já criou 50 turmas hoje. O limite é por dia: crie as próximas amanhã.";
+    expect(r.filter((x) => x === cheio)).toHaveLength(5);
+    expect(r.filter((x) => x !== cheio)).toHaveLength(49);
+    expect(await op.criarTreinamento(e.ator, primeiro, ip)).toEqual({ id });
+    const outra = await pessoa(e, "Também cuida", ["brigada.treinamentos"]);
+    await op.criarTreinamento(outra, novo(e, []), ip);
+    // O que foi criado ontem não conta.
+    const dono = new Client({ connectionString: urlDoDono() });
+    await dono.connect();
+    onTestFinished(() => dono.end());
+    await dono.query(
+      "update auditoria set criado_em = criado_em - interval '1 day' where alvo_id = $1",
+      [id],
+    );
+    await op.criarTreinamento(e.ator, novo(e, []), ip);
+  }, 60_000);
+
+  it("prédio aberto em unidade arquivada não é lugar novo", async () => {
+    const e = await empresa();
+    const pedido = novo(e, [], { edificacaoId: e.sede });
+    const { id } = await op.criarTreinamento(e.ator, pedido, ip);
+    await comContexto(e.ator, (tx) =>
+      tx
+        .update(unidade)
+        .set({ arquivadoEm: new Date() })
+        .where(eq(unidade.id, e.unidadeId)),
+    );
+    expect(
+      await recusa(() =>
+        op.criarTreinamento(e.ator, novo(e, [], { edificacaoId: e.anexo }), ip),
+      ),
+    ).toBe("Este lugar não existe.");
+    expect((await consulta.opcoesDoTreinamento(e.ator))?.edificacoes).toEqual(
+      [],
+    );
+    await op.editarTreinamento(
+      e.ator,
+      { ...pedido, id, cargaHoraria: 8, versao: 1 },
       ip,
     );
   });

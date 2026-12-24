@@ -1,8 +1,9 @@
 import "server-only";
-import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Transacao } from "@/db/cliente";
 import type { Acao } from "@/modulos/auditoria/catalogo";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
+import { auditoria } from "@/modulos/auditoria/schema";
 import { ehId } from "@/modulos/comum/id";
 import { resumoDe } from "@/modulos/comum/resumo";
 import { JaGravado, lerChave } from "@/modulos/equipamentos/comum";
@@ -27,6 +28,7 @@ import {
   TIPOS_NO_TOTAL,
   TIPOS_POR_EMPRESA,
   TREINAMENTOS_POR_EMPRESA,
+  TREINAMENTOS_POR_PESSOA_POR_DIA,
 } from "./regras";
 import { participacao, tipoDeTreinamento, treinamento } from "./schema";
 
@@ -224,7 +226,12 @@ async function resolverLugar(
       : [];
     if (!p) throw recusa();
     const lugar = { unidadeId: p.unidadeId, edificacaoId: p.id };
-    if (p.arquivadoEm && !mesmo(lugar)) throw recusa();
+    // Prédio aberto em unidade arquivada também não é lugar novo.
+    const [dela] = await tx
+      .select({ arquivadoEm: unidade.arquivadoEm })
+      .from(unidade)
+      .where(eq(unidade.id, p.unidadeId));
+    if ((p.arquivadoEm || dela?.arquivadoEm) && !mesmo(lugar)) throw recusa();
     return lugar;
   }
   if (!unidadeId) return { unidadeId: null, edificacaoId: null };
@@ -351,6 +358,22 @@ export async function criarTreinamento(
     if ((await tx.$count(treinamento)) >= TREINAMENTOS_POR_EMPRESA) {
       throw new RegraDeNegocio(
         `A empresa chegou a ${TREINAMENTOS_POR_EMPRESA.toLocaleString("pt-BR")} treinamentos, contando os cancelados. Edite uma turma aberta em vez de criar outra.`,
+      );
+    }
+    // Pela auditoria: a turma não guarda o autor, e o índice por autor lê só as
+    // linhas de hoje desta pessoa.
+    const deHoje = await tx.$count(
+      auditoria,
+      and(
+        eq(auditoria.atorUsuarioId, ator.usuarioId),
+        // Desde a meia-noite de Brasília.
+        sql`${auditoria.criadoEm} >= date_trunc('day', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo'`,
+        eq(auditoria.acao, "treinamento.criado"),
+      ),
+    );
+    if (deHoje >= TREINAMENTOS_POR_PESSOA_POR_DIA) {
+      throw new RegraDeNegocio(
+        `Você já criou ${TREINAMENTOS_POR_PESSOA_POR_DIA} turmas hoje. O limite é por dia: crie as próximas amanhã.`,
       );
     }
     const { valores, nomeDoTipo } = await lerCampos(tx, ator, dados);

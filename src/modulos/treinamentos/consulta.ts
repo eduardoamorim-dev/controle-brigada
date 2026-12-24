@@ -35,8 +35,8 @@ async function nomesDosLugares(tx: Transacao) {
 
 /**
  * Quem cuida dos tipos (a empresa inteira) recebe todos, para arquivar e
- * reativar. Os outros, só os ativos; e quem só participa, apenas os das
- * próprias turmas.
+ * reativar. Os outros, os tipos das turmas que veem, arquivados ou não, e quem
+ * vê turmas de outros recebe também os ativos.
  */
 export function tiposDeTreinamento(ator: Ator) {
   const cuidoDosTipos = pode(ator, "brigada.treinamentos", {});
@@ -50,17 +50,17 @@ export function tiposDeTreinamento(ator: Ator) {
         .where(
           cuidoDosTipos
             ? undefined
-            : and(
-                isNull(tipoDeTreinamento.arquivadoEm),
+            : or(
                 vejoTurmasDeOutros
-                  ? undefined
-                  : inArray(
-                      tipoDeTreinamento.id,
-                      tx
-                        .select({ id: treinamento.tipoId })
-                        .from(treinamento)
-                        .where(minhaTurma(tx, ator)),
-                    ),
+                  ? isNull(tipoDeTreinamento.arquivadoEm)
+                  : undefined,
+                inArray(
+                  tipoDeTreinamento.id,
+                  tx
+                    .select({ id: treinamento.tipoId })
+                    .from(treinamento)
+                    .where(turmasQueLeio(tx, ator)),
+                ),
               ),
         )
         .orderBy(tipoDeTreinamento.nome, tipoDeTreinamento.id)
@@ -475,6 +475,8 @@ export async function opcoesDoTreinamento(ator: Ator) {
         .filter((u) => cuidaEm(ator, { unidadeId: u.id, edificacaoId: null }))
         .map((u) => ({ id: u.id, nome: u.nome })),
       edificacoes: predios
+        // Prédio aberto em unidade arquivada não é lugar para turma nova.
+        .filter((p) => unidades.some((u) => u.id === p.unidadeId))
         .filter((p) =>
           cuidaEm(ator, { unidadeId: p.unidadeId, edificacaoId: p.id }),
         )
