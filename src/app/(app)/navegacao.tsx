@@ -10,6 +10,7 @@ import {
   GraduationCap,
   LayoutDashboard,
   ListChecks,
+  Megaphone,
   ScrollText,
   ShieldCheck,
   TriangleAlert,
@@ -25,6 +26,7 @@ import { hrefAceso, type ResumoDoMenu, useMenuDoApp } from "@/ui/menu-do-app";
 const icones = {
   painel: LayoutDashboard,
   alertas: Bell,
+  mural: Megaphone,
   equipamentos: FireExtinguisher,
   rondas: ClipboardCheck,
   nc: TriangleAlert,
@@ -42,6 +44,8 @@ export type ItemDeMenu = {
   href: string;
   rotulo: string;
   icone: keyof typeof icones;
+  /** Quantos faltam ler; zero não mostra nada. */
+  porLer?: number;
 };
 
 export type GrupoDoMenu = { titulo?: string; itens: ItemDeMenu[] };
@@ -100,7 +104,7 @@ export function Navegacao({ grupos }: { grupos: GrupoDoMenu[] }) {
             aria-labelledby={titulo ? `${base}-${titulo}` : undefined}
             className="grid grid-cols-1 gap-1"
           >
-            {itens.map(({ href, rotulo, icone }) => {
+            {itens.map(({ href, rotulo, icone, porLer }) => {
               const Icone = icones[icone];
               const ativo = href === aceso;
               return (
@@ -121,6 +125,12 @@ export function Navegacao({ grupos }: { grupos: GrupoDoMenu[] }) {
                       aria-hidden="true"
                     />
                     <span className="min-w-0 wrap-anywhere">{rotulo}</span>
+                    {!!porLer && (
+                      <span className="ml-auto rounded-2xl bg-atencao-suave px-2 text-legenda tabular-nums text-atencao">
+                        {porLer}
+                        <span className="sr-only"> não lidos</span>
+                      </span>
+                    )}
                   </Link>
                 </li>
               );

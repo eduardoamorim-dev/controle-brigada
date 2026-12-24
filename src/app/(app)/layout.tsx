@@ -1,5 +1,7 @@
+import { unstable_rethrow } from "next/navigation";
 import { cache, type ReactNode, Suspense } from "react";
 import { exigirContexto } from "@/modulos/identidade/sessao";
+import { avisosNaoLidos } from "@/modulos/mural/consulta";
 import { temTreinamentosParaVer } from "@/modulos/treinamentos/consulta";
 import { Simbolo } from "@/ui/marca";
 import { ProvedorDoMenu } from "@/ui/menu-do-app";
@@ -13,8 +15,21 @@ import { resumoDosCargos } from "./pessoas/lugar";
 // consultado uma vez.
 const dadosDoMenu = cache(async () => {
   const { ator, organizacao, usuario, cargosComLugar } = await exigirContexto();
+  const [temTreinamentos, porLer] = await Promise.all([
+    temTreinamentosParaVer(ator),
+    // O número é um extra: se a conta falhar, o menu continua.
+    avisosNaoLidos(ator)
+      .then((n) => n.total)
+      .catch((e) => {
+        unstable_rethrow(e);
+        // Registra o tipo, sem a mensagem.
+        const tipo = e instanceof Error ? e.name : "desconhecido";
+        console.error(`[menu] avisos não carregou (${tipo})`);
+        return 0;
+      }),
+  ]);
   return {
-    grupos: gruposDoMenu(ator, await temTreinamentosParaVer(ator)),
+    grupos: gruposDoMenu(ator, temTreinamentos, porLer),
     conta: {
       nome: usuario.nome,
       cargos: resumoDosCargos(cargosComLugar) || "Sem cargo",

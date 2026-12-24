@@ -19,6 +19,7 @@ export function gruposDoMenu(
   ator: Ator,
   /** Vem do banco: quem não tem permissão só o vê se está em algum. */
   temTreinamentos: boolean,
+  avisosPorLer = 0,
 ): GrupoDoMenu[] {
   const se = (vale: boolean, item: ItemDeMenu) => (vale ? [item] : []);
   const veRondas = pode(ator, "rondas.ver");
@@ -32,6 +33,13 @@ export function gruposDoMenu(
           href: "/alertas",
           rotulo: "Alertas",
           icone: "alertas",
+        }),
+        // O mural é de todo cargo; sem cargo nenhum, não há o que ver.
+        ...se(tipoDePainel(ator) !== "sem_cargo", {
+          href: "/mural",
+          rotulo: "Mural",
+          icone: "mural",
+          porLer: avisosPorLer,
         }),
       ],
     },
