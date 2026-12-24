@@ -3,6 +3,8 @@ import { podeVerAuditoria } from "@/modulos/auditoria/catalogo";
 import { podeAbrirPessoas } from "@/modulos/organizacoes/pessoas";
 import { type Ator, pode } from "@/modulos/organizacoes/pode";
 import { tipoDePainel } from "@/modulos/painel/comece";
+import { podeExportarRelatorio } from "@/modulos/relatorios/consulta";
+import { RELATORIOS } from "@/modulos/relatorios/tipos";
 import { podeLerChecklist } from "@/modulos/rondas/consulta";
 import type { GrupoDoMenu, ItemDeMenu } from "./navegacao";
 
@@ -78,6 +80,10 @@ export function gruposDoMenu(ator: Ator): GrupoDoMenu[] {
           rotulo: "Cargos",
           icone: "cargos",
         }),
+        ...se(
+          RELATORIOS.some((q) => podeExportarRelatorio(ator, q)),
+          { href: "/relatorios", rotulo: "Relatórios", icone: "relatorios" },
+        ),
         ...se(podeVerAuditoria(ator), {
           href: "/empresa/auditoria",
           rotulo: "Auditoria",

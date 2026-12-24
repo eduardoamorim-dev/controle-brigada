@@ -5,6 +5,7 @@ import {
   Building2,
   CalendarClock,
   ClipboardCheck,
+  FileDown,
   FireExtinguisher,
   LayoutDashboard,
   ListChecks,
@@ -30,6 +31,7 @@ const icones = {
   checklists: ListChecks,
   pessoas: Users,
   cargos: ShieldCheck,
+  relatorios: FileDown,
   estrutura: Building2,
   auditoria: ScrollText,
 } as const;
