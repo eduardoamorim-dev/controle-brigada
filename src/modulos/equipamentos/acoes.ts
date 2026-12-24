@@ -286,6 +286,13 @@ export async function listarMaisEquipamentos(
   });
 }
 
+/** Os recém-criados que ficaram fora da página: até 50, na ordem do código. */
+export async function equipamentosPorIds(tipo: string, ids: string[]) {
+  const { ator } = await exigirContexto();
+  const qual = TIPOS.find((t) => t === tipo);
+  return qual ? consulta.equipamentosPorIds(ator, qual, ids) : [];
+}
+
 export async function maisHistorico(id: string, pagina = 0) {
   const { ator } = await exigirContexto();
   return consulta.historicoDoEquipamento(ator, String(id), {

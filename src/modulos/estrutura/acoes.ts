@@ -7,6 +7,7 @@
 // (estruturaDaEmpresa, arvoreDaEdificacao, pessoasSoAqui, estruturaPronta) ficam em consulta.ts e são
 // chamadas pela própria página.
 
+import { HaEquipamentoEmUso } from "@/modulos/equipamentos/bloqueio";
 import type { EstadoDoFormulario } from "@/modulos/identidade/acoes";
 import { agir as agirCom, texto, textos } from "@/modulos/organizacoes/agir";
 import type { Ator } from "@/modulos/organizacoes/pode";
@@ -17,6 +18,8 @@ import * as unidades from "./unidades";
 export type EstadoDaEstrutura = EstadoDoFormulario & {
   /** Do que acabou de ser criado. */
   ids?: string[];
+  /** Não arquivou: quantos equipamentos em uso há no lugar. */
+  comEquipamento?: number;
   /** Ao arquivar: quantos têm cargo só ali e ficam sem acesso ao lugar. */
   pessoasSoAqui?: number;
   /** Mover edificação: nada foi gravado. Mostrar e reenviar com `confirmacao`. */
@@ -38,7 +41,19 @@ function arquivado(feito: string, pessoas: number): EstadoDaEstrutura {
 const agir = (
   operacao: (ator: Ator, ip: string) => Promise<EstadoDaEstrutura>,
   valores?: Record<string, string>,
-) => agirCom<EstadoDaEstrutura>(PAGINA, operacao, valores);
+) =>
+  agirCom<EstadoDaEstrutura>(
+    PAGINA,
+    async (ator, ip) => {
+      try {
+        return await operacao(ator, ip);
+      } catch (erro) {
+        if (!(erro instanceof HaEquipamentoEmUso)) throw erro;
+        return { erro: erro.message, comEquipamento: erro.quantos, valores };
+      }
+    },
+    valores,
+  );
 
 /** Campos: `nome`. */
 export async function criarUnidade(_a: EstadoDaEstrutura, f: FormData) {

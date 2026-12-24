@@ -6,6 +6,17 @@ import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import { edificacao } from "@/modulos/organizacoes/schema";
 import { equipamento } from "./schema";
 
+/** A tela reconhece pelo campo, não pelo texto. */
+export class HaEquipamentoEmUso extends RegraDeNegocio {
+  constructor(readonly quantos: number) {
+    super(
+      quantos === 1
+        ? "Há 1 em uso. Mova ou retire antes de arquivar."
+        : `São ${quantos} em uso. Mova ou retire cada um antes de arquivar.`,
+    );
+  }
+}
+
 export type LugarAArquivar =
   | { unidadeId: string }
   | { edificacaoId: string }
@@ -36,11 +47,5 @@ export async function exigirSemEquipamentoEmUso(
     select count(*)::int as total from ${equipamento} q
      where q.situacao <> 'retirado' and ${aqui}`);
   const { total } = rows[0] as { total: number };
-  if (total > 0) {
-    const quantos =
-      total === 1
-        ? "Há 1 em uso. Mova ou retire antes de arquivar."
-        : `São ${total} em uso. Mova ou retire cada um antes de arquivar.`;
-    throw new RegraDeNegocio(quantos);
-  }
+  if (total > 0) throw new HaEquipamentoEmUso(total);
 }

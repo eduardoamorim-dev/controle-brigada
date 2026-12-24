@@ -42,7 +42,15 @@ function ler(dados: DadosDoCargo) {
   if (!dados.permissoes.every(ehPermissao)) {
     throw new RegraDeNegocio("Há uma permissão desconhecida.", "permissoes");
   }
-  const permissoes = [...new Set(dados.permissoes as Permissao[])];
+  const marcadas = dados.permissoes as Permissao[];
+  // Quem muda ou retira equipamento enxerga: grava o "Ver" junto, para o
+  // formulário não mostrar desmarcado o que vale.
+  const mexe = marcadas.some(
+    (p) => p === "equipamentos.editar" || p === "equipamentos.excluir",
+  );
+  const permissoes = [
+    ...new Set<Permissao>(mexe ? [...marcadas, "equipamentos.ver"] : marcadas),
+  ];
   if (permissoes.length === 0) {
     throw new RegraDeNegocio("Marque pelo menos uma permissão.", "permissoes");
   }

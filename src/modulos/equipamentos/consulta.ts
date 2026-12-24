@@ -18,6 +18,7 @@ import {
   VER,
 } from "./comum";
 import {
+  CADASTRO_POR_VEZ,
   type Data,
   DIAS_DE_AVISO,
   diasEntre,
@@ -308,10 +309,44 @@ export async function listarEquipamentos(
   });
 }
 
+/**
+ * Itens pelos ids, para mostrar no alto os recém-criados que caem fora da
+ * primeira página. Só o que a pessoa vê; no máximo um lote de cadastro.
+ */
+export async function equipamentosPorIds(
+  ator: Ator,
+  tipo: Tipo,
+  ids: string[],
+  hoje: Data = hojeEmBrasilia(),
+): Promise<Item[]> {
+  if (!Array.isArray(ids)) return [];
+  const pedidos = ids.slice(0, CADASTRO_POR_VEZ).filter(ehId);
+  if (pedidos.length === 0) return [];
+  return comContexto(contextoDe(ator), async (tx) => {
+    const linhas = await tx
+      .select({ q: equipamento, e: edificacao, u: unidade })
+      .from(equipamento)
+      .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
+      .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
+      .where(
+        and(
+          inArray(equipamento.id, pedidos),
+          eq(equipamento.tipo, tipo),
+          ne(equipamento.situacao, "retirado"),
+          noAlcance(ator, VER),
+        ),
+      )
+      .orderBy(sql`${equipamento.codigoOrdem} collate "C"`);
+    return montarItens(tx, ator, linhas, hoje);
+  });
+}
+
 export type ResumoDoTipo = {
   tipo: Tipo;
   emUso: number;
   manutencao: number;
+  /** Quantos têm algum prazo. Zero: o cartão não pode dizer "Em dia". */
+  comPrazo: number;
   vencido: number;
   breve: number;
   sem_data: number;
@@ -332,6 +367,7 @@ export async function resumoPorTipo(
         tipo: equipamento.tipo,
         emUso: sql<number>`count(*) filter (where ${equipamento.situacao} = 'em_uso')::int`,
         manutencao: sql<number>`count(*) filter (where ${equipamento.situacao} = 'manutencao')::int`,
+        comPrazo: sql<number>`count(*) filter (where ${p.temPrazo})::int`,
         vencido: quantos("vencido"),
         breve: quantos("breve"),
         sem_data: quantos("sem_data"),
@@ -354,6 +390,7 @@ export async function resumoPorTipo(
         tipo,
         emUso: 0,
         manutencao: 0,
+        comPrazo: 0,
         vencido: 0,
         breve: 0,
         sem_data: 0,

@@ -7,6 +7,7 @@ import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { requisicao } from "@/db/teste/requisicao";
 import { auditoria } from "@/modulos/auditoria/schema";
+import * as estrutura from "@/modulos/estrutura/acoes";
 import {
   arvoreDaEdificacao,
   estruturaDaEmpresa,
@@ -19,11 +20,12 @@ import { arquivarLocal, criarLocais } from "@/modulos/estrutura/locais";
 import { local } from "@/modulos/estrutura/schema";
 import { arquivarUnidade, criarUnidade } from "@/modulos/estrutura/unidades";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
-import { criarCargo } from "@/modulos/organizacoes/cargos";
+import { criarCargo, editarCargo } from "@/modulos/organizacoes/cargos";
 import type { Ator } from "@/modulos/organizacoes/pode";
 import type { RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import {
   atribuicaoCargo,
+  cargoPermissao,
   edificacao,
   membro,
   unidade,
@@ -31,6 +33,7 @@ import {
 import {
   carregarContextoDaEmpresa,
   criarOrganizacao,
+  listarCargos,
 } from "@/modulos/organizacoes/servico";
 import * as acoes from "./acoes";
 import {
@@ -40,6 +43,7 @@ import {
 } from "./cadastro";
 import {
   edificacoesParaEquipamentos,
+  equipamentosPorIds,
   fichaDoEquipamento,
   historicoDoEquipamento,
   listarEquipamentos,
@@ -1204,6 +1208,90 @@ describe("o que a revisão pediu", () => {
     expect((await lista(e.ator, { busca: "Por\u0000ta" })).total).toBe(1);
     expect((await lista(e.ator, { busca: "\u0000" })).total).toBe(1);
     await recusa(() => adicionar(e.ator, e.terreo, { observacao: "a\u0000b" }));
+  });
+
+  it("o resumo conta quem tem prazo, e os recém-criados vêm por id", async () => {
+    const e = await empresa();
+    const anexo = await novoPredio(e.ator, e.matriz, "Anexo");
+    const fumaca = await adicionar(e.ator, e.terreo, {
+      tipo: "alarme",
+      codigo: "ALA-001",
+      atributos: { tipo: "fumaca" },
+    });
+    const alarme = (await resumoPorTipo(e.ator, {}, HOJE)).find(
+      (r) => r.tipo === "alarme",
+    );
+    expect(alarme).toMatchObject({ emUso: 1, comPrazo: 0 });
+    const meu = await adicionar(e.ator, e.terreo);
+    const [extintor] = await resumoPorTipo(e.ator, {}, HOJE);
+    expect(extintor.comPrazo).toBe(1);
+
+    const longe = await adicionar(e.ator, anexo.terreo, { codigo: "EXT-002" });
+    const pedidos = [...longe.ids, ...meu.ids, ...fumaca.ids, "torto"];
+    const todos = await equipamentosPorIds(e.ator, "extintor", pedidos, HOJE);
+    expect(todos.map((i) => i.codigo)).toEqual(["EXT-001", "EXT-002"]);
+    const zelador = await pessoaNoPredio(
+      e.ator,
+      ["equipamentos.ver"],
+      e.matriz,
+      e.predio,
+    );
+    const dele = await equipamentosPorIds(zelador, "extintor", pedidos, HOJE);
+    expect(dele.map((i) => i.id)).toEqual(meu.ids);
+  });
+
+  it("a recusa de arquivar diz quantos, em um campo", async () => {
+    const e = await empresa();
+    await adicionar(e.ator, e.cozinha, { quantidade: 2 });
+    requisicao.cookie = e.cookie;
+    const f = new FormData();
+    f.set("id", e.terreo);
+    expect(await estrutura.arquivarLocal({}, f)).toMatchObject({
+      comEquipamento: 2,
+      erro: "São 2 em uso. Mova ou retire cada um antes de arquivar.",
+    });
+  });
+
+  it("cargo com editar ou retirar equipamentos grava o ver junto", async () => {
+    const e = await empresa();
+    const dados = (permissoes: string[]) => ({
+      nome: `Cargo ${randomUUID().slice(0, 8)}`,
+      descricao: "",
+      permissoes,
+    });
+    const gravadas = async (id: string) =>
+      (
+        await comContexto(e.ator, (tx) =>
+          tx
+            .select()
+            .from(cargoPermissao)
+            .where(eq(cargoPermissao.cargoId, id)),
+        )
+      )
+        .map((p) => p.permissao)
+        .sort();
+    const { id } = await criarCargo(
+      e.ator,
+      dados(["equipamentos.excluir"]),
+      ip,
+    );
+    expect(await gravadas(id)).toEqual([
+      "equipamentos.excluir",
+      "equipamentos.ver",
+    ]);
+    const [{ versao }] = (await listarCargos(e.ator)).filter(
+      (c) => c.id === id,
+    );
+    await editarCargo(
+      e.ator,
+      id,
+      { ...dados(["equipamentos.editar"]), versao },
+      ip,
+    );
+    expect(await gravadas(id)).toEqual([
+      "equipamentos.editar",
+      "equipamentos.ver",
+    ]);
   });
 
   it("arquivar e cadastrar ao mesmo tempo: um dos dois é recusado", async () => {
