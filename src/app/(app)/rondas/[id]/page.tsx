@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
+import { temEtiquetaNaRonda } from "@/modulos/etiquetas/leitura";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
 import {
@@ -66,13 +67,18 @@ async function Conteudo({
     }
     redirect(destino);
   }
-  const esperam = await esperandoVoce(ator, id);
+  const [esperam, temEtiqueta] = await Promise.all([
+    esperandoVoce(ator, id),
+    // Com etiqueta colada, ler passa a ser o botão principal.
+    temEtiquetaNaRonda(ator, id),
+  ]);
 
   return (
     <LimparAoSair key={id}>
       <Ronda
         tela={tela}
         esperam={esperam}
+        temEtiqueta={temEtiqueta}
         usuarioId={ator.usuarioId}
         podeDistribuir={pode(ator, "rondas.distribuir")}
         mostrar={mostrar}

@@ -27,6 +27,7 @@ import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { EstadoVazio } from "@/ui/estado-vazio";
 import { MarcaDesenhada } from "@/ui/marca-desenhada";
 import { useRecado } from "@/ui/recado";
+import { BotaoLerQr } from "../../../_ler-qr/botao-ler-qr";
 import { semCair } from "../../../(acesso)/sem-rede";
 import { BARRA } from "../../empresa/estrutura/barra";
 import { FiltrosNoEndereco } from "../filtros";
@@ -87,6 +88,7 @@ const lembrado = (chave: string) => {
 export function Ronda({
   tela,
   esperam,
+  temEtiqueta,
   usuarioId,
   podeDistribuir,
   mostrar,
@@ -95,6 +97,7 @@ export function Ronda({
 }: {
   tela: Tela;
   esperam: Espera;
+  temEtiqueta: boolean;
   usuarioId: string;
   podeDistribuir: boolean;
   mostrar: keyof typeof MOSTRAR;
@@ -152,6 +155,7 @@ export function Ronda({
           <RondaAberta
             tela={tela}
             esperam={esperam}
+            temEtiqueta={temEtiqueta}
             usuarioId={usuarioId}
             mostrar={mostrar}
             pavimento={pavimento}
@@ -234,6 +238,7 @@ function Paginas({
 function RondaAberta({
   tela,
   esperam,
+  temEtiqueta,
   usuarioId,
   mostrar,
   pavimento,
@@ -241,6 +246,7 @@ function RondaAberta({
 }: {
   tela: Aberta;
   esperam: Espera;
+  temEtiqueta: boolean;
   usuarioId: string;
   mostrar: keyof typeof MOSTRAR;
   pavimento: string;
@@ -572,18 +578,35 @@ function RondaAberta({
               Próximo: {proximo.onde}
             </p>
           )}
+          {/* O principal vem primeiro, na tela e no teclado. */}
+          {temEtiqueta && !concluida && (
+            <BotaoLerQr
+              rondaId={tela.id}
+              tipoDaRonda={tela.tipo}
+              primario
+              className="w-full md:w-auto"
+            />
+          )}
           <Link
             href={enderecoDe(proximo.id)}
             onClick={(e) => itemProximo && abrir(e, itemProximo)}
             className={classesDoBotao({
               tamanho: "grande",
-              // Com a ronda concluída, o vermelho já é "Ver rondas".
-              variante: concluida ? "secundario" : "primario",
+              // Com a ronda concluída, o vermelho já é "Ver rondas"; com
+              // etiqueta colada, é "Ler QR Code".
+              variante: concluida || temEtiqueta ? "secundario" : "primario",
               className: "w-full md:w-auto",
             })}
           >
             Inspecionar {proximo.codigo}
           </Link>
+          {!(temEtiqueta && !concluida) && (
+            <BotaoLerQr
+              rondaId={tela.id}
+              tipoDaRonda={tela.tipo}
+              className="w-full md:w-auto"
+            />
+          )}
         </div>
       )}
 

@@ -18,8 +18,11 @@
 */
 :root,
 [data-theme="light"],
-/* A folha de senhas vai para o papel: cores claras mesmo com a tela no escuro. */
-  .folha-de-senhas {
+/* O que vai para o papel (senhas e etiquetas): claro mesmo com a tela no
+   escuro. `.papel` é a prévia dele na tela. */
+  .folha-de-senhas,
+.folha-de-etiquetas,
+.papel {
   color-scheme: light;
   --fundo: #ffffff;
   --fundo-recuo: #f6f7fa;
@@ -286,6 +289,24 @@
   body:has(> .folha-de-senhas) {
     color-scheme: light;
     background: transparent;
+  }
+}
+
+/* Impressão das etiquetas: só as folhas, nas medidas do papel. O tamanho da
+   página vem junto das folhas, porque muda com o papel escolhido. */
+@media print {
+  body:has(> .folha-de-etiquetas) > :not(.folha-de-etiquetas) {
+    display: none;
+  }
+  body > .folha-de-etiquetas {
+    display: block;
+  }
+  :root:has(> body > .folha-de-etiquetas),
+  body:has(> .folha-de-etiquetas) {
+    color-scheme: light;
+    background: transparent;
+    margin: 0;
+    padding: 0;
   }
 }
 

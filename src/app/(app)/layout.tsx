@@ -1,6 +1,8 @@
 import { type ReactNode, Suspense } from "react";
+import { temAlertas } from "@/modulos/alertas/consulta";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
+import { tipoDePainel } from "@/modulos/painel/comece";
 import { Simbolo } from "@/ui/marca";
 import { ProvedorDeRecado } from "@/ui/recado";
 import { BarraDoTopo } from "./barra-do-topo";
@@ -17,6 +19,10 @@ async function dadosDoMenu() {
   const itens: ItemDeMenu[] = [
     { href: "/painel", rotulo: "Painel", icone: "painel" },
   ];
+  // Só para quem cuida: o brigadista tem o que é dele no Painel.
+  if (tipoDePainel(ator) === "cuida" && temAlertas(ator)) {
+    itens.push({ href: "/alertas", rotulo: "Alertas", icone: "alertas" });
+  }
   // O mesmo teste que a consulta da lista faz.
   if (pode(ator, "equipamentos.ver")) {
     itens.push({

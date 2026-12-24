@@ -15,7 +15,9 @@ import { BotaoIcone } from "./botao-icone";
 
 export type AcaoDoRecado = { rotulo: string; fazer: () => void };
 
-const Contexto = createContext<(mensagem: string, acao?: AcaoDoRecado) => void>(
+type Acoes = AcaoDoRecado | AcaoDoRecado[];
+
+const Contexto = createContext<(mensagem: string, acao?: Acoes) => void>(
   () => {},
 );
 
@@ -34,13 +36,14 @@ export const useRecado = () => useContext(Contexto);
 export function ProvedorDeRecado({ children }: { children: ReactNode }) {
   const [recado, setRecado] = useState<{
     texto: string;
-    acao?: AcaoDoRecado;
+    acoes: AcaoDoRecado[];
     vez: number;
   } | null>(null);
   const [parado, setParado] = useState(false);
-  const mostrar = useCallback((texto: string, acao?: AcaoDoRecado) => {
+  const mostrar = useCallback((texto: string, acao?: Acoes) => {
     setParado(false);
-    setRecado((r) => ({ texto, acao, vez: (r?.vez ?? 0) + 1 }));
+    const acoes = acao ? [acao].flat() : [];
+    setRecado((r) => ({ texto, acoes, vez: (r?.vez ?? 0) + 1 }));
   }, []);
 
   const fechar = useCallback(() => setRecado(null), []);
@@ -50,7 +53,7 @@ export function ProvedorDeRecado({ children }: { children: ReactNode }) {
     // Com um botão, dá mais tempo para chegar até ele.
     const espera = setTimeout(
       () => setRecado(null),
-      recado.acao ? 12_000 : 6000,
+      recado.acoes.length > 0 ? 12_000 : 6000,
     );
     return () => clearTimeout(espera);
   }, [recado, parado]);
@@ -70,25 +73,37 @@ export function ProvedorDeRecado({ children }: { children: ReactNode }) {
               onHoverEnd={() => setParado(false)}
               onFocus={() => setParado(true)}
               onBlur={() => setParado(false)}
-              className="pointer-events-auto flex max-w-full items-center gap-2 rounded-cartao border border-linha bg-painel py-1 pr-1 pl-4 shadow-cartao"
+              className="pointer-events-auto flex max-w-full flex-wrap items-center gap-2 rounded-cartao border border-linha bg-painel py-1 pr-1 pl-4 shadow-cartao"
             >
               <CircleCheck
                 className="size-5 shrink-0 text-ok"
                 aria-hidden="true"
               />
-              <span className="min-w-0 text-corpo wrap-anywhere">
+              <span className="min-w-0 flex-1 text-corpo wrap-anywhere">
                 {recado.texto}
               </span>
-              {recado.acao && (
-                <Botao
-                  variante="discreto"
-                  onClick={() => {
-                    recado.acao?.fazer();
-                    setRecado(null);
-                  }}
+              {/* Com dois botões, eles descem: ao lado, espremeriam o texto. */}
+              {recado.acoes.length > 0 && (
+                <div
+                  className={
+                    recado.acoes.length > 1
+                      ? "order-last flex w-full flex-wrap"
+                      : "flex"
+                  }
                 >
-                  {recado.acao.rotulo}
-                </Botao>
+                  {recado.acoes.map((a) => (
+                    <Botao
+                      key={a.rotulo}
+                      variante="discreto"
+                      onClick={() => {
+                        a.fazer();
+                        setRecado(null);
+                      }}
+                    >
+                      {a.rotulo}
+                    </Botao>
+                  ))}
+                </div>
               )}
               <BotaoIcone aria-label="Fechar" onClick={() => setRecado(null)}>
                 <X className="size-5" aria-hidden="true" />

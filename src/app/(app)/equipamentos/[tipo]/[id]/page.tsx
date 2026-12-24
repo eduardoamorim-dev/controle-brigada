@@ -8,6 +8,8 @@ import {
   ultimaEmpresa,
 } from "@/modulos/equipamentos/consulta";
 import { hojeEmBrasilia } from "@/modulos/equipamentos/regras";
+import { ehCodigoDoQr } from "@/modulos/etiquetas/endereco";
+import { situacaoNaRondaDoMes } from "@/modulos/etiquetas/leitura";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
 import { alcanceDaEdificacao } from "@/modulos/organizacoes/servico";
@@ -21,9 +23,16 @@ import { Ficha } from "./ficha";
 
 export const metadata: Metadata = { title: "Equipamento" };
 
+type Busca = PageProps<"/equipamentos/[tipo]/[id]">["searchParams"];
 type Parametros = PageProps<"/equipamentos/[tipo]/[id]">["params"];
 
-async function Conteudo({ parametros }: { parametros: Parametros }) {
+async function Conteudo({
+  parametros,
+  busca,
+}: {
+  parametros: Parametros;
+  busca: Busca;
+}) {
   const { ator } = await exigirContexto();
   const { tipo, id } = await parametros;
   if (!pode(ator, "equipamentos.ver")) return <SemAcesso />;
@@ -43,6 +52,20 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
     inspecoesDoEquipamento(ator, id),
   ]);
   const alcance = await alcanceDaEdificacao(ator, ficha.edificacao.id);
+  // Veio de uma etiqueta: inspecionar passa a ser o primeiro botão, e o
+  // código vai junto para a inspeção contar como aberta pelo QR.
+  const lido = (await busca).etiqueta;
+  const etiqueta = ehCodigoDoQr(lido) ? lido : undefined;
+  const noMes = etiqueta ? await situacaoNaRondaDoMes(ator, id) : null;
+  const jaNoMes =
+    noMes && !noMes.pendente
+      ? {
+          href: `/rondas/${noMes.rondaId}/inspecoes/${noMes.inspecaoId}`,
+          em: new Date(noMes.em).toLocaleDateString("pt-BR", {
+            timeZone: "America/Sao_Paulo",
+          }),
+        }
+      : undefined;
   const mes = mesDe(hojeDasRondas());
   // "Inspecionar agora": há ronda no mês e falta este equipamento.
   const inspecionarNa =
@@ -62,6 +85,11 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
         rondas={rondas}
         veInspecoes={Boolean(alcance && pode(ator, "rondas.ver", alcance))}
         inspecionarNa={inspecionarNa}
+        etiquetaLida={etiqueta}
+        jaNoMes={jaNoMes}
+        podeEtiquetar={Boolean(
+          alcance && pode(ator, "equipamentos.etiquetas", alcance),
+        )}
       />
     </LimparAoSair>
   );
@@ -69,10 +97,11 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
 
 export default function Pagina({
   params,
+  searchParams,
 }: PageProps<"/equipamentos/[tipo]/[id]">) {
   return (
     <Suspense fallback={<Carregando comBotao />}>
-      <Conteudo parametros={params} />
+      <Conteudo parametros={params} busca={searchParams} />
     </Suspense>
   );
 }

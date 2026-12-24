@@ -1,0 +1,172 @@
+// Uma linha de alerta, na lista de Alertas e no resumo do Painel: o título é o
+// link, embaixo o que é e onde fica, e a etiqueta diz o tempo.
+
+import {
+  CalendarClock,
+  CalendarX,
+  CircleAlert,
+  MessageCircleQuestionMark,
+  TriangleAlert,
+} from "lucide-react";
+import Link from "next/link";
+import type { LinhaDeAlerta } from "@/modulos/alertas/consulta";
+import { DO_PRAZO, DO_TIPO, diasEntre } from "@/modulos/equipamentos/regras";
+import { Etiqueta } from "@/ui/etiqueta";
+import { EtiquetaDePrazo } from "../equipamentos/etiqueta-de-prazo";
+import { textoDoPrazo } from "../equipamentos/textos";
+import { conta, nomeDoTipo } from "../painel/textos";
+
+const dias = (n: number) => conta(n, "dia", "dias");
+
+const onde = (e: LinhaDeAlerta["endereco"]) =>
+  e ? [e.edificacao, ...e.caminho].join(" › ") : "";
+
+const quando = (d: Date) =>
+  new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(d);
+
+const ficha = (a: { tipo: keyof typeof DO_TIPO; equipamentoId: string }) =>
+  `/equipamentos/${DO_TIPO[a.tipo].endereco}/${a.equipamentoId}`;
+
+function partes(a: LinhaDeAlerta, hoje: string) {
+  switch (a.linha) {
+    case "prazo": {
+      const prazos = [
+        a.vencido && {
+          situacao: "vencido" as const,
+          texto: textoDoPrazo("vencido", diasEntre(hoje, a.vencido.venceEm)),
+          nome: DO_PRAZO[a.vencido.prazo].nome,
+        },
+        a.breve && {
+          situacao: "breve" as const,
+          texto: textoDoPrazo("breve", diasEntre(hoje, a.breve.venceEm)),
+          nome: DO_PRAZO[a.breve.prazo].nome,
+        },
+        ...a.semData.map((p) => ({
+          situacao: "sem_data" as const,
+          texto: "Sem data",
+          nome: DO_PRAZO[p].nome,
+        })),
+      ].filter((p) => !!p);
+      return {
+        titulo: a.codigo,
+        href: ficha(a),
+        textos: [a.descricao],
+        etiquetas: prazos.map((p) => (
+          <span key={p.nome} className="flex flex-wrap items-center gap-2">
+            <EtiquetaDePrazo situacao={p.situacao}>{p.texto}</EtiquetaDePrazo>
+            <span className="text-corpo">{p.nome}</span>
+          </span>
+        )),
+      };
+    }
+    case "nc":
+      return {
+        titulo: a.titulo,
+        href: `/nao-conformidades/${a.id}`,
+        textos: [
+          `Nº ${a.numero} · ${a.codigo}`,
+          // Sem nome e com responsável: a pessoa não vê os nomes daqui.
+          a.pessoa
+            ? `Com ${a.pessoa}`
+            : a.temResponsavel
+              ? ""
+              : "Sem responsável",
+        ],
+        etiquetas: [
+          a.foraDoPrazo && a.prazo ? (
+            <Etiqueta key="prazo" tom="critica" icone={CalendarX}>
+              {`Fora do prazo há ${dias(diasEntre(a.prazo, hoje))}`}
+            </Etiqueta>
+          ) : null,
+          a.gravidade === "alta" ? (
+            <Etiqueta key="grave" tom="critica" icone={TriangleAlert}>
+              Gravidade alta
+            </Etiqueta>
+          ) : null,
+        ],
+      };
+    case "ronda":
+      return {
+        titulo: `Ronda de ${nomeDoTipo(a.tipo)}`,
+        href: `/rondas/${a.rondaId}`,
+        textos: [`${a.unidade} · ${a.resolvidos} de ${a.total} resolvidos`],
+        etiquetas: [
+          a.atrasada ? (
+            <Etiqueta key="ronda" tom="critica" icone={CalendarX}>
+              {`Atrasada há ${dias(diasEntre(a.fazerAte, hoje))}`}
+            </Etiqueta>
+          ) : (
+            <Etiqueta key="ronda" tom="atencao" icone={CalendarClock}>
+              {a.diasParaFechar === 0
+                ? "O mês fecha hoje"
+                : `O mês fecha em ${dias(a.diasParaFechar)}`}
+            </Etiqueta>
+          ),
+        ],
+      };
+    case "justificativa":
+      return {
+        titulo: `${a.codigo}: ${a.motivo.toLocaleLowerCase("pt-BR")}`,
+        href: `/rondas/${a.rondaId}`,
+        textos: [
+          [a.pessoa && `Enviada por ${a.pessoa}`, quando(a.em)]
+            .filter(Boolean)
+            .join(", "),
+        ],
+        etiquetas: [
+          <Etiqueta key="j" tom="atencao" icone={MessageCircleQuestionMark}>
+            Espera a sua resposta
+          </Etiqueta>,
+        ],
+      };
+    case "problema":
+      return {
+        titulo: a.problema,
+        href: `/rondas/${a.rondaId}`,
+        textos: [`${a.codigo} · ${quando(a.em)}`],
+        etiquetas: [
+          <Etiqueta key="p" tom="atencao" icone={CircleAlert}>
+            Problema sem decisão
+          </Etiqueta>,
+        ],
+      };
+  }
+}
+
+export function Linha({
+  alerta,
+  hoje,
+}: {
+  alerta: LinhaDeAlerta;
+  hoje: string;
+}) {
+  const p = partes(alerta, hoje);
+  const lugar = onde(alerta.endereco);
+  return (
+    <li className="grid grid-cols-1 gap-2 py-4 wrap-anywhere md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] md:gap-6">
+      <div className="min-w-0">
+        <Link
+          href={p.href}
+          className="flex min-h-12 items-center text-subtitulo underline underline-offset-4"
+        >
+          {p.titulo}
+        </Link>
+        {p.textos.filter(Boolean).map((t) => (
+          <p key={t} className="text-corpo">
+            {t}
+          </p>
+        ))}
+      </div>
+      <p className="text-corpo text-texto-suave md:pt-3">{lugar}</p>
+      <div className="flex flex-col items-start gap-2 md:pt-3">
+        {p.etiquetas}
+      </div>
+    </li>
+  );
+}

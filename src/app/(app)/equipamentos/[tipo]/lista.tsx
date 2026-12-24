@@ -48,6 +48,10 @@ import { MaisAcoes } from "../../empresa/estrutura/mais-acoes";
 import { type DasJanelas, useAcoesDoItem } from "../acoes-do-item";
 import { DialogoDeServico } from "../dialogos";
 import { EtiquetaDePrazo } from "../etiqueta-de-prazo";
+import {
+  ENDERECO_DOS_ESCOLHIDOS,
+  guardarEscolhidos,
+} from "../etiquetas/escolhidos";
 import { enderecoComFiltros } from "../filtros";
 import { type EdificacaoDoFiltro, FiltrosDeLugar } from "../lugar";
 import { esquecerNovos, lerNovos } from "../memoria";
@@ -131,6 +135,7 @@ export function Lista({
   estruturaPronta,
   podeAdicionar,
   podeMontar,
+  podeEtiquetar,
   doFiltro,
   ...janelas
 }: DasJanelas & {
@@ -141,6 +146,7 @@ export function Lista({
   estruturaPronta: boolean;
   podeAdicionar: boolean;
   podeMontar: boolean;
+  podeEtiquetar: boolean;
   doFiltro: EdificacaoDoFiltro[];
 }) {
   const router = useRouter();
@@ -734,6 +740,18 @@ export function Lista({
             >
               Mover
             </Botao>
+            {podeEtiquetar && (
+              <Botao
+                variante="secundario"
+                disabled={escolhidos.length === 0}
+                onClick={() => {
+                  guardarEscolhidos(escolhidos.map((i) => i.id));
+                  router.push(ENDERECO_DOS_ESCOLHIDOS);
+                }}
+              >
+                Imprimir etiquetas
+              </Botao>
+            )}
             <Botao variante="secundario" onClick={depoisDoLote}>
               Cancelar
             </Botao>

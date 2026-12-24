@@ -10,6 +10,7 @@ import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { classesDoBotao } from "@/ui/classes-botao";
+import { BotaoLerQr } from "../../_ler-qr/botao-ler-qr";
 import Carregando from "../loading";
 import { SemAcesso } from "../sem-acesso";
 import { EtiquetaDePrazo } from "./etiqueta-de-prazo";
@@ -39,6 +40,22 @@ async function Conteudo({ busca }: { busca: Busca }) {
       <CabecalhoDaPagina
         titulo="Equipamentos"
         texto="Escolha um tipo para ver, cadastrar e acompanhar os prazos."
+        acoes={
+          <>
+            <BotaoLerQr />
+            {pode(ator, "equipamentos.etiquetas") && (
+              <Link
+                href="/equipamentos/etiquetas"
+                className={classesDoBotao({
+                  variante: "secundario",
+                  tamanho: "grande",
+                })}
+              >
+                Imprimir etiquetas
+              </Link>
+            )}
+          </>
+        }
       />
       <div className="mt-secao grid grid-cols-1 gap-secao">
         {edificacoes.length > 1 && (

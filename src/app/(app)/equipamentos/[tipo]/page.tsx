@@ -68,6 +68,7 @@ async function Conteudo({ params, searchParams }: Props) {
         estruturaPronta={montada}
         podeAdicionar={doCadastro.length > 0}
         podeMontar={pode(ator, "empresa.estrutura")}
+        podeEtiquetar={pode(ator, "equipamentos.etiquetas")}
         doFiltro={doFiltro}
         edificacoes={doCadastro}
         hoje={hoje}

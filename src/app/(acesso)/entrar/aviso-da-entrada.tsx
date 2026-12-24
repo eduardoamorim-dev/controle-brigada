@@ -8,6 +8,7 @@ const AVISOS = new Map([
   ["email-confirmado", "E-mail confirmado. Agora é só entrar."],
   ["senha-alterada", "Senha alterada. Entre com a senha nova."],
   ["convite-aceito", "Convite aceito. Entre com seu e-mail e a sua senha."],
+  ["etiqueta", "Entre para abrir a etiqueta."],
 ]);
 
 export function AvisoDaEntrada() {

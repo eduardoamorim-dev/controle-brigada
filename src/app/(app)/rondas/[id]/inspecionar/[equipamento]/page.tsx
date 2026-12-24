@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { hojeEmBrasilia, type Tipo } from "@/modulos/equipamentos/regras";
+import { ehCodigoDoQr } from "@/modulos/etiquetas/endereco";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
 import { rondaAbertaDe, telaDeInspecao } from "@/modulos/rondas/consulta";
@@ -15,7 +16,16 @@ export const metadata: Metadata = { title: "Inspecionar" };
 
 type Parametros = PageProps<"/rondas/[id]/inspecionar/[equipamento]">["params"];
 
-async function Conteudo({ parametros }: { parametros: Parametros }) {
+type Busca =
+  PageProps<"/rondas/[id]/inspecionar/[equipamento]">["searchParams"];
+
+async function Conteudo({
+  parametros,
+  busca,
+}: {
+  parametros: Parametros;
+  busca: Busca;
+}) {
   const { ator } = await exigirContexto();
   const { id, equipamento } = await parametros;
   if (!pode(ator, "rondas.inspecionar")) return <SemAcesso />;
@@ -23,6 +33,7 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
   if (!tela) notFound();
   const hoje = hojeEmBrasilia();
   const tipo = tela.equipamento.tipo as Tipo;
+  const { qr } = await busca;
 
   return (
     <LimparAoSair key={`${id}:${equipamento}`}>
@@ -37,6 +48,7 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
             : await rondaAbertaDe(ator, tela.equipamento.id)
         }
         umTipo={DA_TELA[tipo].um}
+        qr={ehCodigoDoQr(qr) ? qr : undefined}
       />
     </LimparAoSair>
   );
@@ -44,10 +56,11 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
 
 export default function Pagina({
   params,
+  searchParams,
 }: PageProps<"/rondas/[id]/inspecionar/[equipamento]">) {
   return (
     <Suspense fallback={<Carregando />}>
-      <Conteudo parametros={params} />
+      <Conteudo parametros={params} busca={searchParams} />
     </Suspense>
   );
 }

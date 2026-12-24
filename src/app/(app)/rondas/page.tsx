@@ -12,6 +12,7 @@ import { BarraDeProgresso } from "@/ui/barra-de-progresso";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { EstadoVazio } from "@/ui/estado-vazio";
+import { BotaoLerQr } from "../../_ler-qr/botao-ler-qr";
 import Carregando from "../loading";
 import { SemAcesso } from "../sem-acesso";
 import { FiltrosNoEndereco } from "./filtros";
@@ -63,7 +64,11 @@ async function Conteudo({ busca }: { busca: Busca }) {
 
   return (
     <>
-      <CabecalhoDaPagina titulo="Rondas" texto={mesPorExtenso(mes)} />
+      <CabecalhoDaPagina
+        titulo="Rondas"
+        texto={mesPorExtenso(mes)}
+        acoes={<BotaoLerQr />}
+      />
       {/* No celular ficam embaixo, para a ronda ser a primeira coisa. */}
       <div className="mt-secao flex flex-col gap-secao">
         <FiltrosNoEndereco

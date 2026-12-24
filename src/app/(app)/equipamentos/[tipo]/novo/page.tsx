@@ -38,6 +38,7 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
         codigoSugerido={codigo ?? ""}
         hoje={hojeEmBrasilia()}
         edificacoes={edificacoes}
+        podeEtiquetar={pode(ator, "equipamentos.etiquetas")}
       />
     </LimparAoSair>
   );

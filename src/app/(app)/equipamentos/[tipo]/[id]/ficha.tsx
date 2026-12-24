@@ -3,11 +3,13 @@
 import {
   Archive,
   ClipboardCheck,
+  Printer,
   TriangleAlert,
   Undo2,
   Wrench,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { voltarAoUso } from "@/modulos/equipamentos/acoes";
 import type {
@@ -20,6 +22,7 @@ import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { Etiqueta } from "@/ui/etiqueta";
+import { LinkIsolado } from "@/ui/link-isolado";
 import { useRecado } from "@/ui/recado";
 import { useFocoSalvo } from "../../../empresa/estrutura/foco";
 import { MaisAcoes } from "../../../empresa/estrutura/mais-acoes";
@@ -28,6 +31,10 @@ import { type DasJanelas, useAcoesDoItem } from "../../acoes-do-item";
 import { dadosDe } from "../../dialogo";
 import { DialogoDeData } from "../../dialogos";
 import { EtiquetaDePrazo } from "../../etiqueta-de-prazo";
+import {
+  ENDERECO_DOS_ESCOLHIDOS,
+  guardarEscolhidos,
+} from "../../etiquetas/escolhidos";
 import { DialogoDeVolta } from "../../mover";
 import {
   dataPorExtenso,
@@ -52,14 +59,22 @@ export function Ficha({
   rondas,
   inspecionarNa,
   veInspecoes,
+  etiquetaLida,
+  jaNoMes,
+  podeEtiquetar,
   ...janelas
 }: DasJanelas & {
   rondas: Rondas | null;
   inspecionarNa: string | null;
   veInspecoes: boolean;
+  /** O código do QR, quando a pessoa chegou pela etiqueta. */
+  etiquetaLida?: string;
+  jaNoMes?: { href: string; em: string };
+  podeEtiquetar: boolean;
   ficha: DadosDaFicha;
   historico: { eventos: Evento[]; temMais: boolean };
 }) {
+  const router = useRouter();
   const recado = useRecado();
   const acoes = useAcoesDoItem(janelas, [ficha]);
   const [data, setData] = useState<{ prazo: Prazo; foco: HTMLElement }>();
@@ -76,6 +91,18 @@ export function Ficha({
   const [abrindoNc, setAbrindoNc] = useState<{ foco: HTMLElement | null }>();
   const resto = [
     ...acoes.acoesDe(ficha, { semServico: true, semEditar: true }),
+    ...(podeEtiquetar && !retirado
+      ? [
+          {
+            rotulo: "Imprimir etiqueta",
+            icone: Printer,
+            fazer: () => {
+              guardarEscolhidos([ficha.id]);
+              router.push(ENDERECO_DOS_ESCOLHIDOS);
+            },
+          },
+        ]
+      : []),
     ...(rondas?.podeAbrirNc && !retirado
       ? [
           {
@@ -86,11 +113,15 @@ export function Ficha({
         ]
       : []),
   ];
+  // Vindo da etiqueta, é o botão principal, e o serviço passa a secundário.
+  const primeiroInspecionar = Boolean(etiquetaLida && inspecionarNa);
   const inspecionar = inspecionarNa && (
     <Link
-      href={`/rondas/${inspecionarNa}/inspecionar/${ficha.id}`}
+      href={`/rondas/${inspecionarNa}/inspecionar/${ficha.id}${
+        etiquetaLida ? `?qr=${etiquetaLida}` : ""
+      }`}
       className={classesDoBotao({
-        variante: "secundario",
+        variante: etiquetaLida ? "primario" : "secundario",
         tamanho: "grande",
       })}
     >
@@ -123,8 +154,10 @@ export function Ficha({
         acoes={
           edita ? (
             <>
+              {primeiroInspecionar && inspecionar}
               {temServico && (
                 <Botao
+                  variante={primeiroInspecionar ? "secundario" : "primario"}
                   tamanho="grande"
                   onClick={(e) =>
                     acoes.abrir("servico", ficha, e.currentTarget)
@@ -137,7 +170,7 @@ export function Ficha({
                   Registrar serviço
                 </Botao>
               )}
-              {inspecionar}
+              {!primeiroInspecionar && inspecionar}
               <div className="flex items-center gap-2">
                 <Link
                   href={`${lista}/${ficha.id}/editar`}
@@ -164,6 +197,16 @@ export function Ficha({
       />
 
       <div className="mt-secao grid grid-cols-1 gap-secao">
+        {jaNoMes && (
+          <LinkIsolado href={jaNoMes.href}>
+            {`Inspecionado nesta ronda em ${jaNoMes.em}.`}
+          </LinkIsolado>
+        )}
+        {ficha.etiqueta && ficha.etiqueta.codigo !== ficha.codigo && (
+          <p className="rounded-controle bg-atencao-suave px-3 py-3 text-corpo text-atencao">
+            A etiqueta foi impressa com o código {ficha.etiqueta.codigo}.
+          </p>
+        )}
         {(ficha.manutencao || retirado || acoes.recusa) && (
           <div className="grid justify-items-start gap-3">
             <AvisoDeErro mensagem={acoes.recusa} resposta={acoes.resposta} />

@@ -76,6 +76,8 @@ export function frasesDoEvento(acao: string, dados: Dados): string[] {
   switch (acao) {
     case "cadastrado":
       return ["Cadastrado."];
+    case "etiqueta_impressa":
+      return ["Etiqueta impressa."];
     case "editado": {
       // Só o que mudou; o texto livre vem sem o conteúdo.
       const mudancas = (dados?.mudancas ?? {}) as Record<

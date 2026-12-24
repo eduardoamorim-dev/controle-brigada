@@ -47,6 +47,10 @@ import { useEnvio } from "../use-envio";
 import { AvisosDaRecarga } from "./avisos";
 import { Bloco } from "./bloco";
 import { dadosDe, useChave } from "./dialogo";
+import {
+  ENDERECO_DOS_ESCOLHIDOS,
+  guardarEscolhidos,
+} from "./etiquetas/escolhidos";
 import { locaisParaEditar } from "./locais";
 import {
   esquecerRepeticao,
@@ -166,6 +170,7 @@ export function FormularioDeEquipamento({
   codigoSugerido = "",
   hoje,
   edificacoes = [],
+  podeEtiquetar = false,
 }: {
   tipo: Tipo;
   /** Com ela, é edição. */
@@ -173,6 +178,8 @@ export function FormularioDeEquipamento({
   codigoSugerido?: string;
   hoje: Data;
   edificacoes?: EdificacaoParaEscolher[];
+  /** Quem imprime ganha o atalho no recado dos recém-criados. */
+  podeEtiquetar?: boolean;
 }) {
   const router = useRouter();
   const recado = useRecado();
@@ -252,15 +259,33 @@ export function FormularioDeEquipamento({
                 ? "adicionado"
                 : "adicionados"
           }.`,
-          repetir
-            ? {
-                rotulo: "Adicionar outros",
-                fazer: () => {
-                  guardarRepeticao(repetir);
-                  router.push(`${lista}/novo`);
-                },
-              }
-            : undefined,
+          [
+            ...(repetir
+              ? [
+                  {
+                    rotulo: "Adicionar outros",
+                    fazer: () => {
+                      guardarRepeticao(repetir);
+                      router.push(`${lista}/novo`);
+                    },
+                  },
+                ]
+              : []),
+            ...(podeEtiquetar && ids.length > 0
+              ? [
+                  {
+                    rotulo:
+                      ids.length === 1
+                        ? "Imprimir etiqueta"
+                        : "Imprimir etiquetas",
+                    fazer: () => {
+                      guardarEscolhidos(ids);
+                      router.push(ENDERECO_DOS_ESCOLHIDOS);
+                    },
+                  },
+                ]
+              : []),
+          ],
         );
       }
       router.push(voltarPara);

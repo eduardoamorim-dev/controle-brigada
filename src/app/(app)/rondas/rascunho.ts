@@ -39,6 +39,8 @@ export type Rascunho = {
   respostas: Record<string, Dada>;
   fotos: FotoGuardada[];
   observacao: string;
+  /** O código do QR, quando a inspeção foi aberta pela etiqueta. */
+  codigoLido?: string;
   motivoDeRefazer?: string;
   salvoEm: number;
 };

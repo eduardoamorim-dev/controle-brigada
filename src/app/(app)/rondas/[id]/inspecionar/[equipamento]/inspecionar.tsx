@@ -1,7 +1,8 @@
 "use client";
 
-import { ArrowLeft, WifiOff } from "lucide-react";
+import { ArrowLeft, Ban, WifiOff } from "lucide-react";
 import { motion } from "motion/react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -28,6 +29,7 @@ import { classesDoBotao } from "@/ui/classes-botao";
 import { EscolherFoto, ImagemDaFoto, ListaDeFotos } from "@/ui/foto";
 import { useRecado } from "@/ui/recado";
 import { semCair } from "../../../../../(acesso)/sem-rede";
+import { MaisAcoes } from "../../../../empresa/estrutura/mais-acoes";
 import { dataPorExtenso } from "../../../../equipamentos/textos";
 import {
   apagarRascunho,
@@ -41,10 +43,17 @@ import {
   rascunhoDeOutraRonda,
 } from "../../../rascunho";
 import { urlDaFoto, useFotos } from "../../../use-fotos";
+import { EtiquetaErrada } from "./etiqueta-errada";
 import { Moldura } from "./moldura";
 import { NA_TELA } from "./na-tela";
 import { Respostas } from "./respostas";
 import { SemAcessoNaRonda } from "./sem-acesso-na-ronda";
+
+// O leitor só é baixado por quem pede para ler outra etiqueta.
+const JanelaDeLeitura = dynamic(
+  () => import("../../../../../_ler-qr/janela").then((m) => m.JanelaDeLeitura),
+  { ssr: false },
+);
 
 type Tela = NonNullable<Awaited<ReturnType<typeof telaDeInspecao>>>;
 
@@ -112,6 +121,7 @@ export function Inspecionar({
   hoje,
   umTipo,
   rondaDoMes,
+  qr,
 }: {
   tela: Tela;
   rondaId: string;
@@ -120,6 +130,8 @@ export function Inspecionar({
   umTipo: string;
   /** A ronda aberta agora, quando a desta tela já fechou. */
   rondaDoMes: { id: string; mes: string } | null;
+  /** O código lido na etiqueta. O servidor confere antes de acreditar. */
+  qr?: string;
 }) {
   const router = useRouter();
   const recado = useRecado();
@@ -139,6 +151,8 @@ export function Inspecionar({
   const [rascunho, setRascunho] = useState<Rascunho | null>();
   const [passo, setPasso] = useState<Passo>({ o: "comeco" });
   const [semAcesso, setSemAcesso] = useState(false);
+  const [errada, setErrada] = useState<HTMLElement>();
+  const [lendo, setLendo] = useState<HTMLElement | null>(null);
   const [motivo, setMotivo] = useState("");
   const [faltaMotivo, setFaltaMotivo] = useState(0);
   const [falha, setFalha] = useState<{ mensagem: string; vez: number }>();
@@ -192,6 +206,8 @@ export function Inspecionar({
         setDoMesPassado(true);
       }
     }
+    // Retomada pela etiqueta: passa a contar como aberta por ela.
+    if (guardado && qr) guardado = { ...guardado, codigoLido: qr };
     setRascunho(guardado);
     if (!guardado) return;
     fotos.restaurar(guardado.fotos);
@@ -334,6 +350,7 @@ export function Inspecionar({
       respostas: {},
       fotos: [],
       observacao: "",
+      codigoLido: qr,
       motivoDeRefazer: refazer,
       salvoEm: Date.now(),
     });
@@ -390,7 +407,8 @@ export function Inspecionar({
         equipamentoId: equipamento.id,
         checklistVersao: atual.checklistVersao,
         comecouEm: atual.comecouEm,
-        aberta: "lista",
+        aberta: atual.codigoLido ? "qr" : "lista",
+        codigoLido: atual.codigoLido,
         observacao: atual.observacao,
         // Refazer vale só na ronda em que se decidiu: na do mês novo, quem já
         // inspecionou não pode ser substituído sem aviso.
@@ -588,7 +606,7 @@ export function Inspecionar({
                     : `Começar, ${conta(total, "item", "itens")}`}
                 </Botao>
               )}
-              {!ja && (
+              {!ja && !qr && (
                 <Botao
                   variante={temRascunho ? "discreto" : "secundario"}
                   tamanho="grande"
@@ -596,6 +614,29 @@ export function Inspecionar({
                 >
                   Não consigo inspecionar
                 </Botao>
+              )}
+              {/* Vindo da etiqueta, a dúvida é se ela está no lugar certo. */}
+              {!ja && qr && (
+                <div className="flex items-center gap-2">
+                  <Botao
+                    variante="secundario"
+                    tamanho="grande"
+                    className="min-w-0 flex-1"
+                    onClick={(e) => setErrada(e.currentTarget)}
+                  >
+                    Não é este equipamento
+                  </Botao>
+                  <MaisAcoes
+                    de={equipamento.codigo}
+                    acoes={[
+                      {
+                        rotulo: "Não consigo inspecionar",
+                        icone: Ban,
+                        fazer: () => setSemAcesso(true),
+                      },
+                    ]}
+                  />
+                </div>
               )}
               {ja && (
                 <Link
@@ -623,6 +664,11 @@ export function Inspecionar({
           ),
           children: (
             <div className="grid grid-cols-1 gap-4">
+              {qr && !ja && (
+                <p className="text-corpo font-medium wrap-anywhere">
+                  Etiqueta lida: {equipamento.codigo}
+                </p>
+              )}
               {h1(ja ? "Este já foi inspecionado" : pergunta)}
               <dl className="grid grid-cols-1 gap-3">
                 {linhas.map(([nome, valor]) => (
@@ -697,6 +743,33 @@ export function Inspecionar({
           equipamentoId={equipamento.id}
           codigo={equipamento.codigo}
         />
+        {errada && (
+          <EtiquetaErrada
+            foco={errada}
+            aoFechar={() => setErrada(undefined)}
+            equipamentoId={equipamento.id}
+            codigo={equipamento.codigo}
+            podeAbrirNc={aoAbrir.podeAbrirNc}
+            lista={daRonda}
+            aoComecar={() => {
+              setErrada(undefined);
+              if (temRascunho && atual) irConferir(atual);
+              else comecar();
+            }}
+            aoLerOutro={(foco) => {
+              setErrada(undefined);
+              setLendo(foco);
+            }}
+          />
+        )}
+        {lendo !== null && (
+          <JanelaDeLeitura
+            rondaId={rondaId}
+            tipoDaRonda={equipamento.tipo}
+            voltarFocoA={lendo}
+            aoFechar={() => setLendo(null)}
+          />
+        )}
       </>
     );
   }

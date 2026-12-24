@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Bell,
   Building2,
   ClipboardCheck,
   FireExtinguisher,
@@ -15,6 +16,7 @@ import { cn } from "@/ui/cn";
 
 const icones = {
   painel: LayoutDashboard,
+  alertas: Bell,
   equipamentos: FireExtinguisher,
   rondas: ClipboardCheck,
   nc: TriangleAlert,
