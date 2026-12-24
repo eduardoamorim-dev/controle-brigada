@@ -40,6 +40,16 @@ export function useChave() {
   return [chave, renovar] as const;
 }
 
+// O começo das recusas que uma releitura resolve. O servidor ainda não manda
+// um código: quando mandar, a troca é só aqui.
+export const SEM_PERMISSAO_PARA = "Você não tem permissão para fazer isso.";
+const PEDEM_RELEITURA = [
+  "Isto mudou enquanto você editava.",
+  "Este equipamento não está mais disponível.",
+  // O item foi para um prédio que a pessoa vê e não edita.
+  SEM_PERMISSAO_PARA,
+];
+
 /**
  * Janela com formulário. A recusa de um campo que a janela não mostra vai para
  * o aviso do alto, para nunca sumir.
@@ -55,6 +65,7 @@ export function DialogoDeEquipamento({
   visiveis = [],
   renovarChave,
   aoJaGravado,
+  aoFicarVelho,
   conferir,
   recado: recadoDaTela,
   aoDarCerto,
@@ -74,6 +85,11 @@ export function DialogoDeEquipamento({
   /** Para quem manda `chave`. */
   renovarChave?: () => void;
   aoJaGravado?: () => void;
+  /**
+   * Para quem pode reler o que ia gravar: na recusa de versão, relê e devolve a
+   * frase que toma o lugar da recusa. Vazia: a recusa continua na tela.
+   */
+  aoFicarVelho?: (recusa: string) => Promise<string>;
   /** Falso segura o envio: a tela já mostrou o erro. */
   conferir?: () => boolean;
   /** No lugar do aviso do servidor. */
@@ -97,6 +113,9 @@ export function DialogoDeEquipamento({
     },
   );
   const erros = estado.campos ?? {};
+  // A frase que substitui a recusa daquela resposta.
+  const [releitura, setReleitura] = useState<{ de: unknown; frase: string }>();
+  const [relendo, setRelendo] = useState(false);
   const semLugar = Object.entries(erros).find(
     ([nome]) => !visiveis.includes(nome),
   )?.[1];
@@ -118,7 +137,22 @@ export function DialogoDeEquipamento({
       aoJaGravado?.();
       router.refresh();
     }
+    const { erro } = estado;
+    if (aoFicarVelho && PEDEM_RELEITURA.some((r) => erro?.startsWith(r))) {
+      setRelendo(true);
+      aoFicarVelho(erro ?? "")
+        .then(
+          (frase) => setReleitura({ de: estado, frase }),
+          () => {},
+        )
+        .finally(() => setRelendo(false));
+    }
   }, [estado]);
+  const recusa = relendo
+    ? "Atualizando a lista…"
+    : releitura?.de === estado && releitura.frase
+      ? releitura.frase
+      : estado.erro;
 
   return (
     <Dialogo
@@ -142,7 +176,7 @@ export function DialogoDeEquipamento({
           enviar(dadosDe(campos()));
         }}
       >
-        <AvisoDeErro mensagem={estado.erro ?? semLugar} resposta={estado} />
+        <AvisoDeErro mensagem={recusa ?? semLugar} resposta={estado} />
         {children && (
           <fieldset
             disabled={enviando}
@@ -156,7 +190,7 @@ export function DialogoDeEquipamento({
             type="submit"
             variante={perigo ? "perigo" : "primario"}
             tamanho="grande"
-            carregando={enviando}
+            carregando={enviando || relendo}
           >
             {icone}
             {botao}

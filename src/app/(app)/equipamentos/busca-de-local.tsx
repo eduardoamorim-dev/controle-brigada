@@ -13,9 +13,12 @@ import type { LocalEscolhido } from "../escolher-local";
  * até 20, com o caminho inteiro. Sem texto, os primeiros da estrutura.
  */
 export function BuscaDeLocal({
+  comUnidade,
   valor,
   aoMudar,
 }: {
+  /** Mais de uma unidade: prédios podem ter o mesmo nome. */
+  comUnidade: boolean;
   valor: LocalEscolhido | null;
   aoMudar: (valor: LocalEscolhido) => void;
 }) {
@@ -51,7 +54,9 @@ export function BuscaDeLocal({
   }, [texto, vez]);
 
   const caminhoDe = (l: LocalAchado) =>
-    [l.edificacao, ...l.caminho].join(" › ");
+    [...(comUnidade ? [l.unidade] : []), l.edificacao, ...l.caminho].join(
+      " › ",
+    );
 
   return (
     <div className="grid min-w-0 grid-cols-1 gap-3">
@@ -103,10 +108,7 @@ export function BuscaDeLocal({
                   }
                   className="size-5 shrink-0 accent-texto"
                 />
-                <span className="min-w-0">
-                  {caminhoDe(l)}
-                  <span className="block text-texto-suave">{l.unidade}</span>
-                </span>
+                <span className="min-w-0">{caminhoDe(l)}</span>
               </label>
             ))}
           </div>

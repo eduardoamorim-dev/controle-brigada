@@ -21,23 +21,32 @@ type Base = {
   foco: HTMLElement | null;
 };
 
-const caminhoDe = (i: Item) => [i.edificacao.nome, ...i.caminho].join(" › ");
+const caminhoDe = (i: Item, comUnidade: boolean) =>
+  [
+    ...(comUnidade ? [i.unidade.nome] : []),
+    i.edificacao.nome,
+    ...i.caminho,
+  ].join(" › ");
 
 export function DialogoDeMover({
   itens,
   aoDarCerto,
   aoJaGravado,
+  edificacoes,
   aviso,
+  aoFicarVelho,
   ...janela
-}: Omit<Base, "edificacoes"> & {
+}: Base & {
   itens: Item[];
   /** Quem dos marcados fica de fora, e por quê. */
   aviso?: string;
+  aoFicarVelho?: (recusa: string) => Promise<string>;
   aoDarCerto?: () => void;
   aoJaGravado?: () => void;
 }) {
   const [chave, renovarChave] = useChave();
   const um = itens.length === 1 ? itens[0] : undefined;
+  const comUnidade = new Set(edificacoes.map((e) => e.unidade)).size > 1;
   // Abre com o lugar atual à vista, quando todos estão no mesmo.
   const [local, setLocal] = useState<LocalEscolhido | null>(() => {
     const [primeiro] = itens;
@@ -45,7 +54,7 @@ export function DialogoDeMover({
       ? {
           edificacaoId: primeiro.edificacao.id,
           localId: primeiro.localId,
-          caminho: caminhoDe(primeiro),
+          caminho: caminhoDe(primeiro, comUnidade),
         }
       : null;
   });
@@ -55,7 +64,8 @@ export function DialogoDeMover({
     <DialogoDeEquipamento
       {...janela}
       titulo={`Mover ${um ? um.codigo : contar(itens[0].tipo, itens.length)}`}
-      texto={um ? `Hoje está em: ${caminhoDe(um)}.` : undefined}
+      texto={um ? `Hoje está em: ${caminhoDe(um, comUnidade)}.` : undefined}
+      aoFicarVelho={aoFicarVelho}
       botao="Mover"
       acao={mover}
       renovarChave={renovarChave}
@@ -85,7 +95,11 @@ export function DialogoDeMover({
               tabIndex={-1}
               className="min-w-0"
             >
-              <BuscaDeLocal valor={local} aoMudar={setLocal} />
+              <BuscaDeLocal
+                comUnidade={comUnidade}
+                valor={local}
+                aoMudar={setLocal}
+              />
               <AvisoDeErro
                 mensagem={falta}
                 // A da tela se repete no clique; a do servidor, quando ele responde.
