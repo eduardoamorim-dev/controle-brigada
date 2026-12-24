@@ -33,6 +33,7 @@ As fatias 5 a 8 estão detalhadas em [sistema-listas.md](sistema-listas.md).
 | 12 | Janelas | Todas com cabeçalho e rodapé iguais; nada se perde | – |
 | 13 | Adicionar e editar equipamento | O formulário do exemplo 3 | S5 |
 | 14 | Adicionar pessoa e edificação | Janela no lugar da página | – |
+| 14.1 | Cargo com lugar | O cargo vale na empresa inteira, em unidades ou em prédios | S9 |
 | 15 | Ronda no celular | O primeiro pavimento sem rolar | – |
 | 16 | Rondas, Programação, Checklists | Três listas iguais | – |
 | 17 | Alertas e Painel | O que é urgente em linhas curtas | S6 |
@@ -256,6 +257,18 @@ A tela do brigadista. Se o dono quiser ver a ronda antes, esta fatia pode subir 
 
 **Pronta quando:** o primeiro pavimento aparece até 240 px em 390 × 844. Hoje são 540.
 
+### 14.1 Cargo com lugar
+
+Fecha uma lacuna: o banco e as permissões já respeitam o cargo por unidade ou edificação, mas nenhuma tela dá um. Desenho: [sistema.md, 7.2](sistema.md#72-cargo-com-lugar). É fatia própria, e não parte da 18, porque a 18 é de Estrutura e da lista de Cargos; aqui a tela é Pessoas, e o servidor é o grosso do trabalho.
+
+- **Vem depois da 14** porque usa `lista-com-busca.tsx`, que nasce na 13, a janela da 12 e a Adicionar pessoa da 14. Se o dono precisar antes, a primeira parte cabe logo depois da 6, trazendo a `lista-com-busca` junto.
+- **Parte 1:** `Mudar cargo`, lista, janela da pessoa, menu e Auditoria.
+- **Parte 2:** `Onde vale` ao adicionar e no convite. Pede migração.
+- O servidor pode começar já: não depende da tela.
+- **PROVISÓRIO, espera o dono:** quais pessoas aparecem para quem só dá cargos num prédio, e o nome do lugar fora do alcance virar `outro lugar`.
+
+**Pronta quando:** pela tela, dá para criar um brigadista de um prédio só; ele entra e vê só aquele prédio em Equipamentos, Rondas, Não-conformidades e no menu; e quem dá cargos só ali não consegue dar em outro lugar, nem mudando o pedido do navegador.
+
 ### 16 a 21
 
 - **16. Rondas, Programação, Checklists.** Os dados já vêm inteiros; busca, filtros e abas são no navegador. Os dois últimos já estão no menu desde a fatia 4.
@@ -279,10 +292,41 @@ Levantado lendo as consultas em 24/12/2026. Vale para todos: empresa pela sessã
 | S6 | 17 | `listarAlertas` pagina e conta vencidos, atrasados e próximos | Contagem por aba, com `Sem data`, e o grupo de cada linha. Conferir se as contagens de hoje já bastam antes de escrever outra |
 | S7 | 18 | `estruturaDaEmpresa` traz pavimentos, setores e áreas | Quantos equipamentos em uso há em cada edificação, só no que a pessoa vê. É opcional: sem ele, a coluna não entra |
 | S8 | 19 | A lista e o detalhe existem | Nada previsto. Só se o painel precisar abrir o registro pelo endereço |
+| S9 | 14.1 | `definirCargos` só mexe na empresa inteira e pede `empresa.atribuir` nela. `listarEquipe` devolve o id do lugar, sem o nome. O convite guarda só o cargo | Detalhe abaixo |
+
+#### S9, cargo com lugar
+
+**Leitura**
+
+1. `listarEquipe`: em cada cargo da pessoa, o lugar com tipo (empresa, unidade, edificação), nome, nome da unidade e se está arquivado. Fora do alcance de quem pede, **sem nome e sem id**, só a marca de outro lugar. E se quem pede pode tirar aquele cargo dali.
+2. `listarEquipe` aceita também quem tem `empresa.atribuir` só num lugar, com o corte de pessoas de `brigada.ver` naquele lugar (PROVISÓRIO 1). Contatos continuam só para quem os vê hoje.
+3. Lugares em que a pessoa pode dar cargo: empresa inteira, sim ou não, e as unidades e edificações ativas onde tem `empresa.atribuir`, na ordem da estrutura.
+4. `listarCargosParaDar`: o `posso` de cada cargo passa a ser por lugar, porque a trava "ninguém dá o que não tem" depende do alcance. E as permissões do cargo que só funcionam na empresa inteira.
+5. A lista dessas permissões mora no servidor. Lendo o código em 24/12/2026, são conferidas só na empresa inteira: `brigada.cadastrar`, `empresa.convidar`, `empresa.remover`, `empresa.cargos`, `empresa.auditoria`, `relatorios.exportar` e `rondas.editar_checklists`. `empresa.atribuir` também, e deixa de ser com este item. **O Mangote confirma a lista.** Mudar qualquer outra é decisão à parte.
+
+**Gravação**
+
+6. `definirCargos` recebe **o que entra e o que sai**, cada um com cargo e lugar, e não o conjunto final: assim não desfaz o que outra pessoa mudou no meio.
+7. O lugar vem do navegador só como id, de unidade **ou** de edificação. A unidade da edificação é lida no banco, nunca aceita do pedido (revisão da Sentinela de 22/12/2026). Lugar de outra empresa ou arquivado é recusado; tirar de um arquivado pode.
+8. Em cada lugar, para dar e para tirar: `empresa.atribuir` ali e `podeConceder` de todas as permissões do cargo ali. Pedido fora do alcance é **recusado inteiro**, não ignorado. `naEquipe` hoje exige a empresa inteira.
+9. Dar na empresa inteira tira o mesmo cargo dos lugares menores; dar na unidade tira das edificações dela. Mesmo cargo no mesmo lugar não se repete: hoje o banco deixa.
+10. No fim, a pessoa tem pelo menos um cargo em algum lugar. Hoje a conta olha só a empresa inteira e recusaria quem só tem cargo num prédio. Master só na empresa inteira; o último com e-mail não sai.
+11. Tudo na mesma transação e na fila de hoje, com auditoria de cada entrada e saída, agora com o lugar. As frases ganham `em Sede`, e quem não alcança o lugar não lê o nome dele.
+
+**Menu e página**
+
+12. `Pessoas` no menu e a página abrem para quem tem `empresa.atribuir` em qualquer alcance. E os cargos da sessão, que aparecem no menu da conta, passam a vir com o lugar: hoje vem só o nome.
+
+**Parte 2, ao adicionar**
+
+13. Convite com unidade e edificação, com as mesmas travas da atribuição (FK composta e CHECK). Migração nova.
+14. `criarAcessoPorCpf`, o convite e a lista de várias aceitam um lugar. Aceitar o convite grava o cargo com ele, e a conferência de quem convidou passa a olhar aquele lugar. Se ele tiver sido arquivado, o convite deixa de valer, como já acontece quando quem convidou perde o cargo.
+
+**Testes no banco:** cargo num prédio não abre o vizinho; quem dá só na unidade 1 não dá num prédio da unidade 2, nem com o par trocado; tirar no próprio alcance não mexe fora dele; e dois pedidos ao mesmo tempo.
 
 **Mais tarde, fora destas fatias:** escolher a ordem e o agrupamento (`Exibir`), mais de um valor por filtro, procurar equipamento pelo nome do local, visões salvas, Ctrl K e `Desfazer`. Nenhuma peça deve mostrar o controle antes de ele funcionar.
 
-**Pessoas, Cargos, Rondas, Programação e Checklists não pedem nada:** a consulta de hoje já traz a lista inteira. Se uma empresa passar de algumas centenas de pessoas, Pessoas vai precisar de páginas; não é agora.
+**Pessoas (fora o S9), Cargos, Rondas, Programação e Checklists não pedem nada:** a consulta de hoje já traz a lista inteira. Se uma empresa passar de algumas centenas de pessoas, Pessoas vai precisar de páginas; não é agora.
 
 ## Não conferido
 

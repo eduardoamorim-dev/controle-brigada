@@ -79,7 +79,7 @@ A imagem já mostra as abas e a barra da fatia 6. Na 5, entre o cabeçalho e a l
 | --- | --- | --- | --- |
 | Pessoa | `minmax(9rem, 1.3fr)` | Nome, reticências no fim | Sim, é a ordem inicial |
 | E-mail ou CPF | `minmax(10rem, 1.4fr)` | `ana@exemplo.test` ou `CPF ***.375.813-**`. Só para quem o servidor manda; sem nenhum contato, a coluna não existe | Não |
-| Cargo | `minmax(8rem, 1fr)` | `Brigadista, Auditor`; em uma unidade só, `Brigadista (em uma unidade)` | Sim |
+| Cargo | `minmax(8rem, 1fr)` | `Brigadista, Auditor`; em uma unidade só, `Brigadista (em uma unidade)`. Na fatia 14.1 passa a dizer onde: `Brigadista · Sede` ([sistema.md, 7.2](sistema.md#72-cargo-com-lugar)) | Sim |
 | Situação | `14.5rem` | Ver abaixo | Não |
 | Pendência, sem título visível | `7rem` | `Reenviar` ou `Nova senha`. A coluna só existe se alguma linha tiver um | Não |
 | Ações, sem título visível | `2.5rem` | "⋯" | Não |
