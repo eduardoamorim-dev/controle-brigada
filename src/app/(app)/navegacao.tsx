@@ -6,6 +6,7 @@ import {
   ClipboardCheck,
   FireExtinguisher,
   LayoutDashboard,
+  ScrollText,
   ShieldCheck,
   TriangleAlert,
   Users,
@@ -23,6 +24,7 @@ const icones = {
   pessoas: Users,
   cargos: ShieldCheck,
   estrutura: Building2,
+  auditoria: ScrollText,
 } as const;
 
 export type ItemDeMenu = {

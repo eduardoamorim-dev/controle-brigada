@@ -1,5 +1,6 @@
 import { type ReactNode, Suspense } from "react";
 import { temAlertas } from "@/modulos/alertas/consulta";
+import { podeVerAuditoria } from "@/modulos/auditoria/catalogo";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
 import { tipoDePainel } from "@/modulos/painel/comece";
@@ -63,6 +64,13 @@ async function dadosDoMenu() {
       href: "/empresa/cargos",
       rotulo: "Cargos e permissões",
       icone: "cargos",
+    });
+  }
+  if (podeVerAuditoria(ator)) {
+    itens.push({
+      href: "/empresa/auditoria",
+      rotulo: "Auditoria",
+      icone: "auditoria",
     });
   }
 

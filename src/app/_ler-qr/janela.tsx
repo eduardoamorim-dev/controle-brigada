@@ -115,12 +115,10 @@ export function JanelaDeLeitura({
   const abrirFora = async (endereco: string) => {
     setPasso({ o: "procurando" });
     try {
-      // Só para saber se o servidor responde: a leitura da etiqueta não grava.
-      await fetch(endereco, {
-        method: "HEAD",
-        redirect: "manual",
-        cache: "no-store",
-      });
+      // Só para saber se há conexão. Um arquivo fixo, que não passa pelo
+      // banco: pedir o próprio /q, mesmo com HEAD, faz o mesmo que abri-lo e
+      // pode fechar o mês. Qualquer resposta serve; só o erro de rede não.
+      await fetch("/favicon.ico", { method: "HEAD", cache: "no-store" });
     } catch {
       if (aberta.current) {
         setPasso({ o: "sem_rede", refazer: () => abrirFora(endereco) });
