@@ -12,23 +12,35 @@ import { avisosPorLer } from "./mural/por-ler";
 import { Empresa, Navegacao, RegistrarMenu } from "./navegacao";
 import { resumoDosCargos } from "./pessoas/lugar";
 
+/**
+ * Uma leitura do menu que falha não derruba a página: o menu fica com o que
+ * `semIsso` diz (o item some, o número zera) e o resto continua. A página do
+ * item confere o acesso de novo por conta própria.
+ */
+function comRede<T>(parte: string, leitura: Promise<T>, semIsso: T) {
+  return leitura.catch((e) => {
+    // Redirecionamento e "não encontrado" do Next seguem o caminho deles.
+    unstable_rethrow(e);
+    // Registra o tipo, sem a mensagem.
+    const tipo = e instanceof Error ? e.name : "desconhecido";
+    console.error(`[menu] ${parte} não carregou (${tipo})`);
+    return semIsso;
+  });
+}
+
 // Guardado por requisição: as três partes do menu pedem o mesmo, e o banco é
 // consultado uma vez.
 const dadosDoMenu = cache(async () => {
   const { ator, organizacao, usuario, cargosComLugar } = await exigirContexto();
   const [temTreinamentos, temAtas, porLer] = await Promise.all([
-    temTreinamentosParaVer(ator),
-    temAtasParaVer(ator),
+    comRede("treinamentos", temTreinamentosParaVer(ator), false),
+    comRede("atas", temAtasParaVer(ator), false),
     // O número é um extra: se a conta falhar, o menu continua.
-    avisosPorLer()
-      .then((n) => n.total)
-      .catch((e) => {
-        unstable_rethrow(e);
-        // Registra o tipo, sem a mensagem.
-        const tipo = e instanceof Error ? e.name : "desconhecido";
-        console.error(`[menu] avisos não carregou (${tipo})`);
-        return 0;
-      }),
+    comRede(
+      "avisos",
+      avisosPorLer().then((n) => n.total),
+      0,
+    ),
   ]);
   return {
     grupos: gruposDoMenu(ator, temTreinamentos, temAtas, porLer),
