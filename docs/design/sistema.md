@@ -286,7 +286,7 @@ Uma linha de 56 px, presa no alto, com borda fina embaixo.
 
 #### Ações de cada tela
 
-Só aparece o que a pessoa pode fazer. Lista vazia: o primário fica só no estado vazio.
+Só aparece o que a pessoa pode fazer. Lista vazia: o primário fica só no estado vazio. Um vermelho por tela: com primário no cabeçalho ou na barra do pé, os botões dos cartões são secundários, como `Continuar ronda` em Rondas.
 
 | Tela | "⋯" | Secundário | Primário |
 | --- | --- | --- | --- |
@@ -297,7 +297,7 @@ Só aparece o que a pessoa pode fazer. Lista vazia: o primário fica só no esta
 | Ficha aberta pela etiqueta | `Editar` e o resto | `Registrar serviço` | `Inspecionar agora` |
 | Não-conformidade | O resto | `Reabrir`, só na concluída | A ação da vez |
 | Rondas | `Programação`, `Checklists`, até a fatia 4 | `Ler QR Code` | `Planejar rondas` |
-| Rondas, para quem só executa | – | – | `Ler QR Code` |
+| Rondas, para quem só executa | `Checklists`, até a fatia 4 | – | `Ler QR Code` |
 | Ronda | – | `Distribuir` | –: `Ler QR Code` fica na barra do pé |
 | Programação | – | – | `Planejar rondas` |
 | Checklist | O de hoje | `Adicionar item` | –: `Publicar mudanças` fica na barra do pé |
@@ -315,9 +315,9 @@ Quando a seção 12 diz `Salvar`, `Imprimir` ou `Planejar rondas` em uma página
 
 - **Voltar:** ← de 48 px à esquerda do título, no lugar do caminho. O nome acessível diz para onde: `Voltar para Extintores`. A pergunta de sair vale nele também.
 - **Título:** 18 px. Se não cabe em uma linha, usa duas, dentro dos mesmos 56 px, e só então ganha reticências. O nome inteiro continua no `h1` para o leitor de tela. No computador, uma linha, com o inteiro na dica.
-- **Primário que cria** (`Adicionar`, `Criar`, `Planejar`): ícone `+` de 48 px, vermelho, sem fundo, com o nome da ação: `Adicionar extintor`.
-- **Primário que não cria** (`Registrar serviço`, a ação da não-conformidade, `Inspecionar agora`, `Ler QR Code` para quem só executa): barra do pé, na largura toda, 56 px, com o texto. Não aparece no cabeçalho. Na ficha, se houver `Inspecionar agora` e `Registrar serviço`, os dois ficam na barra, um sobre o outro, pela regra da seção 7.
-- **Secundário:** vira ícone só quando o desenho dispensa o texto: `Ler QR Code` (`scan-qr-code`), `Exportar` (`download`) e `Adicionar item` (`+` na cor do texto). Os outros entram no começo do "⋯", que passa a existir se não havia.
+- **Primário que cria** (`Adicionar`, `Criar`, `Planejar`): ícone `+` de 48 px, em `acao-texto`, sem fundo, com o nome da ação: `Adicionar extintor`. Não usa `acao`: no escuro ela dá 3,06:1, e `acao-texto` dá 5,5:1.
+- **Primário que não cria** (`Registrar serviço`, a ação da não-conformidade, `Inspecionar agora`, `Ler QR Code` para quem só executa): barra do pé, na largura toda, 56 px, com o texto. Não aparece no cabeçalho. Na ficha, se houver `Inspecionar agora` e `Registrar serviço`, os dois ficam na barra, um sobre o outro, pela regra da seção 7. Só com `Inspecionar agora`, ele fica na barra sem vermelho, secundário como no computador.
+- **Secundário:** vira ícone só quando o desenho dispensa o texto: `Ler QR Code` (`scan-qr-code`), `Exportar` (`download`) e `Adicionar item` (`+` na cor do texto). O ícone não tem borda nem fundo, como o "⋯": com moldura ele pesa mais que o `+` vermelho. Os outros entram no começo do "⋯", que passa a existir se não havia.
 - **Ordem:** "⋯", secundário, primário, como no computador. Até 2 ícones; Rondas tem 3 só até a fatia 4, quando `Programação` e `Checklists` vão para o menu e o "⋯" sai.
 
 #### Medidas
