@@ -44,6 +44,7 @@ import {
   podeConceder,
 } from "./pode";
 import {
+  EMPRESA_OCUPADA,
   esquemaDoNome,
   JA_ESTA_NA_EMPRESA,
   RegraDeNegocio,
@@ -913,6 +914,8 @@ export async function adicionarVarias(
   const vistas = new Set<string>();
   // Esgotada a cota de recusas, as outras linhas de CPF nem tentam.
   let cpfPausado = false;
+  // Fila cheia: esperar o prazo em cada linha prenderia o pedido por minutos.
+  let ocupada = false;
   const resultados: ResultadoDaLinha[] = [];
   for (const [linha, pessoa] of dados.linhas.entries()) {
     const falha = (erro: string) => resultados.push({ linha, ok: false, erro });
@@ -921,7 +924,8 @@ export async function adicionarVarias(
       .toLowerCase();
     const cpf = limparCpf(String(pessoa.cpf ?? ""));
     const chave = email || cpf;
-    if (!chave) falha("Falta o CPF ou o e-mail.");
+    if (ocupada) falha(EMPRESA_OCUPADA);
+    else if (!chave) falha("Falta o CPF ou o e-mail.");
     else if (vistas.has(chave))
       falha("Esta pessoa aparece duas vezes na lista.");
     else if (email && !porEmail) falha("Você não pode convidar por e-mail.");
@@ -946,6 +950,7 @@ export async function adicionarVarias(
         // Lançar aqui perderia as senhas das linhas já gravadas.
         if (erro instanceof RegraDeNegocio || erro instanceof AcessoNegado) {
           cpfPausado ||= erro.message === CPF_PAUSADO;
+          ocupada ||= erro.message === EMPRESA_OCUPADA;
           falha(erro.message);
         } else {
           const tipo = erro instanceof Error ? erro.name : "desconhecido";

@@ -22,6 +22,8 @@ export const SEM_MASTER_COM_EMAIL =
   "A empresa precisa de pelo menos um Master que entre com e-mail.";
 /** Pessoa sem cargo não acessa nada: escolher um faz parte de adicionar. */
 export const SEM_CARGO = "Escolha o cargo.";
+export const EMPRESA_OCUPADA =
+  "Há outra alteração grande sendo gravada na empresa. Tente de novo.";
 
 export const esquemaDoNome = z
   .string()

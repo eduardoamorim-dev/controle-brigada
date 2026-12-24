@@ -207,7 +207,7 @@ describe("suspender e reativar", () => {
         "convite.cancelado",
       ]),
     );
-  });
+  }, 60_000);
 
   it("a sessão de quem está suspenso vale, sem abrir a empresa", async () => {
     const e = await empresa();

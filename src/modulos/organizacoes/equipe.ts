@@ -4,7 +4,7 @@ import { comContexto, type Transacao } from "@/db/cliente";
 import { user } from "@/modulos/identidade/schema";
 import { ehPermissao, type Permissao, TODAS_AS_PERMISSOES } from "./permissoes";
 import { type Ator, exigir, podeConceder } from "./pode";
-import { RegraDeNegocio, SEM_MASTER_COM_EMAIL } from "./regra";
+import { EMPRESA_OCUPADA, RegraDeNegocio, SEM_MASTER_COM_EMAIL } from "./regra";
 import { atribuicaoCargo, cargo, cargoPermissao, membro } from "./schema";
 import { concessoesDoMembro } from "./servico";
 
@@ -59,10 +59,23 @@ export function naEquipe<T>(
   });
 }
 
+/**
+ * A fila da empresa. Quem espera demais desiste com um recado, para os pedidos
+ * não se acumularem segurando conexões do banco.
+ */
 export async function travarEquipe(tx: Transacao, organizacaoId: string) {
-  await tx.execute(
-    sql`select pg_advisory_xact_lock(hashtextextended(${`equipe:${organizacaoId}`}, 0))`,
-  );
+  // O prazo vale só para entrar na fila, não para o resto da transação.
+  await tx.execute(sql`set local lock_timeout = '5s'`);
+  try {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`equipe:${organizacaoId}`}, 0))`,
+    );
+  } catch (erro) {
+    // 55P03: o prazo acabou.
+    if ((erro as { code?: string }).code !== "55P03") throw erro;
+    throw new RegraDeNegocio(EMPRESA_OCUPADA);
+  }
+  await tx.execute(sql`set local lock_timeout to default`);
 }
 
 /**

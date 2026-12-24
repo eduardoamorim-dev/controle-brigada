@@ -1,6 +1,6 @@
 import "server-only";
-import { and, asc, eq, isNull, or } from "drizzle-orm";
-import { comContexto } from "@/db/cliente";
+import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
+import { comContexto, type Transacao } from "@/db/cliente";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
 import { type Ator, pode } from "@/modulos/organizacoes/pode";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
@@ -31,6 +31,7 @@ export type NoEdificacao = {
   podeEditar: boolean;
   /** Só o que está à vista: nem arquivado, nem dentro de arquivado. */
   totais: { pavimentos: number; setoresEAreas: number };
+  /** Vazio na lista: os locais vêm em `arvoreDaEdificacao`. */
   locais: NoLocal[];
 };
 
@@ -58,62 +59,55 @@ const toca = (
 const ve = (ator: Ator, lugar: Lugar) =>
   ator.concessoes.some((c) => toca(c, lugar));
 
-/**
- * As unidades com edificações e locais, na ordem da empresa, só o que a pessoa
- * alcança. Uma consulta só. Sem `arquivados`, o que foi arquivado não vem.
- * `unidade` e `edificacao` restringem a um lugar.
- */
-export async function estruturaDaEmpresa(
-  ator: Ator,
-  {
-    arquivados = false,
-    unidadeId,
-    edificacaoId,
-  }: {
-    arquivados?: boolean;
-    unidadeId?: string;
-    edificacaoId?: string;
-  } = {},
-): Promise<NoUnidade[]> {
-  const linhas = await comContexto(contextoDe(ator), (tx) =>
-    tx
-      .select({ u: unidade, e: edificacao, l: local })
-      .from(unidade)
-      .leftJoin(edificacao, eq(edificacao.unidadeId, unidade.id))
-      .leftJoin(local, eq(local.edificacaoId, edificacao.id))
-      .where(
-        edificacaoId
-          ? eq(edificacao.id, edificacaoId)
-          : unidadeId
-            ? eq(unidade.id, unidadeId)
-            : undefined,
-      )
-      .orderBy(
-        asc(unidade.ordem),
-        asc(unidade.criadoEm),
-        asc(unidade.id),
-        asc(edificacao.ordem),
-        asc(edificacao.criadoEm),
-        asc(edificacao.id),
-        asc(local.ordem),
-        asc(local.criadoEm),
-        asc(local.id),
-      ),
-  );
+type Totais = NoEdificacao["totais"];
+type LinhaDeLocal = typeof local.$inferSelect;
 
+/**
+ * Pavimentos e setores ou áreas de cada edificação, contados no banco. A
+ * recursão desce só pelo que está ativo: o que está dentro de um arquivado não
+ * conta.
+ */
+async function contarLocais(tx: Transacao): Promise<Map<string, Totais>> {
+  const { rows } = await tx.execute(sql`
+    with recursive vivos as (
+      select id, edificacao_id, tipo from ${local}
+       where pai_id is null and arquivado_em is null
+      union all
+      select f.id, f.edificacao_id, f.tipo from ${local} f
+        join vivos v on f.pai_id = v.id
+       where f.arquivado_em is null
+    )
+    select edificacao_id as id,
+           count(*) filter (where tipo = 'pavimento')::int as pavimentos,
+           count(*) filter (where tipo <> 'pavimento')::int as areas
+      from vivos group by edificacao_id`);
+  return new Map(
+    (rows as { id: string; pavimentos: number; areas: number }[]).map((r) => [
+      r.id,
+      { pavimentos: r.pavimentos, setoresEAreas: r.areas },
+    ]),
+  );
+}
+
+/**
+ * Monta unidades e edificações já filtradas pelo alcance de quem pede, com a
+ * função que monta os locais de cada uma.
+ */
+function montar(
+  ator: Ator,
+  linhas: {
+    u: typeof unidade.$inferSelect;
+    e: typeof edificacao.$inferSelect | null;
+  }[],
+  arquivados: boolean,
+  totais: Map<string, Totais>,
+) {
   // Map guarda a ordem em que cada um apareceu, que é a da consulta.
   const unidades = new Map<string, typeof unidade.$inferSelect>();
   const edificacoes = new Map<string, typeof edificacao.$inferSelect>();
-  const porPai = new Map<string, (typeof local.$inferSelect)[]>();
-  for (const { u, e, l } of linhas) {
+  for (const { u, e } of linhas) {
     unidades.set(u.id, u);
     if (e) edificacoes.set(e.id, e);
-    if (l) {
-      const chave = l.paiId ?? l.edificacaoId;
-      const irmaos = porPai.get(chave);
-      if (irmaos) irmaos.push(l);
-      else porPai.set(chave, [l]);
-    }
   }
   const edita = (lugar: Lugar) =>
     ator.concessoes.some((c) => c.permissao === EDITAR && toca(c, lugar));
@@ -123,35 +117,9 @@ export async function estruturaDaEmpresa(
     lugarDe: (item: T) => Lugar,
   ) => lista.filter((i) => !i.arquivadoEm || (arquivados && edita(lugarDe(i))));
 
-  const galhos = (chave: string, lugar: Lugar): NoLocal[] =>
-    mostrar(porPai.get(chave) ?? [], () => lugar).map((l) => {
-      const arquivado = Boolean(l.arquivadoEm);
-      const { nome, tipo, paiId } = l;
-      return {
-        id: l.id,
-        nome,
-        tipo,
-        arquivado,
-        versao: versaoDoNo({ nome, tipo, dentroDe: paiId, arquivado }),
-        filhos: galhos(l.id, lugar),
-      };
-    });
-
-  const contar = (chave: string): NoEdificacao["totais"] => {
-    const total = { pavimentos: 0, setoresEAreas: 0 };
-    for (const l of porPai.get(chave) ?? []) {
-      if (l.arquivadoEm) continue;
-      const dentro = contar(l.id);
-      const pavimento = l.tipo === "pavimento" ? 1 : 0;
-      total.pavimentos += pavimento + dentro.pavimentos;
-      total.setoresEAreas += 1 - pavimento + dentro.setoresEAreas;
-    }
-    return total;
-  };
-
   return mostrar([...unidades.values()], (u) => ({ unidadeId: u.id }))
     .filter((u) => ve(ator, { unidadeId: u.id }))
-    .map((u) => {
+    .map((u): NoUnidade => {
       const arquivado = Boolean(u.arquivadoEm);
       const daqui = [...edificacoes.values()].filter(
         (e) =>
@@ -169,7 +137,6 @@ export async function estruturaDaEmpresa(
           edificacaoId: e.id,
         })).map((e) => {
           const fora = Boolean(e.arquivadoEm);
-          const lugar = { unidadeId: u.id, edificacaoId: e.id };
           return {
             id: e.id,
             nome: e.nome,
@@ -179,13 +146,41 @@ export async function estruturaDaEmpresa(
               dentroDe: u.id,
               arquivado: fora,
             }),
-            podeEditar: edita(lugar),
-            totais: contar(e.id),
-            locais: galhos(e.id, lugar),
+            podeEditar: edita({ unidadeId: u.id, edificacaoId: e.id }),
+            totais: totais.get(e.id) ?? { pavimentos: 0, setoresEAreas: 0 },
+            locais: [],
           };
         }),
       };
     });
+}
+
+const ORDEM = [
+  asc(unidade.ordem),
+  asc(unidade.criadoEm),
+  asc(unidade.id),
+  asc(edificacao.ordem),
+  asc(edificacao.criadoEm),
+  asc(edificacao.id),
+];
+
+/**
+ * A lista: unidades e edificações na ordem da empresa, só o que a pessoa
+ * alcança, com os totais de locais. Sem `arquivados`, o que foi arquivado não
+ * vem. Os locais em si vêm de `arvoreDaEdificacao`.
+ */
+export async function estruturaDaEmpresa(
+  ator: Ator,
+  { arquivados = false } = {},
+): Promise<NoUnidade[]> {
+  return comContexto(contextoDe(ator), async (tx) => {
+    const linhas = await tx
+      .select({ u: unidade, e: edificacao })
+      .from(unidade)
+      .leftJoin(edificacao, eq(edificacao.unidadeId, unidade.id))
+      .orderBy(...ORDEM);
+    return montar(ator, linhas, arquivados, await contarLocais(tx));
+  });
 }
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -200,21 +195,59 @@ export async function arvoreDaEdificacao(
   { arquivados = false } = {},
 ): Promise<{ unidade: NoUnidade; edificacao: NoEdificacao } | null> {
   if (!UUID.test(edificacaoId)) return null;
-  const [u] = await estruturaDaEmpresa(ator, {
-    arquivados: true,
-    edificacaoId,
-  });
+  const linhas = await comContexto(contextoDe(ator), (tx) =>
+    tx
+      .select({ u: unidade, e: edificacao, l: local })
+      .from(unidade)
+      .innerJoin(edificacao, eq(edificacao.unidadeId, unidade.id))
+      .leftJoin(local, eq(local.edificacaoId, edificacao.id))
+      .where(eq(edificacao.id, edificacaoId))
+      .orderBy(asc(local.ordem), asc(local.criadoEm), asc(local.id)),
+  );
+
+  const porPai = new Map<string, LinhaDeLocal[]>();
+  for (const { l } of linhas) {
+    if (!l) continue;
+    const chave = l.paiId ?? l.edificacaoId;
+    const irmaos = porPai.get(chave);
+    if (irmaos) irmaos.push(l);
+    else porPai.set(chave, [l]);
+  }
+  const total: Totais = { pavimentos: 0, setoresEAreas: 0 };
+  const contar = (chave: string) => {
+    for (const l of porPai.get(chave) ?? []) {
+      if (l.arquivadoEm) continue;
+      if (l.tipo === "pavimento") total.pavimentos++;
+      else total.setoresEAreas++;
+      contar(l.id);
+    }
+  };
+  contar(edificacaoId);
+
+  const [u] = montar(ator, linhas, true, new Map([[edificacaoId, total]]));
   const achada = u?.edificacoes[0];
   if (!achada) return null;
-  const vivos = (lista: NoLocal[]): NoLocal[] =>
-    lista
-      .filter((l) => !l.arquivado)
-      .map((l) => ({ ...l, filhos: vivos(l.filhos) }));
+
+  // Arquivado, só quem mexe no prédio vê.
+  const comArquivados = arquivados && achada.podeEditar;
+  const galhos = (chave: string): NoLocal[] =>
+    (porPai.get(chave) ?? [])
+      .filter((l) => comArquivados || !l.arquivadoEm)
+      .map((l) => {
+        const arquivado = Boolean(l.arquivadoEm);
+        const { nome, tipo, paiId } = l;
+        return {
+          id: l.id,
+          nome,
+          tipo,
+          arquivado,
+          versao: versaoDoNo({ nome, tipo, dentroDe: paiId, arquivado }),
+          filhos: galhos(l.id),
+        };
+      });
   return {
     unidade: u,
-    edificacao: arquivados
-      ? achada
-      : { ...achada, locais: vivos(achada.locais) },
+    edificacao: { ...achada, locais: galhos(edificacaoId) },
   };
 }
 

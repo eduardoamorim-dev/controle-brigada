@@ -309,6 +309,8 @@ export async function quemConvidouAindaPode(
 function comConvite<T>(
   token: string,
   operacao: (tx: Transacao, c: typeof convite.$inferSelect) => Promise<T>,
+  /** Quem só lê não entra na fila da empresa. */
+  { naFila = true } = {},
 ): Promise<T | null> {
   const hash = resumoDoToken(token);
   return db.transaction(async (tx) => {
@@ -326,7 +328,7 @@ function comConvite<T>(
     await tx.execute(
       sql`select set_config('app.organizacao_id', ${visto.organizacaoId}, true)`,
     );
-    await travarEquipe(tx, visto.organizacaoId);
+    if (naFila) await travarEquipe(tx, visto.organizacaoId);
     // De novo, já na fila: pode ter sido aceito ou cancelado.
     const [atual] = await tx.select().from(convite).where(vale);
     if (!atual || !(await quemConvidouAindaPode(tx, atual))) return null;
@@ -357,27 +359,34 @@ async function estaEmOutra(
 
 /** `logadoComo`: para avisar antes se essa conta já está em outra empresa. */
 export function lerConvite(token: string, logadoComo?: string) {
-  return comConvite(token, async (tx, c) => {
-    const [empresa] = await tx
-      .select({ nome: organizacao.nome })
-      .from(organizacao)
-      .where(eq(organizacao.id, c.organizacaoId));
-    const [conta] = await tx.select().from(user).where(eq(user.email, c.email));
-    const emOutraEmpresa =
-      logadoComo !== undefined &&
-      conta?.id === logadoComo &&
-      (await estaEmOutra(tx, logadoComo, c.organizacaoId));
-    return {
-      emOutraEmpresa,
-      empresa: empresa.nome,
-      email: c.email,
-      nome: c.nome,
-      /** Já há conta confirmada: a pessoa entra com a senha dela. */
-      temConta: Boolean(
-        conta && (conta.emailVerified || conta.username || conta.superAdmin),
-      ),
-    };
-  });
+  return comConvite(
+    token,
+    async (tx, c) => {
+      const [empresa] = await tx
+        .select({ nome: organizacao.nome })
+        .from(organizacao)
+        .where(eq(organizacao.id, c.organizacaoId));
+      const [conta] = await tx
+        .select()
+        .from(user)
+        .where(eq(user.email, c.email));
+      const emOutraEmpresa =
+        logadoComo !== undefined &&
+        conta?.id === logadoComo &&
+        (await estaEmOutra(tx, logadoComo, c.organizacaoId));
+      return {
+        emOutraEmpresa,
+        empresa: empresa.nome,
+        email: c.email,
+        nome: c.nome,
+        /** Já há conta confirmada: a pessoa entra com a senha dela. */
+        temConta: Boolean(
+          conta && (conta.emailVerified || conta.username || conta.superAdmin),
+        ),
+      };
+    },
+    { naFila: false },
+  );
 }
 
 export type Aceite =

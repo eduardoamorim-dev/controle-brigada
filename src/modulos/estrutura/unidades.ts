@@ -12,6 +12,7 @@ import {
   exigirNomesLivres,
   exigirSemEquipamentoEmUso,
   exigirTeto,
+  gravarOrdem,
   lerId,
   novaOrdem,
   proximaOrdem,
@@ -147,9 +148,8 @@ export async function reordenarUnidades(
   await naFila(ator, async (tx, ator) => {
     exigir(ator, EDITAR, {});
     const ordens = novaOrdem(await todas(tx), ids);
-    for (const { id, ordem } of ordens) {
-      await tx.update(unidade).set({ ordem }).where(eq(unidade.id, id));
-    }
+    if (ordens.length === 0) return;
+    await gravarOrdem(tx, unidade, ordens);
     await auditar(tx, ator, ip, "unidade.reordenadas", "unidade", undefined, {
       ids: ordens.map((o) => o.id),
     });

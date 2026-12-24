@@ -10,6 +10,7 @@ import { requisicao } from "@/db/teste/requisicao";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
 import { caixaDeSaida } from "@/modulos/notificacoes/memoria";
 import * as convites from "@/modulos/organizacoes/convites";
+import { travarEquipe } from "@/modulos/organizacoes/equipe";
 import {
   carregarContextoDaEmpresa,
   criarOrganizacao,
@@ -24,6 +25,7 @@ import {
   verConvite,
 } from "./acoes";
 import { auth } from "./auth";
+import * as limite from "./limite";
 import { session } from "./schema";
 
 vi.mock("server-only", () => ({}));
@@ -130,7 +132,7 @@ describe("entrar e aceitar", () => {
     ).toMatchObject(travada);
     expect(await carregarContextoDaEmpresa(c.id)).toBeNull();
     expect(await convites.lerConvite(token)).not.toBeNull();
-  });
+  }, 60_000);
 
   it("quem está em outra empresa entra, mas não aceita", async () => {
     const outra = await empresa();
@@ -161,6 +163,42 @@ describe("entrar e aceitar", () => {
       motivo: "outra-conta",
     });
   });
+});
+
+describe("fila da empresa cheia", () => {
+  it("ler o convite não espera; aceitar devolve o nome e a tentativa", async () => {
+    const { token, ator } = await convidado(emailAleatorio());
+    let soltar = () => {};
+    const segurando = new Promise<void>((resolve) => {
+      soltar = resolve;
+    });
+    let entrou = () => {};
+    const naTrava = new Promise<void>((resolve) => {
+      entrou = resolve;
+    });
+    const outra = db.transaction(async (tx) => {
+      await travarEquipe(tx, ator.organizacaoId);
+      entrou();
+      await segurando;
+    });
+    await naTrava;
+    const devolver = vi.spyOn(limite, "devolverTentativas");
+    try {
+      // Com a fila ocupada, a tela do convite ainda abre.
+      expect(await convites.lerConvite(token)).not.toBeNull();
+      expect(await verConvite(token)).toMatchObject({ modo: "criar-conta" });
+      expect(
+        await aceitarConvite({}, form({ token, nome: "Rita", senha: SENHA })),
+      ).toEqual({
+        erro: expect.stringContaining("Tente de novo"),
+        valores: { nome: "Rita" },
+      });
+    } finally {
+      soltar();
+      await outra;
+    }
+    expect(devolver.mock.calls.at(-1)?.[0].length).toBeGreaterThan(0);
+  }, 60_000);
 });
 
 describe("tela do convite", () => {

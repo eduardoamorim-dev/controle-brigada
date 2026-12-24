@@ -9,6 +9,7 @@ import { requisicao } from "@/db/teste/requisicao";
 import { auditoria } from "@/modulos/auditoria/schema";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
 import { criarCargo } from "@/modulos/organizacoes/cargos";
+import { travarEquipe } from "@/modulos/organizacoes/equipe";
 import { type Ator, podeConceder } from "@/modulos/organizacoes/pode";
 import type { RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import {
@@ -125,6 +126,14 @@ async function pessoa(
   });
   return atorDe(conta.id);
 }
+
+const formulario = (campos: Record<string, string | string[]>) => {
+  const f = new FormData();
+  for (const [nome, valor] of Object.entries(campos)) {
+    for (const v of [valor].flat()) f.append(nome, v);
+  }
+  return f;
+};
 
 const cargoQueCuida = async (ator: Ator) =>
   (
@@ -874,6 +883,82 @@ describe("tetos, alcance e arquivado", () => {
   }, 30_000);
 });
 
+describe("a fila da empresa", () => {
+  it("quem espera demais recebe 'Tente de novo'", async () => {
+    const e = await empresa();
+    let soltar = () => {};
+    const segurando = new Promise<void>((resolve) => {
+      soltar = resolve;
+    });
+    let entrou = () => {};
+    const naTrava = new Promise<void>((resolve) => {
+      entrou = resolve;
+    });
+    const outra = db.transaction(async (tx) => {
+      await travarEquipe(tx, e.ator.organizacaoId);
+      entrou();
+      await segurando;
+    });
+    await naTrava;
+    try {
+      expect(await recusa(() => criarUnidade(e.ator, "Filial", ip))).toMatch(
+        "Tente de novo",
+      );
+      requisicao.cookie = e.cookie;
+      expect(
+        await acoes.criarUnidade({}, formulario({ nome: "Filial" })),
+      ).toMatchObject({ erro: expect.stringContaining("Tente de novo") });
+    } finally {
+      soltar();
+      await outra;
+    }
+    expect(await recusa(() => criarUnidade(e.ator, "Filial", ip))).toBe(
+      "passou",
+    );
+  }, 60_000);
+});
+
+describe("reordenar", () => {
+  it("grava e registra só o que mudou de lugar", async () => {
+    const e = await empresa();
+    const id = await predio(e.ator, e.matriz, "Prédio", ["A", "B", "C"]);
+    const [a, b, c] = (await locaisDe(e.ator, id)).map((l) => l.id);
+    const reordenar = (ids: string[]) =>
+      reordenarLocais(e.ator, { edificacaoId: id, ids }, ip);
+    const registros = () =>
+      comContexto(e.ator, (tx) =>
+        tx
+          .select()
+          .from(auditoria)
+          .where(eq(auditoria.acao, "local.reordenados")),
+      );
+    await reordenar([a, b, c]);
+    expect(await registros()).toEqual([]);
+    await reordenar([a, c, b]);
+    expect(desenho(await locaisDe(e.ator, id))).toBe("A,C,B");
+    expect((await registros())[0].dados).toEqual({ ids: [c, b] });
+  });
+
+  it("a lista conta no banco o mesmo que a árvore", async () => {
+    const e = await empresa();
+    const id = await predio(
+      e.ator,
+      e.matriz,
+      "Prédio",
+      ["Térreo", "1º andar"],
+      ["Copa", "Sala"],
+    );
+    const terreo = await no(e.ator, id, "Térreo");
+    await arquivarLocal(e.ator, terreo.id, true, ip);
+    const totais = { pavimentos: 1, setoresEAreas: 2 };
+    const [u] = await estruturaDaEmpresa(e.ator, { arquivados: true });
+    expect(u.edificacoes[0].totais).toEqual(totais);
+    expect((await arvoreDaEdificacao(e.ator, id))?.edificacao.totais).toEqual(
+      totais,
+    );
+  });
+});
+
 describe("alcance", () => {
   it("cada um vê e mexe só no que o alcance cobre", async () => {
     const e = await empresa();
@@ -1047,20 +1132,12 @@ describe("isolamento entre empresas", () => {
 });
 
 describe("ações", () => {
-  const form = (campos: Record<string, string | string[]>) => {
-    const f = new FormData();
-    for (const [nome, valor] of Object.entries(campos)) {
-      for (const v of [valor].flat()) f.append(nome, v);
-    }
-    return f;
-  };
-
   it("criar o prédio e adicionar locais, com os recados", async () => {
     const e = await empresa();
     requisicao.cookie = e.cookie;
     const nova = await acoes.criarEdificacao(
       {},
-      form({
+      formulario({
         unidadeId: e.matriz,
         nome: "Sede",
         pavimentos: ["Térreo", "1º andar"],
@@ -1072,7 +1149,7 @@ describe("ações", () => {
     const terreo = await no(e.ator, id, "Térreo");
     const r = await acoes.criarLocais(
       {},
-      form({
+      formulario({
         edificacaoId: id,
         paiId: terreo.id,
         tipo: "area",
@@ -1083,10 +1160,12 @@ describe("ações", () => {
     expect(
       await acoes.criarLocais(
         {},
-        form({ edificacaoId: id, tipo: "sala", nomes: "x" }),
+        formulario({ edificacaoId: id, tipo: "sala", nomes: "x" }),
       ),
     ).toMatchObject({ campos: { tipo: "Escolha o tipo do local." } });
-    expect(await acoes.arquivarLocal({}, form({ id: terreo.id }))).toEqual({
+    expect(
+      await acoes.arquivarLocal({}, formulario({ id: terreo.id })),
+    ).toEqual({
       aviso: "Térreo arquivado.",
     });
   });
@@ -1097,7 +1176,7 @@ describe("ações", () => {
     const criar = (pavimentos: string[]) =>
       acoes.criarEdificacao(
         {},
-        form({ unidadeId: e.matriz, nome: "Sede", pavimentos }),
+        formulario({ unidadeId: e.matriz, nome: "Sede", pavimentos }),
       );
     expect(await criar([])).toMatchObject({
       campos: { pavimentos: "Marque pelo menos um pavimento." },
@@ -1118,7 +1197,7 @@ describe("ações", () => {
     const mover = async (confirmacao = "") =>
       acoes.moverEdificacao(
         {},
-        form({
+        formulario({
           id,
           unidadeId: filial,
           versao: await versaoDoPredio(),
@@ -1144,7 +1223,9 @@ describe("ações", () => {
       { paiId: terreo.id, versao: andar.versao },
       ip,
     );
-    await reordenarLocais(e.ator, { edificacaoId: id, ids: [terreo.id] }, ip);
+    const [solto] = (await novoLocal(e.ator, id, ["Solto"])).ids;
+    // Reordenar sem mudar nada não deixa registro: a ordem tem de mudar.
+    await reordenarLocais(e.ator, { edificacaoId: id, ids: [solto] }, ip);
     await arquivarLocal(e.ator, andar.id, true, ip);
     await arquivarLocal(e.ator, andar.id, false, ip);
     await renomearEdificacao(
@@ -1153,7 +1234,8 @@ describe("ações", () => {
       { nome: "Sede", versao: await versaoDoPredio() },
       ip,
     );
-    await reordenarEdificacoes(e.ator, { unidadeId: filial, ids: [id] }, ip);
+    const anexo = await predio(e.ator, filial, "Anexo");
+    await reordenarEdificacoes(e.ator, { unidadeId: filial, ids: [anexo] }, ip);
     await arquivarEdificacao(e.ator, id, true, ip);
     await arquivarEdificacao(e.ator, id, false, ip);
     const [matriz] = await estruturaDaEmpresa(e.ator);

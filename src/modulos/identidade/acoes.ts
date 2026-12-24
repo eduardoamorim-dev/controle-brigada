@@ -848,8 +848,11 @@ export async function aceitarConvite(
   const sessao = await obterSessao();
   let nome: string | undefined;
   let hashDaSenha: string | undefined;
+  // Para devolver à tela e à cota se o aceite não chegar a acontecer.
+  let valores: { nome: string } | undefined;
+  let reservas: Reserva[] = [];
   if (!sessao && !convite.temConta) {
-    const valores = { nome: texto(formulario, "nome") };
+    valores = { nome: texto(formulario, "nome") };
     const lido = esquemaDeCadastro
       .pick({ nome: true, senha: true })
       .safeParse({ ...valores, senha: senhaDe(formulario, "senha") });
@@ -858,17 +861,28 @@ export async function aceitarConvite(
     if (!tentativa.liberado) {
       return { erro: muitasTentativas(tentativa.espera), valores };
     }
+    reservas = tentativa.reservas;
     nome = lido.data.nome;
     hashDaSenha = await (await auth.$context).password.hash(lido.data.senha);
   }
 
-  const aceite = await convites.aceitarConvite({
-    token,
-    logadoComo: sessao?.user.id,
-    nome,
-    hashDaSenha,
-    ip: await ipDaRequisicao(),
-  });
+  let aceite: convites.Aceite | null;
+  try {
+    aceite = await convites.aceitarConvite({
+      token,
+      logadoComo: sessao?.user.id,
+      nome,
+      hashDaSenha,
+      ip: await ipDaRequisicao(),
+    });
+  } catch (erro) {
+    // A fila da empresa está cheia, por exemplo: a tentativa não foi da pessoa.
+    if (erro instanceof RegraDeNegocio) {
+      await naoContar(reservas);
+      return { erro: erro.message, valores };
+    }
+    throw erro;
+  }
   if (!aceite) return invalido;
   if (aceite.resultado !== "aceito") {
     const motivo = aceite.resultado;

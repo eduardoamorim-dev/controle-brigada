@@ -1,5 +1,5 @@
 import "server-only";
-import { eq, ne, type SQL } from "drizzle-orm";
+import { eq, ne, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Transacao } from "@/db/cliente";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
@@ -179,11 +179,12 @@ export const proximaOrdem = (irmaos: { ordem: number }[]) =>
   irmaos.reduce((maior, i) => Math.max(maior, i.ordem + 1), 0);
 
 /**
- * As posições novas dos irmãos à vista. `irmaos` vem na ordem atual. O que foi
- * criado enquanto a pessoa ordenava vai para o fim; o que saiu é ignorado.
+ * As posições que mudam entre os irmãos à vista. `irmaos` vem na ordem atual. O
+ * que foi criado enquanto a pessoa ordenava vai para o fim; o que saiu é
+ * ignorado.
  */
 export function novaOrdem(
-  irmaos: Irmao[],
+  irmaos: (Irmao & { ordem: number })[],
   pedidos: string[],
 ): { id: string; ordem: number }[] {
   // Conjuntos: a lista pedida vem do navegador e pode ser enorme.
@@ -192,5 +193,25 @@ export function novaOrdem(
   if (conhecidos.length === 0) throw new RegraDeNegocio(LISTA_MUDOU);
   for (const id of conhecidos) aVista.delete(id);
   const resto = [...aVista];
-  return [...conhecidos, ...resto].map((id, ordem) => ({ id, ordem }));
+  const atual = new Map(irmaos.map((i) => [i.id, i.ordem]));
+  return [...conhecidos, ...resto]
+    .map((id, ordem) => ({ id, ordem }))
+    .filter((novo) => atual.get(novo.id) !== novo.ordem);
+}
+
+/**
+ * Um comando só, para a fila da empresa não ficar presa em milhares de idas ao
+ * banco.
+ */
+export async function gravarOrdem(
+  tx: Transacao,
+  tabela: typeof unidade | typeof edificacao | typeof local,
+  ordens: { id: string; ordem: number }[],
+) {
+  const ids = sql.param(ordens.map((o) => o.id));
+  const posicoes = sql.param(ordens.map((o) => o.ordem));
+  await tx.execute(sql`
+    update ${tabela} as t set ordem = n.ordem
+      from unnest(${ids}::uuid[], ${posicoes}::int[]) as n(id, ordem)
+     where t.id = n.id`);
 }

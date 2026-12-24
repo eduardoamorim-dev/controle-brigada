@@ -2,6 +2,7 @@
 // ou variável ficariam no histórico.
 import { Writable } from "node:stream";
 import type { Terminal } from "@/modulos/identidade/superadmin";
+import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import { criarLeitor } from "./leitor";
 
 export function abrirTerminal() {
@@ -52,6 +53,11 @@ export function executar(dialogo: (terminal: Terminal) => Promise<boolean>) {
       process.exit(feito ? 0 : 1);
     })
     .catch((erro) => {
+      // Recusa nossa é texto pronto para quem digitou, sem dado de conta.
+      if (erro instanceof RegraDeNegocio) {
+        console.error(erro.message);
+        process.exit(1);
+      }
       // Só o tipo: a mensagem de um erro pode carregar dado da conta. Inclui a
       // entrada encerrada no meio (Ctrl+C, Ctrl+D).
       console.error(`Falhou (${erro instanceof Error ? erro.name : "erro"}).`);

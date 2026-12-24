@@ -16,6 +16,7 @@ import {
   exigirNomesLivres,
   exigirSemEquipamentoEmUso,
   exigirTeto,
+  gravarOrdem,
   lerId,
   novaOrdem,
   proximaOrdem,
@@ -334,9 +335,8 @@ export async function reordenarEdificacoes(
     await unidadeAberta(tx, unidadeId);
     const irmas = await daUnidade(tx, unidadeId);
     const ordens = novaOrdem(irmas, dados.ids);
-    for (const { id, ordem } of ordens) {
-      await tx.update(edificacao).set({ ordem }).where(eq(edificacao.id, id));
-    }
+    if (ordens.length === 0) return;
+    await gravarOrdem(tx, edificacao, ordens);
     await auditar(
       tx,
       ator,
