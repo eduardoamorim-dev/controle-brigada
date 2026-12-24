@@ -92,7 +92,10 @@ Os cinco da seção 2.1. O do `Botao` já foi corrigido, com o terceiro caso, `T
 - 240 px (`--spacing-lateral`), três grupos, ativo neutro. `Buscar ou ir para` **não** entra: ainda não busca.
 - `Programação` e `Checklists` entram no grupo Planejamento e saem do "⋯" de Rondas.
 - Celular: a barra do alto passa a ser o cabeçalho da página, com ☰ ou ←. Empresa e conta vão para a gaveta.
-- Contagem ao lado de `Alertas` só se vier de uma leitura que a moldura já faz. Não vale uma consulta por página.
+- Contagem ao lado de `Alertas` só se vier de uma leitura que a moldura já faz. Não vale uma consulta por página. Hoje a moldura não lê número nenhum: **a 4 sai sem contagem**.
+- Quem vê cada item, item aceso, gaveta e conta: [sistema.md, 4.1](sistema.md#41-menu). ☰, ← ou nada em cada tela, prender no celular e letra muito grande: [sistema.md, 4.2](sistema.md#42-cabeçalho-da-página).
+- Nenhuma tela pode ficar sem ☰ nem ←, fora as duas da senha. Conferir carregando, erro, sem acesso e não encontrado.
+- **PROVISÓRIO:** o item aparecer para quem planeja, ou edita checklists, sem poder ver rondas. Se o dono disser não, os dois itens pedem também `rondas.ver`.
 
 **Pronta quando:** as duas barras do celular viraram uma, e quem tem poucas permissões não vê grupo vazio.
 
@@ -159,7 +162,7 @@ Pessoas primeiro porque todos os dados já estão na tela: dá para acertar a pe
 
 - `dialogo.tsx`: larguras 440 e 640, cabeçalho e rodapé presos, botões à direita, tela cheia no celular, proteção do que foi preenchido. São 28 arquivos com janela: a peça muda por dentro, e cada uso só passa os botões para o rodapé.
 - As confirmações ganham o foco em `Cancelar`.
-- A pergunta ao sair passa ao texto da seção 7 do `sistema.md`, com `Continuar preenchendo` e `Descartar`, nas janelas e nos formulários de página. `Descartar` não é vermelho cheio. O Voltar do navegador também pergunta.
+- A pergunta ao sair passa ao texto da seção 7 do `sistema.md`, com `Continuar preenchendo` e `Descartar`, nas janelas e nos formulários de página, incluindo Distribuir, que hoje sai calado com mudança sem salvar. `Descartar` não é vermelho cheio. O Voltar do navegador também pergunta.
 
 **Pronta quando:** clique fora, Esc e erro do servidor não apagam nada em nenhuma janela com campo.
 

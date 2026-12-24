@@ -245,7 +245,31 @@ Fixo, 240 px, a partir de 1024. Abaixo disso, gaveta aberta por ☰.
 6. **Empresa:** `Pessoas`, `Estrutura`, `Cargos`, `Auditoria`.
 7. **Conta**, preso no pé: iniciais e nome; abre o menu com tema e `Sair`.
 
-Item: 40 px de altura e 16 px de letra no computador, 48 px na gaveta. Ícone de 18 px. Em repouso, `texto-suave`. Ativo: fundo neutro (`linha`), `texto` e peso 500, sem vermelho. Título de grupo: `text-legenda`, `texto-suave`. Grupo sem item permitido some inteiro. Só o miolo rola.
+Item: 40 px de altura e 16 px de letra no computador, 48 px na gaveta. Ícone de 18 px. Em repouso, `texto-suave`. Ativo: fundo neutro (`linha`), `texto` e peso 500, sem vermelho. Título de grupo: `text-legenda`, `texto-suave`. Grupo sem item permitido some inteiro; com um item só, mantém o título. Só o miolo rola.
+
+**Quem vê os dois itens novos**
+
+- `Programação`: quem pode planejar, como no "⋯" de Rondas até a fatia 3. A página continua abrindo, por link, para quem só vê rondas.
+- `Checklists`: quem pode abrir a página. Inclui quem só executa, que já a via no "⋯" de Rondas.
+- **PROVISÓRIO, espera o dono:** quem planeja, ou edita checklists, **sem** poder ver rondas passa a ver o item. A pessoa já podia abrir a página, mas não tinha caminho até ela.
+
+**Item ativo**
+
+- Acende o endereço mais longo que combina: `/rondas/checklists/extintores` acende `Checklists`, não `Rondas`.
+- `/rondas/planejar` acende `Rondas`. Mudar programação acende `Programação`.
+- Nunca há dois acesos.
+
+**Empresa e nomes**
+
+- A linha `Controle de Brigada` sai do alto do menu. O nome do produto fica nas telas de entrada e no título da aba do navegador.
+- O item é `Cargos`. O título da página e o caminho continuam `Cargos e permissões`.
+- **Contagem em `Alertas`:** está na imagem aprovada, mas não entra na fatia 4, porque a moldura não lê esse número hoje. Entra com a fatia 17, se vier barata.
+
+**Gaveta, abaixo de 1024**
+
+- De cima para baixo: empresa em uma linha com o fechar, os mesmos grupos, a conta presa no pé.
+- **Conta:** iniciais e nome em uma linha, como no computador, em 56 px mais a área segura. Os cargos e o nome inteiro da empresa ficam dentro do menu dela, com tema e `Sair`. O menu abre para cima.
+- Escolher uma página fecha a gaveta. Fechar devolve o foco ao ☰. Nomes: `Abrir menu`, `Fechar menu`, `Sua conta`.
 
 ### 4.2 Cabeçalho da página
 
@@ -296,7 +320,7 @@ Só aparece o que a pessoa pode fazer. Lista vazia: o primário fica só no esta
 | Ficha do equipamento | `Editar`, quando não é o secundário, e o resto | `Inspecionar agora`; sem ela, `Editar` | `Registrar serviço` |
 | Ficha aberta pela etiqueta | `Editar` e o resto | `Registrar serviço` | `Inspecionar agora` |
 | Não-conformidade | O resto | `Reabrir`, só na concluída | A ação da vez |
-| Rondas | `Programação`, `Checklists`, até a fatia 4 | `Ler QR Code` | `Planejar rondas` |
+| Rondas | `Programação`, `Checklists`, só até a fatia 4; depois, sem "⋯" | `Ler QR Code` | `Planejar rondas` |
 | Rondas, para quem só executa | `Checklists`, até a fatia 4 | – | `Ler QR Code` |
 | Ronda | – | `Distribuir` | –: `Ler QR Code` fica na barra do pé |
 | Programação | – | – | `Planejar rondas` |
@@ -320,11 +344,29 @@ Quando a seção 12 diz `Salvar`, `Imprimir` ou `Planejar rondas` em uma página
 - **Secundário:** vira ícone só quando o desenho dispensa o texto: `Ler QR Code` (`scan-qr-code`), `Exportar` (`download`) e `Adicionar item` (`+` na cor do texto). O ícone não tem borda nem fundo, como o "⋯": com moldura ele pesa mais que o `+` vermelho. Os outros entram no começo do "⋯", que passa a existir se não havia.
 - **Ordem:** "⋯", secundário, primário, como no computador. Até 2 ícones; Rondas tem 3 só até a fatia 4, quando `Programação` e `Checklists` vão para o menu e o "⋯" sai.
 
+#### ☰ ou ←, a partir da fatia 4
+
+Abaixo de 1024 a barra da empresa acaba, e o cabeçalho da página é a única barra. O primeiro lugar da linha é:
+
+| Tela | Primeiro lugar | Texto da linha |
+| --- | --- | --- |
+| As que têm item no menu, com `Programação` e `Checklists` | ☰ | O título. As duas deixam de ter `Rondas ›` |
+| Internas | ← | O título |
+| Inspeção em andamento | ←, para a ronda | O cabeçalho próprio de hoje. Sem ☰ |
+| Senha pronta, pessoas adicionadas | Nada | O título. Sair perde a senha: a saída é o botão da tela |
+| Carregando | ☰, já funcionando, ou ←, o mesmo da tela que vem | Barra cinza |
+| Sem acesso, erro, não encontrado, com a pessoa dentro do sistema | ☰ | O nome do item aceso no menu; sem nenhum aceso, o da empresa |
+
+- Nas telas de estado o texto da linha é um parágrafo: o `h1` continua sendo a frase do corpo, como `Você não tem acesso a esta página`. A linha aparece também no computador, sem ☰.
+- Entre 768 e 1023, ☰ e ← têm 48 px. Nas internas, o caminho com texto substitui o ←; para o ☰ não faltar ali, ele vem antes do caminho.
+- **Prende também no celular**, em tela com 34rem de altura ou mais. Deitado, rola junto. Conta a área segura do alto. O que recebe foco para abaixo dela.
+- **Letra muito grande** (menos de 20rem de largura): ☰ ou ← e os ícones ficam na primeira linha; o título desce para a segunda, inteiro, sem limite de linhas. O cabeçalho cresce e não prende.
+
 #### Medidas
 
 - De ponta a ponta da área do conteúdo, no alto (some o vão de hoje acima do título), fundo `fundo`, borda `linha` embaixo, recuo lateral da página. Botões de 40 no computador, centrados na altura.
 - O caminho é um nível só, o do voltar de hoje: `Extintores › EXT-014`. Falta de largura corta primeiro o nível de cima.
-- Presa no alto no computador. O que recebe foco ou é aberto por link não pode parar embaixo dela.
+- Presa no alto: no computador desde a fatia 3; no celular, a partir da 4. O que recebe foco ou é aberto por link não pode parar embaixo dela.
 - Em tela com menos de 34rem de altura, não prende.
 - A espera (`CabecalhoEsperando`) tem os mesmos 56 px: nada pula quando os dados chegam.
 - A inspeção em andamento e as telas de acesso têm o cabeçalho próprio de hoje e não mudam.
