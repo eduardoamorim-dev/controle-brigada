@@ -1,4 +1,5 @@
 import { cache, type ReactNode, Suspense } from "react";
+import { temAtasParaVer } from "@/modulos/atas/consulta";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { temTreinamentosParaVer } from "@/modulos/treinamentos/consulta";
 import { Simbolo } from "@/ui/marca";
@@ -13,8 +14,12 @@ import { resumoDosCargos } from "./pessoas/lugar";
 // consultado uma vez.
 const dadosDoMenu = cache(async () => {
   const { ator, organizacao, usuario, cargosComLugar } = await exigirContexto();
+  const [temTreinamentos, temAtas] = await Promise.all([
+    temTreinamentosParaVer(ator),
+    temAtasParaVer(ator),
+  ]);
   return {
-    grupos: gruposDoMenu(ator, await temTreinamentosParaVer(ator)),
+    grupos: gruposDoMenu(ator, temTreinamentos, temAtas),
     conta: {
       nome: usuario.nome,
       cargos: resumoDosCargos(cargosComLugar) || "Sem cargo",

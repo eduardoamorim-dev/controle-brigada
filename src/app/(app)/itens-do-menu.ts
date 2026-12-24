@@ -19,6 +19,8 @@ export function gruposDoMenu(
   ator: Ator,
   /** Vem do banco: quem não tem permissão só o vê se está em algum. */
   temTreinamentos: boolean,
+  /** Idem: quem não cuida das atas só o vê se participa de alguma. */
+  temAtas: boolean,
 ): GrupoDoMenu[] {
   const se = (vale: boolean, item: ItemDeMenu) => (vale ? [item] : []);
   const veRondas = pode(ator, "rondas.ver");
@@ -59,6 +61,7 @@ export function gruposDoMenu(
           rotulo: "Treinamentos",
           icone: "treinamentos",
         }),
+        ...se(temAtas, { href: "/atas", rotulo: "Atas", icone: "atas" }),
         ...se(planejamento && pode(ator, "rondas.planejar"), {
           href: "/rondas/programacao",
           rotulo: "Programação",
