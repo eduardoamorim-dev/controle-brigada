@@ -264,7 +264,7 @@ Fecha uma lacuna: o banco e as permissões já respeitam o cargo por unidade ou 
 - **Vem depois da 14** porque usa `lista-com-busca.tsx`, que nasce na 13, a janela da 12 e a Adicionar pessoa da 14. Se o dono precisar antes, cabe logo depois da 6, trazendo a `lista-com-busca` junto e pondo `Onde vale` nas páginas de hoje.
 - **Uma entrega só:** `Mudar cargo`, lista, janela da pessoa, menu, Auditoria e `Onde vale` ao adicionar e no convite. Assim existe pessoa só de um prédio desde a entrada. O convite pede migração.
 - O servidor pode começar já: não depende da tela.
-- **PROVISÓRIO, espera o dono:** quem só dá cargos num prédio vê, dos outros, só os cargos que valem ali; escolhe só entre os que pode dar ali; e vê só as pessoas com cargo ali ou na empresa inteira.
+- **PROVISÓRIO, espera o dono:** quem só dá cargos num prédio vê, dos outros, os cargos que valem ali, os da empresa inteira inclusive, presos; escolhe só entre os que pode dar ali; e vê só as pessoas com algum cargo que vale ali.
 
 **Pronta quando:** pela tela, dá para criar um brigadista de um prédio só; ele entra e vê só aquele prédio em Equipamentos, Rondas, Não-conformidades e no menu; e quem dá cargos só ali não consegue dar em outro lugar, nem mudando o pedido do navegador.
 
@@ -295,22 +295,22 @@ Levantado lendo as consultas em 24/12/2026. Vale para todos: empresa pela sessã
 
 #### S9, cargo com lugar
 
-O plano do Mangote está aprovado (24/12/2026): dar e tirar um cargo numa unidade ou num prédio; as atribuições de uma pessoa, com cargo, lugar e se quem pede pode tirar; os lugares onde quem pede atribui; os cargos que pode dar em cada lugar; e o lugar, opcional, ao adicionar e no convite. Sem validade. Abaixo, o que a tela precisa disso. **A confirmar com ele:** os itens 1 (quem só tem `brigada.ver`), 5, 6 e 9.
+O plano do Mangote está aprovado (24/12/2026): dar e tirar um cargo numa unidade ou num prédio; as atribuições de uma pessoa, com cargo, lugar e se quem pede pode tirar; os lugares onde quem pede atribui; os cargos que pode dar em cada lugar; e o lugar, opcional, ao adicionar e no convite. Sem validade. Abaixo, o que a tela precisa disso. A lista do item 5 está confirmada por ele.
 
 **Leitura**
 
-1. `listarEquipe`: em cada cargo da pessoa, o lugar com tipo (empresa, unidade, edificação), nome, nome da unidade e se está arquivado. E se quem pede pode tirar aquele cargo dali. Para quem só atribui num lugar, as atribuições dos outros fora do alcance **não vêm**, nem como marca (PROVISÓRIO 1); vem um sinal de que a lista é parcial, para a tela não dizer `Sem cargo`. Quem só tem `brigada.ver` num lugar recebe hoje todos os cargos das pessoas que vê: com o nome do lugar junto, sugiro o mesmo corte.
-2. `listarEquipe` aceita também quem tem `empresa.atribuir` só num lugar, com o corte de pessoas de `brigada.ver` naquele lugar (PROVISÓRIO 3). Contatos continuam só para quem os vê hoje.
+1. `listarEquipe`: em cada cargo da pessoa, o lugar com tipo (empresa, unidade, edificação), nome, nome da unidade e se está arquivado. E se quem pede pode tirar aquele cargo dali. Para quem só atribui ou só tem `brigada.ver` num lugar, vêm as atribuições dos outros que **valem** no alcance: as dadas ali e as de um lugar maior que o inclui, **empresa inteira e unidade toda, que não se escondem**. As que valem só em outro lugar **não vêm**, nem como marca (PROVISÓRIO 1). Hoje quem só tem `brigada.ver` recebe todas. Não precisa de sinal de lista parcial: quem aparece tem sempre um cargo à vista.
+2. `listarEquipe` aceita também quem tem `empresa.atribuir` só num lugar, com o corte de pessoas de `brigada.ver` naquele lugar: quem tem algum cargo que vale ali, o da unidade toda inclusive, e a própria pessoa (PROVISÓRIO 3). Contatos continuam só para quem os vê hoje.
 3. Lugares em que a pessoa pode dar cargo: empresa inteira, sim ou não, e as unidades e edificações ativas onde tem `empresa.atribuir`, na ordem da estrutura.
-4. `listarCargosParaDar`: os cargos que posso dar em cada lugar, porque a trava "ninguém dá o que não tem" depende do alcance. Quem só atribui num lugar recebe só esses (PROVISÓRIO 2). E as permissões do cargo que só funcionam na empresa inteira.
-5. A lista dessas permissões mora no servidor. Lendo o código em 24/12/2026, são conferidas só na empresa inteira: `brigada.cadastrar`, `empresa.convidar`, `empresa.remover`, `empresa.cargos`, `empresa.auditoria`, `relatorios.exportar` e `rondas.editar_checklists`. `empresa.atribuir` também, e deixa de ser com este item. **O Mangote confirma a lista.** Mudar qualquer outra é decisão à parte.
+4. `listarCargosParaDar`: os cargos que posso dar em cada lugar, porque a trava "ninguém dá o que não tem" depende do alcance. Quem só atribui num lugar recebe só esses (PROVISÓRIO 2). E, no cargo, duas marcas separadas: as permissões que só funcionam na empresa inteira e as que não funcionam numa edificação só.
+5. A lista dessas permissões mora no servidor. **Só na empresa inteira,** sete, confirmadas pelo Mangote em 24/12/2026: `brigada.cadastrar`, `empresa.convidar`, `empresa.remover`, `empresa.cargos`, `empresa.auditoria`, `relatorios.exportar` e `rondas.editar_checklists`. `empresa.atribuir` fica fora: com este item, funciona em qualquer alcance. **Na unidade toda ou na empresa inteira, nunca numa edificação só:** `rondas.planejar`. Mudar qualquer outra é decisão à parte.
 
 **Gravação**
 
 6. `definirCargos` recebe **o que entra e o que sai**, cada um com cargo e lugar, e não o conjunto final: assim não desfaz o que outra pessoa mudou no meio. A janela salva várias mudanças de uma vez, tudo ou nada. Se a ação for uma por cargo, a tela precisa de uma que receba a lista: trocar o único cargo em dois pedidos deixaria a troca pela metade quando o segundo falha.
 7. O lugar vem do navegador só como id, de unidade **ou** de edificação. A unidade da edificação é lida no banco, nunca aceita do pedido (revisão da Sentinela de 22/12/2026). Lugar de outra empresa ou arquivado é recusado; tirar de um arquivado pode.
 8. Em cada lugar, para dar e para tirar: `empresa.atribuir` ali e `podeConceder` de todas as permissões do cargo ali. Pedido fora do alcance é **recusado inteiro**, não ignorado. `naEquipe` hoje exige a empresa inteira.
-9. Dar na empresa inteira tira o mesmo cargo dos lugares menores; dar na unidade tira das edificações dela. Mesmo cargo no mesmo lugar não se repete: hoje o banco deixa. Dar num lugar o que a pessoa já tem num maior é aceito sem aviso, quando quem dá não vê o maior: recusar contaria o que ele não pode ver.
+9. Dar na empresa inteira tira o mesmo cargo dos lugares menores; dar na unidade tira das edificações dela. Mesmo cargo no mesmo lugar não se repete: hoje o banco deixa. Dar num lugar o que a pessoa já tem num maior é recusado, e nada se grava: `A pessoa já tem este cargo na empresa inteira.` ou `na unidade toda.` A tela já mostra esse cargo preso, então só acontece se alguém o deu com a janela aberta. A recusa não conta nada escondido, porque quem dá vê o cargo maior.
 10. No fim, a pessoa tem pelo menos um cargo em algum lugar. Hoje a conta olha só a empresa inteira e recusaria quem só tem cargo num prédio. A recusa não diz se há cargo em outro lugar. Master só na empresa inteira; o último com e-mail não sai.
 11. Tudo na mesma transação e na fila de hoje, com auditoria de cada entrada e saída, agora com o lugar. As frases ganham `em Sede`, e quem não alcança o lugar não lê o nome dele.
 
