@@ -40,6 +40,8 @@ const convite = (n?: string | null) => (n ? `Convite de ${n}` : "um convite");
 const equipamento = (c: Campos) => c.alvo ?? "um equipamento";
 const lugar = (n?: string | null) => n ?? "um lugar";
 const pessoa = (n?: string | null) => n ?? "uma pessoa";
+/** Sem lugar, o cargo vale na empresa inteira e a frase não diz nada. */
+const em = (onde?: string | null) => (onde ? ` em ${onde}` : "");
 const comCargo = (n?: string | null) =>
   n ? `com o cargo ${n}` : "com um cargo excluído";
 
@@ -140,12 +142,12 @@ const FRASES: Record<string, (c: Campos) => string> = {
   },
   "cargo.excluido": (c) => `${cargo(c.alvo)} excluído`,
   "cargo.atribuido": (c) =>
-    `${pessoa(c.pessoa)} recebeu ${c.cargo ? `o cargo ${c.cargo}` : "um cargo excluído"}`,
+    `${pessoa(c.pessoa)} recebeu ${c.cargo ? `o cargo ${c.cargo}` : "um cargo excluído"}${em(c.onde)}`,
   "cargo.retirado": (c) =>
-    `${pessoa(c.pessoa)} deixou de ter ${c.cargo ? `o cargo ${c.cargo}` : "um cargo excluído"}`,
+    `${pessoa(c.pessoa)} deixou de ter ${c.cargo ? `o cargo ${c.cargo}` : "um cargo excluído"}${em(c.onde)}`,
 
   "pessoa.acesso_criado": (c) =>
-    `Acesso de ${pessoa(c.pessoa)} criado, ${comCargo(c.cargo)} e senha provisória`,
+    `Acesso de ${pessoa(c.pessoa)} criado, ${comCargo(c.cargo)}${em(c.onde)} e senha provisória`,
   "pessoa.primeiro_acesso": (c) =>
     `${pessoa(c.pessoa)} entrou pela primeira vez e criou a própria senha`,
   "pessoa.senha_provisoria_gerada": (c) =>
@@ -157,7 +159,7 @@ const FRASES: Record<string, (c: Campos) => string> = {
   "pessoa.conta_apagada": () =>
     "A conta de uma pessoa foi apagada pelo suporte",
   "convite.enviado": (c) =>
-    `Convite enviado para ${pessoa(c.pessoa)}, ${comCargo(c.cargo)}`,
+    `Convite enviado para ${pessoa(c.pessoa)}, ${comCargo(c.cargo)}${em(c.onde)}`,
   "convite.reenviado": (c) => `${convite(c.pessoa)} enviado de novo`,
   "convite.cargo_mudado": (c) =>
     `${convite(c.pessoa)}: cargo mudou de ${c.de ?? "um cargo excluído"} para ${c.para ?? "um cargo excluído"}`,

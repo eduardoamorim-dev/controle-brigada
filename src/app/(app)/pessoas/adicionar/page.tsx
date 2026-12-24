@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { exigirContexto } from "@/modulos/identidade/sessao";
+import { lugaresParaAdicionar } from "@/modulos/organizacoes/lugares";
 import { listarCargosParaDar } from "@/modulos/organizacoes/pessoas";
 import { exigir, pode } from "@/modulos/organizacoes/pode";
 import { LimparAoSair } from "@/ui/limpar-ao-sair";
@@ -16,15 +17,19 @@ async function Conteudo() {
   const cpf = pode(ator, "brigada.cadastrar", {});
   // Basta uma das duas. Sem nenhuma, a recusa é a de cadastrar.
   if (!email) exigir(ator, "brigada.cadastrar", {});
-  const cargos = (await listarCargosParaDar(ator)).map((c) => ({
-    id: c.id,
-    nome: c.nome,
-    posso: c.posso,
-  }));
+  const [cargos, lugares] = await Promise.all([
+    listarCargosParaDar(ator),
+    lugaresParaAdicionar(ator),
+  ]);
 
   return (
     <LimparAoSair>
-      <FormularioDePessoa email={email} cpf={cpf} cargos={cargos} />
+      <FormularioDePessoa
+        email={email}
+        cpf={cpf}
+        cargos={cargos}
+        lugares={lugares}
+      />
     </LimparAoSair>
   );
 }

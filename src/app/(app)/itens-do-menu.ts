@@ -1,5 +1,6 @@
 import { temAlertas } from "@/modulos/alertas/consulta";
 import { podeVerAuditoria } from "@/modulos/auditoria/catalogo";
+import { podeAbrirPessoas } from "@/modulos/organizacoes/pessoas";
 import { type Ator, pode } from "@/modulos/organizacoes/pode";
 import { tipoDePainel } from "@/modulos/painel/comece";
 import { podeLerChecklist } from "@/modulos/rondas/consulta";
@@ -62,14 +63,11 @@ export function gruposDoMenu(ator: Ator): GrupoDoMenu[] {
     {
       titulo: "Empresa",
       itens: [
-        ...se(
-          pode(ator, "brigada.ver") ||
-            pode(ator, "brigada.cadastrar", {}) ||
-            pode(ator, "empresa.convidar", {}) ||
-            pode(ator, "empresa.atribuir", {}) ||
-            pode(ator, "empresa.remover", {}),
-          { href: "/pessoas", rotulo: "Pessoas", icone: "pessoas" },
-        ),
+        ...se(podeAbrirPessoas(ator), {
+          href: "/pessoas",
+          rotulo: "Pessoas",
+          icone: "pessoas",
+        }),
         ...se(pode(ator, "empresa.estrutura"), {
           href: "/empresa/estrutura",
           rotulo: "Estrutura",

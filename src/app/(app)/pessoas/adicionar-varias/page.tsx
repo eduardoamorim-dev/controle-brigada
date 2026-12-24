@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { exigirContexto } from "@/modulos/identidade/sessao";
+import { lugaresParaAdicionar } from "@/modulos/organizacoes/lugares";
 import {
   LINHAS_POR_VEZ,
   listarCargosParaDar,
@@ -19,11 +20,10 @@ async function Conteudo() {
   const porEmail = pode(ator, "empresa.convidar", {});
   const porCpf = pode(ator, "brigada.cadastrar", {});
   if (!porEmail) exigir(ator, "brigada.cadastrar", {});
-  const cargos = (await listarCargosParaDar(ator)).map((c) => ({
-    id: c.id,
-    nome: c.nome,
-    posso: c.posso,
-  }));
+  const [cargos, lugares] = await Promise.all([
+    listarCargosParaDar(ator),
+    lugaresParaAdicionar(ator),
+  ]);
   // Os e-mails servem só para avisar de repetido em um convite.
   const emails = porEmail
     ? (await listarEquipe(ator)).flatMap((p) => p.email ?? [])
@@ -35,6 +35,7 @@ async function Conteudo() {
         porEmail={porEmail}
         porCpf={porCpf}
         cargos={cargos}
+        lugares={lugares}
         emails={emails}
         limite={LINHAS_POR_VEZ}
       />

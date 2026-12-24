@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { exigirContexto } from "@/modulos/identidade/sessao";
+import { lugaresOndeAtribuo } from "@/modulos/organizacoes/lugares";
 import {
   listarCargosParaDar,
   listarEquipe,
+  podeAbrirPessoas,
 } from "@/modulos/organizacoes/pessoas";
 import { exigir, pode } from "@/modulos/organizacoes/pode";
 import { CabecalhoEsperando } from "@/ui/cabecalho-da-pagina";
@@ -19,17 +21,11 @@ async function Conteudo() {
   const poderes = {
     cadastrar: pode(ator, "brigada.cadastrar", {}),
     convidar: pode(ator, "empresa.convidar", {}),
-    atribuir: pode(ator, "empresa.atribuir", {}),
+    atribuir: pode(ator, "empresa.atribuir"),
+    atribuirNaEmpresa: pode(ator, "empresa.atribuir", {}),
   };
-  // Entra quem mexe em pessoas, quem suspende (vê a lista sem contatos) ou
-  // quem as vê, ainda que em uma unidade só.
-  if (
-    !Object.values(poderes).some(Boolean) &&
-    !pode(ator, "empresa.remover", {}) &&
-    !pode(ator, "brigada.ver")
-  ) {
-    exigir(ator, "brigada.ver", {});
-  }
+  // Entra quem mexe em pessoas, mesmo num lugar só, quem suspende ou quem as vê.
+  if (!podeAbrirPessoas(ator)) exigir(ator, "brigada.ver", {});
   const pessoas = await listarEquipe(ator);
   // Quem pode mexer em alguém recebe a lista de cargos da empresa. Quem só vê
   // as pessoas filtra pelos cargos que aparecem nelas.
@@ -44,11 +40,22 @@ async function Conteudo() {
         posso: false,
         master: false,
         daCargos: false,
+        ondePosso: { empresa: false, unidades: [], edificacoes: [] },
+        soNaEmpresa: [],
+        naoEmEdificacao: [],
       }));
+  const lugares = poderes.atribuir
+    ? await lugaresOndeAtribuo(ator)
+    : { empresaInteira: false, unidades: [] };
 
   return (
     <LimparAoSair>
-      <ListaDePessoas pessoas={pessoas} cargos={cargos} poderes={poderes} />
+      <ListaDePessoas
+        pessoas={pessoas}
+        cargos={cargos}
+        lugares={lugares}
+        poderes={poderes}
+      />
     </LimparAoSair>
   );
 }

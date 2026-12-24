@@ -6,16 +6,17 @@ import { ProvedorDeRecado } from "@/ui/recado";
 import { gruposDoMenu } from "./itens-do-menu";
 import { MenuDaConta, ProvedorDaSaida } from "./menu-da-conta";
 import { Empresa, Navegacao, RegistrarMenu } from "./navegacao";
+import { resumoDosCargos } from "./pessoas/lugar";
 
 // `exigirContexto` é guardado por requisição: pedir de novo não consulta o
 // banco outra vez.
 async function dadosDoMenu() {
-  const { ator, organizacao, usuario, cargos } = await exigirContexto();
+  const { ator, organizacao, usuario, cargosComLugar } = await exigirContexto();
   return {
     grupos: gruposDoMenu(ator),
     conta: {
       nome: usuario.nome,
-      cargos: cargos.join(", ") || "Sem cargo",
+      cargos: resumoDosCargos(cargosComLugar) || "Sem cargo",
       empresa: organizacao.nome,
     },
   };

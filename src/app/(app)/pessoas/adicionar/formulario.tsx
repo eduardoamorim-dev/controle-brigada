@@ -9,6 +9,7 @@ import {
   convidarPessoa,
   criarAcessoPorCpf,
 } from "@/modulos/organizacoes/acoes";
+import type { LugaresParaCargo } from "@/modulos/organizacoes/lugares";
 import { AvisoDeErro } from "@/ui/aviso";
 import { BarraDeAcoes } from "@/ui/barra-de-acoes";
 import { Botao } from "@/ui/botao";
@@ -21,14 +22,23 @@ import { usePerguntaAoSair } from "@/ui/pergunta-ao-sair";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
 import { useEnvio } from "../../use-envio";
+import {
+  camposDoLugar,
+  ESCOLHA_ONDE,
+  lugarEfetivo,
+  podeEmAlgum,
+} from "../lugar";
 import { mascaraDeCpf } from "../mascara-de-cpf";
+import { OndeVale } from "../onde-vale";
 import { SenhaProvisoria } from "../senha-provisoria";
+import type { CargoDaTela } from "../tipos";
 
 type Caminho = "email" | "cpf";
 type Props = {
   email: boolean;
   cpf: boolean;
-  cargos: { id: string; nome: string; posso: boolean }[];
+  cargos: CargoDaTela[];
+  lugares: LugaresParaCargo;
 };
 
 const VOLTAR = { href: "/pessoas", rotulo: "Pessoas" };
@@ -43,6 +53,7 @@ function Formulario({
   email: podeEmail,
   cpf: podeCpf,
   cargos,
+  lugares,
   outra,
 }: Props & { outra: () => void }) {
   const router = useRouter();
@@ -56,6 +67,9 @@ function Formulario({
   const [cpf, setCpf] = useState("");
   const [cargoId, setCargoId] = useState("");
   const [erros, setErros] = useState<Record<string, string>>({});
+  const [escolhido, setEscolhido] = useState("");
+  const cargo = cargos.find((c) => c.id === cargoId);
+  const lugar = lugarEfetivo(cargo, lugares, escolhido);
 
   const sair = usePerguntaAoSair(
     [nome, email, cpf, cargoId].some(Boolean),
@@ -90,6 +104,7 @@ function Formulario({
       novos.cpf = "Confira o CPF: algum número está errado.";
     }
     if (cargos.length > 0 && !cargoId) novos.cargoId = "Escolha um cargo.";
+    if (cargo && !lugar.chave) novos.onde = ESCOLHA_ONDE;
     setErros(novos);
     if (Object.keys(novos).length > 0 || !formulario.current) return;
     envio.enviar(new FormData(formulario.current));
@@ -219,13 +234,38 @@ function Formulario({
                     Escolha um cargo
                   </option>
                   {cargos.map((c) => (
-                    <option key={c.id} value={c.id} disabled={!c.posso}>
+                    <option
+                      key={c.id}
+                      value={c.id}
+                      disabled={!podeEmAlgum(c.ondePosso)}
+                    >
                       {c.nome}
-                      {!c.posso && " (tem permissões que você não tem)"}
+                      {!podeEmAlgum(c.ondePosso) &&
+                        " (tem permissões que você não tem)"}
                     </option>
                   ))}
                 </Selecao>
               )}
+              {cargo && lugar.mostra && (
+                <OndeVale
+                  cargo={cargo}
+                  lugares={lugares}
+                  valor={lugar.chave}
+                  aoMudar={setEscolhido}
+                  erro={lugar.chave ? doServidor.onde : erros.onde}
+                />
+              )}
+              {cargo &&
+                Object.entries(camposDoLugar(lugar.chave)).map(
+                  ([campo, valor]) => (
+                    <input
+                      key={campo}
+                      type="hidden"
+                      name={campo}
+                      value={valor}
+                    />
+                  ),
+                )}
             </div>
             <BarraDeAcoes
               aviso={

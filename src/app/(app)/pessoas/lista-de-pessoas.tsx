@@ -26,6 +26,7 @@ import {
   reenviarConvite,
   suspenderPessoa,
 } from "@/modulos/organizacoes/acoes";
+import type { LugaresParaCargo } from "@/modulos/organizacoes/lugares";
 import type { Pessoa } from "@/modulos/organizacoes/pessoas";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
@@ -53,6 +54,7 @@ import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
 import { TextoCortado } from "@/ui/texto-cortado";
 import { useEnvio, useRecusa } from "../use-envio";
+import { resumoDosCargos } from "./lugar";
 import { MudarCargoDoConvite, MudarCargos } from "./mudar-cargo";
 import { SenhaProvisoria } from "./senha-provisoria";
 import type { CargoDaTela, Poderes } from "./tipos";
@@ -106,19 +108,35 @@ function Adicionar({ poderes }: { poderes: Poderes }) {
 
 const contatoDe = (p: Pessoa) => p.email ?? (p.cpf && `CPF ${p.cpf}`);
 
-/** `Brigadista, Auditor`; o mesmo cargo em dois lugares aparece uma vez. */
-const cargosDe = (p: Pessoa) =>
-  [
-    ...new Set(
-      p.cargos.map((c) =>
-        c.edificacaoId
-          ? `${c.nome} (em um prédio)`
-          : c.unidadeId
-            ? `${c.nome} (em uma unidade)`
-            : c.nome,
-      ),
-    ),
-  ].join(", ");
+// Dois prédios com o mesmo nome levam a unidade na frente.
+type Cargo = Pessoa["cargos"][number];
+const nomeDoLugar = ({ lugar }: Cargo) =>
+  lugar.tipo === "empresa"
+    ? null
+    : `${lugar.unidadeNome ? `${lugar.unidadeNome} › ` : ""}${lugar.nome}${lugar.arquivado ? " (arquivado)" : ""}`;
+
+/** `Auditor, Brigadista · Sede`, com o lugar pelo nome. */
+const cargosDe = (p: Pessoa, repetidos: Set<string>) =>
+  resumoDosCargos(
+    p.cargos.map((c) => ({
+      nome: c.nome,
+      lugar:
+        c.lugar.tipo === "edificacao" && !repetidos.has(c.lugar.nome ?? "")
+          ? `${c.lugar.nome}${c.lugar.arquivado ? " (arquivado)" : ""}`
+          : nomeDoLugar(c),
+    })),
+  );
+
+/** Nomes de prédio que existem em mais de uma unidade. */
+function prediosRepetidos(pessoas: Pessoa[]): Set<string> {
+  const unidades = new Map<string, Set<string>>();
+  for (const { lugar } of pessoas.flatMap((p) => p.cargos)) {
+    if (lugar.tipo !== "edificacao" || !lugar.nome) continue;
+    const dela = unidades.get(lugar.nome) ?? new Set();
+    unidades.set(lugar.nome, dela.add(lugar.unidadeNome ?? ""));
+  }
+  return new Set([...unidades].filter(([, u]) => u.size > 1).map(([n]) => n));
+}
 
 const SITUACOES = {
   "sem-cargo": ["Sem cargo", CircleAlert, "text-atencao"],
@@ -223,13 +241,15 @@ function acoesDe(pessoa: Pessoa, poderes: Poderes) {
       : geraSenha && pessoa.situacao === "senha-vencida"
         ? ("senha" as const)
         : null;
+  // O cargo de um convite só muda quem atribui na empresa inteira.
+  const mudaCargo = ehConvite ? poderes.atribuirNaEmpresa : poderes.atribuir;
   const alguma =
-    poderes.atribuir ||
+    mudaCargo ||
     reenvia ||
     geraSenha ||
     pessoa.podeSuspender ||
     pessoa.podeReativar;
-  return { reenvia, geraSenha, pendencia, alguma };
+  return { reenvia, geraSenha, mudaCargo, pendencia, alguma };
 }
 
 function Linha({
@@ -239,7 +259,9 @@ function Linha({
   abrir,
   aoFalhar,
   voltar,
+  repetidos,
 }: {
+  repetidos: Set<string>;
   pessoa: Pessoa;
   poderes: Poderes;
   forma: Forma;
@@ -256,7 +278,10 @@ function Linha({
     voltar();
   });
   const novo = useItemNovo(pessoa.id);
-  const { reenvia, geraSenha, pendencia, alguma } = acoesDe(pessoa, poderes);
+  const { reenvia, geraSenha, mudaCargo, pendencia, alguma } = acoesDe(
+    pessoa,
+    poderes,
+  );
   // Sem coluna para o botão, a pendência vira o primeiro item do "⋯".
   const botao = !forma.item && forma.tem("pendencia") ? pendencia : null;
 
@@ -269,7 +294,7 @@ function Linha({
   // A recusa aparece acima da lista: o recado só confirma.
   const antesDeReenviar = useRecusa(reenvio, aoFalhar);
 
-  const itemCargo = poderes.atribuir && (
+  const itemCargo = mudaCargo && (
     <ItemDoMenu
       key="cargo"
       onSelect={() => abrir({ o: "cargo", pessoa, foco: mais.current })}
@@ -361,7 +386,9 @@ function Linha({
   );
 
   if (forma.item) {
-    const segunda = semCargo(pessoa) ? contatoDe(pessoa) : cargosDe(pessoa);
+    const segunda = semCargo(pessoa)
+      ? contatoDe(pessoa)
+      : cargosDe(pessoa, repetidos);
     return (
       <ItemDaLista
         data-linha={pessoa.id}
@@ -406,7 +433,7 @@ function Linha({
         {semCargo(pessoa) ? (
           vazio("sem cargo")
         ) : (
-          <TextoCortado>{cargosDe(pessoa)}</TextoCortado>
+          <TextoCortado>{cargosDe(pessoa, repetidos)}</TextoCortado>
         )}
       </Celula>
       <Celula>
@@ -458,9 +485,19 @@ function JanelaDaPessoa({
   const propriedades = [
     pessoa.email && ["E-mail", pessoa.email],
     pessoa.cpf && ["CPF", pessoa.cpf],
-    ["Cargo", cargosDe(pessoa) || "Sem cargo"],
     ["Situação", SITUACOES[situacaoDe(pessoa)][0]],
   ].filter(Boolean) as [string, string][];
+  const porCargo = [...new Set(pessoa.cargos.map((c) => c.nome))].map(
+    (nome) => {
+      const dele = pessoa.cargos.filter((c) => c.nome === nome);
+      return {
+        nome,
+        lugares: dele.some((c) => c.lugar.tipo === "empresa")
+          ? ["Empresa inteira"]
+          : dele.map((c) => nomeDoLugar(c) ?? ""),
+      };
+    },
+  );
 
   return (
     <Dialogo
@@ -470,6 +507,18 @@ function JanelaDaPessoa({
       titulo={pessoa.nome}
     >
       <dl className="grid grid-cols-1 gap-3 text-corpo">
+        <div>
+          <dt className="text-legenda text-texto-suave">Cargo</dt>
+          {porCargo.length === 0 && <dd>Sem cargo</dd>}
+          {porCargo.map((c) => (
+            <dd key={c.nome} className="wrap-anywhere">
+              {c.nome}
+              <span className="block text-texto-suave">
+                {c.lugares.join(", ")}
+              </span>
+            </dd>
+          ))}
+        </div>
         {propriedades.map(([nome, valor]) => (
           <div key={nome}>
             <dt className="text-legenda text-texto-suave">{nome}</dt>
@@ -668,10 +717,12 @@ function CancelarConvite({
 export function ListaDePessoas({
   pessoas,
   cargos,
+  lugares,
   poderes,
 }: {
   pessoas: Pessoa[];
   cargos: CargoDaTela[];
+  lugares: LugaresParaCargo;
   poderes: Poderes;
 }) {
   const filtro = useSearchParams().get("cargo") ?? "";
@@ -732,11 +783,15 @@ export function ListaDePessoas({
 
   const soEu = pessoas.length === 1 && pessoas[0].euMesmo;
   const podeAdicionar = poderes.cadastrar || poderes.convidar;
+  const repetidos = prediosRepetidos(pessoas);
   const comparar = (a: Pessoa, b: Pessoa) => {
     if (ordem.coluna === "cargo") {
       // Quem não tem cargo fica no fim, nos dois sentidos.
       const vazio = Number(semCargo(a)) - Number(semCargo(b));
-      const porCargo = cargosDe(a).localeCompare(cargosDe(b), "pt-BR");
+      const porCargo = cargosDe(a, repetidos).localeCompare(
+        cargosDe(b, repetidos),
+        "pt-BR",
+      );
       return vazio || porCargo * ordem.sentido;
     }
     return a.nome.localeCompare(b.nome, "pt-BR") * ordem.sentido;
@@ -897,6 +952,7 @@ export function ListaDePessoas({
               <Linha
                 key={p.id}
                 pessoa={p}
+                repetidos={repetidos}
                 poderes={poderes}
                 forma={forma}
                 abrir={(a) =>
@@ -962,7 +1018,7 @@ export function ListaDePessoas({
       {aberto?.o === "pessoa" && (
         <JanelaDaPessoa
           aberto={aberto}
-          podeMudar={poderes.atribuir}
+          podeMudar={acoesDe(aberto.pessoa, poderes).mudaCargo}
           aoMudarCargo={() => setAberto({ ...aberto, o: "cargo" })}
           aoFechar={fechar}
         />
@@ -972,6 +1028,7 @@ export function ListaDePessoas({
           <MudarCargos
             pessoa={aberto.pessoa}
             cargos={cargos}
+            lugares={lugares}
             ultimoMaster={ehUltimoMaster(aberto.pessoa)}
             aoFechar={fechar}
             devolverFocoA={aberto.foco}
@@ -980,6 +1037,7 @@ export function ListaDePessoas({
           <MudarCargoDoConvite
             pessoa={aberto.pessoa}
             cargos={cargos}
+            lugares={lugares}
             aoFechar={fechar}
             devolverFocoA={aberto.foco}
           />

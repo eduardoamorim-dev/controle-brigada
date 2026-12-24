@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { mascararCpf, pareceEmail } from "@/modulos/identidade/cpf";
 import { adicionarVarias } from "@/modulos/organizacoes/acoes";
+import type { LugaresParaCargo } from "@/modulos/organizacoes/lugares";
 import type { ResultadoDaLinha } from "@/modulos/organizacoes/pessoas";
 import { AreaDeTexto } from "@/ui/area-de-texto";
 import { AvisoDeErro } from "@/ui/aviso";
@@ -19,6 +20,14 @@ import { usePerguntaAoSair } from "@/ui/pergunta-ao-sair";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
 import { semCair } from "../../../(acesso)/sem-rede";
+import {
+  camposDoLugar,
+  ESCOLHA_ONDE,
+  lugarEfetivo,
+  podeEmAlgum,
+} from "../lugar";
+import { OndeVale } from "../onde-vale";
+import type { CargoDaTela } from "../tipos";
 import { FolhaDeSenhas } from "./folha-de-senhas";
 import {
   chaveDe,
@@ -47,12 +56,14 @@ export function FormularioDeVarias({
   porEmail,
   porCpf,
   cargos,
+  lugares,
   emails,
   limite,
 }: {
   porEmail: boolean;
   porCpf: boolean;
-  cargos: { id: string; nome: string; posso: boolean }[];
+  cargos: CargoDaTela[];
+  lugares: LugaresParaCargo;
   emails: string[];
   limite: number;
 }) {
@@ -63,10 +74,17 @@ export function FormularioDeVarias({
   );
   const [texto, setTexto] = useState("");
   const [cargoId, setCargoId] = useState("");
+  const [escolhido, setEscolhido] = useState("");
+  const cargo = cargos.find((c) => c.id === cargoId);
+  const lugar = lugarEfetivo(cargo, lugares, escolhido);
   const [itens, setItens] = useState<Item[]>([]);
   /** Quais entraram na conferência com problema: não mudam de lugar. */
   const [comProblema, setComProblema] = useState(new Set<number>());
-  const [erros, setErros] = useState<{ lista?: string; cargo?: string }>({});
+  const [erros, setErros] = useState<{
+    lista?: string;
+    cargo?: string;
+    onde?: string;
+  }>({});
   const [falha, setFalha] = useState<string>();
   const [entraram, setEntraram] = useState<Entrou[]>([]);
   const [naoEntraram, setNaoEntraram] = useState<Item[]>([]);
@@ -77,7 +95,7 @@ export function FormularioDeVarias({
 
   const lista = useRef<HTMLFormElement>(null);
   useEffect(() => {
-    if (!erros.lista && !erros.cargo) return;
+    if (!erros.lista && !erros.cargo && !erros.onde) return;
     lista.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
   }, [erros]);
 
@@ -170,9 +188,10 @@ export function FormularioDeVarias({
             ? `Envie até ${limite} pessoas por vez.`
             : undefined,
       cargo: cargos.length > 0 && !cargoId ? "Escolha um cargo." : undefined,
+      onde: cargo && !lugar.chave ? ESCOLHA_ONDE : undefined,
     };
     setErros(novos);
-    if (novos.lista || novos.cargo) return;
+    if (novos.lista || novos.cargo || novos.onde) return;
     revisar(lidas.map((l, id) => ({ ...l, id })));
   }
 
@@ -186,7 +205,8 @@ export function FormularioDeVarias({
 
   function enviar() {
     // Um segundo envio traria "já está na lista" e apagaria as senhas geradas.
-    if (ocupado.current) return;
+    // Sem lugar, o servidor daria o cargo na empresa inteira.
+    if (ocupado.current || (cargo && !lugar.chave)) return;
     ocupado.current = true;
     const lote = prontos;
     iniciar(async () => {
@@ -196,6 +216,7 @@ export function FormularioDeVarias({
       }>(() =>
         adicionarVarias({
           cargoId,
+          ...(cargo && camposDoLugar(lugar.chave)),
           linhas: lote.map((i) =>
             pareceEmail(i.contato)
               ? { nome: i.nome, email: chaveDe(i.contato) }
@@ -396,12 +417,26 @@ export function FormularioDeVarias({
                   Escolha um cargo
                 </option>
                 {cargos.map((c) => (
-                  <option key={c.id} value={c.id} disabled={!c.posso}>
+                  <option
+                    key={c.id}
+                    value={c.id}
+                    disabled={!podeEmAlgum(c.ondePosso)}
+                  >
                     {c.nome}
-                    {!c.posso && " (tem permissões que você não tem)"}
+                    {!podeEmAlgum(c.ondePosso) &&
+                      " (tem permissões que você não tem)"}
                   </option>
                 ))}
               </Selecao>
+            )}
+            {cargo && lugar.mostra && (
+              <OndeVale
+                cargo={cargo}
+                lugares={lugares}
+                valor={lugar.chave}
+                aoMudar={setEscolhido}
+                erro={lugar.chave ? undefined : erros.onde}
+              />
             )}
           </div>
           <BarraDeAcoes>
