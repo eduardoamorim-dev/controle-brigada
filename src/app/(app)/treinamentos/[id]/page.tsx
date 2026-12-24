@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { exigirContexto } from "@/modulos/identidade/sessao";
+import { pode } from "@/modulos/organizacoes/pode";
 import {
   fichaDoTreinamento,
   opcoesDoTreinamento,
@@ -31,6 +32,7 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
         ficha={ficha}
         pessoas={opcoes?.pessoas ?? []}
         hoje={hojeEmBrasilia()}
+        semVerBrigada={!pode(ator, "brigada.ver")}
       />
     </LimparAoSair>
   );

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { exigirContexto } from "@/modulos/identidade/sessao";
+import { pode } from "@/modulos/organizacoes/pode";
 import { opcoesDoTreinamento } from "@/modulos/treinamentos/consulta";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { LimparAoSair } from "@/ui/limpar-ao-sair";
@@ -21,7 +22,11 @@ async function Conteudo() {
         titulo="Novo treinamento"
         caminho={[{ href: "/treinamentos", rotulo: "Treinamentos" }]}
       />
-      <FormularioDeTreinamento opcoes={opcoes} hoje={hojeEmBrasilia()} />
+      <FormularioDeTreinamento
+        opcoes={opcoes}
+        hoje={hojeEmBrasilia()}
+        semVerBrigada={!pode(ator, "brigada.ver")}
+      />
     </LimparAoSair>
   );
 }

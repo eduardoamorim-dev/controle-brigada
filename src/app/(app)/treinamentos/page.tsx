@@ -1,6 +1,7 @@
 import { CalendarClock, GraduationCap, Plus, Tags } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { exigirContexto } from "@/modulos/identidade/sessao";
@@ -10,6 +11,7 @@ import {
   opcoesDoTreinamento,
   tiposDeTreinamento,
 } from "@/modulos/treinamentos/consulta";
+import { TREINAMENTOS_POR_PAGINA } from "@/modulos/treinamentos/regras";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { EstadoVazio } from "@/ui/estado-vazio";
@@ -17,6 +19,7 @@ import { dataPorExtenso } from "../equipamentos/textos";
 import Carregando from "../loading";
 import { FiltrosNoEndereco } from "../rondas/filtros";
 import { ConfirmarPresenca } from "./confirmar";
+import { FocoAoChegar, LinkDePagina } from "./foco";
 import { EtiquetaDoTreinamento, horas, SITUACAO_NA_TELA } from "./textos";
 
 export const metadata: Metadata = { title: "Treinamentos" };
@@ -54,6 +57,10 @@ async function Conteudo({ busca }: { busca: Busca }) {
     if (n > 0) q.set("pagina", String(n));
     return `/treinamentos?${q}`;
   };
+  // Além do fim (link antigo, turma que mudou): vai para a última que existe.
+  if (total > 0 && itens.length === 0) {
+    redirect(daPagina(Math.ceil(total / TREINAMENTOS_POR_PAGINA) - 1));
+  }
   const secundario = classesDoBotao({ variante: "secundario" });
 
   return (
@@ -87,6 +94,7 @@ async function Conteudo({ busca }: { busca: Busca }) {
             : []
         }
       />
+      <FocoAoChegar key={pagina} onde="lista" />
       <div className="mt-secao grid grid-cols-1 gap-secao">
         <FiltrosNoEndereco
           largura="md:max-w-[52rem]"
@@ -191,14 +199,14 @@ async function Conteudo({ busca }: { busca: Busca }) {
         {(pagina > 0 || temMais) && (
           <nav aria-label="Páginas" className="flex gap-3">
             {pagina > 0 && (
-              <Link href={daPagina(pagina - 1)} className={secundario}>
+              <LinkDePagina href={daPagina(pagina - 1)} className={secundario}>
                 Anteriores
-              </Link>
+              </LinkDePagina>
             )}
             {temMais && (
-              <Link href={daPagina(pagina + 1)} className={secundario}>
+              <LinkDePagina href={daPagina(pagina + 1)} className={secundario}>
                 Próximos
-              </Link>
+              </LinkDePagina>
             )}
           </nav>
         )}

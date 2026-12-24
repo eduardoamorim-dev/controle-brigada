@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gte } from "drizzle-orm";
+import { and, eq, gte, isNull, sql } from "drizzle-orm";
 import type { Transacao } from "@/db/cliente";
 import type { Acao } from "@/modulos/auditoria/catalogo";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
@@ -22,8 +22,11 @@ import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
 import { lugaresDosCargos } from "./comum";
 import {
-  AVISOS_POR_EMPRESA,
+  AVISOS_ATIVOS,
+  AVISOS_NO_TOTAL,
+  AVISOS_POR_PESSOA_POR_DIA,
   cuidaDoMural,
+  EDICOES_DE_TEXTO,
   estaNoMuralDe,
   letrasVisiveis,
   PRIORIDADES,
@@ -59,12 +62,14 @@ function lerCampos(dados: DadosDoAviso) {
           .replace(/[^\S\p{Cc}]+/gu, " ")
           .trim()
       : "";
-  if (
-    letrasVisiveis(titulo) < 2 ||
-    titulo.length > TITULO_MAXIMO ||
-    temControle(titulo)
-  ) {
+  if (letrasVisiveis(titulo) < 2 || temControle(titulo)) {
     throw new RegraDeNegocio("Escreva o título.", "titulo");
+  }
+  if (titulo.length > TITULO_MAXIMO) {
+    throw new RegraDeNegocio(
+      `O título vai até ${TITULO_MAXIMO} letras.`,
+      "titulo",
+    );
   }
   const texto =
     typeof dados.texto === "string"
@@ -119,7 +124,11 @@ async function resolverLugar(
       : [];
     if (!p) throw recusa();
     const lugar = { unidadeId: p.unidadeId, edificacaoId: p.id };
-    if (p.arquivadoEm && !mesmo(lugar)) throw recusa();
+    const [dela] = await tx
+      .select({ arquivadoEm: unidade.arquivadoEm })
+      .from(unidade)
+      .where(eq(unidade.id, p.unidadeId));
+    if ((p.arquivadoEm || dela?.arquivadoEm) && !mesmo(lugar)) throw recusa();
     return lugar;
   }
   if (!unidadeId) return { unidadeId: null, edificacaoId: null };
@@ -156,6 +165,36 @@ const registrar = (
     ip,
   });
 
+const numero = (n: number) => n.toLocaleString("pt-BR");
+
+/** Os três freios, já na fila da empresa: a contagem não corre com outra. */
+async function cabeMaisUm(tx: Transacao, ator: Ator) {
+  // O total primeiro: para este, arquivar não resolve.
+  if ((await tx.$count(aviso)) >= AVISOS_NO_TOTAL) {
+    throw new RegraDeNegocio(
+      `A empresa chegou ao limite de ${numero(AVISOS_NO_TOTAL)} avisos publicados. Edite um aviso ativo em vez de publicar outro.`,
+    );
+  }
+  if ((await tx.$count(aviso, isNull(aviso.arquivadoEm))) >= AVISOS_ATIVOS) {
+    throw new RegraDeNegocio(
+      `A empresa tem ${numero(AVISOS_ATIVOS)} avisos ativos. Arquive os antigos para publicar.`,
+    );
+  }
+  const deHoje = await tx.$count(
+    aviso,
+    and(
+      eq(aviso.publicadoPor, ator.usuarioId),
+      // Desde a meia-noite de Brasília.
+      sql`${aviso.criadoEm} >= date_trunc('day', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo'`,
+    ),
+  );
+  if (deHoje >= AVISOS_POR_PESSOA_POR_DIA) {
+    throw new RegraDeNegocio(
+      `Você já publicou ${AVISOS_POR_PESSOA_POR_DIA} avisos hoje. Publique os próximos amanhã.`,
+    );
+  }
+}
+
 export async function criarAviso(
   ator: Ator,
   dados: DadosDoAviso & { chave: string },
@@ -165,24 +204,32 @@ export async function criarAviso(
   return naFila(ator, async (tx, ator) => {
     // Antes de olhar o lugar: quem não publica em nenhum não sonda quais há.
     if (!pode(ator, "brigada.mural")) throw negado();
-    const lugar = await resolverLugar(tx, dados);
-    if (!cuidaDoMural(ator, lugar)) throw negado();
     const campos = lerCampos(dados);
-    const envio = resumoDe("mural:resumo-do-envio", [campos, lugar]);
+    // Pelo que foi pedido, sem ler o lugar: o reenvio tem de achar o aviso
+    // mesmo que o lugar tenha sido arquivado depois.
+    const envio = resumoDe("mural:resumo-do-envio", [
+      campos,
+      dados.edificacaoId || null,
+      dados.edificacaoId ? null : dados.unidadeId || null,
+    ]);
     const [ja] = await tx
-      .select({ id: aviso.id, envio: aviso.envio })
+      .select({
+        id: aviso.id,
+        envio: aviso.envio,
+        unidadeId: aviso.unidadeId,
+        edificacaoId: aviso.edificacaoId,
+      })
       .from(aviso)
       .where(eq(aviso.chave, chave));
     if (ja) {
+      // Antes de comparar: quem não cuida ouve sempre a mesma frase.
+      if (!cuidaDoMural(ator, ja)) throw negado();
       if (ja.envio !== envio) throw new JaGravado();
       return { id: ja.id };
     }
-    // Na fila da empresa: a contagem não corre com outra publicação.
-    if ((await tx.$count(aviso)) >= AVISOS_POR_EMPRESA) {
-      throw new RegraDeNegocio(
-        `A empresa chegou a ${AVISOS_POR_EMPRESA.toLocaleString("pt-BR")} avisos, contando os arquivados. Edite um que não esteja arquivado.`,
-      );
-    }
+    const lugar = await resolverLugar(tx, dados);
+    if (!cuidaDoMural(ator, lugar)) throw negado();
+    await cabeMaisUm(tx, ator);
     const [{ id }] = await tx
       .insert(aviso)
       .values({
@@ -235,6 +282,12 @@ export async function editarAviso(
     const versao = antes.versao + 1;
     const mudouOQueSeLe =
       campos.titulo !== antes.titulo || campos.texto !== antes.texto;
+    // Pela versão, que conta toda edição: nunca passa de 200 as de texto.
+    if (mudouOQueSeLe && antes.versao > EDICOES_DE_TEXTO) {
+      throw new RegraDeNegocio(
+        "Este aviso já foi editado muitas vezes. Publique um aviso novo.",
+      );
+    }
     await tx
       .update(aviso)
       .set({
@@ -291,7 +344,14 @@ export async function marcarComoLido(
     const a = await achar(tx, ator, dados?.id, hoje);
     // Só o que está no mural dela hoje.
     if (!a.noMural) throw new RegraDeNegocio(SUMIU);
-    if (a.versao !== dados.versao) {
+    // Qualquer versão com o título e o texto de agora serve: mudar só a
+    // prioridade ou o lugar não muda o que foi lido.
+    const { versao } = dados;
+    if (
+      !Number.isInteger(versao) ||
+      versao < a.versaoDoTexto ||
+      versao > a.versao
+    ) {
       throw new RegraDeNegocio("O aviso mudou. Abra de novo para ler.");
     }
     const [ja] = await tx
@@ -310,7 +370,7 @@ export async function marcarComoLido(
       organizacaoId: ator.organizacaoId,
       avisoId: a.id,
       membroId: ator.membroId,
-      versao: a.versao,
+      versao,
     });
     await registrar(tx, ator, ip, "aviso.lido", a.id, a);
   });

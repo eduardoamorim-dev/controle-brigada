@@ -1,7 +1,8 @@
 import { CircleCheck, ShieldQuestionMark, UserCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
+import { unstable_rethrow } from "next/navigation";
+import { type ReactNode, Suspense } from "react";
 import { DO_TIPO, hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
 import { exigirContexto } from "@/modulos/identidade/sessao";
@@ -10,6 +11,7 @@ import { tipoDePainel } from "@/modulos/painel/comece";
 import { painel } from "@/modulos/painel/consulta";
 import { passosDeComeco } from "@/modulos/painel/passos";
 import { hojeDasRondas, mesDe } from "@/modulos/rondas/regras";
+import { oQueVence } from "@/modulos/treinamentos/consulta";
 import {
   CabecalhoDaPagina,
   CabecalhoEsperando,
@@ -28,6 +30,8 @@ import {
   NadaVencido,
   PedeAtencao,
   RondasDoMes,
+  TreinamentosVencendo,
+  type Vencendo,
 } from "./partes";
 import { cuidaDosPassos, OQueFalta, Passos } from "./passos";
 import { ParteComFalha } from "./tentar-de-novo";
@@ -58,6 +62,16 @@ async function Conteudo({ busca }: { busca: Busca }) {
 
   const pedido = (await busca).unidade;
   const unidadeId = typeof pedido === "string" && pedido ? pedido : undefined;
+  // Sem `await`: o cartão dos treinamentos chega depois, sem segurar o resto.
+  const vencendo: Promise<Vencendo> = oQueVence(ator, { unidadeId }).catch(
+    (e) => {
+      unstable_rethrow(e);
+      // Como nas outras partes do Painel: o nome e o tipo, sem a mensagem.
+      const tipo = e instanceof Error ? e.name : "desconhecido";
+      console.error(`[painel] treinamentos não carregou (${tipo})`);
+      return "falhou" as const;
+    },
+  );
   const [feitos, d] = await Promise.all([
     passosDeComeco(ator),
     painel(ator, { unidadeId }),
@@ -65,9 +79,12 @@ async function Conteudo({ busca }: { busca: Busca }) {
   const hoje = hojeEmBrasilia();
   // A mesma condição da página /rondas/planejar, para o botão não levar a uma
   // recusa.
+  const estrutura =
+    pode(ator, "rondas.planejar") || unidadeId
+      ? await estruturaDaEmpresa(ator)
+      : [];
   const planeja =
-    pode(ator, "rondas.planejar") &&
-    ondePlanejo(ator, await estruturaDaEmpresa(ator)).length > 0;
+    pode(ator, "rondas.planejar") && ondePlanejo(ator, estrutura).length > 0;
   // O passo a passo tem o seu próprio botão vermelho: nunca os dois juntos.
   const comecando = !feitos.emUso && cuidaDosPassos(ator);
 
@@ -88,6 +105,9 @@ async function Conteudo({ busca }: { busca: Busca }) {
     d.seu.recusadas.length === 0 &&
     d.seu.esperando.length === 0;
   const faz = tipo === "faz";
+  // Unidade inventada no endereço não segue no link dos treinamentos. Pela
+  // estrutura, e não pelo filtro: unidade sem prédio também vale.
+  const unidadeValida = estrutura.find((u) => u.id === unidadeId)?.id;
   // Sem ronda ainda pode haver não-conformidade no nome da pessoa: só se diz
   // que está tudo pronto quando se leu tudo e não há mesmo nada.
   const semRonda =
@@ -130,7 +150,13 @@ async function Conteudo({ busca }: { busca: Busca }) {
           <>
             {cartao && <ComecePorAqui cartao={cartao} />}
             {!comecando && d.comece.falhou && <ParteComFalha />}
-            {!comecando && !faz && d.comece.nada && <NadaVencido />}
+            {!comecando && !faz && d.comece.nada && (
+              <Suspense>
+                <SeNadaDeTreinamentoVenceu vencendo={vencendo}>
+                  <NadaVencido />
+                </SeNadaDeTreinamentoVenceu>
+              </Suspense>
+            )}
             {d.seu && <ESeu seu={d.seu} unidadeId={unidadeId} />}
             {faz ? (
               <>
@@ -139,23 +165,27 @@ async function Conteudo({ busca }: { busca: Busca }) {
                   !d.comece.falhou &&
                   seuVazio &&
                   d.livres.length === 0 && (
-                    <EstadoVazio
-                      icone={CircleCheck}
-                      titulo="Nada pendente para você"
-                      texto="Quando houver algo no seu nome, aparece aqui."
-                    >
-                      {pode(ator, "rondas.ver") && (
-                        <Link
-                          href="/rondas"
-                          className={classesDoBotao({
-                            variante: "secundario",
-                            tamanho: "grande",
-                          })}
+                    <Suspense>
+                      <SeNadaVence vencendo={vencendo}>
+                        <EstadoVazio
+                          icone={CircleCheck}
+                          titulo="Nada pendente para você"
+                          texto="Quando houver algo no seu nome, aparece aqui."
                         >
-                          Ver rondas
-                        </Link>
-                      )}
-                    </EstadoVazio>
+                          {pode(ator, "rondas.ver") && (
+                            <Link
+                              href="/rondas"
+                              className={classesDoBotao({
+                                variante: "secundario",
+                                tamanho: "grande",
+                              })}
+                            >
+                              Ver rondas
+                            </Link>
+                          )}
+                        </EstadoVazio>
+                      </SeNadaVence>
+                    </Suspense>
                   )}
               </>
             ) : (
@@ -183,10 +213,53 @@ async function Conteudo({ busca }: { busca: Busca }) {
             )}
           </>
         )}
+        <Suspense>
+          <Treinamentos vencendo={vencendo} unidadeId={unidadeValida} />
+        </Suspense>
         {feitos.emUso && <OQueFalta ator={ator} feitos={feitos} />}
       </div>
     </EntradaSuave>
   );
+}
+
+async function Treinamentos({
+  vencendo,
+  unidadeId,
+}: {
+  vencendo: Promise<Vencendo>;
+  unidadeId?: string;
+}) {
+  return (
+    <TreinamentosVencendo vencendo={await vencendo} unidadeId={unidadeId} />
+  );
+}
+
+/**
+ * O verde fala de vencido: certificado só "a vencer" não o esconde. Sem a
+ * leitura, também não se afirma.
+ */
+async function SeNadaDeTreinamentoVenceu({
+  vencendo,
+  children,
+}: {
+  vencendo: Promise<Vencendo>;
+  children: ReactNode;
+}) {
+  const v = await vencendo;
+  return v !== "falhou" && !v.some((c) => c.situacao === "vencido")
+    ? children
+    : null;
+}
+
+/** Com certificado vencendo, não se diz que não há nada pendente. */
+async function SeNadaVence({
+  vencendo,
+  children,
+}: {
+  vencendo: Promise<Vencendo>;
+  children: ReactNode;
+}) {
+  return (await vencendo).length === 0 ? children : null;
 }
 
 /** A espera guarda o lugar do cartão do alto, para a página não pular. */
