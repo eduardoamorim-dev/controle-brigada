@@ -4,6 +4,9 @@ import { AnimatePresence, motion } from "motion/react";
 import { AlertDialog, Dialog } from "radix-ui";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 
+const JANELA_ABERTA =
+  "[role=dialog][data-state=open], [role=alertdialog][data-state=open]";
+
 /**
  * Janela por cima da página: no centro no computador, folha presa embaixo no
  * celular. `alerta` é para confirmação: não fecha com toque fora.
@@ -78,6 +81,12 @@ export function Dialogo({
                   : undefined
               }
               onCloseAutoFocus={(e) => {
+                // Outra janela tomou o lugar desta (a confirmação dentro de
+                // Mudar cargo): devolver o foco o levaria para trás dela.
+                if (document.querySelector(JANELA_ABERTA)) {
+                  e.preventDefault();
+                  return;
+                }
                 const alvo = devolverFocoA ?? origem.current;
                 if (alvo?.isConnected) {
                   e.preventDefault();

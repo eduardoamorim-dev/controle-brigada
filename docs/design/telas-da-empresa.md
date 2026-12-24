@@ -428,7 +428,7 @@ Diálogo "Cargos de Carlos Nogueira" · "Marque um ou mais. A mudança vale na h
 
 | Situação | Texto |
 | --- | --- |
-| Último Master | "A empresa precisa de pelo menos um Master. Dê o cargo a outra pessoa antes." A caixa fica presa |
+| Único Master ativo com conta de e-mail | "A empresa precisa de pelo menos um Master que entre com e-mail." A caixa fica presa, mesmo que haja outro Master com conta de CPF. O servidor também recusa |
 | Dar o Master | Aviso ao marcar: "O Master pode tudo na empresa, inclusive tirar o seu acesso." |
 | Tirar todos | Aviso: "Toda pessoa precisa de pelo menos um cargo. Escolha um." **Salvar cargos** fica desabilitado, e o servidor também recusa |
 | Tirar o próprio "Dar e tirar cargos" | A mesma confirmação da seção 4.2 |
@@ -446,6 +446,7 @@ Diálogo "Cargos de Carlos Nogueira" · "Marque um ou mais. A mudança vale na h
 **Suspender e reativar:**
 - Ficam no "⋯", e só um dos dois aparece por vez. "Suspender acesso" vai em `text-critico`.
 - Pedem `empresa.remover` e ter tudo o que a outra pessoa pode fazer. Só Master suspende Master. Ninguém suspende a si mesmo. Em quem não dá para mexer, o item não aparece.
+- O único Master ativo com conta de e-mail não pode ser suspenso, nem por um Master com conta de CPF. A recusa aparece dentro do diálogo, que continua aberto: "A empresa precisa de pelo menos um Master que entre com e-mail."
 - A pessoa suspensa continua na lista, com a etiqueta "Suspenso" e os cargos guardados. "Gerar nova senha provisória" some até reativar.
 - Suspender também cancela os convites pendentes que a pessoa enviou. O diálogo avisa disso.
 - A suspensão vale só nesta empresa (ADR-010). Reativar é recusado se a pessoa já está ativa em outra; a recusa aparece dentro do diálogo, em texto neutro, sem citar a outra empresa: "Não dá para reativar o acesso desta pessoa agora. Fale com ela."
@@ -528,6 +529,7 @@ Hoje: "Adicionar pessoas" é o botão vermelho e leva a `/pessoas/adicionar`; es
 | 4 | Validade do convite e da senha provisória | **Decidido em 23/12/2026:** 7 dias para os dois. Vencida, a pessoa pede outra ao chefe | Textos do e-mail |
 | 5 | Suspender uma pessoa | **Decidido em 23/12/2026 (ADR-010):** entrou, com a permissão `empresa.remover`, "Suspender e reativar pessoas" (5.5). Vale só na empresa que suspendeu: a pessoa ainda entra no sistema. Com conta de e-mail, pode criar empresa e aceitar convite de outra. Com conta de CPF, não cria empresa: `/comecar` mostra a explicação e o botão Sair, no lugar do formulário e do aviso de 11.3. Remover de vez continua fora | Lista e ações em 5.1 e 5.5 |
 | 6 | Quem tem `brigada.ver` só em uma unidade vê quem? | **Falta decidir.** Sugestão: quem tem cargo nela ou na empresa inteira | Consulta da lista |
+| 7 | Quem pode ser o único Master da empresa? | **Decidido em 23/12/2026 (ADR-010, segundo acréscimo):** toda empresa tem sempre pelo menos um Master ativo com conta de e-mail. Conta de CPF pode ser Master, mas nunca o único | Mudar cargo (5.4) e suspender (5.5) |
 
 O caminho por e-mail também depende da tela **Aceitar convite**, da área de acesso, especificada na seção 11.
 

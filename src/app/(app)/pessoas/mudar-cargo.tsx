@@ -18,7 +18,7 @@ import type { CargoDaTela } from "./tipos";
 type Props = {
   pessoa: Pessoa;
   cargos: CargoDaTela[];
-  /** O Master que não pode sair: esta é a única pessoa ativa com ele. */
+  /** O Master não sai desta pessoa: não sobraria outro que entre com e-mail. */
   ultimoMaster: boolean;
   aoFechar: () => void;
   devolverFocoA: HTMLElement | null;

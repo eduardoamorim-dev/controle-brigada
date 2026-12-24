@@ -454,14 +454,17 @@ function Acesso({
 function CancelarConvite({
   aberto,
   aoFechar,
+  aoCancelar,
 }: {
   aberto: Aberto;
   aoFechar: () => void;
+  aoCancelar: () => void;
 }) {
   const { pessoa, foco } = aberto;
   const recado = useRecado();
   const { recusa, enviando, enviar } = useEnvio(cancelarConvite, (r) => {
     recado(r.aviso ?? "Convite cancelado.");
+    aoCancelar();
     aoFechar();
   });
 
@@ -511,6 +514,27 @@ export function ListaDePessoas({
   const [aberto, setAberto] = useState<Aberto>();
   const [falha, setFalha] = useState<string>();
   const fechar = () => setAberto(undefined);
+  /** O convite cancelado e o lugar que a linha dele ocupava. */
+  const [cancelado, setCancelado] = useState<{ id: string; lugar: number }>();
+  const tudo = useRef<HTMLDivElement>(null);
+  const linhas = useRef<HTMLTableSectionElement>(null);
+
+  // A linha cancelada leva junto o botão que tinha o foco. Só depois de ela
+  // sair o foco vai para a que subiu no lugar, ou para o título da página.
+  useEffect(() => {
+    if (!cancelado || pessoas.some((p) => p.id === cancelado.id)) return;
+    const restantes = linhas.current?.rows;
+    const linha = restantes?.[Math.min(cancelado.lugar, restantes.length - 1)];
+    // O "⋯", que só abre o menu: no primeiro botão poderia estar "Reenviar
+    // convite", e um Enter a mais mandaria o convite de outra pessoa.
+    let alvo = linha?.querySelector<HTMLElement>("[aria-haspopup=menu]");
+    if (!alvo) {
+      alvo = tudo.current?.parentElement?.querySelector<HTMLElement>("h1");
+      alvo?.setAttribute("tabindex", "-1");
+    }
+    alvo?.focus();
+    setCancelado(undefined);
+  }, [cancelado, pessoas]);
 
   const soEu = pessoas.length === 1 && pessoas[0].euMesmo;
   const podeAdicionar = poderes.cadastrar || poderes.convidar;
@@ -561,7 +585,7 @@ export function ListaDePessoas({
         }
       />
 
-      <div className="mt-secao grid grid-cols-1 gap-4">
+      <div ref={tudo} className="mt-secao grid grid-cols-1 gap-4">
         {!soEu && (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-[repeat(2,minmax(0,var(--container-formulario)))]">
             {pessoas.length >= 10 && (
@@ -607,7 +631,7 @@ export function ListaDePessoas({
                   )}
                 </tr>
               </thead>
-              <tbody className="@max-4xl:block">
+              <tbody ref={linhas} className="@max-4xl:block">
                 {visiveis.map((p) => (
                   <Linha
                     key={p.id}
@@ -688,7 +712,16 @@ export function ListaDePessoas({
         <Acesso aberto={aberto} aoFechar={fechar} />
       )}
       {aberto?.o === "cancelar" && (
-        <CancelarConvite aberto={aberto} aoFechar={fechar} />
+        <CancelarConvite
+          aberto={aberto}
+          aoFechar={fechar}
+          aoCancelar={() =>
+            setCancelado({
+              id: aberto.pessoa.id,
+              lugar: visiveis.findIndex((p) => p.id === aberto.pessoa.id),
+            })
+          }
+        />
       )}
     </>
   );
