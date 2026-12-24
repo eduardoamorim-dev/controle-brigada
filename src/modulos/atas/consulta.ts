@@ -1,11 +1,11 @@
 import "server-only";
-import { and, eq, inArray, isNull, max, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import { comContexto, type Transacao } from "@/db/cliente";
 import { ehId } from "@/modulos/comum/id";
 import { type Data, hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
 import type { Lugar } from "@/modulos/organizacoes/lugar-do-cargo";
-import { type Ator, pode } from "@/modulos/organizacoes/pode";
+import { type Ator, concessoesPara, pode } from "@/modulos/organizacoes/pode";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
 import { pessoasDaEmpresa } from "@/modulos/treinamentos/comum";
 import { papelNaAta } from "./comum";
@@ -13,7 +13,6 @@ import {
   ATAS_POR_PAGINA,
   assinou,
   cuidaDasAtas,
-  faltaAssinar,
   jaAconteceu,
   PENDENTES_NA_LISTA,
   RETIFICACOES_POR_ATA,
@@ -53,23 +52,26 @@ async function nomesDosLugares(tx: Transacao) {
     predios.get(edificacaoId ?? "") ?? unidades.get(unidadeId ?? "") ?? null;
 }
 
-/** As atas em que a pessoa está na lista. */
-const ondeParticipo = (tx: Transacao, ator: Ator) =>
-  tx
-    .select({ id: ataParticipante.ataId })
-    .from(ataParticipante)
-    .where(eq(ataParticipante.membroId, ator.membroId));
-
-/** As atas em que a pessoa responde por alguma deliberação. */
-const ondeRespondo = (tx: Transacao, ator: Ator) =>
-  tx
-    .select({ id: ataDeliberacao.ataId })
-    .from(ataDeliberacao)
-    .where(eq(ataDeliberacao.responsavelId, ator.membroId));
-
 /** Tem permissão em algum lugar: pode haver ata que ela vê sem estar nela. */
 const temAlcance = (ator: Ator) =>
   pode(ator, "brigada.atas") || pode(ator, "brigada.ver");
+
+/**
+ * "A ata `a` fica num lugar que esta permissão alcança", para o banco. É o
+ * `contem` de lugar-do-cargo.ts escrito em SQL.
+ */
+function alcancaNoBanco(ator: Ator, permissao: "brigada.atas" | "brigada.ver") {
+  const lugares = concessoesPara(ator, permissao).map((c) =>
+    !c.unidadeId
+      ? sql`true`
+      : c.edificacaoId
+        ? sql`(a.unidade_id = ${c.unidadeId} and a.edificacao_id = ${c.edificacaoId})`
+        : sql`a.unidade_id = ${c.unidadeId}`,
+  );
+  return lugares.length === 0
+    ? sql`false`
+    : sql`(${sql.join(lugares, sql` or `)})`;
+}
 
 export type FiltrosDeAtas = {
   situacao?: string;
@@ -80,78 +82,70 @@ export type FiltrosDeAtas = {
 
 /**
  * As atas que a pessoa vê: as que esperam a assinatura dela primeiro, depois a
- * reunião mais nova. Sem o texto; o título, só o das linhas da página.
+ * reunião mais nova. O banco corta pelo alcance, conta e entrega só a página;
+ * o título e as contagens, só das linhas dela. Sem o texto.
  */
 export async function listarAtas(ator: Ator, filtros: FiltrosDeAtas = {}) {
   const desde = paginaDe(filtros?.pagina) * ATAS_POR_PAGINA;
   const situacao = SITUACOES_DA_ATA.find((s) => s === filtros?.situacao);
   return comContexto(contextoDe(ator), async (tx) => {
-    const participo = new Set((await ondeParticipo(tx, ator)).map((p) => p.id));
-    const respondo = new Set((await ondeRespondo(tx, ator)).map((d) => d.id));
-    const assinadas = new Map(
-      (
-        await tx
-          .select({
-            ataId: ataAssinatura.ataId,
-            versao: max(ataAssinatura.versaoDoTexto),
-          })
-          .from(ataAssinatura)
-          .where(eq(ataAssinatura.membroId, ator.membroId))
-          .groupBy(ataAssinatura.ataId)
-      ).map((s) => [s.ataId, s.versao]),
-    );
-    // Quem não tem permissão em lugar nenhum só pede ao banco as dela.
-    const minhas = [...new Set([...participo, ...respondo])];
-    const linhas =
-      !temAlcance(ator) && minhas.length === 0
-        ? []
-        : await tx
-            .select({
-              id: ata.id,
-              numero: ata.numero,
-              data: ata.data,
-              situacao: ata.situacao,
-              unidadeId: ata.unidadeId,
-              edificacaoId: ata.edificacaoId,
-              versaoDoTexto: ata.versaoDoTexto,
-              criadoEm: ata.criadoEm,
-            })
-            .from(ata)
-            .where(
-              and(
-                situacao ? eq(ata.situacao, situacao) : undefined,
-                temAlcance(ator)
-                  ? undefined
-                  : and(
-                      ne(ata.situacao, "rascunho"),
-                      or(
-                        inArray(ata.id, ondeParticipo(tx, ator)),
-                        inArray(ata.id, ondeRespondo(tx, ator)),
-                      ),
-                    ),
-              ),
-            );
-    const todas = linhas
-      .filter((a) =>
-        vejoAAta(ator, a, {
-          participo: participo.has(a.id),
-          respondo: respondo.has(a.id),
-        }),
-      )
-      .filter((a) => !filtros?.meus || participo.has(a.id))
-      .map((a) => ({
-        ...a,
-        participo: participo.has(a.id),
-        falta: faltaAssinar(a, participo.has(a.id), assinadas.get(a.id)),
-      }))
-      .sort(
-        (x, y) =>
-          Number(y.falta) - Number(x.falta) ||
-          y.data.localeCompare(x.data) ||
-          y.criadoEm.getTime() - x.criadoEm.getTime() ||
-          x.id.localeCompare(y.id),
-      );
-    const daPagina = todas.slice(desde, desde + ATAS_POR_PAGINA);
+    // A mesma regra de `vejoAAta`, em SQL.
+    const vejo = sql`(
+      ${alcancaNoBanco(ator, "brigada.atas")}
+      or (a.situacao <> 'rascunho' and (
+        eu.participo or eu.respondo or ${alcancaNoBanco(ator, "brigada.ver")}
+      ))
+    )`;
+    const filtro = sql`${vejo}
+      and ${situacao ? sql`a.situacao = ${situacao}` : sql`true`}
+      and ${filtros?.meus ? sql`eu.participo` : sql`true`}`;
+    const de = sql`
+      from ${ata} a
+      cross join lateral (
+        select exists (
+            select 1 from ${ataParticipante} p
+             where p.ata_id = a.id and p.membro_id = ${ator.membroId}
+          ) as participo,
+          exists (
+            select 1 from ${ataDeliberacao} d
+             where d.ata_id = a.id and d.responsavel_id = ${ator.membroId}
+          ) as respondo
+      ) eu
+      cross join lateral (
+        select eu.participo and a.situacao = 'publicada' and not exists (
+            select 1 from ${ataAssinatura} s
+             where s.ata_id = a.id and s.membro_id = ${ator.membroId}
+               and s.versao_do_texto >= a.versao_do_texto
+          ) as falta
+      ) minha
+      where ${filtro}`;
+    const { rows } = await tx.execute(sql`
+      select a.id, a.numero, a.data, a.situacao,
+             a.unidade_id as "unidadeId", a.edificacao_id as "edificacaoId",
+             eu.participo, minha.falta, count(*) over ()::int as total
+      ${de}
+      order by minha.falta desc, a.data desc, a.criado_em desc, a.id
+      limit ${ATAS_POR_PAGINA} offset ${desde}`);
+    const daPagina = rows as {
+      id: string;
+      numero: number | null;
+      data: Data;
+      situacao: SituacaoDaAta;
+      unidadeId: string | null;
+      edificacaoId: string | null;
+      participo: boolean;
+      falta: boolean;
+      total: number;
+    }[];
+    // Página além do fim não traz linha de onde ler o total.
+    const total =
+      daPagina[0]?.total ??
+      (desde === 0
+        ? 0
+        : (
+            (await tx.execute(sql`select count(*)::int as total ${de}`))
+              .rows[0] as { total: number }
+          ).total);
     const ids = daPagina.map((a) => a.id);
     const titulos = new Map<string, string>();
     const contagem = new Map<string, { pessoas: number; assinaram: number }>();
@@ -162,7 +156,7 @@ export async function listarAtas(ator: Ator, filtros: FiltrosDeAtas = {}) {
         .where(inArray(ata.id, ids))) {
         titulos.set(t.id, t.titulo);
       }
-      const { rows } = await tx.execute(sql`
+      const { rows: contadas } = await tx.execute(sql`
         select a.id,
                (select count(*)::int from ${ataParticipante} p
                  where p.ata_id = a.id) as pessoas,
@@ -171,7 +165,7 @@ export async function listarAtas(ator: Ator, filtros: FiltrosDeAtas = {}) {
                    and s.versao_do_texto = a.versao_do_texto) as assinaram
           from ${ata} a
          where ${inArray(sql`a.id`, ids)}`);
-      for (const c of rows as {
+      for (const c of contadas as {
         id: string;
         pessoas: number;
         assinaram: number;
@@ -181,8 +175,8 @@ export async function listarAtas(ator: Ator, filtros: FiltrosDeAtas = {}) {
     }
     const lugar = await nomesDosLugares(tx);
     return {
-      total: todas.length,
-      temMais: desde + daPagina.length < todas.length,
+      total,
+      temMais: desde + daPagina.length < total,
       podeCriar: pode(ator, "brigada.atas"),
       itens: daPagina.map((a) => {
         const cuido = cuidaDasAtas(ator, a);
@@ -191,7 +185,7 @@ export async function listarAtas(ator: Ator, filtros: FiltrosDeAtas = {}) {
           numero: a.numero,
           data: a.data,
           titulo: titulos.get(a.id) ?? "",
-          situacao: a.situacao as SituacaoDaAta,
+          situacao: a.situacao,
           lugar: lugar(a),
           participo: a.participo,
           faltaMinhaAssinatura: a.falta,
@@ -425,6 +419,11 @@ export async function temAtasParaVer(ator: Ator): Promise<boolean> {
 /**
  * Para o menu e o Painel: as atas publicadas que esperam a assinatura da
  * pessoa. Uma consulta só, pelos índices do participante e da assinatura.
+ *
+ * A última assinatura vem numa subconsulta por ata, e não num "not exists"
+ * junto das outras tabelas: assim o banco procura pela ata e pela pessoa.
+ * Com a junção ele relia todas as assinaturas da pessoa a cada ata, e quem
+ * tinha 3.000 atas assinadas esperava mais de um segundo em toda página.
  */
 export async function atasParaAssinar(ator: Ator) {
   return comContexto(contextoDe(ator), async (tx) => {
@@ -434,12 +433,10 @@ export async function atasParaAssinar(ator: Ator) {
         join ${ata} a on a.id = p.ata_id
        where p.membro_id = ${ator.membroId}
          and a.situacao = 'publicada'
-         and not exists (
-           select 1 from ${ataAssinatura} s
-            where s.ata_id = a.id
-              and s.membro_id = p.membro_id
-              and s.versao_do_texto >= a.versao_do_texto
-         )
+         and coalesce((
+           select max(s.versao_do_texto) from ${ataAssinatura} s
+            where s.ata_id = a.id and s.membro_id = ${ator.membroId}
+         ), 0) < a.versao_do_texto
        order by a.data desc, a.numero desc
        limit ${PENDENTES_NA_LISTA}`);
     const linhas = rows as {

@@ -113,7 +113,13 @@ export const ataParticipante = pgTable(
   },
   (t) => [
     unique("ata_participante_uq").on(t.organizacaoId, t.ataId, t.membroId),
-    index("ata_participante_membro_idx").on(t.organizacaoId, t.membroId),
+    // Com a ata no fim: "as atas desta pessoa" e "esta pessoa está nesta ata?"
+    // saem do mesmo índice, sem reler as outras atas dela a cada pergunta.
+    index("ata_participante_membro_idx").on(
+      t.organizacaoId,
+      t.membroId,
+      t.ataId,
+    ),
     foreignKey({
       name: "ata_participante_ata_fk",
       columns: [t.organizacaoId, t.ataId],
@@ -150,6 +156,7 @@ export const ataDeliberacao = pgTable(
     index("ata_deliberacao_responsavel_idx").on(
       t.organizacaoId,
       t.responsavelId,
+      t.ataId,
     ),
     foreignKey({
       name: "ata_deliberacao_ata_fk",
@@ -211,7 +218,7 @@ export const ataAssinatura = pgTable(
       t.membroId,
       t.versaoDoTexto,
     ),
-    index("ata_assinatura_membro_idx").on(t.organizacaoId, t.membroId),
+    index("ata_assinatura_membro_idx").on(t.organizacaoId, t.membroId, t.ataId),
     // Só assina quem está na lista, e quem assinou não sai dela: sem ON DELETE,
     // tirar o participante falha. Apagar o membro apaga os dois juntos.
     foreignKey({

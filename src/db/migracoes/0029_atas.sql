@@ -91,10 +91,10 @@ ALTER TABLE "ata_versao" ADD CONSTRAINT "ata_versao_organizacao_id_organizacao_i
 ALTER TABLE "ata_versao" ADD CONSTRAINT "ata_versao_ata_fk" FOREIGN KEY ("organizacao_id","ata_id") REFERENCES "public"."ata"("organizacao_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "ata_data_idx" ON "ata" USING btree ("organizacao_id","data","id");--> statement-breakpoint
 CREATE INDEX "ata_criado_em_idx" ON "ata" USING btree ("organizacao_id","criado_em");--> statement-breakpoint
-CREATE INDEX "ata_assinatura_membro_idx" ON "ata_assinatura" USING btree ("organizacao_id","membro_id");--> statement-breakpoint
+CREATE INDEX "ata_assinatura_membro_idx" ON "ata_assinatura" USING btree ("organizacao_id","membro_id","ata_id");--> statement-breakpoint
 CREATE INDEX "ata_deliberacao_ata_idx" ON "ata_deliberacao" USING btree ("organizacao_id","ata_id","ordem");--> statement-breakpoint
-CREATE INDEX "ata_deliberacao_responsavel_idx" ON "ata_deliberacao" USING btree ("organizacao_id","responsavel_id");--> statement-breakpoint
-CREATE INDEX "ata_participante_membro_idx" ON "ata_participante" USING btree ("organizacao_id","membro_id");--> statement-breakpointALTER TABLE "ata" ENABLE ROW LEVEL SECURITY;
+CREATE INDEX "ata_deliberacao_responsavel_idx" ON "ata_deliberacao" USING btree ("organizacao_id","responsavel_id","ata_id");--> statement-breakpoint
+CREATE INDEX "ata_participante_membro_idx" ON "ata_participante" USING btree ("organizacao_id","membro_id","ata_id");--> statement-breakpointALTER TABLE "ata" ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 ALTER TABLE "ata" FORCE ROW LEVEL SECURITY;
 --> statement-breakpoint

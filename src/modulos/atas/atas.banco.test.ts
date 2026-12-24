@@ -1394,27 +1394,40 @@ describe("massa", () => {
           from ata a, generate_series(1, 5) n`);
       await tx.execute(sql`analyze`);
     });
-    const medir = async (nome: string, fn: () => Promise<unknown>) => {
+    const medir = async (
+      nome: string,
+      fn: () => Promise<unknown>,
+      limite = 5_000,
+    ) => {
       const t = performance.now();
       await fn();
       const ms = performance.now() - t;
       console.log(`[atas] ${nome}: ${ms.toFixed(0)} ms`);
-      expect(ms).toBeLessThan(5_000);
+      expect(ms).toBeLessThan(limite);
     };
+    // O menu faz estas em toda página: o limite delas é mais curto.
+    const DO_MENU = 600;
     const [assinouTudo, nada] = [gente[0], gente[19]];
     await medir("lista de quem cuida", () => consulta.listarAtas(e.ator));
     await medir("lista de quem só participa", () => consulta.listarAtas(nada));
     await medir("lista, última página", () =>
       consulta.listarAtas(nada, { pagina: 59 }),
     );
-    // O menu pergunta isto em toda página.
-    await medir("para assinar, 3.000 pendentes", () =>
-      consulta.atasParaAssinar(nada),
+    await medir(
+      "para assinar, 3.000 pendentes",
+      () => consulta.atasParaAssinar(nada),
+      DO_MENU,
     );
-    await medir("para assinar, nenhuma pendente", () =>
-      consulta.atasParaAssinar(assinouTudo),
+    await medir(
+      "para assinar, nenhuma pendente",
+      () => consulta.atasParaAssinar(assinouTudo),
+      DO_MENU,
     );
-    await medir("tem atas para ver", () => consulta.temAtasParaVer(nada));
+    await medir(
+      "tem atas para ver",
+      () => consulta.temAtasParaVer(nada),
+      DO_MENU,
+    );
     expect((await consulta.atasParaAssinar(nada)).total).toBe(3000);
     expect((await consulta.atasParaAssinar(assinouTudo)).total).toBe(0);
     const [{ id }] = (await consulta.listarAtas(nada)).itens;
