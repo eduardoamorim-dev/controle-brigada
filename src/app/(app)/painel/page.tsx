@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
+import { atasParaAssinar } from "@/modulos/atas/consulta";
 import { DO_TIPO, hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
 import { exigirContexto } from "@/modulos/identidade/sessao";
@@ -23,11 +24,13 @@ import { BotaoLerQr } from "../../_ler-qr/botao-ler-qr";
 import { FiltrosNoEndereco } from "../rondas/filtros";
 import { ondePlanejo } from "../rondas/planejar/lugares";
 import {
+  AtasParaAssinar,
   ComecePorAqui,
   Destaques,
   ESeu,
   Livres,
   NadaVencido,
+  type ParaAssinar,
   PedeAtencao,
   RondasDoMes,
   TreinamentosVencendo,
@@ -44,17 +47,30 @@ type Busca = PageProps<"/painel">["searchParams"];
 async function Conteudo({ busca }: { busca: Busca }) {
   const { ator } = await exigirContexto();
   const cabecalho = <CabecalhoDaPagina titulo="Painel" />;
+  // Sem `await`: a parte das atas chega depois, sem segurar o resto. Não segue
+  // o filtro de unidade: a pendência é da pessoa, onde quer que a reunião
+  // tenha sido. Vale também para quem está sem cargo e participa de uma ata.
+  const paraAssinar: Promise<ParaAssinar> = atasParaAssinar(ator).catch((e) => {
+    unstable_rethrow(e);
+    // Como nas outras partes do Painel: o nome e o tipo, sem a mensagem.
+    const tipo = e instanceof Error ? e.name : "desconhecido";
+    console.error(`[painel] atas não carregou (${tipo})`);
+    return "falhou" as const;
+  });
   const tipo = tipoDePainel(ator);
   if (tipo === "sem_cargo") {
     return (
       <EntradaSuave>
         {cabecalho}
-        <div className="mt-secao">
+        <div className="mt-secao flex flex-col gap-secao">
           <EstadoVazio
             icone={ShieldQuestionMark}
             titulo="Seu acesso ainda não tem um cargo"
             texto="Fale com quem administra a empresa."
           />
+          <Suspense>
+            <Atas paraAssinar={paraAssinar} />
+          </Suspense>
         </div>
       </EntradaSuave>
     );
@@ -166,7 +182,10 @@ async function Conteudo({ busca }: { busca: Busca }) {
                   seuVazio &&
                   d.livres.length === 0 && (
                     <Suspense>
-                      <SeNadaVence vencendo={vencendo}>
+                      <SeNadaVence
+                        vencendo={vencendo}
+                        paraAssinar={paraAssinar}
+                      >
                         <EstadoVazio
                           icone={CircleCheck}
                           titulo="Nada pendente para você"
@@ -214,12 +233,19 @@ async function Conteudo({ busca }: { busca: Busca }) {
           </>
         )}
         <Suspense>
+          <Atas paraAssinar={paraAssinar} />
+        </Suspense>
+        <Suspense>
           <Treinamentos vencendo={vencendo} unidadeId={unidadeValida} />
         </Suspense>
         {feitos.emUso && <OQueFalta ator={ator} feitos={feitos} />}
       </div>
     </EntradaSuave>
   );
+}
+
+async function Atas({ paraAssinar }: { paraAssinar: Promise<ParaAssinar> }) {
+  return <AtasParaAssinar atas={await paraAssinar} />;
 }
 
 async function Treinamentos({
@@ -251,15 +277,23 @@ async function SeNadaDeTreinamentoVenceu({
     : null;
 }
 
-/** Com certificado vencendo, não se diz que não há nada pendente. */
+/**
+ * Com certificado vencendo ou ata para assinar, não se diz que não há nada
+ * pendente. Uma leitura que falhou também não deixa afirmar.
+ */
 async function SeNadaVence({
   vencendo,
+  paraAssinar,
   children,
 }: {
   vencendo: Promise<Vencendo>;
+  paraAssinar: Promise<ParaAssinar>;
   children: ReactNode;
 }) {
-  return (await vencendo).length === 0 ? children : null;
+  const [v, atas] = await Promise.all([vencendo, paraAssinar]);
+  return v.length === 0 && atas !== "falhou" && atas.total === 0
+    ? children
+    : null;
 }
 
 /** A espera guarda o lugar do cartão do alto, para a página não pular. */

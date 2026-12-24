@@ -5,6 +5,7 @@ import { ChevronRight, CircleAlert, CircleCheck } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { LinhaDeAlerta } from "@/modulos/alertas/consulta";
+import type { atasParaAssinar } from "@/modulos/atas/consulta";
 import type { painel } from "@/modulos/painel/consulta";
 import type { oQueVence } from "@/modulos/treinamentos/consulta";
 import { BarraDeProgresso } from "@/ui/barra-de-progresso";
@@ -12,6 +13,7 @@ import { classesDoBotao } from "@/ui/classes-botao";
 import { cn } from "@/ui/cn";
 import { LinkIsolado } from "@/ui/link-isolado";
 import { Linha } from "../alertas/linha";
+import { nomeDaAta } from "../atas/textos";
 import { dataPorExtenso } from "../equipamentos/textos";
 import {
   diaEMes,
@@ -355,6 +357,54 @@ export function TreinamentosVencendo({
             ]}
           />
         </div>
+      )}
+    </Parte>
+  );
+}
+
+export type ParaAssinar =
+  | Awaited<ReturnType<typeof atasParaAssinar>>
+  | "falhou";
+
+/** As atas publicadas que esperam a assinatura da própria pessoa. */
+export function AtasParaAssinar({ atas }: { atas: ParaAssinar }) {
+  if (atas !== "falhou" && atas.total === 0) return null;
+  return (
+    <Parte id="atas" titulo="Atas para assinar">
+      {atas === "falhou" ? (
+        <ParteComFalha />
+      ) : (
+        <>
+          <ul className="-mx-pagina border-t border-linha">
+            {atas.pendentes.map((a) => (
+              <li
+                key={a.id}
+                className="border-b border-linha px-pagina py-3 text-corpo wrap-anywhere"
+              >
+                <Link
+                  href={`/atas/${a.id}`}
+                  className="link-sublinhado font-medium"
+                >
+                  {nomeDaAta(a.numero, a.titulo)}
+                </Link>
+                <p className="text-texto-suave">
+                  Reunião de {dataPorExtenso(a.data)}
+                </p>
+              </li>
+            ))}
+          </ul>
+          {/* A lista mostra só as primeiras: o número é o de todas. */}
+          {atas.total > atas.pendentes.length && (
+            <div>
+              <Link
+                href="/atas?meus=1"
+                className={classesDoBotao({ variante: "secundario" })}
+              >
+                Ver as {atas.total} atas para assinar
+              </Link>
+            </div>
+          )}
+        </>
       )}
     </Parte>
   );
