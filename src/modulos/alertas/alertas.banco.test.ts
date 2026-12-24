@@ -285,12 +285,29 @@ describe("alertas, painel e listas com a estatística velha", () => {
           )
             ? lida.map((x) => JSON.stringify(x))
             : ordenado(lida);
-        const ms = Math.round(performance.now() - antes);
+        let ms = Math.round(performance.now() - antes);
+        // "esperando" certo leva 0,4 s, 1,8 s com três cópias juntas, e já deu
+        // um pico de 3,9 s; sem uma das duas proteções dele, de 4 a 4,9 s; sem
+        // as duas, 12 s. Os números se encostam, e um limite maior deixaria
+        // passar a falta de uma. A carga é passageira e a falta da proteção
+        // não: passando do limite, vale a menor de três leituras.
+        for (let i = 1; i < 3 && nome === "esperando"; i++) {
+          if (!limite || ms < limite) break;
+          const deNovo = performance.now();
+          await f();
+          ms = Math.min(ms, Math.round(performance.now() - deNovo));
+        }
         console.log(`[alertas] ${nome}: ${ms} ms`);
         if (limite)
           expect(ms, nome).toBeLessThan(
             // São poucas: sem o conserto levam 1,3 s, e com ele 30 ms.
-            nome === "justificativas" ? 800 : limite,
+            nome === "justificativas"
+              ? 800
+              : // As telas inteiras sofrem com a carga da bateria: certas, levam
+                // de 0,5 a 2,3 s; sem a proteção, de 13 a 40 s.
+                /^(painel|alertas|filtrados)$/.test(nome)
+                ? 8_000
+                : limite,
           );
       }
       return saidas;

@@ -237,6 +237,33 @@ async function inspecionar(e: Empresa, equipamentos: string[]) {
   }
 }
 
+/**
+ * Segura um pedido logo depois de contar os arquivos da última hora, que é o
+ * único ponto entre a primeira conferência do limite e a trava. Desligado, não
+ * muda nada.
+ */
+const depoisDeContar = vi.hoisted(() => ({
+  segurar: null as null | ((contados: number) => Promise<void>),
+}));
+
+vi.mock("@/db/cliente", async (original) => {
+  const real = await original<typeof import("@/db/cliente")>();
+  const comContagemSegura: typeof real.comContexto = (contexto, fn) =>
+    real.comContexto(contexto, (tx) => {
+      const contar = tx.$count.bind(tx);
+      tx.$count = ((...args: Parameters<typeof contar>) => {
+        const { segurar } = depoisDeContar;
+        if (!segurar) return contar(...args);
+        return contar(...args).then(async (n) => {
+          await segurar(n);
+          return n;
+        });
+      }) as typeof tx.$count;
+      return fn(tx);
+    });
+  return { ...real, comContexto: comContagemSegura };
+});
+
 let a: Empresa;
 const cpf = cpfAleatorio();
 
@@ -417,6 +444,57 @@ describe("relatórios", () => {
     expect(
       await recusa(() => exportarRelatorio(a.ator, "equipamentos", {}, ip)),
     ).toBe("ok");
+  });
+
+  it("quem contou antes do vigésimo confere de novo com a trava", async () => {
+    const e = await empresa();
+    await comContexto(e.ator, async (tx) => {
+      for (let i = 0; i < 19; i++) {
+        await registrarAuditoria(tx, {
+          organizacaoId: e.ator.organizacaoId,
+          atorUsuarioId: e.ator.usuarioId,
+          acao: "relatorio.exportado",
+          alvoTipo: "relatorio",
+          ip,
+        });
+      }
+    });
+    const pedir = () =>
+      recusa(() => exportarRelatorio(e.ator, "equipamentos", {}, ip));
+
+    // Três contam 19 e param antes da trava.
+    const contados: number[] = [];
+    let soltar = () => {};
+    const porta = new Promise<void>((ok) => {
+      soltar = ok;
+    });
+    let pararam = () => {};
+    const osTres = new Promise<void>((ok) => {
+      pararam = ok;
+    });
+    onTestFinished(() => {
+      depoisDeContar.segurar = null;
+      soltar();
+    });
+    depoisDeContar.segurar = async (n) => {
+      // Só a primeira contagem de cada um dos três espera.
+      if (contados.length >= 3) return;
+      contados.push(n);
+      if (contados.length === 3) pararam();
+      await porta;
+    };
+    const atrasados = [pedir(), pedir(), pedir()];
+    await osTres;
+    expect(contados).toEqual([19, 19, 19]);
+
+    // O vigésimo passa na frente e sai; só então os três tentam a trava.
+    expect(await pedir()).toBe("ok");
+    soltar();
+    expect(await Promise.all(atrasados)).not.toContain("ok");
+    const registros = await comContexto(e.ator, (tx) =>
+      tx.$count(auditoria, eq(auditoria.acao, "relatorio.exportado")),
+    );
+    expect(registros).toBe(20);
   });
 
   it("sem uma das permissões, não sai", async () => {
