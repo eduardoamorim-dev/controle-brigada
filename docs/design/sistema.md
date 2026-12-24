@@ -545,34 +545,46 @@ No [tema escuro](sistema/10-cargo-com-lugar-escuro.png). Se a imagem e o texto d
 
 Pode quem tem `empresa.atribuir` naquele alcance, e continua valendo a trava: ninguém dá permissão que não tem ali.
 
-- Vê `Mudar cargo` no "⋯", e a janela abre com `Você dá e tira cargos em Sede. A mudança vale na hora.`
-- **Um lugar só no alcance:** não há campo. O cargo marcado diz `Vale em Sede.` **Vários:** o campo mostra só esses, sem `Empresa inteira`.
-- Cargo que não pode dar: preso, com `Tem permissões que você não tem.` O Master: preso, com `Só o Master dá ou tira o Master.`
-- Cargo que já vale na empresa inteira ou na unidade toda: marcado e preso, com `Já vale na empresa inteira. Você não pode mudar.`
-- Cargo que também vale fora do alcance: `Também vale em outro lugar, que você não pode mudar.` Desmarcar tira só o que está no alcance.
-- **PROVISÓRIO 1:** a lista mostra as pessoas pela regra que já existe para ver a brigada de um lugar: quem tem cargo ali ou na empresa inteira, e a própria pessoa. Quem só tem cargo em outro prédio, ou nenhum, não aparece; o primeiro cargo ali é dado por quem alcança a empresa inteira.
-- **PROVISÓRIO 2:** o nome do lugar fora do alcance não aparece. A tela diz `outro lugar`.
+- Vê `Mudar cargo` ou `Dar cargo` no "⋯", e a janela abre com `Você dá e tira cargos em Sede. A mudança vale na hora.` Com dois lugares, `em Sede e Galpão 2`; com mais, `em 3 lugares`.
+- **Um lugar só no alcance:** não há campo. O cargo marcado diz `Vale em Sede.` **Vários:** o campo mostra só esses, sem `Empresa inteira`, e só os lugares em que ele pode dar aquele cargo.
+- **PROVISÓRIO 1, o que ele vê dos outros:** só os cargos que valem no alcance dele. O que a pessoa tem na empresa inteira, na unidade toda (para quem só alcança um prédio) ou em outro lugar não aparece, e a tela não avisa que existe. Os próprios cargos, ele vê todos.
+- **PROVISÓRIO 2, o que ele pode escolher:** só os cargos que pode dar ali. Os outros não entram na janela, nem o Master.
+- **Exceção:** cargo que ele não pode dar mas a pessoa já tem ali. Aparece marcado e preso, com `Tem permissões que você não tem.`: está no alcance dele, e sumir pareceria que a pessoa não tem.
+- Salvar mexe só no alcance dele. O resto fica como está.
+- Tirar o último que ele vê é aceito se a pessoa tiver outro cargo fora dali. Só o servidor sabe; se não tiver, recusa com `Toda pessoa precisa de pelo menos um cargo. Escolha um.` e a janela continua aberta. O botão não trava antes.
+- Nenhum cargo que ele possa dar, e nenhum que a pessoa tenha ali: `Você não tem nenhum cargo para dar em Sede.` e só `Fechar`.
+- **PROVISÓRIO 3, que pessoas ele vê:** quem tem cargo no alcance dele ou na empresa inteira, e ele mesmo. É a regra que já existe para quem vê a brigada de um lugar só. Quem só tem cargo em outro prédio não aparece; o primeiro cargo ali é dado por quem alcança os dois, ou ao adicionar.
 
 #### Como aparece
 
 | Onde | Texto |
 | --- | --- |
 | Lista de Pessoas, coluna Cargo | Empresa inteira: só o cargo, `Brigadista`. Um lugar: `Brigadista · Sede`. Dois ou mais: `Brigadista · 2 lugares`. Vários cargos, com vírgula: `Auditor, Brigadista · Sede`. Uma linha, reticências no fim |
-| Fora do alcance de quem olha | `Brigadista · outro lugar` |
+| Pessoa sem nenhum cargo no alcance de quem só dá cargos num lugar | `Nenhum cargo aqui`, em `texto-suave`. Nunca `Sem cargo`, que seria falso, e a pessoa não vai para `Precisam de atenção` |
 | Janela da pessoa | Um cargo por linha, com os lugares embaixo em `texto-suave`, sem cortar. `Empresa inteira` aparece escrito |
 | Conta, no pé do menu | O mesmo texto da lista, dentro do menu da conta |
 | Auditoria | `Brigadista dado a Carlos Nogueira em Sede`. Na empresa inteira, a frase de hoje |
 
 - Edificações com o mesmo nome em unidades diferentes levam a unidade: `Matriz › Bloco A`.
 - Os cargos da empresa inteira vêm primeiro; depois, a ordem de hoje.
-- O filtro `Cargo` acha a pessoa em qualquer lugar. Filtrar por lugar não entra agora.
-- `Sem cargo` só para quem não tem cargo em lugar nenhum.
+- O mesmo cargo na empresa inteira e num lugar: quem vê os dois lê só o maior.
+- O filtro `Cargo` acha a pessoa em qualquer lugar, entre os cargos que quem olha vê. Filtrar por lugar não entra agora.
+- `Sem cargo` só para quem não tem cargo em lugar nenhum, e só para quem alcança a empresa inteira.
 
 #### Ao adicionar
 
-Adicionar pessoa, Adicionar várias e `Cargo do convite` ganham `Onde vale` embaixo de `Cargo`, com **um** lugar: `Empresa inteira`, uma unidade ou uma edificação. Outros lugares, depois, em `Mudar cargo`. Quem pode adicionar não muda: continua sendo quem cadastra ou convida na empresa inteira.
+Uma pessoa pode nascer só de um prédio. Adicionar pessoa, Adicionar várias e `Cargo do convite` ganham `Onde vale` embaixo de `Cargo`, na mesma largura.
 
-**Fora daqui:** validade do cargo e permissão avulsa, que a arquitetura prevê e o sistema ainda não tem na tela.
+- **Um** lugar: `Empresa inteira`, uma unidade ou uma edificação. Outros lugares, depois, em `Mudar cargo`.
+- Aparece depois de escolher o cargo e já vem com `Empresa inteira`. Se ele não puder dar o cargo na empresa inteira, vem vazio, com `Escolha`, e o erro é `Escolha onde vale.` Nunca vai em branco: para o servidor, sem lugar quer dizer empresa inteira.
+- Não aparece com um lugar só na empresa, nem com o Master.
+- Trocar o cargo mantém o lugar, se o novo puder ser dado ali. Se não, volta ao valor inicial.
+- A ajuda das permissões que só valem na empresa inteira é a mesma da janela.
+- **Adicionar várias:** um `Cargo de todas` e um `Onde vale` para a lista inteira.
+- **Convite pendente:** a lista mostra `Brigadista · Sede` desde já. `Mudar cargo` abre os dois campos.
+- Quem pode adicionar não muda: continua sendo quem cadastra ou convida na empresa inteira.
+
+**Fora desta versão:** validade do cargo (data de fim) e permissão avulsa.
 
 ## 8. Janela, painel lateral ou página
 
