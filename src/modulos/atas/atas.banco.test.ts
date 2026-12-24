@@ -1,6 +1,7 @@
 import "@/db/teste/ambiente";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
+import { Client } from "pg";
 import {
   afterAll,
   beforeAll,
@@ -12,13 +13,14 @@ import {
 } from "vitest";
 import { comContexto } from "@/db/cliente";
 import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
+import { urlDoDono } from "@/db/teste/endereco";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { requisicao } from "@/db/teste/requisicao";
 import { listarAuditoria } from "@/modulos/auditoria/consulta";
 import { auditoria } from "@/modulos/auditoria/schema";
 import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
 import { criarEdificacao } from "@/modulos/estrutura/edificacoes";
-import { criarUnidade } from "@/modulos/estrutura/unidades";
+import { arquivarUnidade, criarUnidade } from "@/modulos/estrutura/unidades";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
 import { criarCargo } from "@/modulos/organizacoes/cargos";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
@@ -77,6 +79,17 @@ async function atorDe(usuarioId: string) {
 
 const em = <T>(ator: Ator, fn: Parameters<typeof comContexto<T>>[1]) =>
   comContexto(contextoDe(ator), fn);
+
+/** Como dono do banco: o que a aplicação não tem como fazer. */
+async function comoDono(comando: string, valores: string[] = []) {
+  const dono = new Client({ connectionString: urlDoDono() });
+  await dono.connect();
+  try {
+    await dono.query(comando, valores);
+  } finally {
+    await dono.end();
+  }
+}
 
 /** Empresa com a Matriz (prédios P1 e P2) e uma Filial. */
 async function empresa() {
@@ -305,6 +318,7 @@ describe("isolamento", () => {
             organizacaoId,
             ataId: id,
             membroId: b.ator.membroId,
+            nome: "De fora",
             versaoDoTexto: 1,
           }),
       ],
@@ -315,6 +329,7 @@ describe("isolamento", () => {
             organizacaoId,
             ataId: id,
             membroId: a.ator.membroId,
+            nome: "Sem texto",
             versaoDoTexto: 7,
           }),
       ],
@@ -638,15 +653,14 @@ describe("assinatura", () => {
       responsavel: false,
       responsavelId: false,
     });
-    // Cuida sem ver ninguém: conta, sem nome. O id do responsável vai, para a
-    // tela de editar devolver como veio.
+    // Cuida sem ver ninguém: conta, sem nome e sem o id do responsável.
     expect(await resumo(soCuida)).toEqual({
       nomes: [],
       outros: 3,
       assinaturas: 1,
       assinaram: 0,
       responsavel: false,
-      responsavelId: true,
+      responsavelId: false,
     });
     const lista = async (quem: Ator) => {
       const [i] = (await consulta.listarAtas(quem)).itens;
@@ -1155,21 +1169,17 @@ describe("tetos", () => {
       ),
     );
 
-  it("por pessoa em 24 horas: uma só não gasta o dos outros, e amanhã reabre", async () => {
+  it("o reenvio da última não é uma a mais, e editar continua", async () => {
     const e = await empresa();
-    const outra = await pessoa(e, ["brigada.atas"]);
-    await encher(e, 29, e.ator.usuarioId, "1 hour");
     const p = pedido(e);
     const { id } = await op.criarAta(e.ator, p, ip);
-    expect(await recusa(() => criar(e))).toMatch(
-      "30 atas nas últimas 24 horas",
-    );
-    // O reenvio da última não é uma a mais, e editar continua.
     expect(await op.criarAta(e.ator, p, ip)).toEqual({ id });
     await op.editarAta(e.ator, { ...p, id, versao: 1 }, ip);
-    await criar(e, { participantes: [] }, outra);
-    await envelhecer(e, "25 hours");
-    await criar(e);
+    expect(
+      await em(e.ator, (tx) =>
+        tx.$count(auditoria, eq(auditoria.acao, "ata.criada")),
+      ),
+    ).toBe(1);
   });
 
   it("rascunhos por pessoa e na empresa: reabre publicando ou excluindo", async () => {
@@ -1191,19 +1201,20 @@ describe("tetos", () => {
 
   it("por pessoa e por empresa em 12 meses: reabrem com o tempo", async () => {
     const e = await empresa();
-    const outra = await pessoa(e, ["brigada.atas"]);
+    const outra = await pessoa(e, ["brigada.atas"], e.matriz, e.p1);
+    const la = { participantes: [], unidadeId: e.matriz, edificacaoId: e.p1 };
     await encher(e, 300, e.ator.usuarioId, "3 days");
     expect(await recusa(() => criar(e))).toMatch(
       "Você já criou 300 atas nos últimos 12 meses",
     );
-    await criar(e, { participantes: [] }, outra);
+    await criar(e, la, outra);
     await encher(e, 299, "mais gente", "3 days");
-    expect(await recusa(() => criar(e, { participantes: [] }, outra))).toMatch(
+    expect(await recusa(() => criar(e, la, outra))).toMatch(
       "A empresa já criou 600 atas nos últimos 12 meses",
     );
     await envelhecer(e, "12 months");
     await criar(e);
-    await criar(e, { participantes: [] }, outra);
+    await criar(e, la, outra);
   });
 
   it("o freio final da empresa", async () => {
@@ -1359,6 +1370,250 @@ describe("lista", () => {
   });
 });
 
+describe("depois da revisão de segurança", () => {
+  const envelhecerAuditoria = (e: Empresa, quanto: string) =>
+    comoDono(
+      "update auditoria set criado_em = criado_em - $2::interval where organizacao_id = $1",
+      [e.ator.organizacaoId, quanto],
+    );
+  /** Como a liberação de CPF: apaga a conta, e o membro vai junto. */
+  const apagarConta = async (quem: Ator) => {
+    await comoDono("delete from session where user_id = $1", [quem.usuarioId]);
+    await comoDono('delete from "user" where id = $1', [quem.usuarioId]);
+  };
+
+  it("criar e excluir rascunho em laço não devolve a vaga do dia", async () => {
+    const e = await empresa();
+    const outra = await pessoa(e, ["brigada.atas"]);
+    for (let i = 0; i < 30; i++) {
+      await op.excluirAta(e.ator, { id: await criar(e) }, ip);
+    }
+    expect(await recusa(() => criar(e))).toMatch(
+      "30 atas nas últimas 24 horas",
+    );
+    expect((await consulta.listarAtas(e.ator)).total).toBe(0);
+    // A recusa não grava: a auditoria parou nas 30 criações.
+    expect(
+      await em(e.ator, (tx) =>
+        tx.$count(auditoria, eq(auditoria.acao, "ata.criada")),
+      ),
+    ).toBe(30);
+    // É de cada pessoa, e amanhã reabre.
+    await criar(e, { participantes: [] }, outra);
+    await envelhecerAuditoria(e, "25 hours");
+    await criar(e);
+  }, 60_000);
+
+  it("quem cuida de um prédio para nas 600; quem cuida de tudo tem mais 200", async () => {
+    const e = await empresa();
+    const doPredio = await pessoa(e, ["brigada.atas"], e.matriz, e.p1);
+    const deTudo = await pessoa(e, ["brigada.atas"]);
+    const noPredio = {
+      participantes: [],
+      unidadeId: e.matriz,
+      edificacaoId: e.p1,
+    };
+    await em(e.ator, (tx) =>
+      tx.execute(sql`insert into ata
+        (organizacao_id, numero, data, titulo, texto, situacao, versao_do_texto,
+         criado_por, chave, envio, criado_em)
+        select ${e.ator.organizacaoId}, n, ${DIA}::date, 'Antiga ' || n, 'texto',
+          'publicada', 1, 'mais gente', gen_random_uuid(), 'x',
+          now() - interval '3 days'
+          from generate_series(1, 600) n`),
+    );
+    expect(await recusa(() => criar(e, noPredio, doPredio))).toBe(
+      "A empresa já criou 600 atas nos últimos 12 meses. Quem cuida das atas da empresa inteira ainda pode criar.",
+    );
+    // A folga é de quem cuida de tudo, mesmo criando a ata de um prédio.
+    await criar(e, noPredio, deTudo);
+    await em(e.ator, (tx) =>
+      tx.execute(sql`insert into ata
+        (organizacao_id, numero, data, titulo, texto, situacao, versao_do_texto,
+         criado_por, chave, envio, criado_em)
+        select ${e.ator.organizacaoId}, 1000 + n, ${DIA}::date, 'Folga ' || n,
+          'texto', 'publicada', 1, 'mais gente', gen_random_uuid(), 'x',
+          now() - interval '3 days'
+          from generate_series(1, 199) n`),
+    );
+    expect(await recusa(() => criar(e, { participantes: [] }, deTudo))).toMatch(
+      "A empresa já criou 800 atas nos últimos 12 meses. Edite",
+    );
+  });
+
+  it("o rascunho se edita até 200 vezes", async () => {
+    const e = await empresa();
+    const id = await criar(e);
+    const editar = (versao: number) =>
+      op.editarAta(e.ator, { ...pedido(e), id, versao }, ip);
+    await editar(1);
+    // Como se já tivesse sido editado 199 vezes.
+    await em(e.ator, (tx) =>
+      tx.update(ata).set({ versao: 200 }).where(eq(ata.id, id)),
+    );
+    await editar(200);
+    expect(await recusa(() => editar(201))).toBe(
+      "Este rascunho já foi editado 200 vezes. Publique ou comece outro.",
+    );
+    // Publicar continua.
+    await op.publicarAta(e.ator, { id, versao: 201 }, ip, HOJE);
+  });
+
+  it("prédio aberto de unidade arquivada não entra como lugar novo", async () => {
+    const e = await empresa();
+    const { id: velha } = await criarUnidade(e.ator, "Velha", ip);
+    const { id: galpao } = await criarEdificacao(
+      e.ator,
+      { unidadeId: velha, nome: "Galpão", pavimentos: ["Térreo"] },
+      ip,
+    );
+    const la = { unidadeId: velha, edificacaoId: galpao };
+    const antes = await criar(e, la);
+    await arquivarUnidade(e.ator, velha, true, ip);
+    for (const lugar of [la, { unidadeId: velha, edificacaoId: null }]) {
+      expect(await recusa(() => criar(e, lugar))).toBe(
+        "Este lugar não existe.",
+      );
+    }
+    const daMatriz = await criar(e);
+    expect(
+      await recusa(() =>
+        op.editarAta(
+          e.ator,
+          { ...pedido(e), ...la, id: daMatriz, versao: 1 },
+          ip,
+        ),
+      ),
+    ).toBe("Este lugar não existe.");
+    // A que já estava lá continua onde estava.
+    await op.editarAta(
+      e.ator,
+      { ...pedido(e), ...la, id: antes, versao: 1 },
+      ip,
+    );
+  });
+
+  it("o responsável que quem edita não vê fica quem era", async () => {
+    const e = await empresa();
+    const daFilial = await pessoa(e, [], e.filial);
+    // Cuida das atas da empresa, mas não vê ninguém em Pessoas.
+    const soCuida = await pessoa(e, ["brigada.atas"]);
+    const id = await criar(e, {
+      deliberacoes: [
+        { texto: "Comprar", responsavelId: daFilial.membroId, prazo: HOJE },
+      ],
+    });
+    const [d] = (await ficha(soCuida, id))?.deliberacoes ?? [];
+    expect([d.responsavelId, d.responsavel, d.responsavelOculto]).toEqual([
+      null,
+      null,
+      true,
+    ]);
+    const editar = (versao: number, deliberacoes: op.DadosDaDeliberacao[]) =>
+      op.editarAta(
+        soCuida,
+        { ...pedido(e), participantes: [], deliberacoes, id, versao },
+        ip,
+      );
+    await editar(1, [
+      { id: d.id, texto: "Comprar duas", responsavelId: null, prazo: HOJE },
+    ]);
+    const [depois] = (await ficha(e.ator, id))?.deliberacoes ?? [];
+    expect([depois.texto, depois.responsavelId]).toEqual([
+      "Comprar duas",
+      daFilial.membroId,
+    ]);
+    // Sem dizer qual era, ou apontando a de outra ata, não há de quem herdar.
+    const outra = await criar(e, {
+      deliberacoes: [
+        { texto: "Outra", responsavelId: daFilial.membroId, prazo: HOJE },
+      ],
+    });
+    const [alheia] = (await ficha(e.ator, outra))?.deliberacoes ?? [];
+    for (const torta of [
+      { texto: "Nova", responsavelId: null, prazo: HOJE },
+      {
+        id: randomUUID(),
+        texto: "x",
+        responsavelId: null,
+        prazo: HOJE,
+      },
+      { id: alheia.id, texto: "x", responsavelId: null, prazo: HOJE },
+    ]) {
+      expect(await recusa(() => editar(2, [torta]))).toBe(
+        "Deliberação 1: escolha o responsável.",
+      );
+    }
+    // Ao criar não há de quem herdar.
+    expect(
+      await recusa(() =>
+        criar(e, {
+          deliberacoes: [
+            { id: depois.id, texto: "x", responsavelId: null, prazo: HOJE },
+          ],
+        }),
+      ),
+    ).toBe("Deliberação 1: escolha o responsável.");
+    // E quem ela não vê não entra como responsável novo.
+    expect(
+      await recusa(() =>
+        editar(2, [
+          { texto: "x", responsavelId: e.ator.membroId, prazo: HOJE },
+        ]),
+      ),
+    ).toMatch("Um dos responsáveis não pode ser escolhido");
+  });
+
+  it("a assinatura fica, com o nome, depois que a conta é apagada", async () => {
+    const e = await empresa();
+    const vai = await pessoa(e, []);
+    const fica = await pessoa(e, []);
+    const id = await publicada(e, {
+      participantes: [vai.membroId, fica.membroId],
+      deliberacoes: [
+        { texto: "Comprar", responsavelId: vai.membroId, prazo: HOJE },
+      ],
+    });
+    await op.assinarAta(vai, { id, versaoDoTexto: 1 }, ip);
+    await op.retificarAta(
+      e.ator,
+      { id, versao: 2, titulo: "Reunião", texto: "Outro texto" },
+      ip,
+    );
+    await op.assinarAta(vai, { id, versaoDoTexto: 2 }, ip);
+    await op.assinarAta(fica, { id, versaoDoTexto: 2 }, ip);
+    const nome = (await ficha(e.ator, id))?.participantes.find(
+      (p) => p.membroId === vai.membroId,
+    )?.nome;
+    expect(nome).toBeTruthy();
+    expect((await ficha(e.ator, id))?.assinaturasSemConta).toEqual([]);
+
+    await apagarConta(vai);
+    const f = await ficha(e.ator, id);
+    expect(f?.participantes.map((p) => p.membroId)).toEqual([fica.membroId]);
+    expect(f?.assinaturas).toBe(2);
+    expect(f?.assinaturasSemConta).toEqual([
+      { nome, assinou: "anterior", assinouEm: expect.any(Date) },
+      { nome, assinou: "atual", assinouEm: expect.any(Date) },
+    ]);
+    expect(f?.deliberacoes[0].responsavelId).toBeNull();
+    // Só quem cuida vê quem assinou, também de quem já saiu.
+    expect((await ficha(fica, id))?.assinaturasSemConta).toEqual([]);
+    // Quem ficou e assinou continua sem poder sair da lista, no banco também.
+    await expect(
+      em(e.ator, (tx) =>
+        tx
+          .delete(ataParticipante)
+          .where(eq(ataParticipante.membroId, fica.membroId)),
+      ),
+    ).rejects.toMatchObject({
+      constraint: "ata_assinatura_participante_fk",
+    });
+    const [i] = (await consulta.listarAtas(e.ator)).itens;
+    expect([i.participantes, i.assinaturas]).toEqual([1, 2]);
+  });
+});
+
 describe("massa", () => {
   it("3.000 atas de 20.000 letras, 63.000 participantes e 20 assinando juntos", async () => {
     const e = await empresa();
@@ -1385,15 +1640,19 @@ describe("massa", () => {
       // Metade assinou tudo; a outra metade, nada.
       for (const p of gente.slice(0, 10)) {
         await tx.execute(sql`insert into ata_assinatura
-          (organizacao_id, ata_id, membro_id, versao_do_texto)
-          select ${org}, id, ${p.membroId}, 1 from ata`);
+          (organizacao_id, ata_id, membro_id, nome, versao_do_texto)
+          select ${org}, id, ${p.membroId}, 'Fulana de Tal', 1 from ata`);
       }
       await tx.execute(sql`insert into ata_deliberacao
         (organizacao_id, ata_id, ordem, texto, responsavel_id, prazo)
         select ${org}, a.id, n, repeat('d', 1000), ${gente[0].membroId}, ${HOJE}::date
           from ata a, generate_series(1, 5) n`);
-      await tx.execute(sql`analyze`);
     });
+    // Como dono: a aplicação não pode, e o Postgres pularia as tabelas calado.
+    // Sem estatística, o plano destas consultas é sorte.
+    await comoDono(
+      "analyze ata, ata_participante, ata_assinatura, ata_deliberacao, ata_versao",
+    );
     const medir = async (
       nome: string,
       fn: () => Promise<unknown>,
@@ -1405,11 +1664,22 @@ describe("massa", () => {
       console.log(`[atas] ${nome}: ${ms.toFixed(0)} ms`);
       expect(ms).toBeLessThan(limite);
     };
-    // O menu faz estas em toda página. Sozinhas ficam abaixo de 100 ms; o
-    // limite é folgado porque a máquina dos testes é dividida, e com outros
-    // arquivos rodando junto uma delas já levou 2,9 s.
+    // O Painel e o menu fazem estas. O relógio aqui só pega desastre, porque a
+    // máquina dos testes é dividida; quem pega regressão é o plano: nenhuma
+    // leitura inteira das tabelas que crescem com as pessoas.
     const DO_MENU = 5_000;
     const [assinouTudo, nada] = [gente[0], gente[19]];
+    for (const p of [assinouTudo, nada]) {
+      const plano = await em(p, async (tx) =>
+        (
+          await tx.execute(sql`explain ${consulta.pendentesDe(p.membroId)}`)
+        ).rows
+          .map((l) => Object.values(l)[0])
+          .join("\n"),
+      );
+      expect(plano).toContain("Index");
+      expect(plano).not.toMatch(/Seq Scan on ata_(assinatura|participante)/);
+    }
     await medir("lista de quem cuida", () => consulta.listarAtas(e.ator));
     await medir("lista de quem só participa", () => consulta.listarAtas(nada));
     await medir("lista, última página", () =>

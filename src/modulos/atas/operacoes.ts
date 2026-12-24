@@ -1,8 +1,9 @@
 import "server-only";
-import { and, eq, inArray, max, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, max, sql } from "drizzle-orm";
 import type { Transacao } from "@/db/cliente";
 import type { Acao } from "@/modulos/auditoria/catalogo";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
+import { auditoria } from "@/modulos/auditoria/schema";
 import { ehId } from "@/modulos/comum/id";
 import { resumoDe } from "@/modulos/comum/resumo";
 import { JaGravado, lerChave } from "@/modulos/equipamentos/comum";
@@ -12,6 +13,7 @@ import {
   hojeEmBrasilia,
 } from "@/modulos/equipamentos/regras";
 import { temControle } from "@/modulos/identidade/caracteres";
+import { user } from "@/modulos/identidade/schema";
 import { naFila } from "@/modulos/organizacoes/equipe";
 import {
   type Lugar,
@@ -19,7 +21,7 @@ import {
 } from "@/modulos/organizacoes/lugar-do-cargo";
 import { AcessoNegado, type Ator, pode } from "@/modulos/organizacoes/pode";
 import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
-import { edificacao, unidade } from "@/modulos/organizacoes/schema";
+import { edificacao, membro, unidade } from "@/modulos/organizacoes/schema";
 import { pessoasDaEmpresa } from "@/modulos/treinamentos/comum";
 import { papelNaAta } from "./comum";
 import {
@@ -30,6 +32,8 @@ import {
   cuidaDasAtas,
   DELIBERACAO_MAXIMA,
   DELIBERACOES_POR_ATA,
+  EDICOES_POR_RASCUNHO,
+  FOLGA_DE_QUEM_CUIDA_DE_TUDO,
   jaAconteceu,
   letrasVisiveis,
   linha,
@@ -65,9 +69,14 @@ const CANCELADA = "Esta ata foi cancelada.";
 type Linha = typeof ata.$inferSelect;
 
 export type DadosDaDeliberacao = {
-  texto: string;
-  responsavelId: string;
+  /**
+   * Só ao editar: a deliberação que já existia. Com ela e sem responsável, o
+   * responsável fica quem era: é o caso de quem edita não ver essa pessoa.
+   */
+  id?: string;
+  responsavelId: string | null;
   prazo: string;
+  texto: string;
 };
 
 export type DadosDaAta = {
@@ -148,16 +157,45 @@ function lerDeliberacoes(valor: unknown) {
     if (texto.length > DELIBERACAO_MAXIMA) {
       throw recusa(`o texto vai até ${numero(DELIBERACAO_MAXIMA)} letras.`);
     }
-    if (!ehId(d?.responsavelId)) throw recusa("escolha o responsável.");
+    const escolhido = d?.responsavelId;
+    const manter = !escolhido && ehId(d?.id) ? d.id.toLowerCase() : null;
+    if (!manter && !ehId(escolhido)) throw recusa("escolha o responsável.");
     if (typeof d?.prazo !== "string" || !ehData(d.prazo)) {
       throw recusa("diga o prazo.");
     }
     return {
       ordem: i + 1,
       texto,
-      responsavelId: d.responsavelId.toLowerCase(),
+      responsavelId: ehId(escolhido) ? escolhido.toLowerCase() : null,
+      /** A deliberação de onde o responsável vem, quando a tela não o disse. */
+      manter,
       prazo: d.prazo,
     };
+  });
+}
+
+type Lida = ReturnType<typeof lerDeliberacoes>[number];
+type Deliberacao = Omit<Lida, "manter" | "responsavelId"> & {
+  responsavelId: string;
+};
+
+/**
+ * Põe o responsável em cada deliberação. `antes` são as que a ata já tinha:
+ * sem elas (ao criar) toda deliberação precisa dizer o seu.
+ */
+function comResponsavel(
+  lidas: Lida[],
+  antes: Map<string, string | null> = new Map(),
+): Deliberacao[] {
+  return lidas.map(({ manter, responsavelId, ...d }) => {
+    const id = responsavelId ?? antes.get(manter ?? "");
+    if (!id) {
+      throw new RegraDeNegocio(
+        `Deliberação ${d.ordem}: escolha o responsável.`,
+        "deliberacoes",
+      );
+    }
+    return { ...d, responsavelId: id };
   });
 }
 
@@ -182,7 +220,13 @@ async function resolverLugar(
       : [];
     if (!p) throw recusa();
     const lugar = { unidadeId: p.unidadeId, edificacaoId: p.id };
-    if (p.arquivadoEm && !mesmo(lugar)) throw recusa();
+    if (mesmo(lugar)) return lugar;
+    // O prédio aberto de uma unidade arquivada também não entra.
+    const [daUnidade] = await tx
+      .select({ arquivadoEm: unidade.arquivadoEm })
+      .from(unidade)
+      .where(eq(unidade.id, p.unidadeId));
+    if (p.arquivadoEm || daUnidade?.arquivadoEm) throw recusa();
     return lugar;
   }
   if (!unidadeId) return { unidadeId: null, edificacaoId: null };
@@ -252,18 +296,28 @@ async function conferirTetosDeCriar(tx: Transacao, ator: Ator) {
       total: sql<number>`count(*)::int`,
       noAno: sql<number>`count(*) filter (where ${noAno})::int`,
       rascunhos: sql<number>`count(*) filter (where ${rascunho})::int`,
-      meusNoDia: sql<number>`count(*) filter (where ${minha} and ${ata.criadoEm} > now() - interval '24 hours')::int`,
       meusNoAno: sql<number>`count(*) filter (where ${minha} and ${noAno})::int`,
       meusRascunhos: sql<number>`count(*) filter (where ${minha} and ${rascunho})::int`,
     })
     .from(ata);
+  // O do dia conta pela auditoria, que não se apaga: contando as atas, criar
+  // e excluir um rascunho em laço não gastava vaga nenhuma e enchia o banco.
+  const meusNoDia = await tx.$count(
+    auditoria,
+    and(
+      eq(auditoria.organizacaoId, ator.organizacaoId),
+      eq(auditoria.atorUsuarioId, ator.usuarioId),
+      eq(auditoria.acao, "ata.criada"),
+      gte(auditoria.criadoEm, sql`now() - interval '24 hours'`),
+    ),
+  );
   // Primeiro os da própria pessoa: são os que ela mesma resolve.
   if (n.meusRascunhos >= RASCUNHOS_POR_PESSOA) {
     throw new RegraDeNegocio(
       `Você já tem ${RASCUNHOS_POR_PESSOA} rascunhos. Publique ou exclua um.`,
     );
   }
-  if (n.meusNoDia >= ATAS_POR_PESSOA_POR_DIA) {
+  if (meusNoDia >= ATAS_POR_PESSOA_POR_DIA) {
     throw new RegraDeNegocio(
       `Você já criou ${ATAS_POR_PESSOA_POR_DIA} atas nas últimas 24 horas. Tente de novo amanhã.`,
     );
@@ -278,9 +332,15 @@ async function conferirTetosDeCriar(tx: Transacao, ator: Ator) {
       `A empresa já tem ${RASCUNHOS_POR_EMPRESA} atas em rascunho. Publique ou exclua uma.`,
     );
   }
-  if (n.noAno >= ATAS_POR_ANO) {
+  // Quem cuida das atas da empresa inteira tem uma folga: quem cuida de um
+  // prédio não consegue deixar a empresa sem criar ata por um ano.
+  const deTudo = cuidaDasAtas(ator, { unidadeId: null, edificacaoId: null });
+  const porAno = ATAS_POR_ANO + (deTudo ? FOLGA_DE_QUEM_CUIDA_DE_TUDO : 0);
+  if (n.noAno >= porAno) {
     throw new RegraDeNegocio(
-      `A empresa já criou ${ATAS_POR_ANO} atas nos últimos 12 meses. Edite um rascunho que já existe.`,
+      deTudo
+        ? `A empresa já criou ${porAno} atas nos últimos 12 meses. Edite um rascunho que já existe.`
+        : `A empresa já criou ${porAno} atas nos últimos 12 meses. Quem cuida das atas da empresa inteira ainda pode criar.`,
     );
   }
   if (n.total >= ATAS_POR_EMPRESA) {
@@ -317,7 +377,7 @@ export async function criarAta(
     if (!cuidaDasAtas(ator, lugar)) throw negado();
     const campos = lerCampos(dados);
     const participantes = lerIds(dados.participantes);
-    const deliberacoes = lerDeliberacoes(dados.deliberacoes);
+    const deliberacoes = comResponsavel(lerDeliberacoes(dados.deliberacoes));
     const envio = resumoDe("atas:resumo-do-envio", [
       campos,
       lugar,
@@ -367,7 +427,7 @@ async function gravarListas(
   ator: Ator,
   ataId: string,
   participantes: string[],
-  deliberacoes: ReturnType<typeof lerDeliberacoes>,
+  deliberacoes: Deliberacao[],
 ) {
   const { organizacaoId } = ator;
   if (participantes.length > 0) {
@@ -441,12 +501,18 @@ export async function editarAta(
       );
     }
     if (a.versao !== dados.versao) throw new RegraDeNegocio(MUDOU);
+    // A versão começa em 1 e sobe a cada edição: é a conta das edições.
+    if (a.versao > EDICOES_POR_RASCUNHO) {
+      throw new RegraDeNegocio(
+        `Este rascunho já foi editado ${EDICOES_POR_RASCUNHO} vezes. Publique ou comece outro.`,
+      );
+    }
     const lugar = await resolverLugar(tx, dados, a);
     // Levar para outro lugar pede cuidar dos dois.
     if (!cuidaDasAtas(ator, lugar)) throw negado();
     const campos = lerCampos(dados);
     const pedidos = lerIds(dados.participantes);
-    const deliberacoes = lerDeliberacoes(dados.deliberacoes);
+    const lidas = lerDeliberacoes(dados.deliberacoes);
     const estavam = new Set(await membrosDa(tx, a.id));
     // A tela só recebe os participantes que quem edita vê, e manda a lista
     // inteira: quem ela não vê não sai por isso. Fica como estava.
@@ -463,15 +529,21 @@ export async function editarAta(
         "participantes",
       );
     }
-    // Quem já estava continua, mesmo suspenso depois: só os novos se julgam.
-    const respondiam = new Set(
-      (
-        await tx
-          .select({ id: ataDeliberacao.responsavelId })
-          .from(ataDeliberacao)
-          .where(eq(ataDeliberacao.ataId, a.id))
-      ).map((d) => d.id),
+    // A tela não recebe o responsável que quem edita não vê: manda a
+    // deliberação sem ele, e ele fica quem era.
+    const antes = await tx
+      .select({
+        id: ataDeliberacao.id,
+        responsavelId: ataDeliberacao.responsavelId,
+      })
+      .from(ataDeliberacao)
+      .where(eq(ataDeliberacao.ataId, a.id));
+    const deliberacoes = comResponsavel(
+      lidas,
+      new Map(antes.map((d) => [d.id, d.responsavelId])),
     );
+    // Quem já estava continua, mesmo suspenso depois: só os novos se julgam.
+    const respondiam = new Set(antes.map((d) => d.responsavelId));
     await conferirPessoas(
       tx,
       ator,
@@ -779,10 +851,18 @@ export async function assinarAta(
         ),
       );
     if (ja) return;
+    // O nome de agora fica na assinatura: se a conta for apagada, a ata
+    // continua dizendo quem assinou e quando.
+    const [quem] = await tx
+      .select({ doMembro: membro.nome, daConta: user.name })
+      .from(membro)
+      .innerJoin(user, eq(user.id, membro.usuarioId))
+      .where(eq(membro.id, ator.membroId));
     await tx.insert(ataAssinatura).values({
       organizacaoId: ator.organizacaoId,
       ataId: a.id,
       membroId: ator.membroId,
+      nome: quem.doMembro ?? quem.daConta,
       versaoDoTexto: a.versaoDoTexto,
     });
     await registrar(tx, ator, ip, "ata.assinada", a.id, {

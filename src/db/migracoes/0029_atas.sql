@@ -32,7 +32,8 @@ CREATE TABLE "ata" (
 CREATE TABLE "ata_assinatura" (
 	"organizacao_id" uuid NOT NULL,
 	"ata_id" uuid NOT NULL,
-	"membro_id" uuid NOT NULL,
+	"membro_id" uuid,
+	"nome" text NOT NULL,
 	"versao_do_texto" integer NOT NULL,
 	"assinado_em" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "ata_assinatura_uq" UNIQUE("organizacao_id","ata_id","membro_id","versao_do_texto")
@@ -79,7 +80,7 @@ ALTER TABLE "ata" ADD CONSTRAINT "ata_unidade_fk" FOREIGN KEY ("organizacao_id",
 ALTER TABLE "ata" ADD CONSTRAINT "ata_edificacao_fk" FOREIGN KEY ("organizacao_id","unidade_id","edificacao_id") REFERENCES "public"."edificacao"("organizacao_id","unidade_id","id") ON DELETE no action ON UPDATE cascade;--> statement-breakpoint
 ALTER TABLE "ata_assinatura" ADD CONSTRAINT "ata_assinatura_organizacao_id_organizacao_id_fk" FOREIGN KEY ("organizacao_id") REFERENCES "public"."organizacao"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "ata_assinatura" ADD CONSTRAINT "ata_assinatura_participante_fk" FOREIGN KEY ("organizacao_id","ata_id","membro_id") REFERENCES "public"."ata_participante"("organizacao_id","ata_id","membro_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "ata_assinatura" ADD CONSTRAINT "ata_assinatura_membro_fk" FOREIGN KEY ("organizacao_id","membro_id") REFERENCES "public"."membro"("organizacao_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "ata_assinatura" ADD CONSTRAINT "ata_assinatura_membro_fk" FOREIGN KEY ("organizacao_id","membro_id") REFERENCES "public"."membro"("organizacao_id","id") ON DELETE set null ("membro_id") ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "ata_assinatura" ADD CONSTRAINT "ata_assinatura_versao_fk" FOREIGN KEY ("organizacao_id","ata_id","versao_do_texto") REFERENCES "public"."ata_versao"("organizacao_id","ata_id","versao") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "ata_deliberacao" ADD CONSTRAINT "ata_deliberacao_organizacao_id_organizacao_id_fk" FOREIGN KEY ("organizacao_id") REFERENCES "public"."organizacao"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "ata_deliberacao" ADD CONSTRAINT "ata_deliberacao_ata_fk" FOREIGN KEY ("organizacao_id","ata_id") REFERENCES "public"."ata"("organizacao_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint

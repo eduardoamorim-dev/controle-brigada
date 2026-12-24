@@ -206,7 +206,10 @@ export const ataAssinatura = pgTable(
   {
     organizacaoId: organizacaoId(),
     ataId: uuid("ata_id").notNull(),
-    membroId: uuid("membro_id").notNull(),
+    /** Nulo quando a conta da pessoa foi apagada: a assinatura fica. */
+    membroId: uuid("membro_id"),
+    /** O nome de quem assinou, como era na hora: sobrevive à conta. */
+    nome: text("nome").notNull(),
     /** A versão do texto que a pessoa leu e assinou. */
     versaoDoTexto: integer("versao_do_texto").notNull(),
     assinadoEm: momento("assinado_em").notNull().defaultNow(),
@@ -220,7 +223,9 @@ export const ataAssinatura = pgTable(
     ),
     index("ata_assinatura_membro_idx").on(t.organizacaoId, t.membroId, t.ataId),
     // Só assina quem está na lista, e quem assinou não sai dela: sem ON DELETE,
-    // tirar o participante falha. Apagar o membro apaga os dois juntos.
+    // tirar o participante falha. Apagar o membro tira a pessoa da lista e
+    // deixa a assinatura, sem dono e com o nome guardado (a migração diz
+    // "set null (membro_id)": a empresa da linha não se apaga).
     foreignKey({
       name: "ata_assinatura_participante_fk",
       columns: [t.organizacaoId, t.ataId, t.membroId],
@@ -234,7 +239,7 @@ export const ataAssinatura = pgTable(
       name: "ata_assinatura_membro_fk",
       columns: [t.organizacaoId, t.membroId],
       foreignColumns: [membro.organizacaoId, membro.id],
-    }).onDelete("cascade"),
+    }).onDelete("set null"),
     // A assinatura é de um texto que existe.
     foreignKey({
       name: "ata_assinatura_versao_fk",

@@ -29,7 +29,14 @@ import { type Ator, concessoesPara } from "@/modulos/organizacoes/pode";
 // 9. depois de publicada, entra participante novo; quem já assinou não sai;
 // 10. só se publica ata de reunião que já aconteceu, com ao menos um
 //    participante;
-// 11. a auditoria não leva título nem texto, que são texto livre.
+// 11. a auditoria não leva título nem texto, que são texto livre;
+// 12. a assinatura guarda o nome de quem assinou, como era na hora. Apagada a
+//    conta da pessoa, ela sai da lista de participantes e a assinatura fica,
+//    com esse nome, para quem cuida;
+// 13. quem cuida das atas da empresa inteira tem uma folga sobre o teto de 12
+//    meses da empresa: quem cuida de um prédio não trava a empresa;
+// 14. o número sequencial é da empresa: quem participa de uma ata fica sabendo
+//    quantas a empresa já publicou.
 
 export const TITULO_MAXIMO = 120;
 export const TEXTO_MAXIMO = 20_000;
@@ -43,9 +50,12 @@ export const PENDENTES_NA_LISTA = 5;
 
 // Os tetos do que cresce. Nenhum fecha a porta de vez, salvo o último:
 // - por pessoa (em 24 horas, em 12 meses e em rascunhos): uma pessoa só não
-//   gasta o teto dos outros, nem num minuto nem aos poucos;
-// - por empresa, em 12 meses: reabre sozinho com o tempo;
-// - rascunhos: reabre publicando ou excluindo um;
+//   gasta o teto dos outros, nem num minuto nem aos poucos. O de 24 horas
+//   conta as criações na auditoria: excluir o rascunho não devolve a vaga;
+// - por empresa, em 12 meses: reabre sozinho com o tempo, e antes disso quem
+//   cuida das atas da empresa inteira ainda tem a folga;
+// - rascunhos: reabre publicando ou excluindo um. Cada rascunho se edita
+//   até 200 vezes; depois publica-se ou faz-se outro;
 // - versões (publicar e retificar) por pessoa, em 24 horas, e por ata. A ata
 //   que chegou ao fim das retificações se cancela, e faz-se outra;
 // - o total da empresa é o freio final. No ritmo máximo leva mais de 16 anos
@@ -54,9 +64,16 @@ export const ATAS_POR_PESSOA_POR_DIA = 30;
 export const ATAS_POR_PESSOA_POR_ANO = 300;
 export const RASCUNHOS_POR_PESSOA = 20;
 export const ATAS_POR_ANO = 600;
+/**
+ * Além das 600, só para quem cuida das atas da empresa inteira: quem cuida de
+ * um prédio para nas 600 e não trava a empresa.
+ */
+export const FOLGA_DE_QUEM_CUIDA_DE_TUDO = 200;
 export const RASCUNHOS_POR_EMPRESA = 200;
 export const VERSOES_POR_PESSOA_POR_DIA = 60;
 export const RETIFICACOES_POR_ATA = 20;
+/** Cada edição grava uma linha de auditoria: o rascunho não se edita sem fim. */
+export const EDICOES_POR_RASCUNHO = 200;
 export const ATAS_POR_EMPRESA = 10_000;
 
 export type SituacaoDaAta = "rascunho" | "publicada" | "cancelada";

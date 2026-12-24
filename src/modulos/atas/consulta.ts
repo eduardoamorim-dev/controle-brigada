@@ -1,14 +1,14 @@
 import "server-only";
-import { and, eq, inArray, isNull, max, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
 import { comContexto, type Transacao } from "@/db/cliente";
 import { ehId } from "@/modulos/comum/id";
 import { type Data, hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
 import type { Lugar } from "@/modulos/organizacoes/lugar-do-cargo";
-import { type Ator, concessoesPara, pode } from "@/modulos/organizacoes/pode";
+import { type Ator, pode } from "@/modulos/organizacoes/pode";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
 import { pessoasDaEmpresa } from "@/modulos/treinamentos/comum";
-import { papelNaAta } from "./comum";
+import { alcancaNoBanco, papelNaAta } from "./comum";
 import {
   ATAS_POR_PAGINA,
   assinou,
@@ -55,23 +55,6 @@ async function nomesDosLugares(tx: Transacao) {
 /** Tem permissão em algum lugar: pode haver ata que ela vê sem estar nela. */
 const temAlcance = (ator: Ator) =>
   pode(ator, "brigada.atas") || pode(ator, "brigada.ver");
-
-/**
- * "A ata `a` fica num lugar que esta permissão alcança", para o banco. É o
- * `contem` de lugar-do-cargo.ts escrito em SQL.
- */
-function alcancaNoBanco(ator: Ator, permissao: "brigada.atas" | "brigada.ver") {
-  const lugares = concessoesPara(ator, permissao).map((c) =>
-    !c.unidadeId
-      ? sql`true`
-      : c.edificacaoId
-        ? sql`(a.unidade_id = ${c.unidadeId} and a.edificacao_id = ${c.edificacaoId})`
-        : sql`a.unidade_id = ${c.unidadeId}`,
-  );
-  return lugares.length === 0
-    ? sql`false`
-    : sql`(${sql.join(lugares, sql` or `)})`;
-}
 
 export type FiltrosDeAtas = {
   situacao?: string;
@@ -231,12 +214,37 @@ export async function fichaDaAta(
           .where(
             and(
               eq(ataAssinatura.ataId, a.id),
+              isNotNull(ataAssinatura.membroId),
               cuido ? undefined : eq(ataAssinatura.membroId, ator.membroId),
             ),
           )
           .groupBy(ataAssinatura.membroId)
-      ).map((s) => [s.membroId, s]),
+      ).map((s) => [s.membroId as string, s]),
     );
+    // De quem teve a conta apagada: fica o nome guardado na hora. Só quem
+    // cuida vê quem assinou.
+    const semConta = cuido
+      ? (
+          await tx
+            .select({
+              nome: ataAssinatura.nome,
+              versao: ataAssinatura.versaoDoTexto,
+              em: ataAssinatura.assinadoEm,
+            })
+            .from(ataAssinatura)
+            .where(
+              and(
+                eq(ataAssinatura.ataId, a.id),
+                isNull(ataAssinatura.membroId),
+              ),
+            )
+            .orderBy(ataAssinatura.nome, ataAssinatura.versaoDoTexto)
+        ).map((s) => ({
+          nome: s.nome,
+          assinou: assinou(s.versao, a.versaoDoTexto) as "atual" | "anterior",
+          assinouEm: s.em,
+        }))
+      : [];
     const pessoas = await pessoasDaEmpresa(tx, ator);
     // Nome só de quem a pessoa já vê; os outros entram na conta de `outros`.
     const participantes = lista
@@ -294,8 +302,13 @@ export async function fichaDaAta(
       assinaturas: cuido
         ? [...ultimas.values()].filter(
             (s) => assinou(s.versao, a.versaoDoTexto) === "atual",
-          ).length
+          ).length + semConta.filter((s) => s.assinou === "atual").length
         : null,
+      /**
+       * Quem assinou e não tem mais conta na empresa, com o nome da época.
+       * Vazio para quem não cuida. Já não está em `participantes`.
+       */
+      assinaturasSemConta: semConta,
       deliberacoes: deliberacoes.map((d) => {
         const p = pessoas.get(d.responsavelId ?? "");
         const meu = d.responsavelId === ator.membroId;
@@ -303,8 +316,11 @@ export async function fichaDaAta(
         return {
           id: d.id,
           texto: d.texto,
-          // Quem edita devolve o id como veio, mesmo sem ver de quem é.
-          responsavelId: cuido || vejo ? d.responsavelId : null,
+          // Nulo para quem não vê a pessoa. Ao editar, a tela devolve a
+          // deliberação com o `id` dela e sem responsável: fica quem era.
+          responsavelId: vejo ? d.responsavelId : null,
+          /** Há responsável, mas a pessoa não o vê. */
+          responsavelOculto: !vejo && d.responsavelId !== null,
           responsavel: vejo ? (p?.nome ?? null) : null,
           prazo: d.prazo,
           situacao: d.situacao,
@@ -425,20 +441,23 @@ export async function temAtasParaVer(ator: Ator): Promise<boolean> {
  * Com a junção ele relia todas as assinaturas da pessoa a cada ata, e quem
  * tinha 3.000 atas assinadas esperava mais de um segundo em toda página.
  */
-export async function atasParaAssinar(ator: Ator) {
-  return comContexto(contextoDe(ator), async (tx) => {
-    const { rows } = await tx.execute(sql`
+/** Separada da função para o teste de massa conferir o plano dela. */
+export const pendentesDe = (membroId: string) => sql`
       select a.id, a.numero, a.titulo, a.data, count(*) over ()::int as total
         from ${ataParticipante} p
         join ${ata} a on a.id = p.ata_id
-       where p.membro_id = ${ator.membroId}
+       where p.membro_id = ${membroId}
          and a.situacao = 'publicada'
          and coalesce((
            select max(s.versao_do_texto) from ${ataAssinatura} s
-            where s.ata_id = a.id and s.membro_id = ${ator.membroId}
+            where s.ata_id = a.id and s.membro_id = ${membroId}
          ), 0) < a.versao_do_texto
        order by a.data desc, a.numero desc
-       limit ${PENDENTES_NA_LISTA}`);
+       limit ${PENDENTES_NA_LISTA}`;
+
+export async function atasParaAssinar(ator: Ator) {
+  return comContexto(contextoDe(ator), async (tx) => {
+    const { rows } = await tx.execute(pendentesDe(ator.membroId));
     const linhas = rows as {
       id: string;
       numero: number;

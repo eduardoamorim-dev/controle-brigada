@@ -285,6 +285,12 @@
           "name": "membro_id",
           "type": "uuid",
           "primaryKey": false,
+          "notNull": false
+        },
+        "nome": {
+          "name": "nome",
+          "type": "text",
+          "primaryKey": false,
           "notNull": true
         },
         "versao_do_texto": {
@@ -373,7 +379,7 @@
             "organizacao_id",
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "ata_assinatura_versao_fk": {
