@@ -22,7 +22,7 @@ export function Etiqueta({
   return (
     <span
       className={cn(
-        "inline-flex max-w-full items-center gap-1 rounded-full px-3 py-1 text-corpo",
+        "inline-flex max-w-full items-center gap-1 rounded-2xl px-3 py-1 text-corpo",
         tons[tom],
       )}
     >

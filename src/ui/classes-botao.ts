@@ -35,8 +35,9 @@ export function classesDoBotao({
     variante === "primario" && tamanho === "grande"
       ? "font-semibold"
       : "font-medium",
-    // Com a letra gigante o rótulo quebra em vez de sair da tela.
-    "max-w-full whitespace-nowrap max-[20rem]:whitespace-normal",
+    // Rótulo longo ou letra gigante: quebra entre as palavras em vez de sair
+    // do botão ou encostar na borda.
+    "max-w-full text-balance",
     "transition-[color,background-color,border-color,scale] duration-150 disabled:opacity-60",
     // O botão afunda de leve ao toque. Em CSS, e não com whileTap: o envio
     // desabilita o botão antes de a tecla subir, e a animação ficava presa.

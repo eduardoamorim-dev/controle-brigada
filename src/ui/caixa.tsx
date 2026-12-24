@@ -61,7 +61,10 @@ export function Caixa({
         <span className="min-w-0 text-corpo wrap-anywhere">{rotulo}</span>
       </label>
       {temTexto && (
-        <div id={`${id}-texto`} className="-mt-2 pb-2 pl-9 text-corpo">
+        <div
+          id={`${id}-texto`}
+          className="-mt-2 pb-2 pl-9 text-corpo wrap-anywhere"
+        >
           {ajuda}
           {motivo && <p className="text-texto-suave">{motivo}</p>}
         </div>

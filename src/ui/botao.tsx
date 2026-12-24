@@ -20,10 +20,14 @@ export function Botao({
   className,
   children,
   disabled,
+  // O padrão do HTML é "submit": sem isto, qualquer botão dentro de um
+  // formulário o enviava. Quem envia pede type="submit".
+  type = "button",
   ...resto
 }: Props) {
   return (
     <motion.button
+      type={type}
       disabled={disabled || carregando}
       aria-busy={carregando || undefined}
       className={classesDoBotao({ variante, tamanho, className })}

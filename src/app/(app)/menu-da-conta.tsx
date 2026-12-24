@@ -76,10 +76,16 @@ export function MenuDaConta({
       <span className="sr-only">Sua conta:</span>
       <Avatar nome={nome} />
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-3 text-corpo font-medium wrap-anywhere">
+        <span
+          title={nome}
+          className="line-clamp-3 text-corpo font-medium wrap-anywhere"
+        >
           {nome}
         </span>
-        <span className="line-clamp-2 text-corpo text-texto-suave wrap-anywhere">
+        <span
+          title={cargos}
+          className="line-clamp-2 text-corpo text-texto-suave wrap-anywhere"
+        >
           {cargos}
         </span>
       </span>

@@ -97,7 +97,10 @@ async function Lateral() {
       <div className="flex shrink-0 items-center gap-2 p-3">
         <Simbolo tamanho="medio" />
         <div className="min-w-0">
-          <p className="line-clamp-3 text-corpo font-semibold wrap-anywhere">
+          <p
+            title={conta.empresa}
+            className="line-clamp-3 text-corpo font-semibold wrap-anywhere"
+          >
             {conta.empresa}
           </p>
           <p className="text-corpo text-texto-suave">Controle de Brigada</p>

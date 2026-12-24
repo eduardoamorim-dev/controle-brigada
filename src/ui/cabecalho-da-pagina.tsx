@@ -33,21 +33,23 @@ export function CabecalhoDaPagina({
         <LinkIsolado
           href={voltar.href}
           onNavigate={voltar.aoNavegar}
-          className="-ml-2 gap-2 justify-self-start"
+          className="-ml-2 min-w-0 max-w-full gap-2 justify-self-start wrap-anywhere"
         >
           <ArrowLeft className="size-5 shrink-0" aria-hidden="true" />
           {voltar.rotulo}
         </LinkIsolado>
       )}
-      <header className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between md:gap-6">
-        <div className="min-w-0 wrap-anywhere">
+      {/* Quando os botões não deixam sobrar largura para o título, eles descem:
+          espremido, um nome longo quebrava letra por letra. */}
+      <header className="flex flex-col gap-4 md:flex-row md:flex-wrap md:items-start md:justify-between md:gap-x-6">
+        <div className="min-w-0 wrap-anywhere md:flex-1 md:basis-60">
           <h1 className="text-titulo">{titulo}</h1>
           <p className="mt-2 max-w-leitura text-pretty text-corpo text-texto-suave">
             {texto}
           </p>
         </div>
         {acoes && (
-          <div className="flex shrink-0 flex-col gap-3 md:flex-row-reverse">
+          <div className="flex shrink-0 flex-col gap-3 md:ml-auto md:max-w-full md:flex-row-reverse md:flex-wrap">
             {acoes}
           </div>
         )}

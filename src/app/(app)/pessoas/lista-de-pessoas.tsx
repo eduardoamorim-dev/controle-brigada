@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   cancelarConvite,
   gerarNovaSenha,
@@ -198,7 +198,25 @@ function Linha({
         <span className="block font-semibold">{pessoa.nome}</span>
         {(pessoa.email || pessoa.cpf) && (
           <span className="block text-texto-suave tabular-nums">
-            {pessoa.email ?? `CPF ${pessoa.cpf}`}
+            {/* O e-mail quebra antes do @, e só em último caso no meio. */}
+            {pessoa.email ? (
+              <>
+                {/* Também depois de cada ponto, para o nome comprido. */}
+                {pessoa.email
+                  .split("@")[0]
+                  .split(/(?<=\.)/)
+                  .map((parte, i) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: pedaços fixos de um texto
+                    <Fragment key={i}>
+                      {parte}
+                      <wbr />
+                    </Fragment>
+                  ))}
+                @{pessoa.email.split("@")[1]}
+              </>
+            ) : (
+              `CPF ${pessoa.cpf}`
+            )}
           </span>
         )}
       </td>

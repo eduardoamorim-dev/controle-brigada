@@ -133,8 +133,10 @@ export function Rotulo({
         className="min-w-0 flex-1 wrap-anywhere"
         style={{ fontSize: "12pt", lineHeight: 1.2 }}
       >
+        {/* Três linhas: é o código que identifica a peça, não pode sair cortado. */}
         <p
-          className="line-clamp-2 font-bold"
+          title={etiqueta.codigo}
+          className="line-clamp-3 font-bold"
           style={{
             fontSize: etiqueta.codigo.length > 10 ? "14pt" : "22pt",
             lineHeight: 1.1,
