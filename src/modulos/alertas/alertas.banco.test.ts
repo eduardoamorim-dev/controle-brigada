@@ -2,9 +2,9 @@ import "@/db/teste/ambiente";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { Client } from "pg";
-import { afterAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { comContexto, semLacoAninhado, type Transacao } from "@/db/cliente";
-import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
+import { emailAleatorio, ipAleatorio } from "@/db/teste/dados";
 import { urlDoDono } from "@/db/teste/endereco";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { levantar, listarAlertas } from "@/modulos/alertas/consulta";
@@ -47,11 +47,10 @@ import {
 vi.mock("server-only", () => ({}));
 
 const ip = ipAleatorio();
-const usuarios: string[] = [];
 
-afterAll(async () => {
-  await apagarUsuarios(usuarios);
-}, 60_000);
+// Sem limpar no fim: o banco da rodada é apagado inteiro (banco-temporario.ts).
+// Apagar 20 mil equipamentos um a um levava 37 s sozinho, e passava dos 60 s com
+// a bateria toda.
 
 const TABELAS = [
   "equipamento",
@@ -89,7 +88,6 @@ async function soDe(dono: Ator, edificacaoId: string) {
     ip,
   );
   const conta = await criarContaConfirmada(emailAleatorio(), "x".repeat(20));
-  usuarios.push(conta.id);
   const { organizacaoId } = dono;
   const [matriz] = await estruturaDaEmpresa(dono);
   await comContexto(contextoDe(dono), async (tx) => {
@@ -117,7 +115,6 @@ async function soDe(dono: Ator, edificacaoId: string) {
  */
 async function empresa(n: number) {
   const conta = await criarContaConfirmada(emailAleatorio(), "x".repeat(20));
-  usuarios.push(conta.id);
   await criarOrganizacao({
     usuarioId: conta.id,
     nomeDaEmpresa: "Alertas",
