@@ -331,7 +331,18 @@ export async function criarTreinamento(
   const chave = lerChave(dados.chave);
   const ids = lerIds(dados.participantes);
   return naFila(ator, async (tx, ator) => {
-    const lugar = await resolverLugar(tx, dados);
+    // A chave primeiro: o reenvio de uma turma já criada vale mesmo que o lugar
+    // dela tenha sido arquivado depois (a resposta do primeiro se perdeu).
+    const [ja] = await tx
+      .select({
+        id: treinamento.id,
+        envio: treinamento.envio,
+        unidadeId: treinamento.unidadeId,
+        edificacaoId: treinamento.edificacaoId,
+      })
+      .from(treinamento)
+      .where(eq(treinamento.chave, chave));
+    const lugar = await resolverLugar(tx, dados, ja);
     if (!cuidaEm(ator, lugar)) {
       throw new AcessoNegado("brigada.treinamentos");
     }
@@ -346,10 +357,6 @@ export async function criarTreinamento(
       [...ids].sort(),
     ]);
     // Antes de conferir as pessoas: o que já valeu não se julga de novo.
-    const [ja] = await tx
-      .select({ id: treinamento.id, envio: treinamento.envio })
-      .from(treinamento)
-      .where(eq(treinamento.chave, chave));
     if (ja) {
       if (ja.envio !== envio) throw new JaGravado();
       return { id: ja.id };

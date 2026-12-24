@@ -859,6 +859,19 @@ describe("tetos e listas", () => {
     expect((await consulta.opcoesDoTreinamento(e.ator))?.edificacoes).toEqual(
       [],
     );
+    // O reenvio da que já foi criada devolve a mesma turma; mudado, é outro.
+    expect(await op.criarTreinamento(e.ator, pedido, ip)).toEqual({ id });
+    expect(
+      await recusa(() =>
+        op.criarTreinamento(e.ator, { ...pedido, cargaHoraria: 9 }, ip),
+      ),
+    ).toMatch("já foi");
+    // A chave não abre lugar arquivado para um pedido diferente.
+    expect(
+      await recusa(() =>
+        op.criarTreinamento(e.ator, { ...pedido, edificacaoId: e.anexo }, ip),
+      ),
+    ).toBe("Este lugar não existe.");
     await op.editarTreinamento(
       e.ator,
       { ...pedido, id, cargaHoraria: 8, versao: 1 },
