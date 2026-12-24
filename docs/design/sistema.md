@@ -1,6 +1,6 @@
 # Sistema da interface
 
-T-075, 24/12/2026. Vale para todas as telas do produto. Enquanto o dono não aprovar as três telas de exemplo, é **proposta**: só os consertos da seção 2.1 podem entrar já.
+T-075, 24/12/2026. Vale para todas as telas do produto. Enquanto o dono não aprovar as três telas de exemplo, é **proposta**: só os consertos da seção 2.1 podem entrar já. As fatias 1 e 2 de [sistema-fatias.md](sistema-fatias.md) podem ser construídas, e o coordenador decide se entram antes do sim.
 
 O problema em uma frase: cada tela foi desenhada sozinha, como página de texto, com título grande, filtros empilhados e cartões. Um sistema é o contrário: a moldura não muda, o botão está sempre no mesmo canto e a lista ocupa a tela.
 
@@ -38,11 +38,11 @@ As imagens do "depois" são montagens com os tokens reais, não o produto. Nomes
 
 **Estrutura, de cima para baixo**
 
-1. Cabeçalho: título `Equipamentos`. À direita: `Ler QR Code` (secundário), "⋯" e `Adicionar extintor` (primário).
+1. Cabeçalho: título `Equipamentos`. À direita: "⋯", `Ler QR Code` (secundário) e `Adicionar extintor` (primário).
 2. Abas de tipo com contagem: `Todos`, `Extintores`, `Hidrantes`, `Iluminação`, `Sinalização`, `Alarme`, `Portas e rotas`. O botão primário acompanha a aba: `Adicionar hidrante`, `Adicionar luminária`. Em `Todos` ele diz `Adicionar` e abre o menu dos tipos.
-3. Barra: busca `Código ou local`, `Filtro`, etiquetas, `Limpar`, contagem `21 de 24 extintores`, botão `Exibir`.
+3. Barra: busca `Código, referência ou selo`, que é onde o servidor procura hoje; procurar também pelo local é pedido novo. Depois, `Filtro`, etiquetas, `Limpar`, contagem `21 de 24 extintores`, botão `Exibir`.
 4. Colunas: marcar · Código · O que é · Local · Próximo prazo · Quando · "⋯".
-5. Grupos por prazo, nesta ordem: `Vencido`, `Vence em 30 dias`, `Sem data`, `Em dia`. Grupo vazio não aparece.
+5. Grupos por prazo, nesta ordem: `Vencido`, `Vence em 30 dias`, `Sem data`, `Em dia`, `Sem prazo` (tipos que não têm nenhum). Cada equipamento entra em um grupo só, o mais grave. Grupo vazio não aparece.
 
 **Comportamento**
 
@@ -63,7 +63,7 @@ As imagens do "depois" são montagens com os tokens reais, não o produto. Nomes
 **Vazio**: `Nenhum extintor ainda` / `Adicione o primeiro para controlar os prazos e as rondas.` / botão `Adicionar extintor`.
 **Filtro sem resultado**: `Nada com estes filtros` / `Tire um filtro ou limpe todos.` / botão `Limpar filtros`.
 
-**Servidor.** A aba `Todos` e a contagem por tipo e por grupo precisam de consulta nova. Se atrasar, a primeira entrega sai sem `Todos` e abre em `Extintores`.
+**Servidor.** A contagem por tipo já existe (`resumoPorTipo`). Faltam a aba `Todos`, a contagem por grupo e a escolha da ordem. As contagens de hoje não servem para os grupos: quem tem um prazo vencido e outro sem data entra nas duas. Enquanto `Todos` não existir, a tela abre em `Extintores`. Os pedidos estão em [sistema-fatias.md](sistema-fatias.md).
 
 ### 1.2 Não-conformidades com painel lateral
 
@@ -172,30 +172,30 @@ Trinta e uma das 32 rotas do app, mais as de acesso, em 1440, 1024 e 390 px, nos
 | Tela | O que está ruim | Vira |
 | --- | --- | --- |
 | Painel | Tudo em cartão. Não há hierarquia entre o que é para hoje e o resto | Uma coluna de listas curtas |
-| Alertas | 1 item à vista em 1440, 2 em 390. Filtros empilhados | Lista por urgência |
-| Equipamentos | Página de cartões que só serve para escolher o tipo. Botão vaza | Some: vira aba |
-| Lista de equipamentos | 3 à vista em 1440, 1 em 390. Seis campos de filtro. Sem cabeçalho de coluna e sem ordenação. Em seleção, barra com "0 selecionados" e botões mortos | Exemplo 1 |
-| Ficha do equipamento | Dados espalhados em caixas; histórico longo empurra o resto | Painel lateral e página com propriedades à direita |
-| Adicionar e editar equipamento | 1.369 px de altura, três blocos, erro antes da hora | Exemplo 3 |
+| Alertas | 1 item à vista em 1440, 2 em 390. Em 1024, os filtros ocupam a primeira dobra | Lista por urgência |
+| Equipamentos | Página de cartões que só serve para escolher o tipo, cada um com um botão `Ver…` na largura toda. Botão vaza | Some: vira aba |
+| Lista de equipamentos | 3 à vista em 1440, 1 em 390. Seis campos de filtro. Sem cabeçalho de coluna e sem ordenação. Em 1024, os filtros ocupam a primeira dobra. O ponto de referência aparece inteiro, até 120 letras, e estica a linha. Em seleção, barra com "0 selecionados" e botões mortos | Exemplo 1 |
+| Ficha do equipamento | Dados espalhados em caixas; histórico longo empurra o resto. "⋯" espremido entre `Editar` e `Registrar serviço` | Painel lateral e página com propriedades à direita |
+| Adicionar e editar equipamento | 1.369 px de altura, três blocos, erro antes da hora. Ao editar, `Código` sobra sozinho em meia linha. `Escolher o local` é botão com cara de campo | Exemplo 3 |
 | Etiquetas | `Imprimir etiquetas` no fim da página | Página, botão no cabeçalho |
-| Rondas | Programação, Planejar e Checklists escondidos no pé. Sem busca. 1 ronda à vista em 390 | Lista por situação; os três sobem |
+| Rondas | Programação, Planejar e Checklists escondidos no pé. Sem busca. `Ver ronda` na largura toda em cada cartão. 1 ronda à vista em 390 | Lista por situação; os três sobem |
 | Ronda | No celular, 540 px antes do primeiro pavimento. `Ler QR Code` embaixo à esquerda no computador | Lista por pavimento, ação presa no pé do celular |
 | Inspecionar | É o que mais funciona no celular. Falta só alinhar cabeçalho e rodapé | Ajuste fino |
 | Distribuir | Um cartão por pavimento: 12 andares são 12 cartões. Botões embaixo à esquerda | Lista com marcar e `Dar para…` |
 | Planejar rondas | 1.751 px numa coluna, metade da tela vazia | Página com etapas e resumo ao lado |
 | Programação | Linhas soltas, sem busca nem colunas; o que muda entre elas fica no meio da frase | Lista |
 | Editar programação | Não fotografada; vale o padrão | Janela |
-| Checklists | Cartões sem busca | Lista |
+| Checklists | Cartões com `Ver checklist` na largura toda. Sem busca, e são sempre seis | Lista de seis linhas, sem busca |
 | Checklist | No celular, "⋯" sozinho numa linha | Página, com barra no pé |
-| Não-conformidades | 2 à vista em 1440, 161 px cada. Botão `Buscar` | Exemplo 2 |
+| Não-conformidades | 2 à vista em 1440, 161 px cada. Em 1024, os filtros ocupam a primeira dobra. Botão `Buscar` | Exemplo 2 |
 | Não-conformidade | Sem coluna de propriedades. No celular, "⋯" sozinho numa linha | Exemplo 2 |
-| Pessoas | Sem busca, só filtro de cargo. `Mudar cargo` escrito em toda linha. Em 1024 vira cartão | Lista |
+| Pessoas | A busca por nome só aparece com 10 pessoas ou mais. `Mudar cargo` escrito em toda linha. Em 1024 vira cartão, com `Mudar cargo` na largura toda | Lista |
 | Adicionar pessoa | Página inteira para 4 respostas | Janela |
 | Adicionar várias | Sem `Cancelar` | Página com barra no pé |
-| Estrutura | Sem busca. Título longo quebra em 4 linhas em 1024 | Lista em árvore |
+| Estrutura | Sem busca. `Ver locais` na largura toda em cada cartão. Título longo quebra em 4 linhas em 1024 | Lista em árvore |
 | Edificação | Pavimentos em cartões que abrem um a um, sem busca | Lista por pavimento, propriedades à direita |
 | Nova edificação, vários andares | Botões à esquerda, campos largos | Janela |
-| Cargos | Cartões de 280 a 436 px: 3 à vista, com a lista de permissões aberta | Lista |
+| Cargos | Sem busca. Cartões de 280 a 436 px: 3 à vista, com a lista de permissões aberta | Lista |
 | Cargo | Descrição cortada. Botões embaixo à esquerda | Página com barra no pé |
 | Auditoria | 4 registros à vista em 1440, 1 em 390 | Lista por dia |
 | Entrar, criar conta, senha, convite | Boas. Só alinhar botão e campo às medidas novas | Ajuste fino |
@@ -262,10 +262,10 @@ Item: 40 px de altura e 16 px de letra no computador, 48 px na gaveta. Ícone de
 Uma linha de 56 px, presa no alto, com borda fina embaixo.
 
 - **Esquerda:** título em 18 px, peso 600. Em nível interno, o caminho: `Equipamentos › EXT-014`. Os níveis de cima são links em `texto-suave`. O último é o `h1`.
-- **Direita, sempre nesta ordem:** secundário (no máximo 1), "⋯", primário (no máximo 1). O primário encosta na margem direita. Sem primário, o canto fica com o que houver; nada desce.
+- **Direita, sempre nesta ordem:** "⋯", secundário (no máximo 1), primário (no máximo 1). O "⋯" vem antes para não ficar espremido entre dois botões com texto. As montagens da seção 1 ainda o mostram no meio; vale este texto. O primário encosta na margem direita. Sem primário, o canto fica com o que houver; nada desce.
 - **Sem subtítulo.** Contagem vai para a barra da lista; explicação, para o estado vazio.
 - Falta de largura: primeiro o secundário entra no "⋯"; depois o título ganha reticências. O primário nunca quebra nem some.
-- **Celular:** ☰ na tela principal ou ← nas internas, título, até 2 ícones de 48 px. A empresa e a conta ficam na gaveta.
+- **Celular:** ☰ na tela principal ou ← nas internas, título, até 2 ícones de 48 px. O "⋯" é um deles, sempre na mesma linha do título, nunca sozinho embaixo. A empresa e a conta ficam na gaveta.
 
 ### 4.3 Abas
 
@@ -282,9 +282,10 @@ Uma linha com altura mínima de 56 px, presa abaixo das abas:
 `[busca 260 px] [Filtro] [etiquetas…] [Limpar]` … `[contagem] [Exibir]`
 
 - **Busca:** filtra ao digitar, com espera de 300 ms; Enter busca na hora. Sem botão `Buscar`. O rótulo dentro do campo diz onde procura: `Código ou local`. O mesmo texto é o nome para o leitor de tela. "×" limpa.
-- A busca só aparece se a lista pode passar de 10 itens. Vale para todas, menos Checklists.
+- **Toda lista que pode crescer tem busca, sempre à vista**, mesmo com poucos itens: controle que aparece depois muda a tela de lugar. Vale para Pessoas, Cargos, Estrutura e Programação, onde falta hoje. Checklists são sempre seis: sem busca.
 - **O texto da busca não vai para o endereço**, como já é em Equipamentos. Em Pessoas ele pode ser CPF ou e-mail. Não-conformidades hoje põe; passa a seguir a regra.
 - **Contagem:** `24 extintores`; com filtro, `21 de 24 extintores`. Anunciada com `aria-live="polite"`.
+- **Nada de filtro aberto entre o título e a lista.** Acima do primeiro item só existem cabeçalho, abas e esta barra, em qualquer largura.
 - **Falta de largura:** as etiquetas descem para uma segunda linha. No celular só ficam a busca e o botão de filtro com o número de filtros.
 
 ### 5.2 Filtros
@@ -300,6 +301,7 @@ Uma linha com altura mínima de 56 px, presa abaixo das abas:
 
 ### 5.3 Linha no computador
 
+- **Abrir é clicar na linha.** Não há botão `Ver ronda`, `Ver checklist` nem `Ver locais` em cada item. Ação repetida em toda linha, como `Mudar cargo`, vai para o "⋯". Fica na linha só o que resolve uma pendência daquele item, em botão pequeno: `Reenviar convite`.
 - Altura 44 px (opção A). Uma linha de texto por célula, sem quebra. Borda fina entre linhas, sem zebra e sem caixa em volta.
 - Cabeçalho de coluna de 36 px, preso. Ordena quem tem ordem útil: um clique sobe, outro desce, o terceiro volta ao padrão. Seta só na coluna ativa. `aria-sort` no cabeçalho.
 - Ordem das colunas: marcar, identificador, o que é, onde, quem, situação ou prazo, "⋯". Número e data com `tabular-nums`. Data à esquerda, quantidade à direita.
@@ -308,6 +310,7 @@ Uma linha com altura mínima de 56 px, presa abaixo das abas:
 - Passar o mouse: fundo `fundo-recuo`. Item aberto no painel: o mesmo fundo, com `aria-current="true"`.
 - "⋯" e caixa de marcar **sempre visíveis**. A caixa só existe se há ação em lote que a pessoa possa fazer.
 - **Coluna que não cabe some; a tela não rola de lado.** Some primeiro o que está no painel lateral, e nunca o identificador, a situação ou o prazo. Em Equipamentos, abaixo de 1280, some `O que é`. O que decide é a largura da lista (`@container`), não a da tela.
+- A lista só vira item de celular quando ela própria tem menos de 560 px. Em 1024, com o menu aberto, continua tabela.
 - A coluna de data tem largura para `Venceu em 18/12/2026` inteiro: 188 px em letra de 16. Data nunca leva reticências.
 
 ### 5.4 Grupos
@@ -349,6 +352,7 @@ Substitui a regra do `layout.md` de que "quebrar é o normal": ela vale na ficha
 | Nome de pessoa | Reticências no fim | Uma linha | Inteiro |
 | E-mail | Reticências no fim | Uma linha | Inteiro, quebra antes do `@` |
 | Local | Reticências no fim | Até 2 linhas | Inteiro, quebra entre níveis |
+| Ponto de referência | Não tem coluna. Se a busca achou por ele, aparece depois do local, na mesma linha, com reticências | Não aparece, com a mesma exceção | Inteiro, até as 120 letras |
 | Problema, título | Reticências no fim | Até 2 linhas | Inteiro |
 | Descrição, observação | Não aparece | Não aparece | Inteiro, largura de leitura |
 | Data, número, situação | **Nunca corta** | **Nunca corta** | Inteiro |
@@ -363,6 +367,8 @@ Substitui a regra do `layout.md` de que "quebrar é o normal": ela vale na ficha
 ## 7. Formulários
 
 - **Largura do campo diz o tamanho da resposta.** Janela de 640 px, duas colunas de 288. Data, número, carga e código ocupam uma; local, nome, e-mail e texto, as duas. No celular, uma coluna; dois campos muito curtos podem dividir a linha.
+- **Campo não fica órfão.** Duas meias larguras por linha, ou um campo na largura toda. Se sobra um campo curto, ele mantém a meia largura só quando fecha o grupo; no meio do grupo, muda-se a ordem. Ao editar um extintor: Local; Agente e Carga; Código e selo; Ponto de referência.
+- **Campo parece campo, botão parece botão.** Escolher o local é uma lista com busca, com seta à direita e o valor dentro. Botão com borda não faz o papel de campo.
 - **Página de formulário:** corpo de até 720 px, alinhado à esquerda. Metade vazia só se há o que pôr nela: resumo ou prévia.
 - Campo de 44 px no computador e 48 no celular. Rótulo em cima, 16 px, peso 500. Vão de 16 entre campos, 24 entre grupos.
 - **Grupo** só com 3 campos ou mais. Título em 16 px, peso 600, sem caixa.
@@ -484,7 +490,7 @@ Largura é a do rótulo, com recuo de 16; na largura toda, só no celular. O íc
 
 **Saem:** `equipamentos/page.tsx` como página de cartões, os selects de `FiltrosNoEndereco`, a janela `Escolher o local`, `Selecionar vários`.
 
-**Ordem de construção:** 1) consertos da seção 2.1; 2) tokens, botão, moldura e cabeçalho; 3) lista, barra e filtro, aplicados em Equipamentos; 4) painel lateral, em Não-conformidades; 5) janela e lista com busca, em Adicionar extintor; 6) o resto, pela seção 12. O passo 2 muda todas as telas de uma vez: entra inteiro, para não haver dois sistemas ao mesmo tempo.
+**Ordem de construção:** em fatias, em [sistema-fatias.md](sistema-fatias.md).
 
 ## 12. Cada tela no padrão novo, em ordem de prioridade
 
@@ -496,20 +502,20 @@ As três primeiras são os exemplos da seção 1.
 | 2 | Não-conformidades e detalhe | Lista e painel | Abertas, Minhas, Sem responsável, Vencidas, Concluídas | Gravidade, Tipo, Responsável, Unidade | – | Seção 1.2 |
 | 3 | Adicionar e editar equipamento | Janela | – | – | `Adicionar extintor` / `Salvar` | Seção 1.3 |
 | 4 | Ronda | Página-lista | `O que falta`, `Tudo` | Pavimento | `Ler QR Code` | Progresso em uma linha no cabeçalho da lista: `2 de 3`. Pavimento é grupo, com `Vou fazer este` ou `Deixar livre` na faixa. No celular, o primário fica preso no pé, com 56 px |
-| 5 | Rondas | Lista | Este mês, Atrasadas, Concluídas | Mês, Unidade, Tipo | `Planejar rondas` | Colunas: Ronda, Unidade, Progresso, Quem, Fazer até. Para quem só executa, o primário é `Ler QR Code` |
+| 5 | Rondas | Lista | Todas, A fazer, Atrasadas, Concluídas | Mês, Unidade, Tipo | `Planejar rondas` | As abas recortam o mês escolhido. Colunas: Ronda, Unidade, Progresso, Seus pavimentos, Fazer até. Para quem só executa, o primário é `Ler QR Code` |
 | 6 | Ficha do equipamento | Painel e página | – | – | `Registrar serviço` | Propriedades à direita; histórico em linhas, 10 por vez |
-| 7 | Pessoas | Lista | Ativas, Convites, Desativadas | Cargo | `Adicionar pessoa` | Busca por nome. Colunas: Nome, E-mail ou CPF mascarado, Cargo, Situação. `Mudar cargo` no "⋯". `Adicionar várias` no "⋯" do cabeçalho |
+| 7 | Pessoas | Lista | Todas, Convites, Suspensas | Cargo | `Adicionar pessoa` | Busca por nome, sempre à vista. Colunas: Nome, E-mail ou CPF mascarado, Cargo, Situação. `Mudar cargo` no "⋯". `Adicionar várias` no "⋯" do cabeçalho |
 | 8 | Adicionar pessoa | Janela | – | – | `Adicionar pessoa` | A senha gerada aparece na mesma janela, como hoje, que só fecha por `Já anotei a senha` |
 | 9 | Alertas | Lista | Todos, Vencidos, Próximos 30 dias, Sem data | Tipo, Unidade | – | Grupos por urgência; a linha abre a ficha no painel |
 | 10 | Painel | Página | – | Unidade, no cabeçalho | `Ler QR Code` | `Para você hoje`, `Vencidos` e `Rondas do mês`, até 5 linhas cada e `Ver todos`. Sem saudação grande |
 | 11 | Planejar rondas | Página | – | – | `Planejar rondas` | Etapas à esquerda; à direita, o resumo do que será criado |
-| 12 | Programação | Lista | Ativas, Pausadas | Tipo, Unidade | `Nova programação` | Editar em janela |
+| 12 | Programação | Lista | – | Tipo, Unidade | `Planejar rondas` | Busca por unidade ou tipo. Editar em janela. Programação parada some da lista, como hoje |
 | 13 | Distribuir ronda | Página-lista | – | – | `Salvar` | Marcar pavimentos e `Dar para…` |
 | 14 | Auditoria | Lista | – | Quem, O que, Período | – | Grupos por dia. Colunas: Hora, Quem, O que fez, Em quê. A linha abre o painel com antes e depois |
 | 15 | Estrutura | Lista em árvore | – | – | `Adicionar edificação` | Unidade é grupo, edificação é linha, com nº de andares e de equipamentos. Tem busca |
 | 16 | Edificação | Página | – | – | `Adicionar locais` | Locais em lista; propriedades à direita |
 | 17 | Nova edificação, vários andares | Janela | – | – | `Adicionar` | Prévia dos nomes no próprio corpo |
-| 18 | Cargos | Lista | – | – | `Criar cargo` | Colunas: Cargo, Pessoas, Permissões (número) |
+| 18 | Cargos | Lista | – | – | `Criar cargo` | Busca por nome. Colunas: Cargo, Pessoas, Permissões (número) |
 | 19 | Criar e editar cargo | Página | – | – | `Salvar` | Permissões por área, em colunas, como hoje; descrição em área de texto |
 | 20 | Checklists e checklist | Lista e página | – | – | `Salvar` | "⋯" no cabeçalho também no celular |
 | 21 | Etiquetas | Página | – | – | `Imprimir` | Opções à esquerda, prévia à direita |
@@ -517,7 +523,7 @@ As três primeiras são os exemplos da seção 1.
 | 23 | Inspecionar e ver inspeção | Página | – | – | Como hoje | Cabeçalho e rodapé nas medidas novas. Não mudar o fluxo |
 | 24 | Acesso e leitor | Como hoje | – | – | Como hoje | Só medidas |
 
-Abas e colunas que o banco ainda não responde (por exemplo `Desativadas` ou `Pausadas`) só entram se o dado existir. Na dúvida, sai a aba, não o padrão.
+Abas e colunas que o banco ainda não responde só entram se o dado existir. Na dúvida, sai a aba, não o padrão.
 
 **O que substitui no `layout.md`:** largura do menu, cabeçalho de página, tamanho do título, "quebrar é o normal", lista em cartões de 22rem, ação única como cartão e botões à esquerda. Continuam valendo: largura total sem coluna central, alvo de toque, áreas seguras, letra em 200% e as provas de lá.
 
@@ -553,5 +559,6 @@ Cada tela entregue passa por esta lista, em 1920, 1440, 1280, 1024, 390 e 360, n
 - O botão que envia o formulário com tudo preenchido: li o código, não gravei equipamento para provar.
 - A tela de editar programação, convite válido, leitor com câmera ligada, a janela `Definir responsável` e o menu da conta de perto.
 - Aparelho de verdade, uso com luva e sol na tela.
+- As contagens e os grupos das imagens são inventados e não vieram do servidor.
 - As medidas da vistoria são de antes das mudanças em curso em `src/ui`, Pessoas e Etiquetas.
 - SafetyCulture e UpKeep por dentro: só vi a ajuda pública.
