@@ -7,6 +7,7 @@ import {
 } from "@/modulos/organizacoes/pessoas";
 import { exigir, pode } from "@/modulos/organizacoes/pode";
 import { CabecalhoEsperando } from "@/ui/cabecalho-da-pagina";
+import { EsqueletoDaLista } from "@/ui/esqueleto";
 import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import { protegido } from "../protegido";
 import { ListaDePessoas } from "./lista-de-pessoas";
@@ -56,23 +57,19 @@ const ConteudoProtegido = protegido(Conteudo);
 
 function Esperando() {
   return (
-    <div className="animate-pulse" aria-busy="true" aria-live="polite">
+    <div aria-busy="true" aria-live="polite">
       <span className="sr-only">Carregando</span>
       <CabecalhoEsperando comBotao />
-      {/* No celular há um segundo botão embaixo do primário. */}
-      <div className="mt-3 h-campo rounded-controle bg-linha md:hidden" />
-      <div className="mt-secao h-6 w-16 rounded bg-linha" />
-      <div className="mt-2 h-campo max-w-sm rounded-controle bg-linha" />
-      {/* No celular a busca por nome, comum em brigada, fica numa linha a mais. */}
-      <div className="mt-4 h-6 w-32 rounded bg-linha md:hidden" />
-      <div className="mt-2 h-campo rounded-controle bg-linha md:hidden" />
-      <div className="mt-4 grid grid-cols-1 rounded-cartao border border-linha">
-        {[1, 2, 3, 4, 5].map((n) => (
-          <div
-            key={n}
-            className="h-17 border-b border-linha bg-fundo-recuo last:border-b-0"
-          />
+      <div className="mt-3 flex max-w-formulario gap-3">
+        {[1, 2].map((n) => (
+          <div key={n} className="flex-1">
+            <div className="h-6 w-20 rounded bg-linha" />
+            <div className="mt-2 h-campo rounded-controle bg-linha" />
+          </div>
         ))}
+      </div>
+      <div className="mt-3">
+        <EsqueletoDaLista />
       </div>
     </div>
   );

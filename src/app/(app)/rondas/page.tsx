@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { DO_TIPO, type Tipo } from "@/modulos/equipamentos/regras";
+import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
 import { listarRondas } from "@/modulos/rondas/consulta";
@@ -16,6 +17,7 @@ import { BotaoLerQr } from "../../_ler-qr/botao-ler-qr";
 import Carregando from "../loading";
 import { SemAcesso } from "../sem-acesso";
 import { FiltrosNoEndereco } from "./filtros";
+import { ondePlanejo } from "./planejar/lugares";
 import { diaEMes, EtiquetaDaRonda, mesPorExtenso, nomeDoMes } from "./textos";
 
 export const metadata: Metadata = { title: "Rondas" };
@@ -31,7 +33,7 @@ async function Conteudo({ busca }: { busca: Busca }) {
   const pedido = await busca;
   const { mes, rondas } = await listarRondas(ator, { mes: um(pedido.mes) });
   const atual = mesDe(hojeDasRondas());
-  const planeja = pode(ator, "rondas.planejar");
+  const planeja = ondePlanejo(ator, await estruturaDaEmpresa(ator)).length > 0;
 
   // Recém-planejada "por pavimento": segue para distribuir a primeira.
   const tipos = um(pedido.tipos)?.split(",") ?? [];

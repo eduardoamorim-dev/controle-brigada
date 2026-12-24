@@ -18,6 +18,7 @@ import { classesDoBotao } from "@/ui/classes-botao";
 import { EstadoVazio } from "@/ui/estado-vazio";
 import Carregando from "../../loading";
 import { SemAcesso } from "../../sem-acesso";
+import { ondePlanejo } from "../planejar/lugares";
 import { mesPorExtenso, nomeDoMes, repeticaoNaTela } from "../textos";
 import { ListaDaProgramacao } from "./lista";
 
@@ -36,7 +37,7 @@ async function Conteudo() {
     unidades.flatMap((u) => u.edificacoes.map((e) => [e.id, e.nome])),
   );
   const atual = mesDe(hojeDasRondas());
-  const planeja = pode(ator, "rondas.planejar");
+  const planeja = ondePlanejo(ator, unidades).length > 0;
 
   const linhas = lista.map((p) => {
     const nome = DO_TIPO[p.tipo as Tipo];

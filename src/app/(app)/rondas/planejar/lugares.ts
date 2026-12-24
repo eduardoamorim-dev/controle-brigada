@@ -12,13 +12,24 @@ export type UnidadeParaPlanejar = {
   edificacoes: { id: string; nome: string; total: Contagem }[];
 };
 
+/**
+ * Planejar vale na unidade toda ou na empresa: quem planeja só num prédio não
+ * tem unidade aqui. A página e o botão que leva a ela perguntam a mesma coisa.
+ */
+export function ondePlanejo<U extends { id: string }>(
+  ator: Ator,
+  unidades: U[],
+): U[] {
+  return unidades.filter((u) =>
+    pode(ator, "rondas.planejar", { unidadeId: u.id }),
+  );
+}
+
 /** As unidades em que a pessoa planeja, com o que há em cada prédio. */
 export async function lugaresParaPlanejar(
   ator: Ator,
 ): Promise<UnidadeParaPlanejar[]> {
-  const unidades = (await estruturaDaEmpresa(ator)).filter((u) =>
-    pode(ator, "rondas.planejar", { unidadeId: u.id }),
-  );
+  const unidades = ondePlanejo(ator, await estruturaDaEmpresa(ator));
   const contar = async (filtro: {
     unidadeId?: string;
     edificacaoId?: string;

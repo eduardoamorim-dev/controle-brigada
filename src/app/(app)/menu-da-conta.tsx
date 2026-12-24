@@ -14,7 +14,9 @@ import { alternarTema } from "@/ui/alternar-tema";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { botaoAVista } from "@/ui/gaveta";
 import { ItemDoMenu, Menu } from "@/ui/menu";
+import { useMenuDoApp } from "@/ui/menu-do-app";
 import { semCair } from "../(acesso)/sem-rede";
 import { apagarTodosOsRascunhos } from "./rondas/rascunho";
 
@@ -38,7 +40,11 @@ function Avatar({ nome }: { nome: string }) {
   );
 }
 
-type Saida = { saindo: boolean; encerrar: () => void };
+type Saida = {
+  saindo: boolean;
+  /** `fecharGaveta` vem de quem está nela: o aviso não abre por cima. */
+  encerrar: (fecharGaveta?: () => void) => void;
+};
 
 const ContextoDaSaida = createContext<Saida>({
   saindo: false,
@@ -52,17 +58,26 @@ const ContextoDaSaida = createContext<Saida>({
 export function ProvedorDaSaida({ children }: { children: ReactNode }) {
   const [saindo, iniciar] = useTransition();
   const [falha, setFalha] = useState<string>();
+  /** Para onde o foco vai ao fechar o aviso, quando a gaveta já não existe. */
+  const [volta, setVolta] = useState<HTMLElement | null>(null);
   // Recarrega a página inteira: navegando por dentro, o Next guardaria
   // escondidas as telas da empresa, com nomes e contatos, depois do logout.
-  const encerrar = () =>
+  const encerrar = (fecharGaveta?: () => void) =>
     iniciar(async () => {
       // Sem resposta, a sessão pode continuar aberta: a pessoa precisa saber.
       const { erro } = await semCair<{ erro?: string }>(async () => {
         await sairSemRedirecionar();
         return {};
       });
-      if (erro) setFalha(erro);
-      else {
+      if (erro) {
+        // Só há ☰ à vista abaixo de 1024, onde o Sair está na gaveta.
+        const botao = fecharGaveta && botaoAVista();
+        if (botao) {
+          setVolta(botao);
+          fecharGaveta();
+        }
+        setFalha(erro);
+      } else {
         apagarTodosOsRascunhos();
         window.location.assign("/entrar");
       }
@@ -75,12 +90,17 @@ export function ProvedorDaSaida({ children }: { children: ReactNode }) {
         alerta
         aberto={falha !== undefined}
         aoFechar={() => setFalha(undefined)}
+        devolverFocoA={volta}
         titulo="Você ainda não saiu"
         texto="A sua conta pode continuar aberta neste aparelho. Tente sair de novo antes de deixá-lo."
       >
         <AvisoDeErro mensagem={falha} />
         <BotoesDoDialogo>
-          <Botao tamanho="grande" carregando={saindo} onClick={encerrar}>
+          <Botao
+            tamanho="grande"
+            carregando={saindo}
+            onClick={() => encerrar()}
+          >
             Tentar sair de novo
           </Botao>
           <Botao
@@ -102,6 +122,7 @@ export function ProvedorDaSaida({ children }: { children: ReactNode }) {
  */
 export function MenuDaConta({ nome, cargos, empresa }: Conta) {
   const { saindo, encerrar } = useContext(ContextoDaSaida);
+  const menu = useMenuDoApp();
 
   return (
     <Menu
@@ -137,7 +158,7 @@ export function MenuDaConta({ nome, cargos, empresa }: Conta) {
         Alternar tema
       </ItemDoMenu>
       {/* Sem <form>: o menu fecha ao escolher e levaria o envio junto. */}
-      <ItemDoMenu disabled={saindo} onSelect={encerrar}>
+      <ItemDoMenu disabled={saindo} onSelect={() => encerrar(menu?.fechar)}>
         <LogOut className="size-5 shrink-0" aria-hidden="true" />
         Sair
       </ItemDoMenu>

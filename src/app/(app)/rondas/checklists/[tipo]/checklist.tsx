@@ -481,8 +481,7 @@ export function Checklist({
                   >
                     Versão {v.versao}
                     <span className="text-texto-suave">
-                      {/* Sem data é a de fábrica. */}
-                      {(v.em ? [dia(v.em), v.por] : ["Modelo"])
+                      {[v.em && dia(v.em), v.padrao ? "Modelo" : v.por]
                         .filter(Boolean)
                         .join(" · ")}
                     </span>

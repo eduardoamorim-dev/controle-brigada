@@ -318,6 +318,17 @@
   }
 }
 
+/* O esqueleto só aparece se a espera passar de 200 ms. */
+@keyframes surgir {
+  from {
+    opacity: 0;
+  }
+}
+
+@utility animate-surgir-depois {
+  animation: surgir 1ms linear 200ms backwards;
+}
+
 @utility animate-acender {
   animation: acender 1s ease-out;
   @media (prefers-reduced-motion: reduce) {

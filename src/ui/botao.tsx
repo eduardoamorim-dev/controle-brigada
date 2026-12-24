@@ -11,12 +11,15 @@ type Props = Omit<ComponentProps<typeof motion.button>, "children"> & {
   variante?: EstiloDoBotao["variante"];
   tamanho?: EstiloDoBotao["tamanho"];
   carregando?: boolean;
+  /** O giro toma o lugar do texto, sem mudar a largura. Peça `aria-label`. */
+  noLugar?: boolean;
 };
 
 export function Botao({
   variante = "primario",
   tamanho = "medio",
   carregando = false,
+  noLugar = false,
   className,
   children,
   disabled,
@@ -33,10 +36,20 @@ export function Botao({
       className={classesDoBotao({ variante, tamanho, className })}
       {...resto}
     >
-      {carregando && (
+      {carregando && !noLugar && (
         <LoaderCircle className="size-5 animate-spin" aria-hidden="true" />
       )}
-      {children}
+      {carregando && noLugar ? (
+        <>
+          <span className="invisible">{children}</span>
+          <LoaderCircle
+            className="absolute size-5 animate-spin"
+            aria-hidden="true"
+          />
+        </>
+      ) : (
+        children
+      )}
     </motion.button>
   );
 }

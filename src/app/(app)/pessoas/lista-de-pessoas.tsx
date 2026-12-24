@@ -3,6 +3,7 @@
 import {
   Ban,
   CircleAlert,
+  CircleCheck,
   Clock,
   Ellipsis,
   KeyRound,
@@ -17,7 +18,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   cancelarConvite,
   gerarNovaSenha,
@@ -32,22 +33,36 @@ import { BotaoIcone } from "@/ui/botao-icone";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { Campo } from "@/ui/campo";
 import { classesDoBotao } from "@/ui/classes-botao";
+import { cn } from "@/ui/cn";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { EstadoVazio } from "@/ui/estado-vazio";
-import { Etiqueta } from "@/ui/etiqueta";
 import { useItemNovo } from "@/ui/item-novo";
-import { ItemDoMenu, Menu } from "@/ui/menu";
+import {
+  Celula,
+  type Coluna,
+  type Forma,
+  type Grupo,
+  ItemDaLista,
+  LinhaDaTabela,
+  Lista,
+  NomeDaLinha,
+  useOrdem,
+} from "@/ui/lista";
+import { ItemDoMenu, Menu, SeparadorDoMenu } from "@/ui/menu";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
+import { TextoCortado } from "@/ui/texto-cortado";
 import { useEnvio, useRecusa } from "../use-envio";
 import { MudarCargoDoConvite, MudarCargos } from "./mudar-cargo";
 import { SenhaProvisoria } from "./senha-provisoria";
 import type { CargoDaTela, Poderes } from "./tipos";
 
 type Aberto = {
-  o: "cargo" | "senha" | "cancelar" | "suspender" | "reativar";
+  o: "pessoa" | "cargo" | "senha" | "cancelar" | "suspender" | "reativar";
   pessoa: Pessoa;
   foco: HTMLElement | null;
+  /** O lugar da linha na tela, para quando a pessoa sair da lista. */
+  lugar?: number;
 };
 
 const semCargo = (p: Pessoa) => p.cargos.length === 0;
@@ -89,71 +104,110 @@ function Adicionar({ poderes }: { poderes: Poderes }) {
   );
 }
 
-function Situacao({ pessoa }: { pessoa: Pessoa }) {
-  switch (pessoa.situacao) {
-    case "ativo":
-      return <span className="text-texto-suave">Ativo</span>;
-    case "primeiro-acesso":
-      return (
-        <Etiqueta tom="atencao" icone={Clock}>
-          Falta o primeiro acesso
-        </Etiqueta>
-      );
-    case "convite-enviado":
-      return (
-        <Etiqueta tom="neutra" icone={Mail}>
-          Convite enviado
-        </Etiqueta>
-      );
-    case "convite-vencido":
-      return (
-        <Etiqueta tom="atencao" icone={Clock}>
-          Convite vencido
-        </Etiqueta>
-      );
-    case "convite-nao-enviado":
-      return (
-        <Etiqueta tom="atencao" icone={CircleAlert}>
-          O convite não saiu
-        </Etiqueta>
-      );
-    case "senha-vencida":
-      return (
-        <Etiqueta tom="atencao" icone={Clock}>
-          A senha provisória venceu
-        </Etiqueta>
-      );
-    case "suspenso":
-      return (
-        <Etiqueta tom="neutra" icone={CircleAlert}>
-          Suspenso
-        </Etiqueta>
-      );
-  }
-}
+const contatoDe = (p: Pessoa) => p.email ?? (p.cpf && `CPF ${p.cpf}`);
 
-function Linha({
+/** `Brigadista, Auditor`; o mesmo cargo em dois lugares aparece uma vez. */
+const cargosDe = (p: Pessoa) =>
+  [
+    ...new Set(
+      p.cargos.map((c) =>
+        c.edificacaoId
+          ? `${c.nome} (em um prédio)`
+          : c.unidadeId
+            ? `${c.nome} (em uma unidade)`
+            : c.nome,
+      ),
+    ),
+  ].join(", ");
+
+const SITUACOES = {
+  "sem-cargo": ["Sem cargo", CircleAlert, "text-atencao"],
+  ativo: ["Ativa", null, "text-texto-suave"],
+  "primeiro-acesso": ["Falta o primeiro acesso", Clock, "text-texto-suave"],
+  "convite-enviado": ["Convite enviado", Mail, "text-texto-suave"],
+  "convite-vencido": ["Convite vencido", Clock, "text-atencao"],
+  "convite-nao-enviado": ["O convite não saiu", CircleAlert, "text-atencao"],
+  "senha-vencida": ["A senha provisória venceu", Clock, "text-atencao"],
+  suspenso: ["Suspensa", Ban, "text-texto-suave"],
+} as const;
+
+// "Sem cargo" vence "Ativa" e "Convite enviado"; perde para as outras.
+const situacaoDe = (p: Pessoa) =>
+  semCargo(p) && (p.situacao === "ativo" || p.situacao === "convite-enviado")
+    ? "sem-cargo"
+    : p.situacao;
+
+/** `inteira`: no item há altura para quebrar, e a situação não se corta. */
+function Situacao({
   pessoa,
-  poderes,
-  comAcoes,
-  abrir,
-  aoFalhar,
+  inteira = false,
 }: {
   pessoa: Pessoa;
-  poderes: Poderes;
-  comAcoes: boolean;
-  abrir: (aberto: Aberto) => void;
-  aoFalhar: (erro?: string) => void;
+  inteira?: boolean;
 }) {
-  const recado = useRecado();
-  const mais = useRef<HTMLButtonElement>(null);
-  const reenvio = useEnvio(reenviarConvite, () => {
-    aoFalhar(undefined);
-    recado(`Convite reenviado para ${pessoa.nome}.`);
-  });
-  const novo = useItemNovo(pessoa.id);
+  const [texto, Icone, tom] = SITUACOES[situacaoDe(pessoa)];
+  return (
+    <span className={cn("flex min-w-0 items-center gap-2", tom)}>
+      {Icone && <Icone className="size-4.5 shrink-0" aria-hidden="true" />}
+      {inteira ? <span>{texto}</span> : <TextoCortado>{texto}</TextoCortado>}
+    </span>
+  );
+}
+
+const grupoDe = (p: Pessoa) =>
+  p.situacao === "suspenso"
+    ? "suspensas"
+    : precisa(p)
+      ? "atencao"
+      : p.situacao === "ativo"
+        ? "ativas"
+        : "esperam";
+
+const GRUPOS = [
+  {
+    id: "atencao",
+    nome: "Precisam de atenção",
+    icone: CircleAlert,
+    tom: "text-atencao",
+  },
+  {
+    id: "esperam",
+    nome: "Ainda não entraram",
+    icone: Clock,
+    tom: "text-texto-suave",
+  },
+  { id: "ativas", nome: "Ativas", icone: CircleCheck, tom: "text-ok" },
+  { id: "suspensas", nome: "Suspensas", icone: Ban, tom: "text-texto-suave" },
+];
+
+/**
+ * Depois de uma ação a pessoa muda de grupo e a linha é refeita, com outro
+ * "⋯": o foco cai no corpo. Enquanto ficar solto, vai para `alvo`, até a
+ * pessoa mexer em algo. A lista pode chegar antes ou depois da resposta.
+ */
+function segurarFoco(alvo: () => HTMLElement | null | undefined) {
+  const devolver = () => {
+    const com = document.activeElement;
+    if (com && com !== document.body && com.getClientRects().length) return;
+    alvo()?.focus();
+  };
+  const olho = new MutationObserver(devolver);
+  const parar = () => {
+    olho.disconnect();
+    clearTimeout(prazo);
+    removeEventListener("pointerdown", parar, true);
+    removeEventListener("keydown", parar, true);
+  };
+  const prazo = setTimeout(parar, 8000);
+  addEventListener("pointerdown", parar, true);
+  addEventListener("keydown", parar, true);
+  olho.observe(document.body, { childList: true, subtree: true });
+  devolver();
+}
+
+/** O que se pode fazer com a pessoa, e o que dela está pendente. */
+function acoesDe(pessoa: Pessoa, poderes: Poderes) {
   const ehConvite = pessoa.tipo === "convite";
-  const mudaCargo = poderes.atribuir;
   const reenvia = ehConvite && poderes.convidar;
   const geraSenha =
     !ehConvite &&
@@ -161,25 +215,50 @@ function Linha({
     pessoa.acesso === "cpf" &&
     !pessoa.euMesmo &&
     pessoa.situacao !== "suspenso";
-
-  // O botão da linha é o que a situação pede; o resto vai para o "⋯".
-  const botao =
+  const pendencia =
     reenvia &&
     (pessoa.situacao === "convite-vencido" ||
       pessoa.situacao === "convite-nao-enviado")
-      ? "reenviar"
+      ? ("reenviar" as const)
       : geraSenha && pessoa.situacao === "senha-vencida"
-        ? "senha"
-        : mudaCargo
-          ? "cargo"
-          : null;
-  // Quem reenvia também cancela, por isso `reenvia` basta.
-  const temMais =
-    (mudaCargo && botao !== "cargo") ||
-    (geraSenha && botao !== "senha") ||
+        ? ("senha" as const)
+        : null;
+  const alguma =
+    poderes.atribuir ||
+    reenvia ||
+    geraSenha ||
     pessoa.podeSuspender ||
-    pessoa.podeReativar ||
-    reenvia;
+    pessoa.podeReativar;
+  return { reenvia, geraSenha, pendencia, alguma };
+}
+
+function Linha({
+  pessoa,
+  poderes,
+  forma,
+  abrir,
+  aoFalhar,
+  voltar,
+}: {
+  pessoa: Pessoa;
+  poderes: Poderes;
+  forma: Forma;
+  abrir: (aberto: Aberto) => void;
+  aoFalhar: (erro?: string) => void;
+  /** Leva o foco de volta à pessoa. */
+  voltar: () => void;
+}) {
+  const recado = useRecado();
+  const mais = useRef<HTMLButtonElement>(null);
+  const reenvio = useEnvio(reenviarConvite, () => {
+    aoFalhar(undefined);
+    recado(`Convite reenviado para ${pessoa.nome}.`);
+    voltar();
+  });
+  const novo = useItemNovo(pessoa.id);
+  const { reenvia, geraSenha, pendencia, alguma } = acoesDe(pessoa, poderes);
+  // Sem coluna para o botão, a pendência vira o primeiro item do "⋯".
+  const botao = !forma.item && forma.tem("pendencia") ? pendencia : null;
 
   const reenviar = (origem: HTMLElement | null) => {
     antesDeReenviar(origem, mais.current);
@@ -189,160 +268,226 @@ function Linha({
   };
   // A recusa aparece acima da lista: o recado só confirma.
   const antesDeReenviar = useRecusa(reenvio, aoFalhar);
-  const abrirCargo = () => abrir({ o: "cargo", pessoa, foco: mais.current });
 
-  return (
-    <tr
-      className={`border-b border-linha last:border-b-0 @max-4xl:flex @max-4xl:flex-col @max-4xl:gap-2 @max-4xl:p-cartao ${novo ? "animate-acender" : ""}`}
+  const itemCargo = poderes.atribuir && (
+    <ItemDoMenu
+      key="cargo"
+      onSelect={() => abrir({ o: "cargo", pessoa, foco: mais.current })}
     >
-      <td className="min-w-0 wrap-anywhere @4xl:px-4 @4xl:py-3">
-        <span className="block font-semibold">{pessoa.nome}</span>
-        {(pessoa.email || pessoa.cpf) && (
-          <span className="block text-texto-suave tabular-nums">
-            {/* O e-mail quebra antes do @, e só em último caso no meio. */}
-            {pessoa.email ? (
-              <>
-                {/* Também depois de cada ponto, para o nome comprido. */}
-                {pessoa.email
-                  .split("@")[0]
-                  .split(/(?<=\.)/)
-                  .map((parte, i) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: pedaços fixos de um texto
-                    <Fragment key={i}>
-                      {parte}
-                      <wbr />
-                    </Fragment>
-                  ))}
-                @{pessoa.email.split("@")[1]}
-              </>
-            ) : (
-              `CPF ${pessoa.cpf}`
-            )}
-          </span>
-        )}
-      </td>
-      <td className="min-w-0 wrap-anywhere @4xl:px-4 @4xl:py-3">
-        {semCargo(pessoa) ? (
-          <Etiqueta tom="atencao" icone={CircleAlert}>
-            Sem cargo
-          </Etiqueta>
-        ) : (
-          pessoa.cargos
-            .map((c) => (c.unidadeId ? `${c.nome} (em uma unidade)` : c.nome))
-            .join(", ")
-        )}
-      </td>
-      <td
-        className={`min-w-0 @4xl:px-4 @4xl:py-3 ${pessoa.situacao === "ativo" ? "@max-4xl:hidden" : ""}`}
+      <ShieldCheck className="size-5 shrink-0" aria-hidden="true" />
+      {semCargo(pessoa) ? "Dar cargo" : "Mudar cargo"}
+    </ItemDoMenu>
+  );
+  const itemReenviar = reenvia && botao !== "reenviar" && (
+    <ItemDoMenu key="reenviar" onSelect={() => reenviar(mais.current)}>
+      <Mail className="size-5 shrink-0" aria-hidden="true" />
+      Reenviar convite
+    </ItemDoMenu>
+  );
+  const itemSenha = geraSenha && botao !== "senha" && (
+    <ItemDoMenu
+      key="senha"
+      onSelect={() => abrir({ o: "senha", pessoa, foco: mais.current })}
+    >
+      <KeyRound className="size-5 shrink-0" aria-hidden="true" />
+      Gerar nova senha provisória
+    </ItemDoMenu>
+  );
+  // A pendência que ficou sem botão vem primeiro.
+  const primeiro = botao
+    ? null
+    : pendencia === "reenviar"
+      ? itemReenviar
+      : pendencia === "senha"
+        ? itemSenha
+        : null;
+  const comuns = [primeiro, itemCargo, itemReenviar, itemSenha].filter(
+    (i, n, todos) => i && (n === 0 || i !== todos[0]),
+  );
+  const reativar = pessoa.podeReativar && (
+    <ItemDoMenu
+      onSelect={() => abrir({ o: "reativar", pessoa, foco: mais.current })}
+    >
+      <UserCheck className="size-5 shrink-0" aria-hidden="true" />
+      Reativar acesso
+    </ItemDoMenu>
+  );
+  const perigosos = pessoa.podeSuspender || reenvia;
+  const menu = (comuns.length > 0 || pessoa.podeReativar || perigosos) && (
+    <Menu
+      gatilho={
+        <BotaoIcone
+          ref={mais}
+          aria-label={`Mais ações de ${pessoa.nome}`}
+          // Na tabela a linha tem 44 px; no item há espaço para o dedo.
+          className={cn("relative scroll-mt-9", !forma.item && "size-10!")}
+        >
+          <Ellipsis className="size-4.5" aria-hidden="true" />
+        </BotaoIcone>
+      }
+    >
+      {comuns}
+      {reativar}
+      {perigosos && (comuns.length > 0 || pessoa.podeReativar) && (
+        <SeparadorDoMenu />
+      )}
+      {pessoa.podeSuspender && (
+        <ItemDoMenu
+          className="text-critico"
+          onSelect={() => abrir({ o: "suspender", pessoa, foco: mais.current })}
+        >
+          <Ban className="size-5 shrink-0" aria-hidden="true" />
+          Suspender acesso
+        </ItemDoMenu>
+      )}
+      {reenvia && (
+        <ItemDoMenu
+          className="text-critico"
+          onSelect={() => abrir({ o: "cancelar", pessoa, foco: mais.current })}
+        >
+          <Trash2 className="size-5 shrink-0" aria-hidden="true" />
+          Cancelar convite
+        </ItemDoMenu>
+      )}
+    </Menu>
+  );
+
+  const nome = (
+    <NomeDaLinha
+      onClick={(e) => abrir({ o: "pessoa", pessoa, foco: e.currentTarget })}
+    >
+      <TextoCortado>{pessoa.nome}</TextoCortado>
+    </NomeDaLinha>
+  );
+
+  if (forma.item) {
+    const segunda = semCargo(pessoa) ? contatoDe(pessoa) : cargosDe(pessoa);
+    return (
+      <ItemDaLista
+        data-linha={pessoa.id}
+        className={novo ? "animate-acender" : ""}
       >
-        <Situacao pessoa={pessoa} />
-      </td>
-      <td className={`@4xl:px-4 @4xl:py-3 ${comAcoes ? "" : "hidden"}`}>
-        <div className="flex items-center gap-2 empty:hidden @4xl:justify-end">
-          {botao === "reenviar" && (
-            <Botao
-              variante="secundario"
-              className="@max-4xl:flex-1"
-              carregando={reenvio.enviando}
-              onClick={(e) => reenviar(e.currentTarget)}
-            >
-              Reenviar convite
-            </Botao>
+        <div className="min-w-0 flex-1">
+          {nome}
+          {segunda && (
+            <TextoCortado className="text-texto-suave">{segunda}</TextoCortado>
           )}
-          {botao === "senha" && (
-            <Botao
-              variante="secundario"
-              className="@max-4xl:flex-1"
-              onClick={(e) =>
-                abrir({ o: "senha", pessoa, foco: e.currentTarget })
-              }
-            >
-              Gerar nova senha
-            </Botao>
-          )}
-          {botao === "cargo" && (
-            <Botao
-              variante="secundario"
-              className="@max-4xl:flex-1"
-              onClick={(e) =>
-                abrir({ o: "cargo", pessoa, foco: e.currentTarget })
-              }
-            >
-              {semCargo(pessoa) ? "Dar cargo" : "Mudar cargo"}
-            </Botao>
-          )}
-          {temMais && (
-            <Menu
-              gatilho={
-                <BotaoIcone
-                  ref={mais}
-                  forte
-                  aria-label={`Mais ações de ${pessoa.nome}`}
-                  className="ml-auto @4xl:ml-0"
-                >
-                  <Ellipsis className="size-5" aria-hidden="true" />
-                </BotaoIcone>
-              }
-            >
-              {mudaCargo && botao !== "cargo" && (
-                <ItemDoMenu onSelect={abrirCargo}>
-                  <ShieldCheck className="size-5 shrink-0" aria-hidden="true" />
-                  {semCargo(pessoa) ? "Dar cargo" : "Mudar cargo"}
-                </ItemDoMenu>
-              )}
-              {geraSenha && botao !== "senha" && (
-                <ItemDoMenu
-                  onSelect={() =>
-                    abrir({ o: "senha", pessoa, foco: mais.current })
-                  }
-                >
-                  <KeyRound className="size-5 shrink-0" aria-hidden="true" />
-                  Gerar nova senha provisória
-                </ItemDoMenu>
-              )}
-              {pessoa.podeReativar && (
-                <ItemDoMenu
-                  onSelect={() =>
-                    abrir({ o: "reativar", pessoa, foco: mais.current })
-                  }
-                >
-                  <UserCheck className="size-5 shrink-0" aria-hidden="true" />
-                  Reativar acesso
-                </ItemDoMenu>
-              )}
-              {pessoa.podeSuspender && (
-                <ItemDoMenu
-                  className="text-critico"
-                  onSelect={() =>
-                    abrir({ o: "suspender", pessoa, foco: mais.current })
-                  }
-                >
-                  <Ban className="size-5 shrink-0" aria-hidden="true" />
-                  Suspender acesso
-                </ItemDoMenu>
-              )}
-              {reenvia && botao !== "reenviar" && (
-                <ItemDoMenu onSelect={() => reenviar(mais.current)}>
-                  <Mail className="size-5 shrink-0" aria-hidden="true" />
-                  Reenviar convite
-                </ItemDoMenu>
-              )}
-              {reenvia && (
-                <ItemDoMenu
-                  className="text-critico"
-                  onSelect={() =>
-                    abrir({ o: "cancelar", pessoa, foco: mais.current })
-                  }
-                >
-                  <Trash2 className="size-5 shrink-0" aria-hidden="true" />
-                  Cancelar convite
-                </ItemDoMenu>
-              )}
-            </Menu>
+          {situacaoDe(pessoa) !== "ativo" && (
+            <Situacao pessoa={pessoa} inteira />
           )}
         </div>
-      </td>
-    </tr>
+        {menu}
+      </ItemDaLista>
+    );
+  }
+
+  const vazio = (quer: string) => (
+    <span className="text-texto-suave">
+      <span aria-hidden="true">–</span>
+      <span className="sr-only">{quer}</span>
+    </span>
+  );
+  return (
+    <LinhaDaTabela
+      data-linha={pessoa.id}
+      className={novo ? "animate-acender" : ""}
+    >
+      <Celula>{nome}</Celula>
+      {forma.tem("contato") && (
+        <Celula className="text-texto-suave tabular-nums">
+          {contatoDe(pessoa) ? (
+            <TextoCortado>{contatoDe(pessoa) as string}</TextoCortado>
+          ) : (
+            vazio("sem e-mail nem CPF")
+          )}
+        </Celula>
+      )}
+      <Celula>
+        {semCargo(pessoa) ? (
+          vazio("sem cargo")
+        ) : (
+          <TextoCortado>{cargosDe(pessoa)}</TextoCortado>
+        )}
+      </Celula>
+      <Celula>
+        <Situacao pessoa={pessoa} />
+      </Celula>
+      {forma.tem("pendencia") && (
+        <Celula>
+          {botao && (
+            <Botao
+              variante="secundario"
+              tamanho="pequeno"
+              className="relative min-h-9! w-full scroll-mt-9 px-2! whitespace-nowrap"
+              noLugar
+              carregando={botao === "reenviar" && reenvio.enviando}
+              aria-label={
+                botao === "reenviar"
+                  ? `Reenviar convite para ${pessoa.nome}`
+                  : `Gerar nova senha para ${pessoa.nome}`
+              }
+              onClick={(e) =>
+                botao === "reenviar"
+                  ? reenviar(e.currentTarget)
+                  : abrir({ o: "senha", pessoa, foco: e.currentTarget })
+              }
+            >
+              {botao === "reenviar" ? "Reenviar" : "Nova senha"}
+            </Botao>
+          )}
+        </Celula>
+      )}
+      {forma.tem("acoes") && <Celula>{alguma && menu}</Celula>}
+    </LinhaDaTabela>
+  );
+}
+
+/** Onde se lê inteiro o que a lista cortou. */
+function JanelaDaPessoa({
+  aberto,
+  podeMudar,
+  aoMudarCargo,
+  aoFechar,
+}: {
+  aberto: Aberto;
+  podeMudar: boolean;
+  aoMudarCargo: () => void;
+  aoFechar: () => void;
+}) {
+  const { pessoa, foco } = aberto;
+  const propriedades = [
+    pessoa.email && ["E-mail", pessoa.email],
+    pessoa.cpf && ["CPF", pessoa.cpf],
+    ["Cargo", cargosDe(pessoa) || "Sem cargo"],
+    ["Situação", SITUACOES[situacaoDe(pessoa)][0]],
+  ].filter(Boolean) as [string, string][];
+
+  return (
+    <Dialogo
+      aberto
+      aoFechar={aoFechar}
+      devolverFocoA={foco}
+      titulo={pessoa.nome}
+    >
+      <dl className="grid grid-cols-1 gap-3 text-corpo">
+        {propriedades.map(([nome, valor]) => (
+          <div key={nome}>
+            <dt className="text-legenda text-texto-suave">{nome}</dt>
+            <dd className="wrap-anywhere">{valor}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="flex flex-wrap justify-end gap-3">
+        <Botao variante="discreto" onClick={aoFechar}>
+          Fechar
+        </Botao>
+        {podeMudar && (
+          <Botao variante="secundario" onClick={aoMudarCargo}>
+            {semCargo(pessoa) ? "Dar cargo" : "Mudar cargo"}
+          </Botao>
+        )}
+      </div>
+    </Dialogo>
   );
 }
 
@@ -533,17 +678,46 @@ export function ListaDePessoas({
   const [busca, setBusca] = useState("");
   const [aberto, setAberto] = useState<Aberto>();
   const [falha, setFalha] = useState<string>();
-  const fechar = () => setAberto(undefined);
   /** O convite cancelado e o lugar que a linha dele ocupava. */
   const [cancelado, setCancelado] = useState<{ id: string; lugar: number }>();
   const tudo = useRef<HTMLDivElement>(null);
-  const linhas = useRef<HTMLTableSectionElement>(null);
+  const { ordem, ordenar } = useOrdem("nome");
+
+  const titulo = () => {
+    const h1 = tudo.current?.parentElement?.querySelector<HTMLElement>("h1");
+    h1?.setAttribute("tabindex", "-1");
+    return h1;
+  };
+  /** O "⋯" da pessoa; se ela saiu da lista, o de quem ficou no lugar. */
+  const voltarA = (id: string, lugar: number) =>
+    segurarFoco(() => {
+      const linhas = [
+        ...(tudo.current?.querySelectorAll<HTMLElement>("[data-linha]") ?? []),
+      ];
+      const linha =
+        linhas.find((l) => l.dataset.linha === id) ??
+        linhas[Math.min(lugar, linhas.length - 1)];
+      return (
+        linha?.querySelector<HTMLElement>("[aria-haspopup=menu]") ??
+        linha?.querySelector<HTMLElement>("button") ??
+        titulo()
+      );
+    });
+  const fechar = () => {
+    // Cancelar convite cuida do próprio foco, e a janela da pessoa não muda
+    // nada. Fechar sem mudar não solta o foco: isto não faz nada.
+    if (aberto && aberto.o !== "pessoa" && aberto.o !== "cancelar") {
+      voltarA(aberto.pessoa.id, aberto.lugar ?? 0);
+    }
+    setAberto(undefined);
+  };
 
   // A linha cancelada leva junto o botão que tinha o foco. Só depois de ela
   // sair o foco vai para a que subiu no lugar, ou para o título da página.
   useEffect(() => {
     if (!cancelado || pessoas.some((p) => p.id === cancelado.id)) return;
-    const restantes = linhas.current?.rows;
+    const restantes =
+      tudo.current?.querySelectorAll<HTMLElement>("[data-linha]");
     const linha = restantes?.[Math.min(cancelado.lugar, restantes.length - 1)];
     // O "⋯", que só abre o menu: no primeiro botão poderia estar "Reenviar
     // convite", e um Enter a mais mandaria o convite de outra pessoa.
@@ -558,6 +732,15 @@ export function ListaDePessoas({
 
   const soEu = pessoas.length === 1 && pessoas[0].euMesmo;
   const podeAdicionar = poderes.cadastrar || poderes.convidar;
+  const comparar = (a: Pessoa, b: Pessoa) => {
+    if (ordem.coluna === "cargo") {
+      // Quem não tem cargo fica no fim, nos dois sentidos.
+      const vazio = Number(semCargo(a)) - Number(semCargo(b));
+      const porCargo = cargosDe(a).localeCompare(cargosDe(b), "pt-BR");
+      return vazio || porCargo * ordem.sentido;
+    }
+    return a.nome.localeCompare(b.nome, "pt-BR") * ordem.sentido;
+  };
   const visiveis = pessoas
     .filter((p) =>
       filtro === "sem"
@@ -565,8 +748,14 @@ export function ListaDePessoas({
         : !filtro || p.cargos.some((c) => c.id === filtro),
     )
     .filter((p) => semAcento(p.nome).includes(semAcento(busca.trim())))
-    // A consulta já vem por nome; quem precisa de algo sobe.
-    .sort((a, b) => Number(precisa(b)) - Number(precisa(a)));
+    // A ordem vale dentro de cada grupo; o empate fica por nome, como veio.
+    .sort(comparar);
+  const grupos: Grupo<Pessoa>[] = GRUPOS.map((g) => ({
+    ...g,
+    itens: visiveis.filter((p) => grupoDe(p) === g.id),
+  }));
+  /** Na ordem em que aparecem, para o foco saber qual linha subiu. */
+  const naTela = grupos.flatMap((g) => g.itens);
 
   const filtrar = (cargoId: string) =>
     window.history.replaceState(
@@ -575,10 +764,49 @@ export function ListaDePessoas({
       cargoId ? `/pessoas?cargo=${cargoId}` : "/pessoas",
     );
 
-  // Para quem só vê, a coluna de ações nem existe.
-  const comAcoes =
-    Object.values(poderes).some(Boolean) ||
-    pessoas.some((p) => p.podeSuspender || p.podeReativar);
+  const todas = pessoas.map((p) => acoesDe(p, poderes));
+  const colunas: Coluna[] = [
+    {
+      id: "nome",
+      titulo: "Pessoa",
+      trilha: "minmax(9rem,1.3fr)",
+      ordena: true,
+    },
+    // Sem nenhum contato (o servidor não manda), a coluna não existe.
+    ...(pessoas.some(contatoDe)
+      ? [
+          {
+            id: "contato",
+            titulo: "E-mail ou CPF",
+            trilha: "minmax(10rem,1.4fr)",
+            desde: 60,
+          },
+        ]
+      : []),
+    { id: "cargo", titulo: "Cargo", trilha: "minmax(8rem,1fr)", ordena: true },
+    { id: "situacao", titulo: "Situação", trilha: "14.5rem" },
+    ...(todas.some((a) => a.pendencia)
+      ? [
+          {
+            id: "pendencia",
+            titulo: "Pendência",
+            trilha: "7rem",
+            desde: 48,
+            tituloEscondido: true,
+          },
+        ]
+      : []),
+    ...(todas.some((a) => a.alguma)
+      ? [
+          {
+            id: "acoes",
+            titulo: "Ações",
+            trilha: "2.5rem",
+            tituloEscondido: true,
+          },
+        ]
+      : []),
+  ];
   const masters = cargos.filter((c) => c.master).map((c) => c.id);
   const ehMasterAtivo = (p: Pessoa) =>
     p.situacao === "ativo" &&
@@ -621,78 +849,82 @@ export function ListaDePessoas({
         }
       />
 
-      <div ref={tudo} className="mt-secao grid grid-cols-1 gap-4">
+      <div ref={tudo} className="mt-3 grid grid-cols-1 gap-3">
         {!soEu && (
-          <div className="grid grid-cols-1 gap-4 max-w-formulario md:grid-cols-2">
+          // Uma linha também no celular: a lista começa mais acima.
+          <div className="flex max-w-formulario items-end gap-3">
             {pessoas.length >= 10 && (
-              <Campo
-                rotulo="Buscar por nome"
-                name="busca"
-                type="search"
-                autoComplete="off"
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-              />
+              <div className="min-w-0 flex-1">
+                <Campo
+                  rotulo="Buscar por nome"
+                  name="busca"
+                  type="search"
+                  autoComplete="off"
+                  value={busca}
+                  onChange={(e) => setBusca(e.target.value)}
+                />
+              </div>
             )}
-            <Selecao
-              rotulo="Cargo"
-              value={filtro}
-              onChange={(e) => filtrar(e.target.value)}
-            >
-              <option value="">Todos os cargos</option>
-              <option value="sem">Sem cargo</option>
-              {cargos.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nome}
-                </option>
-              ))}
-            </Selecao>
+            <div className="min-w-0 flex-1">
+              <Selecao
+                rotulo="Cargo"
+                value={filtro}
+                onChange={(e) => filtrar(e.target.value)}
+              >
+                <option value="">Todos os cargos</option>
+                <option value="sem">Sem cargo</option>
+                {cargos.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                  </option>
+                ))}
+              </Selecao>
+            </div>
           </div>
         )}
 
         <AvisoDeErro mensagem={falha} />
 
         {visiveis.length > 0 ? (
-          <div className="@container rounded-cartao border border-linha bg-painel shadow-cartao">
-            <table className="w-full table-fixed text-left text-corpo @max-4xl:block">
-              <thead className="@max-4xl:sr-only">
-                <tr className="border-b border-linha">
-                  <th className="px-4 py-3 font-medium">Pessoa</th>
-                  <th className="w-[22%] px-4 py-3 font-medium">Cargo</th>
-                  <th className="w-[24%] px-4 py-3 font-medium">Situação</th>
-                  {comAcoes && (
-                    <th className="w-64 px-4 py-3 text-right font-medium">
-                      Ações
-                    </th>
-                  )}
-                </tr>
-              </thead>
-              <tbody ref={linhas} className="@max-4xl:block">
-                {visiveis.map((p) => (
-                  <Linha
-                    key={p.id}
-                    pessoa={p}
-                    poderes={poderes}
-                    comAcoes={comAcoes}
-                    abrir={setAberto}
-                    aoFalhar={setFalha}
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Lista
+            nome="Pessoas"
+            colunas={colunas}
+            itemAbaixoDe={40}
+            grupos={grupos}
+            ordem={ordem}
+            aoOrdenar={ordenar}
+            linha={(p, forma) => (
+              <Linha
+                key={p.id}
+                pessoa={p}
+                poderes={poderes}
+                forma={forma}
+                abrir={(a) =>
+                  setAberto({ ...a, lugar: naTela.indexOf(a.pessoa) })
+                }
+                aoFalhar={setFalha}
+                voltar={() => voltarA(p.id, naTela.indexOf(p))}
+              />
+            )}
+          />
         ) : busca.trim() ? (
           <EstadoVazio
+            naLista
             icone={Search}
             titulo="Nenhuma pessoa encontrada"
             texto="Confira o nome ou limpe a busca."
           >
-            <Botao variante="discreto" onClick={() => setBusca("")}>
+            <Botao
+              variante="discreto"
+              className="-ml-4 max-w-none! whitespace-nowrap"
+              onClick={() => setBusca("")}
+            >
               Limpar busca
             </Botao>
           </EstadoVazio>
         ) : (
           <EstadoVazio
+            naLista
             icone={Users}
             titulo="Ninguém tem este cargo"
             texto="Escolha outro cargo ou veja todo mundo."
@@ -709,6 +941,7 @@ export function ListaDePessoas({
 
         {soEu && (
           <EstadoVazio
+            naLista
             icone={Users}
             titulo={
               podeAdicionar
@@ -726,6 +959,14 @@ export function ListaDePessoas({
         )}
       </div>
 
+      {aberto?.o === "pessoa" && (
+        <JanelaDaPessoa
+          aberto={aberto}
+          podeMudar={poderes.atribuir}
+          aoMudarCargo={() => setAberto({ ...aberto, o: "cargo" })}
+          aoFechar={fechar}
+        />
+      )}
       {aberto?.o === "cargo" &&
         (aberto.pessoa.tipo === "membro" ? (
           <MudarCargos
@@ -754,7 +995,7 @@ export function ListaDePessoas({
           aoCancelar={() =>
             setCancelado({
               id: aberto.pessoa.id,
-              lugar: visiveis.findIndex((p) => p.id === aberto.pessoa.id),
+              lugar: naTela.findIndex((p) => p.id === aberto.pessoa.id),
             })
           }
         />

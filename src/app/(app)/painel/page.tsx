@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { DO_TIPO, hojeEmBrasilia } from "@/modulos/equipamentos/regras";
+import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
 import { tipoDePainel } from "@/modulos/painel/comece";
@@ -18,6 +19,7 @@ import { EntradaSuave } from "@/ui/entrada-suave";
 import { EstadoVazio } from "@/ui/estado-vazio";
 import { BotaoLerQr } from "../../_ler-qr/botao-ler-qr";
 import { FiltrosNoEndereco } from "../rondas/filtros";
+import { ondePlanejo } from "../rondas/planejar/lugares";
 import {
   ComecePorAqui,
   Destaques,
@@ -61,6 +63,11 @@ async function Conteudo({ busca }: { busca: Busca }) {
     painel(ator, { unidadeId }),
   ]);
   const hoje = hojeEmBrasilia();
+  // A mesma condição da página /rondas/planejar, para o botão não levar a uma
+  // recusa.
+  const planeja =
+    pode(ator, "rondas.planejar") &&
+    ondePlanejo(ator, await estruturaDaEmpresa(ator)).length > 0;
   // O passo a passo tem o seu próprio botão vermelho: nunca os dois juntos.
   const comecando = !feitos.emUso && cuidaDosPassos(ator);
 
@@ -163,7 +170,7 @@ async function Conteudo({ busca }: { busca: Busca }) {
                     rondas={d.rondas}
                     mes={mesDe(hojeDasRondas())}
                     mesAnterior={d.mesAnterior}
-                    planeja={pode(ator, "rondas.planejar")}
+                    planeja={planeja}
                     unidadeId={unidadeId}
                   />
                 )}
