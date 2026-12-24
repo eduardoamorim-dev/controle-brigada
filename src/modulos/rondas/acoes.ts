@@ -239,3 +239,23 @@ export async function esperandoVoce(rondaId: string) {
   const { ator } = await exigirContexto();
   return consulta.esperandoVoce(ator, rondaId);
 }
+
+/**
+ * A busca não vai no endereço, e "Mostrar mais" pede a página seguinte. O id do
+ * responsável fica no servidor: a tela recebe o nome, para quem pode vê-lo, e
+ * `temResponsavel`.
+ */
+export async function listarMaisNaoConformidades(
+  filtros: Parameters<typeof consulta.listarNaoConformidades>[1],
+  pagina = 0,
+) {
+  const { ator } = await exigirContexto();
+  const lista = await consulta.listarNaoConformidades(ator, {
+    ...filtros,
+    pagina: Number(pagina),
+  });
+  return {
+    ...lista,
+    itens: lista.itens.map(({ responsavelId: _, ...item }) => item),
+  };
+}

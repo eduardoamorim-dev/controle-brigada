@@ -8,6 +8,7 @@ import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
 import { urlDoDono } from "@/db/teste/endereco";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { listarAlertas } from "@/modulos/alertas/consulta";
+import { listarEquipamentos } from "@/modulos/equipamentos/consulta";
 import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
 import { criarEdificacao } from "@/modulos/estrutura/edificacoes";
 import { local } from "@/modulos/estrutura/schema";
@@ -232,6 +233,14 @@ describe("alertas, painel e listas com a estatística velha", () => {
         const r = await listarAlertas(ator);
         return [r.numeros, r.total, r.itens];
       },
+      agrupadas: async () => {
+        const r = await listarNaoConformidades(ator, { porSituacao: true });
+        return [...r.itens, r.grupos, { total: r.total }];
+      },
+      equipamentos: async () => {
+        const r = await listarEquipamentos(ator, "extintor");
+        return [...r.itens, r.grupos, { total: r.totalSemFiltro }];
+      },
       esperando: async () => {
         const [aberta] = await ler(async (_, ids) => ids);
         const r = await esperandoVoce(ator, aberta);
@@ -245,9 +254,12 @@ describe("alertas, painel e listas com a estatística velha", () => {
         const antes = performance.now();
         const lida = await f();
         // As listas com ordem têm de sair na mesma; as sem ordem, só iguais.
-        saidas[nome] = /naoConformidades|esperando|painel|alertas/.test(nome)
-          ? lida.map((x) => JSON.stringify(x))
-          : ordenado(lida);
+        saidas[nome] =
+          /naoConformidades|agrupadas|equipamentos|esperando|painel|alertas/.test(
+            nome,
+          )
+            ? lida.map((x) => JSON.stringify(x))
+            : ordenado(lida);
         const ms = Math.round(performance.now() - antes);
         console.log(`[alertas] ${nome}: ${ms} ms`);
         if (limite)
@@ -291,7 +303,8 @@ describe("alertas, painel e listas com a estatística velha", () => {
         ler((tx, ids) => problemasSemDecisao(tx, ator, lugar, ids)),
       painel: () => painel(pessoa),
       alertas: () => listarAlertas(ator, lugar),
-      lista: () => listarNaoConformidades(pessoa),
+      lista: () => listarNaoConformidades(pessoa, { porSituacao: true }),
+      equipamentos: () => listarEquipamentos(pessoa, "extintor", lugar),
     };
     for (const [nome, f] of Object.entries(leituras)) {
       // A melhor de três: a máquina carregada atrasa uma, e não as três.

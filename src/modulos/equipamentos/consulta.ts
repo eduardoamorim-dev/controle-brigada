@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
-import { comContexto, type Transacao } from "@/db/cliente";
+import { comContexto, semLacoAninhado, type Transacao } from "@/db/cliente";
 import { local } from "@/modulos/estrutura/schema";
 import { user } from "@/modulos/identidade/schema";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
@@ -22,6 +22,7 @@ import {
   type Data,
   DIAS_DE_AVISO,
   diasEntre,
+  type GrupoDePrazo,
   hojeEmBrasilia,
   POR_PAGINA,
   type Prazo,
@@ -66,6 +67,7 @@ export type Item = {
   prazos: PrazoNaTela[];
   /** O mais grave. Null: não tem prazo, ou está retirado. */
   pior: SituacaoDePrazo | null;
+  grupo: GrupoDePrazo;
   podeEditar: boolean;
   podeRetirar: boolean;
 };
@@ -120,6 +122,12 @@ const COM_PRAZO: Record<
     sql`(${p.temPrazo} and not ${p.vencido} and not ${p.breve} and not ${p.semData})`,
 };
 
+/** O mesmo corte de `Item.grupo`, feito no banco para poder contar. */
+const grupoNoBanco = (p: Resumo) =>
+  sql<GrupoDePrazo>`case when ${p.vencido} then 'vencido' when ${p.breve} then 'breve'
+    when ${p.semData} then 'sem_data' when ${p.temPrazo} then 'em_dia'
+    else 'sem_prazo' end`;
+
 /** As linhas do banco viram o que a tela mostra. */
 async function montarItens(
   tx: Transacao,
@@ -169,6 +177,7 @@ async function montarItens(
         situacao: conta ? situacaoDoPrazo(p.venceEm, hoje) : null,
         dias: conta && p.venceEm ? diasEntre(hoje, p.venceEm) : null,
       }));
+    const maisGrave = pior(dele.flatMap((p) => p.situacao ?? []));
     return {
       id: q.id,
       tipo: q.tipo,
@@ -182,7 +191,8 @@ async function montarItens(
       localId: q.localId,
       caminho: nomes.get(q.localId) ?? [],
       prazos: dele,
-      pior: pior(dele.flatMap((p) => p.situacao ?? [])),
+      pior: maisGrave,
+      grupo: maisGrave ?? "sem_prazo",
       podeEditar: posso.get(q.edificacaoId)?.editar ?? false,
       podeRetirar: posso.get(q.edificacaoId)?.retirar ?? false,
     };
@@ -224,6 +234,10 @@ function lugar({ unidadeId, edificacaoId, localId }: Filtros) {
 /**
  * Uma página da lista de um tipo, o mais urgente primeiro. `contagens` ignora o
  * filtro de prazo: cada número é a quantidade de linhas que o atalho abre.
+ *
+ * `grupos` é diferente: conta cada equipamento uma vez só, com todos os filtros,
+ * e soma `total`. `totalSemFiltro` é quantos há do tipo no alcance da pessoa,
+ * para o "21 de 24"; com o filtro de retirados, são os retirados.
  */
 export async function listarEquipamentos(
   ator: Ator,
@@ -235,6 +249,8 @@ export async function listarEquipamentos(
   total: number;
   temMais: boolean;
   contagens: { vencido: number; breve: number; sem_data: number };
+  grupos: Record<GrupoDePrazo, number>;
+  totalSemFiltro: number;
 }> {
   // A lista também é lida por ação: o filtro pode vir torto do navegador.
   const situacao = SITUACOES.find((s) => s === filtros.situacao);
@@ -248,9 +264,9 @@ export async function listarEquipamentos(
           .slice(0, 100)
       : "";
   const padrao = busca ? `%${busca.replace(/[\\%_]/g, "\\$&")}%` : null;
+  const doTipo = and(eq(equipamento.tipo, tipo), noAlcance(ator, VER));
   const onde = and(
-    eq(equipamento.tipo, tipo),
-    noAlcance(ator, VER),
+    doTipo,
     lugar(filtros),
     situacao
       ? eq(equipamento.situacao, situacao)
@@ -270,6 +286,8 @@ export async function listarEquipamentos(
     const comPrazo = doPrazo ? COM_PRAZO[doPrazo](p) : undefined;
     const quantos = (s: SituacaoDePrazo) =>
       sql<number>`count(*) filter (where ${COM_PRAZO[s](p)})::int`;
+    const noGrupo = (g: GrupoDePrazo) =>
+      sql<number>`count(*) filter (where ${grupoNoBanco(p)} = ${g} and ${comPrazo ?? sql`true`})::int`;
     const [numeros] = await tx
       .select({
         total: comPrazo
@@ -278,11 +296,30 @@ export async function listarEquipamentos(
         vencido: quantos("vencido"),
         breve: quantos("breve"),
         sem_data: quantos("sem_data"),
+        grupoVencido: noGrupo("vencido"),
+        grupoBreve: noGrupo("breve"),
+        grupoSemData: noGrupo("sem_data"),
+        grupoEmDia: noGrupo("em_dia"),
+        grupoSemPrazo: noGrupo("sem_prazo"),
       })
       .from(equipamento)
       .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
       .leftJoinLateral(p, sql`true`)
       .where(onde);
+    const [semFiltro] = await semLacoAninhado(tx, () =>
+      tx
+        .select({ total: count() })
+        .from(equipamento)
+        .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
+        .where(
+          and(
+            doTipo,
+            situacao === "retirado"
+              ? eq(equipamento.situacao, "retirado")
+              : ne(equipamento.situacao, "retirado"),
+          ),
+        ),
+    );
 
     const linhas = await tx
       .select({ q: equipamento, e: edificacao, u: unidade })
@@ -299,12 +336,20 @@ export async function listarEquipamentos(
       .limit(POR_PAGINA)
       .offset(desde);
 
-    const { total, ...contagens } = numeros;
+    const { total, vencido, breve, sem_data } = numeros;
     return {
       itens: await montarItens(tx, ator, linhas, hoje),
       total,
       temMais: desde + linhas.length < total,
-      contagens,
+      contagens: { vencido, breve, sem_data },
+      grupos: {
+        vencido: numeros.grupoVencido,
+        breve: numeros.grupoBreve,
+        sem_data: numeros.grupoSemData,
+        em_dia: numeros.grupoEmDia,
+        sem_prazo: numeros.grupoSemPrazo,
+      },
+      totalSemFiltro: semFiltro.total,
     };
   });
 }

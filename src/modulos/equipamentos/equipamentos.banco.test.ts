@@ -584,6 +584,83 @@ describe("lista", () => {
   });
 });
 
+describe("grupos da lista", () => {
+  it("cada um em um grupo só, e o total sem filtro é o do alcance", async () => {
+    const e = await empresa();
+    const anexo = await novoPredio(e.ator, e.matriz, "Anexo");
+    const com = (
+      localId: string,
+      codigo: string,
+      recarga: string | null,
+      teste: string | null,
+    ) =>
+      adicionar(e.ator, localId, {
+        codigo,
+        prazos: {
+          recarga: { venceEm: recarga },
+          teste_hidrostatico: { venceEm: teste },
+        },
+      });
+    // Vencido e sem data ao mesmo tempo: conta nos dois atalhos, em um grupo.
+    await com(e.terreo, "EXT-1", "2026-01-05", null);
+    await com(e.terreo, "EXT-2", "2027-01-05", "2029-01-01");
+    await com(e.terreo, "EXT-3", "2028-01-01", "2029-01-01");
+    await com(anexo.terreo, "EXT-4", null, null);
+
+    const todos = await lista(e.ator);
+    expect(todos.contagens).toEqual({ vencido: 1, breve: 1, sem_data: 2 });
+    expect(todos.grupos).toEqual({
+      vencido: 1,
+      breve: 1,
+      sem_data: 1,
+      em_dia: 1,
+      sem_prazo: 0,
+    });
+    expect(todos.itens.map((i) => i.grupo)).toEqual([
+      "vencido",
+      "breve",
+      "sem_data",
+      "em_dia",
+    ]);
+    expect([todos.total, todos.totalSemFiltro]).toEqual([4, 4]);
+
+    const comPrazo = await lista(e.ator, { prazo: "sem_data" });
+    expect(comPrazo.grupos).toMatchObject({ vencido: 1, sem_data: 1 });
+    expect([comPrazo.total, comPrazo.totalSemFiltro]).toEqual([2, 4]);
+    const daBusca = await lista(e.ator, {
+      busca: "ext-3",
+      edificacaoId: e.predio,
+    });
+    expect([daBusca.total, daBusca.totalSemFiltro]).toEqual([1, 4]);
+
+    const zelador = await pessoaNoPredio(
+      e.ator,
+      ["equipamentos.ver"],
+      e.matriz,
+      e.predio,
+    );
+    const dele = await lista(zelador);
+    expect([dele.total, dele.totalSemFiltro]).toEqual([3, 3]);
+    expect(dele.grupos.sem_data).toBe(0);
+    const fora = await lista(zelador, { edificacaoId: anexo.predio });
+    expect([fora.total, fora.totalSemFiltro]).toEqual([0, 3]);
+
+    // Retirado não conta prazo, e o total sem filtro é o dos retirados.
+    const [um] = todos.itens;
+    await retirarDeUso(
+      e.ator,
+      um.id,
+      { versao: um.versao, motivo: "condenado" },
+      ip,
+      HOJE,
+    );
+    const retirados = await lista(e.ator, { situacao: "retirado" });
+    expect([retirados.total, retirados.totalSemFiltro]).toEqual([1, 1]);
+    expect(retirados.grupos.sem_prazo).toBe(1);
+    expect((await lista(e.ator)).totalSemFiltro).toBe(3);
+  });
+});
+
 describe("alcance e isolamento", () => {
   it("quem cuida de um prédio não vê nem mexe no outro", async () => {
     const e = await empresa();

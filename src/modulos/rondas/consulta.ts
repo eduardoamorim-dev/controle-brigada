@@ -11,6 +11,7 @@ import {
   lt,
   ne,
   or,
+  type SQL,
   sql,
 } from "drizzle-orm";
 import { comContexto, semLacoAninhado, type Transacao } from "@/db/cliente";
@@ -984,6 +985,7 @@ export async function listarNaoConformidades(
     minhas = false,
     vencidas = false,
     semResponsavel = false,
+    porSituacao = false,
     pagina = 0,
   }: {
     /** Sem nada: abertas e em atendimento. */
@@ -998,6 +1000,13 @@ export async function listarNaoConformidades(
     minhas?: boolean;
     vencidas?: boolean;
     semResponsavel?: boolean;
+    /**
+     * Para a lista agrupada: aberta, em atendimento, concluída. Nas duas
+     * primeiras: vencidas (a mais atrasada primeiro), grave sem prazo, com prazo
+     * de hoje em diante e, por fim, média e baixa sem prazo. Nas concluídas, a
+     * mais recente primeiro.
+     */
+    porSituacao?: boolean;
     pagina?: number;
   } = {},
 ) {
@@ -1008,7 +1017,9 @@ export async function listarNaoConformidades(
     const qualGravidade = GRAVIDADES.find((g) => g === gravidade);
     const qualTipo = TIPOS.find((t) => t === tipo);
     const desde = lerPagina(pagina) * POR_PAGINA;
+    // Sem caractere de controle: o Postgres recusa o nulo com erro.
     const procurado = (typeof busca === "string" ? busca : "")
+      .replace(/\p{Cc}/gu, "")
       .trim()
       .slice(0, 80);
     const contem = `%${procurado.replace(/[\\%_]/g, "\\$&")}%`;
@@ -1054,15 +1065,36 @@ export async function listarNaoConformidades(
         )
         .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
         .$dynamic();
+    const piorGravidade = sql`case ${naoConformidade.gravidade} when 'alta' then 0 when 'media' then 1 else 2 end`;
+    const prazoMaisPerto = sql`${naoConformidade.prazo} asc nulls last`;
+    // Sem data ninguém é cobrado: a grave sem prazo só perde para a vencida.
+    // "Hoje" é o mesmo da marca de atrasada de cada linha.
+    const faixaDoPrazo = sql`case
+      when ${naoConformidade.situacao} = 'concluida'
+        or ${naoConformidade.prazo} < ${hoje} then 0
+      when ${naoConformidade.prazo} is not null then 2
+      when ${naoConformidade.gravidade} = 'alta' then 1
+      else 3 end`;
     const linhas = await semLacoAninhado(tx, () =>
       comJuncoes()
         .where(filtros)
-        // Atrasadas primeiro, depois a gravidade e o prazo mais perto.
         .orderBy(
-          sql`(${naoConformidade.situacao} <> 'concluida'
-             and ${naoConformidade.prazo} < ${hoje}) desc nulls last`,
-          sql`case ${naoConformidade.gravidade} when 'alta' then 0 when 'media' then 1 else 2 end`,
-          sql`${naoConformidade.prazo} asc nulls last`,
+          ...(porSituacao === true
+            ? [
+                sql`case ${naoConformidade.situacao} when 'aberta' then 0 when 'em_atendimento' then 1 else 2 end`,
+                // Vazia nas que não foram concluídas: não mexe na ordem delas.
+                sql`${naoConformidade.concluidaEm} desc nulls last`,
+                faixaDoPrazo,
+                prazoMaisPerto,
+                piorGravidade,
+              ]
+            : // Atrasadas primeiro, depois a gravidade e o prazo mais perto.
+              [
+                sql`(${naoConformidade.situacao} <> 'concluida'
+                   and ${naoConformidade.prazo} < ${hoje}) desc nulls last`,
+                piorGravidade,
+                prazoMaisPerto,
+              ]),
           naoConformidade.numero,
         )
         .limit(POR_PAGINA + 1)
@@ -1070,14 +1102,25 @@ export async function listarNaoConformidades(
     );
 
     // Os números do alto e dos atalhos: tudo o que está aberto no alcance.
-    const [numeros] = await semLacoAninhado(tx, () =>
+    // Os de `grupos` são os do filtro aplicado, e somam o total dele.
+    const aberta = (e: SQL) =>
+      sql<number>`count(*) filter (where ${abertas} and ${e})::int`;
+    const doFiltro = (s: (typeof SITUACOES_DA_NC)[number]) =>
+      sql<number>`count(*) filter (where ${filtros} and ${naoConformidade.situacao} = ${s})::int`;
+    const [contado] = await semLacoAninhado(tx, () =>
       tx
         .select({
           abertas: sql<number>`count(*) filter (where ${naoConformidade.situacao} = 'aberta')::int`,
           emAtendimento: sql<number>`count(*) filter (where ${naoConformidade.situacao} = 'em_atendimento')::int`,
-          vencidas: sql<number>`count(*) filter (where ${naoConformidade.prazo} < ${hoje})::int`,
-          semResponsavel: sql<number>`count(*) filter (where ${naoConformidade.responsavelId} is null)::int`,
-          comigo: sql<number>`count(*) filter (where ${naoConformidade.responsavelId} = ${ator.membroId})::int`,
+          vencidas: aberta(sql`${naoConformidade.prazo} < ${hoje}`),
+          semResponsavel: aberta(sql`${naoConformidade.responsavelId} is null`),
+          comigo: aberta(
+            sql`${naoConformidade.responsavelId} = ${ator.membroId}`,
+          ),
+          concluidas: sql<number>`count(*) filter (where ${naoConformidade.situacao} = 'concluida')::int`,
+          filtroAberta: doFiltro("aberta"),
+          filtroEmAtendimento: doFiltro("em_atendimento"),
+          filtroConcluida: doFiltro("concluida"),
         })
         .from(naoConformidade)
         .innerJoin(
@@ -1085,8 +1128,15 @@ export async function listarNaoConformidades(
           eq(equipamento.id, naoConformidade.equipamentoId),
         )
         .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
-        .where(and(noAlcance(ator, NC_VER), abertas)),
+        .where(noAlcance(ator, NC_VER)),
     );
+    const { filtroAberta, filtroEmAtendimento, filtroConcluida, ...numeros } =
+      contado;
+    const grupos = {
+      aberta: filtroAberta,
+      em_atendimento: filtroEmAtendimento,
+      concluida: filtroConcluida,
+    };
 
     // Para os filtros: as combinações que existem entre as que a pessoa vê.
     const vistas = await semLacoAninhado(tx, () =>
@@ -1148,12 +1198,14 @@ export async function listarNaoConformidades(
           gravidade: n.gravidade,
           situacao: n.situacao,
           prazo: n.prazo,
+          concluidaEm: n.concluidaEm,
           atrasada:
             n.situacao !== "concluida" && n.prazo !== null && n.prazo < hoje,
           equipamentoId: n.equipamentoId,
           codigo: linha.codigo,
           tipo: linha.tipo,
           responsavelId: n.responsavelId,
+          temResponsavel: n.responsavelId !== null,
           responsavel: nomeDe({
             edificacaoId: linha.edificacaoId,
             responsavelId: n.responsavelId,
@@ -1163,6 +1215,9 @@ export async function listarNaoConformidades(
       }),
       temMais: linhas.length > POR_PAGINA,
       numeros,
+      grupos,
+      /** Quantas o filtro alcança, e não só as desta página. */
+      total: filtroAberta + filtroEmAtendimento + filtroConcluida,
       opcoes: {
         unidades: unidades
           .filter((u) => temUnidade.has(u.id))

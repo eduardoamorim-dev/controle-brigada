@@ -239,6 +239,14 @@ export function situacaoDoPrazo(
   return venceEm <= somarDias(hoje, DIAS_DE_AVISO) ? "breve" : "em_dia";
 }
 
+/**
+ * Os grupos da lista, do mais urgente para o menos: cada equipamento entra em um
+ * só, o do prazo mais grave. "Sem prazo" é quem não tem nenhum a vencer (e o
+ * retirado, que não conta).
+ */
+export const GRUPOS_DE_PRAZO = [...SITUACOES_DE_PRAZO, "sem_prazo"] as const;
+export type GrupoDePrazo = (typeof GRUPOS_DE_PRAZO)[number];
+
 /** A mais grave, que é a que a lista mostra. Null: não há prazo. */
 export function pior(situacoes: SituacaoDePrazo[]): SituacaoDePrazo | null {
   return SITUACOES_DE_PRAZO.find((s) => situacoes.includes(s)) ?? null;
