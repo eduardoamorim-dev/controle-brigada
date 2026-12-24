@@ -1,11 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { maisHistorico } from "@/modulos/equipamentos/acoes";
 import type { Evento } from "@/modulos/equipamentos/consulta";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
-import { frasesDoEvento } from "../../historico";
+import { enderecoDoEvento, frasesDoEvento } from "../../historico";
 
 const DIA = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Sao_Paulo",
@@ -89,6 +90,14 @@ export function Historico({
               Registrado{e.por ? ` por ${e.por}` : ""} em{" "}
               {DIA.format(new Date(e.em))}.
             </p>
+            {enderecoDoEvento(e.acao, e.dados) && (
+              <Link
+                href={enderecoDoEvento(e.acao, e.dados) ?? ""}
+                className="inline-flex min-h-controle items-center font-medium underline underline-offset-4"
+              >
+                Ver o registro
+              </Link>
+            )}
           </li>
         ))}
       </ol>

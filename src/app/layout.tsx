@@ -3,6 +3,7 @@ import { GeistSans } from "geist/font/sans";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Movimento } from "@/ui/movimento";
+import { LimparRascunhosVencidos } from "./(app)/rondas/limpar-vencidos";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -41,6 +42,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       </head>
       <body className="min-h-full bg-fundo text-texto">
         <Movimento>{children}</Movimento>
+        <LimparRascunhosVencidos />
       </body>
     </html>
   );

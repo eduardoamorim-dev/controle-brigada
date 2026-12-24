@@ -94,7 +94,8 @@ export function ListaDaEstrutura({
   unidades: NoUnidade[];
   soAqui: Record<string, number>;
   daEmpresa: boolean;
-  veEquipamentos: boolean;
+  /** Ids das unidades e edificações. */
+  veEquipamentos: string[];
 }) {
   const router = useRouter();
   const verArquivados = useSearchParams().get("arquivados") === "1";
@@ -324,7 +325,7 @@ export function ListaDaEstrutura({
             id={aberto.edificacao.id}
             nome={aberto.edificacao.nome}
             ver={
-              veEquipamentos
+              veEquipamentos.includes(aberto.edificacao.id)
                 ? `/equipamentos?edificacao=${aberto.edificacao.id}`
                 : undefined
             }
@@ -339,7 +340,7 @@ export function ListaDaEstrutura({
             id={aberto.unidade.id}
             nome={aberto.unidade.nome}
             ver={
-              veEquipamentos
+              veEquipamentos.includes(aberto.unidade.id)
                 ? `/equipamentos?unidade=${aberto.unidade.id}`
                 : undefined
             }

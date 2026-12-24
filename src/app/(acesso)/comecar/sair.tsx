@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { sairSemRedirecionar } from "@/modulos/identidade/acoes";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
+import { apagarTodosOsRascunhos } from "../../(app)/rondas/rascunho";
 import { semCair } from "../sem-rede";
 
 export function BotaoSair() {
@@ -20,7 +21,10 @@ export function BotaoSair() {
       });
       // Recarrega a página inteira, para nada da sessão ficar na memória.
       if (erro) setFalha(`Você ainda não saiu. ${erro}`);
-      else window.location.assign("/entrar");
+      else {
+        apagarTodosOsRascunhos();
+        window.location.assign("/entrar");
+      }
     });
 
   return (

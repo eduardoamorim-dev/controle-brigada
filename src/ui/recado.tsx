@@ -19,6 +19,11 @@ const Contexto = createContext<(mensagem: string, acao?: AcaoDoRecado) => void>(
   () => {},
 );
 
+const Fechar = createContext<() => void>(() => {});
+
+/** Para as telas cheias, em que o recado cobriria os botões do pé. */
+export const useFecharRecado = () => useContext(Fechar);
+
 /** Mostra uma confirmação curta. Só confirma: erro e senha nunca vão aqui. */
 export const useRecado = () => useContext(Contexto);
 
@@ -38,6 +43,8 @@ export function ProvedorDeRecado({ children }: { children: ReactNode }) {
     setRecado((r) => ({ texto, acao, vez: (r?.vez ?? 0) + 1 }));
   }, []);
 
+  const fechar = useCallback(() => setRecado(null), []);
+
   useEffect(() => {
     if (!recado || parado) return;
     // Com um botão, dá mais tempo para chegar até ele.
@@ -50,7 +57,7 @@ export function ProvedorDeRecado({ children }: { children: ReactNode }) {
 
   return (
     <Contexto.Provider value={mostrar}>
-      {children}
+      <Fechar.Provider value={fechar}>{children}</Fechar.Provider>
       <output className="pointer-events-none fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 flex justify-center lg:right-auto lg:left-[calc(var(--spacing-lateral)+var(--margem-pagina))]">
         <AnimatePresence>
           {recado && (

@@ -25,6 +25,16 @@ async function dadosDoMenu() {
       icone: "equipamentos",
     });
   }
+  if (pode(ator, "rondas.ver")) {
+    itens.push({ href: "/rondas", rotulo: "Rondas", icone: "rondas" });
+  }
+  if (pode(ator, "nao_conformidades.ver")) {
+    itens.push({
+      href: "/nao-conformidades",
+      rotulo: "Não-conformidades",
+      icone: "nc",
+    });
+  }
   if (
     pode(ator, "brigada.ver") ||
     pode(ator, "brigada.cadastrar", {}) ||
@@ -126,7 +136,10 @@ function LateralCarregando() {
 export default function LayoutDoApp({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[var(--spacing-lateral)_minmax(0,1fr)]">
-      <header className="sticky top-0 z-20 border-b border-linha bg-fundo-recuo px-pagina pt-[env(safe-area-inset-top)] max-[20rem]:static lg:hidden">
+      <header
+        data-moldura="topo"
+        className="sticky top-0 z-20 border-b border-linha bg-fundo-recuo px-pagina pt-[env(safe-area-inset-top)] max-[20rem]:static lg:hidden"
+      >
         <Suspense fallback={<TopoCarregando />}>
           <Topo />
         </Suspense>
@@ -138,7 +151,10 @@ export default function LayoutDoApp({ children }: { children: ReactNode }) {
         </Suspense>
       </aside>
 
-      <main className="min-w-0 px-pagina pt-topo pb-[calc(var(--margem-topo)+env(safe-area-inset-bottom))]">
+      <main
+        data-moldura="conteudo"
+        className="min-w-0 px-pagina pt-topo pb-[calc(var(--margem-topo)+env(safe-area-inset-bottom))]"
+      >
         <ProvedorDeRecado>{children}</ProvedorDeRecado>
       </main>
     </div>

@@ -288,3 +288,16 @@
     background: transparent;
   }
 }
+
+/*
+  Inspecionar é tela inteira no celular: a barra da empresa sai (docs/design/
+  rondas.md, seção 8). O atributo é posto e tirado pela própria tela.
+*/
+@media (width < 64rem) {
+  html[data-tela-cheia] [data-moldura="topo"] {
+    display: none;
+  }
+  html[data-tela-cheia] [data-moldura="conteudo"] {
+    padding: 0;
+  }
+}

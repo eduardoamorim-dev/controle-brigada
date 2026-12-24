@@ -1,6 +1,12 @@
 "use client";
 
-import { Archive, ClipboardCheck, Undo2, Wrench } from "lucide-react";
+import {
+  Archive,
+  ClipboardCheck,
+  TriangleAlert,
+  Undo2,
+  Wrench,
+} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { voltarAoUso } from "@/modulos/equipamentos/acoes";
@@ -31,14 +37,26 @@ import {
 } from "../../textos";
 import { DA_TELA, descrever, enderecoDe, valorDoCampo } from "../../tipos";
 import { Historico } from "./historico-na-tela";
+import {
+  DialogoDeAbrirNc,
+  Inspecoes,
+  NaoConformidadesAbertas,
+  type Rondas,
+} from "./inspecoes";
 
 const CARTAO = "rounded-cartao border border-linha bg-painel shadow-cartao";
 
 export function Ficha({
   ficha,
   historico,
+  rondas,
+  inspecionarNa,
+  veInspecoes,
   ...janelas
 }: DasJanelas & {
+  rondas: Rondas | null;
+  inspecionarNa: string | null;
+  veInspecoes: boolean;
   ficha: DadosDaFicha;
   historico: { eventos: Evento[]; temMais: boolean };
 }) {
@@ -55,7 +73,30 @@ export function Ficha({
   const retirado = ficha.situacao === "retirado";
   const edita = ficha.podeEditar && !retirado;
   const temServico = edita && ficha.prazos.length > 0;
-  const resto = acoes.acoesDe(ficha, { semServico: true, semEditar: true });
+  const [abrindoNc, setAbrindoNc] = useState<{ foco: HTMLElement | null }>();
+  const resto = [
+    ...acoes.acoesDe(ficha, { semServico: true, semEditar: true }),
+    ...(rondas?.podeAbrirNc && !retirado
+      ? [
+          {
+            rotulo: "Abrir não-conformidade",
+            icone: TriangleAlert,
+            fazer: (foco: HTMLElement | null) => setAbrindoNc({ foco }),
+          },
+        ]
+      : []),
+  ];
+  const inspecionar = inspecionarNa && (
+    <Link
+      href={`/rondas/${inspecionarNa}/inspecionar/${ficha.id}`}
+      className={classesDoBotao({
+        variante: "secundario",
+        tamanho: "grande",
+      })}
+    >
+      Inspecionar agora
+    </Link>
+  );
   const lista = enderecoDe(ficha.tipo);
   const dados: [string, string][] = [
     [
@@ -96,6 +137,7 @@ export function Ficha({
                   Registrar serviço
                 </Botao>
               )}
+              {inspecionar}
               <div className="flex items-center gap-2">
                 <Link
                   href={`${lista}/${ficha.id}/editar`}
@@ -110,8 +152,13 @@ export function Ficha({
                 <MaisAcoes de={ficha.codigo} acoes={resto} />
               </div>
             </>
-          ) : resto.length > 0 ? (
-            <MaisAcoes de={ficha.codigo} acoes={resto} />
+          ) : inspecionar || resto.length > 0 ? (
+            <>
+              {inspecionar}
+              <div className="self-end md:self-auto">
+                <MaisAcoes de={ficha.codigo} acoes={resto} />
+              </div>
+            </>
           ) : undefined
         }
       />
@@ -172,6 +219,8 @@ export function Ficha({
             )}
           </div>
         )}
+
+        {rondas && <NaoConformidadesAbertas abertas={rondas.abertas} />}
 
         <div className="grid grid-cols-1 items-start gap-secao xl:grid-cols-2">
           {ficha.prazos.length > 0 && (
@@ -249,6 +298,8 @@ export function Ficha({
           </section>
         </div>
 
+        {rondas && veInspecoes && <Inspecoes inspecoes={rondas.inspecoes} />}
+
         <Historico
           id={ficha.id}
           primeiros={historico.eventos}
@@ -257,6 +308,13 @@ export function Ficha({
       </div>
 
       {acoes.janelas}
+      {abrindoNc && (
+        <DialogoDeAbrirNc
+          equipamento={ficha}
+          devolverFocoA={abrindoNc.foco}
+          aoFechar={() => setAbrindoNc(undefined)}
+        />
+      )}
       {data && (
         <DialogoDeData
           item={ficha}

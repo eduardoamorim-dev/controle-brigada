@@ -7,6 +7,10 @@ import {
   PRAZOS,
   type Prazo,
 } from "@/modulos/equipamentos/regras";
+import {
+  MOTIVOS_SEM_ACESSO,
+  type MotivoSemAcesso,
+} from "@/modulos/rondas/regras";
 import { dataPorExtenso, MOTIVOS } from "./textos";
 
 type Dados = Record<string, unknown> | null;
@@ -31,7 +35,42 @@ const FEITO: Record<Prazo, string> = {
   bateria: "Bateria trocada",
 };
 
+const MES = new Intl.DateTimeFormat("pt-BR", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+const problemas = (v: unknown) =>
+  Array.isArray(v) ? v.map(texto).filter(Boolean) : [];
+
+const resultado = (n: number) =>
+  n === 0
+    ? "conforme"
+    : `${n} ${n === 1 ? "item não conforme" : "itens não conformes"}`;
+
+/** O registro a que a linha leva, quando há um. */
+export function enderecoDoEvento(acao: string, dados: Dados): string | null {
+  const alvo = (id: unknown, caminho: string) =>
+    texto(id) ? `${caminho}/${texto(id)}` : null;
+  if (acao === "inspecionado" || acao === "inspecionado_de_novo") {
+    return alvo(dados?.inspecaoId, "/rondas/inspecoes");
+  }
+  if (dados?.oculto) return null;
+  if (acao === "nao_inspecionado") return alvo(dados?.rondaId, "/rondas");
+  if (acao.startsWith("nc_")) return alvo(dados?.ncId, "/nao-conformidades");
+  return null;
+}
+
 export function frasesDoEvento(acao: string, dados: Dados): string[] {
+  // O servidor manda só isto a quem não pode ver o conteúdo.
+  if (dados?.oculto) {
+    return [
+      acao.startsWith("nc_")
+        ? "Houve uma não-conformidade."
+        : "Houve uma inspeção.",
+    ];
+  }
   switch (acao) {
     case "cadastrado":
       return ["Cadastrado."];
@@ -95,6 +134,51 @@ export function frasesDoEvento(acao: string, dados: Dados): string[] {
           ? `Voltou ao uso, agora em ${endereco(dados.para)}.`
           : "Voltou ao uso.",
       ];
+    case "inspecionado":
+    case "inspecionado_de_novo": {
+      const nomes = problemas(dados?.problemas);
+      const feito = acao === "inspecionado" ? "" : " de novo";
+      const antes = texto(dados?.substituida);
+      return [
+        `Inspecionado${feito}: ${resultado(nomes.length)}.`,
+        ...nomes.map((n) => `${n}.`),
+        ...(antes
+          ? [
+              `A inspeção de ${new Date(antes).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })} foi substituída.`,
+            ]
+          : []),
+      ];
+    }
+    case "sem_acesso": {
+      const motivo = MOTIVOS_SEM_ACESSO[dados?.motivo as MotivoSemAcesso];
+      return [
+        motivo
+          ? `Sem acesso: ${motivo.toLocaleLowerCase("pt-BR")}.`
+          : "Sem acesso.",
+      ];
+    }
+    case "justificativa_aceita":
+      return ["Justificativa aceita."];
+    case "justificativa_recusada":
+      return ["Justificativa recusada."];
+    case "nao_inspecionado": {
+      const mes = texto(dados?.mes);
+      return [
+        mes
+          ? `Não foi inspecionado em ${MES.format(new Date(`${mes.slice(0, 7)}-01T00:00:00Z`))}.`
+          : "Não foi inspecionado.",
+      ];
+    }
+    case "nc_aberta": {
+      const problema = texto(dados?.problema);
+      return [
+        `Não-conformidade nº ${dados?.numero} aberta${problema ? `: ${problema.toLocaleLowerCase("pt-BR")}` : ""}.`,
+      ];
+    }
+    case "nc_concluida":
+      return [`Não-conformidade nº ${dados?.numero} concluída.`];
+    case "nc_reaberta":
+      return [`Não-conformidade nº ${dados?.numero} reaberta.`];
     default:
       return ["Alterado."];
   }

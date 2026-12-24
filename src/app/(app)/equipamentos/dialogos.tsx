@@ -34,8 +34,10 @@ export function DialogoDeServico({
   hoje,
   empresaAnterior,
   aoDarCerto,
+  aoJaGravado,
   ...janela
 }: Base & {
+  aoJaGravado?: () => void;
   itens: Item[];
   hoje: Data;
   empresaAnterior: string;
@@ -80,6 +82,7 @@ export function DialogoDeServico({
       botao="Registrar serviço"
       acao={registrarServico}
       renovarChave={renovarChave}
+      aoJaGravado={aoJaGravado}
       campos={() => ({
         chave,
         id: itens.map((i) => i.id),

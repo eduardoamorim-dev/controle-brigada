@@ -14,13 +14,26 @@ export type Acao = {
 };
 
 /** O "⋯" de uma unidade, edificação ou local. */
-export function MaisAcoes({ de, acoes }: { de: string; acoes: Acao[] }) {
+export function MaisAcoes({
+  de,
+  rotulo: nome,
+  acoes,
+}: {
+  de?: string;
+  /** Quando "de" não se encaixa na frase. */
+  rotulo?: string;
+  acoes: Acao[];
+}) {
   const botao = useRef<HTMLButtonElement>(null);
   if (acoes.length === 0) return null;
   return (
     <Menu
       gatilho={
-        <BotaoIcone ref={botao} forte aria-label={`Mais ações de ${de}`}>
+        <BotaoIcone
+          ref={botao}
+          forte
+          aria-label={nome ?? `Mais ações de ${de}`}
+        >
           <Ellipsis className="size-5" aria-hidden="true" />
         </BotaoIcone>
       }

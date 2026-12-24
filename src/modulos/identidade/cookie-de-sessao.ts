@@ -18,6 +18,8 @@ export const RENOVAM_O_APARELHO = [
   "/empresa",
   "/pessoas",
   "/equipamentos",
+  "/rondas",
+  "/nao-conformidades",
   "/comecar",
   "/trocar-senha",
 ];

@@ -8,6 +8,7 @@ import { exigirContexto } from "@/modulos/identidade/sessao";
 import type { Permissao } from "@/modulos/organizacoes/permissoes";
 import { listarEquipe } from "@/modulos/organizacoes/pessoas";
 import { pode } from "@/modulos/organizacoes/pode";
+import { temInspecao } from "@/modulos/rondas/consulta";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { cn } from "@/ui/cn";
@@ -37,6 +38,7 @@ type Passo = {
 const BRIGADA = "Trazer a brigada";
 const ESTRUTURA = "Montar a estrutura";
 const EQUIPAMENTOS = "Cadastrar os equipamentos";
+const RONDA = "Fazer a primeira ronda";
 
 const todos: Passo[] = [
   {
@@ -81,10 +83,15 @@ const todos: Passo[] = [
     },
   },
   {
-    titulo: "Fazer a primeira ronda",
+    titulo: RONDA,
     texto: "Distribuir os pavimentos e inspecionar pelo celular.",
     feito: false,
-    permissoes: ["rondas.distribuir"],
+    permissoes: ["rondas.planejar", "rondas.distribuir"],
+    tela: {
+      href: "/rondas",
+      botao: "Abrir rondas",
+      ver: { href: "/rondas", botao: "Abrir rondas" },
+    },
   },
 ];
 
@@ -111,6 +118,7 @@ async function Conteudo() {
     [ESTRUTURA]: montada,
     [EQUIPAMENTOS]: equipada,
     [BRIGADA]: membros > 1,
+    [RONDA]: temPassos && (await temInspecao(ator)),
   };
   const passos = todos.map((p) =>
     p.titulo in feitos ? { ...p, feito: feitos[p.titulo] } : p,
@@ -176,7 +184,16 @@ async function Conteudo() {
             icone={Check}
             titulo="Seu acesso está pronto"
             texto="As rondas da sua unidade vão aparecer aqui."
-          />
+          >
+            {pode(ator, "rondas.ver") && (
+              <Link
+                href="/rondas"
+                className={classesDoBotao({ tamanho: "grande" })}
+              >
+                Ver rondas
+              </Link>
+            )}
+          </EstadoVazio>
         </div>
       )}
     </EntradaSuave>

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { edificacoesParaEquipamentos } from "@/modulos/equipamentos/consulta";
 import { arvoreDaEdificacao } from "@/modulos/estrutura/consulta";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
@@ -28,7 +29,9 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
         }}
         edificacao={achada.edificacao}
         daEmpresa={pode(ator, "empresa.estrutura", {})}
-        veEquipamentos={pode(ator, "equipamentos.ver")}
+        veEquipamentos={(await edificacoesParaEquipamentos(ator, "ver")).some(
+          (e) => e.id === achada.edificacao.id,
+        )}
       />
     </LimparAoSair>
   );

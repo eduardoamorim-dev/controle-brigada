@@ -41,6 +41,7 @@ import { cn } from "@/ui/cn";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { EstadoVazio } from "@/ui/estado-vazio";
 import { Etiqueta } from "@/ui/etiqueta";
+import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
 import { useFocoSalvo } from "../../empresa/estrutura/foco";
 import { MaisAcoes } from "../../empresa/estrutura/mais-acoes";
@@ -256,6 +257,8 @@ export function Lista({
     foco: HTMLElement;
     /** Como estavam ao abrir: a seleção é limpa antes de a janela sair. */
     itens: Item[];
+    /** O servidor disse "já gravado": vale o que a lista mostra agora. */
+    conferir?: boolean;
   }>();
   const [folha, setFolha] = useState<HTMLElement>();
   const titulo = useRef<HTMLDivElement>(null);
@@ -289,7 +292,21 @@ export function Lista({
   const selecionaveis = itens.filter(
     (i) => i.podeEditar && i.situacao !== "retirado",
   );
-  const escolhidos = [...marcados.values()];
+  // Só o que ainda está na lista, na versão de agora.
+  const escolhidos = selecionaveis.filter((i) => marcados.has(i.id));
+  const recado = useRecado();
+  const doDialogo = doLote?.conferir
+    ? itens.filter((i) => doLote.itens.some((d) => d.id === i.id))
+    : (doLote?.itens ?? []);
+  const aoJaGravado = () => setDoLote((d) => d && { ...d, conferir: true });
+  // Nenhum do lote continua na lista: a janela fecha, e a pessoa fica sabendo.
+  const esvaziou = Boolean(doLote?.conferir) && doDialogo.length === 0;
+  useEffect(() => {
+    if (!esvaziou) return;
+    setDoLote(undefined);
+    recado("Os itens selecionados já não estão nesta lista.");
+  }, [esvaziou, recado]);
+
   const comServico = escolhidos.filter((i) => i.prazos.length > 0);
 
   function marcarUm(item: Item, sim: boolean) {
@@ -686,9 +703,9 @@ export function Lista({
             className="sticky bottom-0 z-10 -mx-pagina mt-4 flex flex-wrap items-center gap-3 border-t border-linha bg-fundo px-pagina pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
           >
             <output className="w-full text-corpo font-medium md:w-auto">
-              {marcados.size === 1
+              {escolhidos.length === 1
                 ? "1 selecionado"
-                : `${marcados.size} selecionados`}
+                : `${escolhidos.length} selecionados`}
             </output>
             {comPrazo && (
               <Botao
@@ -706,7 +723,7 @@ export function Lista({
             )}
             <Botao
               variante="secundario"
-              disabled={marcados.size === 0}
+              disabled={escolhidos.length === 0}
               onClick={(e) =>
                 setDoLote({
                   o: "mover",
@@ -742,9 +759,10 @@ export function Lista({
       </Dialogo>
 
       {acoes.janelas}
-      {doLote?.o === "servico" && (
+      {doLote?.o === "servico" && doDialogo.length > 0 && (
         <DialogoDeServico
-          itens={doLote.itens.map((i) => itens.find((a) => a.id === i.id) ?? i)}
+          itens={doDialogo}
+          aoJaGravado={aoJaGravado}
           hoje={janelas.hoje}
           empresaAnterior={janelas.empresaAnterior}
           foco={doLote.foco}
@@ -752,9 +770,10 @@ export function Lista({
           aoFechar={() => setDoLote(undefined)}
         />
       )}
-      {doLote?.o === "mover" && (
+      {doLote?.o === "mover" && doDialogo.length > 0 && (
         <DialogoDeMover
-          itens={doLote.itens.map((i) => itens.find((a) => a.id === i.id) ?? i)}
+          itens={doDialogo}
+          aoJaGravado={aoJaGravado}
           edificacoes={janelas.edificacoes}
           foco={doLote.foco}
           aoDarCerto={depoisDoLote}

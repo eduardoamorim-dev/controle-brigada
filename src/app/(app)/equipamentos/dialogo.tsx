@@ -54,6 +54,7 @@ export function DialogoDeEquipamento({
   campos,
   visiveis = [],
   renovarChave,
+  aoJaGravado,
   conferir,
   recado: recadoDaTela,
   aoDarCerto,
@@ -72,6 +73,7 @@ export function DialogoDeEquipamento({
   visiveis?: string[];
   /** Para quem manda `chave`. */
   renovarChave?: () => void;
+  aoJaGravado?: () => void;
   /** Falso segura o envio: a tela já mostrou o erro. */
   conferir?: () => boolean;
   /** No lugar do aviso do servidor. */
@@ -113,6 +115,7 @@ export function DialogoDeEquipamento({
     // Já gravou com outros dados: a tela de trás mostra como ficou.
     if (estado.jaGravado) {
       renovarChave?.();
+      aoJaGravado?.();
       router.refresh();
     }
   }, [estado]);

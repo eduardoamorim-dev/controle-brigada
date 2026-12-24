@@ -10,6 +10,7 @@ import { Botao } from "@/ui/botao";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { ItemDoMenu, Menu } from "@/ui/menu";
 import { semCair } from "../(acesso)/sem-rede";
+import { apagarTodosOsRascunhos } from "./rondas/rascunho";
 
 export type Conta = { nome: string; cargos: string; empresa: string };
 
@@ -53,7 +54,10 @@ export function MenuDaConta({
         return {};
       });
       if (erro) setFalha(erro);
-      else window.location.assign("/entrar");
+      else {
+        apagarTodosOsRascunhos();
+        window.location.assign("/entrar");
+      }
     });
 
   const gatilho = compacto ? (

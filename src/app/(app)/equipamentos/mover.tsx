@@ -25,9 +25,14 @@ const caminhoDe = (i: Item) => [i.edificacao.nome, ...i.caminho].join(" › ");
 export function DialogoDeMover({
   itens,
   aoDarCerto,
+  aoJaGravado,
   edificacoes,
   ...janela
-}: Base & { itens: Item[]; aoDarCerto?: () => void }) {
+}: Base & {
+  itens: Item[];
+  aoDarCerto?: () => void;
+  aoJaGravado?: () => void;
+}) {
   const [chave, renovarChave] = useChave();
   const um = itens.length === 1 ? itens[0] : undefined;
   // Abre com o lugar atual à vista, quando todos estão no mesmo.
@@ -51,6 +56,7 @@ export function DialogoDeMover({
       botao="Mover"
       acao={mover}
       renovarChave={renovarChave}
+      aoJaGravado={aoJaGravado}
       campos={() => ({
         chave,
         item: itens.map((i) => `${i.id}:${i.versao}`),
@@ -65,8 +71,9 @@ export function DialogoDeMover({
       aoDarCerto={aoDarCerto}
     >
       {(erros, resposta) => {
-        const falta =
-          erros.localId ?? (tentou && !local ? "Escolha o local." : undefined);
+        // A falta da tela vem antes: a recusa do servidor é do envio anterior.
+        const daTela = tentou && !local ? "Escolha o local." : undefined;
+        const falta = daTela ?? erros.localId;
         return (
           <>
             <div
@@ -82,8 +89,8 @@ export function DialogoDeMover({
               />
               <AvisoDeErro
                 mensagem={falta}
-                // A do servidor se repete quando ele responde; a da tela, no clique.
-                resposta={erros.localId ? resposta : tentou}
+                // A da tela se repete no clique; a do servidor, quando ele responde.
+                resposta={daTela ? tentou : resposta}
               />
             </div>
             {um && (
@@ -131,8 +138,9 @@ export function DialogoDeVolta({
       }}
     >
       {(erros, resposta) => {
-        const falta =
-          erros.localId ?? (tentou && !local ? "Escolha o local." : undefined);
+        // A falta da tela vem antes: a recusa do servidor é do envio anterior.
+        const daTela = tentou && !local ? "Escolha o local." : undefined;
+        const falta = daTela ?? erros.localId;
         return (
           <div
             aria-invalid={falta ? true : undefined}
@@ -147,8 +155,8 @@ export function DialogoDeVolta({
             />
             <AvisoDeErro
               mensagem={falta}
-              // A do servidor se repete quando ele responde; a da tela, no clique.
-              resposta={erros.localId ? resposta : tentou}
+              // A da tela se repete no clique; a do servidor, quando ele responde.
+              resposta={daTela ? tentou : resposta}
             />
           </div>
         );

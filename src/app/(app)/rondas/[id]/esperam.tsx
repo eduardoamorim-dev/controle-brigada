@@ -1,0 +1,235 @@
+"use client";
+
+import { useState } from "react";
+import {
+  abrirDaInspecao,
+  dispensarFalha,
+  responderJustificativa,
+} from "@/modulos/rondas/acoes";
+import type { esperandoVoce } from "@/modulos/rondas/consulta";
+import {
+  MOTIVOS_SEM_ACESSO,
+  type MotivoSemAcesso,
+} from "@/modulos/rondas/regras";
+import { AreaDeTexto } from "@/ui/area-de-texto";
+import { AvisoDeErro } from "@/ui/aviso";
+import { Botao } from "@/ui/botao";
+import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { ImagemDaFoto } from "@/ui/foto";
+import { useRecado } from "@/ui/recado";
+import { semCair } from "../../../(acesso)/sem-rede";
+import { urlDaFoto } from "../use-fotos";
+
+type Espera = Awaited<ReturnType<typeof esperandoVoce>>;
+type Justificativa = Espera["justificativas"][number];
+type Falha = Espera["falhas"][number];
+
+const quando = (data: Date) =>
+  new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "America/Sao_Paulo",
+  }).format(data);
+
+function Fotos({ ids, descricao }: { ids: string[]; descricao: string }) {
+  return (
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,10rem),1fr))] gap-2">
+      {ids.map((id) => (
+        <ImagemDaFoto key={id} url={urlDaFoto(id)} descricao={descricao} />
+      ))}
+    </div>
+  );
+}
+
+/** O que só o chefe resolve: justificativas e problemas não críticos. */
+export function EsperamVoce({ justificativas, falhas }: Espera) {
+  const total = justificativas.length + falhas.length;
+  if (total === 0) return null;
+  return (
+    <section aria-labelledby="esperam" className="grid grid-cols-1 gap-3">
+      <h2 id="esperam" className="text-subtitulo">
+        Esperam você ({total})
+      </h2>
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-grade">
+        {justificativas.map((j) => (
+          <Justificada key={j.id} j={j} />
+        ))}
+        {falhas.map((f) => (
+          <Falhou key={`${f.inspecaoId}:${f.itemId}`} f={f} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const CARTAO =
+  "flex min-w-0 flex-col gap-3 rounded-cartao border border-linha bg-painel p-cartao shadow-cartao wrap-anywhere";
+
+/** Envia e devolve a recusa, quando houver. */
+function useResposta() {
+  const [enviando, setEnviando] = useState<string>();
+  const [falha, setFalha] = useState<{ texto: string; vez: number }>();
+  const enviar = async (
+    qual: string,
+    acao: () => Promise<{ erro?: string; campos?: Record<string, string> }>,
+  ) => {
+    setEnviando(qual);
+    const r = await semCair(acao);
+    setEnviando(undefined);
+    const texto = r.erro ?? Object.values(r.campos ?? {})[0];
+    if (texto) setFalha((f) => ({ texto, vez: (f?.vez ?? 0) + 1 }));
+    else setFalha(undefined);
+    return !texto;
+  };
+  return { enviando, falha, enviar, limpar: () => setFalha(undefined) };
+}
+
+function Justificada({ j }: { j: Justificativa }) {
+  const recado = useRecado();
+  const { enviando, falha, enviar, limpar } = useResposta();
+  const [janela, setJanela] = useState<"aceitar" | "recusar">();
+  const [texto, setTexto] = useState("");
+  const fechar = () => {
+    setJanela(undefined);
+    limpar();
+  };
+  const responder = async (aceitar: boolean) => {
+    const deu = await enviar(aceitar ? "aceitar" : "recusar", () =>
+      responderJustificativa({ id: j.id, aceitar, recado: texto }),
+    );
+    if (!deu) return;
+    setJanela(undefined);
+    recado(
+      aceitar
+        ? `Justificativa de ${j.codigo} aceita.`
+        : `${j.codigo} voltou para a ronda.`,
+    );
+  };
+
+  return (
+    <li className={CARTAO}>
+      <h3 className="text-subtitulo">{j.codigo}</h3>
+      <p className="text-corpo">
+        {MOTIVOS_SEM_ACESSO[j.motivo as MotivoSemAcesso]}
+        {j.observacao ? `: ${j.observacao}` : ""}
+      </p>
+      <p className="text-corpo text-texto-suave">
+        {j.autor ? `${j.autor}, ` : ""}
+        {quando(j.em)}
+      </p>
+      <Fotos ids={j.fotos} descricao={`Foto do lugar de ${j.codigo}`} />
+      <div className="mt-auto grid grid-cols-2 gap-3">
+        <Botao
+          variante="secundario"
+          tamanho="grande"
+          onClick={() => setJanela("aceitar")}
+        >
+          Aceitar
+        </Botao>
+        <Botao
+          variante="secundario"
+          tamanho="grande"
+          onClick={() => setJanela("recusar")}
+        >
+          Recusar
+        </Botao>
+      </div>
+
+      <Dialogo
+        alerta
+        aberto={janela === "aceitar"}
+        aoFechar={fechar}
+        titulo={`Aceitar a justificativa de ${j.codigo}?`}
+        texto="Ele conta como resolvido nesta ronda, sem inspeção."
+      >
+        <AvisoDeErro mensagem={falha?.texto} resposta={falha?.vez} />
+        <BotoesDoDialogo>
+          <Botao
+            tamanho="grande"
+            carregando={enviando === "aceitar"}
+            onClick={() => responder(true)}
+          >
+            Aceitar
+          </Botao>
+          <Botao variante="secundario" tamanho="grande" onClick={fechar}>
+            Voltar
+          </Botao>
+        </BotoesDoDialogo>
+      </Dialogo>
+
+      <Dialogo
+        aberto={janela === "recusar"}
+        aoFechar={fechar}
+        titulo={`Recusar a justificativa de ${j.codigo}?`}
+        texto="O equipamento volta a faltar, com o seu recado."
+      >
+        <AreaDeTexto
+          rotulo="O que falta fazer?"
+          rows={3}
+          maxLength={300}
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+        />
+        <AvisoDeErro mensagem={falha?.texto} resposta={falha?.vez} />
+        <BotoesDoDialogo>
+          <Botao
+            tamanho="grande"
+            carregando={enviando === "recusar"}
+            onClick={() => responder(false)}
+          >
+            Recusar
+          </Botao>
+          <Botao variante="secundario" tamanho="grande" onClick={fechar}>
+            Voltar
+          </Botao>
+        </BotoesDoDialogo>
+      </Dialogo>
+    </li>
+  );
+}
+
+function Falhou({ f }: { f: Falha }) {
+  const recado = useRecado();
+  const { enviando, falha, enviar } = useResposta();
+  const pedido = { inspecaoId: f.inspecaoId, itemId: f.itemId };
+
+  return (
+    <li className={CARTAO}>
+      <h3 className="text-subtitulo">{f.problema}</h3>
+      <p className="text-corpo">
+        {f.codigo}
+        {f.observacao ? ` · ${f.observacao}` : ""}
+      </p>
+      <Fotos ids={f.fotos} descricao={`Foto de ${f.codigo}: ${f.problema}`} />
+      <div className="mt-auto grid grid-cols-1 gap-3">
+        <Botao
+          variante="secundario"
+          tamanho="grande"
+          carregando={enviando === "abrir"}
+          onClick={async () => {
+            if (await enviar("abrir", () => abrirDaInspecao(pedido))) {
+              recado("Não-conformidade aberta.");
+            }
+          }}
+        >
+          Abrir não-conformidade
+        </Botao>
+        <Botao
+          variante="discreto"
+          tamanho="grande"
+          carregando={enviando === "dispensar"}
+          onClick={async () => {
+            if (await enviar("dispensar", () => dispensarFalha(pedido))) {
+              recado("Ficou só registrado.");
+            }
+          }}
+        >
+          Deixar só registrado
+        </Botao>
+      </div>
+      <AvisoDeErro mensagem={falha?.texto} resposta={falha?.vez} />
+    </li>
+  );
+}

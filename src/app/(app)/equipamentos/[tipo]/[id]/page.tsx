@@ -10,6 +10,9 @@ import {
 import { hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
+import { alcanceDaEdificacao } from "@/modulos/organizacoes/servico";
+import { inspecoesDoEquipamento } from "@/modulos/rondas/consulta";
+import { hojeDasRondas, mesDe } from "@/modulos/rondas/regras";
 import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import Carregando from "../../../loading";
 import { SemAcesso } from "../../../sem-acesso";
@@ -29,7 +32,7 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
   const hoje = hojeEmBrasilia();
   const ficha = await fichaDoEquipamento(ator, id, hoje);
   if (!ficha || ficha.tipo !== qual) notFound();
-  const [historico, empresa, edificacoes] = await Promise.all([
+  const [historico, empresa, edificacoes, rondas] = await Promise.all([
     historicoDoEquipamento(ator, id),
     ultimaEmpresa(ator),
     // Para mover, ou para voltar ao uso em outro lugar.
@@ -37,7 +40,16 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
       ator,
       ficha.situacao === "retirado" ? "excluir" : "editar",
     ),
+    inspecoesDoEquipamento(ator, id),
   ]);
+  const alcance = await alcanceDaEdificacao(ator, ficha.edificacao.id);
+  const mes = mesDe(hojeDasRondas());
+  // "Inspecionar agora": há ronda no mês e falta este equipamento.
+  const inspecionarNa =
+    rondas?.rondaId &&
+    !rondas.inspecoes.some((i) => !i.substituida && i.mes === mes)
+      ? rondas.rondaId
+      : null;
 
   return (
     <LimparAoSair key={id}>
@@ -47,6 +59,9 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
         hoje={hoje}
         empresaAnterior={empresa ?? ""}
         edificacoes={edificacoes}
+        rondas={rondas}
+        veInspecoes={Boolean(alcance && pode(ator, "rondas.ver", alcance))}
+        inspecionarNa={inspecionarNa}
       />
     </LimparAoSair>
   );

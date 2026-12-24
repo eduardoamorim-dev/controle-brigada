@@ -2,9 +2,11 @@
 
 import {
   Building2,
+  ClipboardCheck,
   FireExtinguisher,
   LayoutDashboard,
   ShieldCheck,
+  TriangleAlert,
   Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -14,6 +16,8 @@ import { cn } from "@/ui/cn";
 const icones = {
   painel: LayoutDashboard,
   equipamentos: FireExtinguisher,
+  rondas: ClipboardCheck,
+  nc: TriangleAlert,
   pessoas: Users,
   cargos: ShieldCheck,
   estrutura: Building2,

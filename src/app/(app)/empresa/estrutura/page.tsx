@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { edificacoesParaEquipamentos } from "@/modulos/equipamentos/consulta";
 import {
   estruturaDaEmpresa,
   pessoasSoAqui,
@@ -19,9 +20,10 @@ async function Conteudo() {
   if (ator.concessoes.length === 0) return <SemAcesso />;
   const edita = pode(ator, "empresa.estrutura");
   const daEmpresa = pode(ator, "empresa.estrutura", {});
-  const [todas, soAqui] = await Promise.all([
+  const [todas, soAqui, comEquipamentos] = await Promise.all([
     estruturaDaEmpresa(ator, { arquivados: edita }),
     edita ? pessoasSoAqui(ator) : {},
+    edificacoesParaEquipamentos(ator, "ver"),
   ]);
   // O servidor já só devolve o arquivado a quem mexe. Os locais ficam aqui:
   // a lista só conta quantos são, e os totais já dizem.
@@ -37,7 +39,13 @@ async function Conteudo() {
         soAqui={soAqui}
         // Criar, ordenar e arquivar unidade é de quem cuida da empresa inteira.
         daEmpresa={daEmpresa}
-        veEquipamentos={pode(ator, "equipamentos.ver")}
+        // "Ver equipamentos" só onde a pessoa os vê.
+        veEquipamentos={[
+          ...comEquipamentos.map((e) => e.id),
+          ...todas
+            .filter((u) => pode(ator, "equipamentos.ver", { unidadeId: u.id }))
+            .map((u) => u.id),
+        ]}
       />
     </LimparAoSair>
   );

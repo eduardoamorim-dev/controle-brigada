@@ -20,6 +20,43 @@ describe("histórico do equipamento", () => {
     ]);
   });
 
+  it("diz o resultado da inspeção e o nome dos problemas", () => {
+    expect(
+      frasesDoEvento("inspecionado", { problemas: ["Lacre rompido"] }),
+    ).toEqual(["Inspecionado: 1 item não conforme.", "Lacre rompido."]);
+    expect(
+      frasesDoEvento("inspecionado_de_novo", {
+        problemas: [],
+        substituida: "2026-12-05T12:00:00Z",
+      }),
+    ).toEqual([
+      "Inspecionado de novo: conforme.",
+      "A inspeção de 05/12/2026 foi substituída.",
+    ]);
+  });
+
+  it("diz o que faltou e o que virou não-conformidade", () => {
+    expect(frasesDoEvento("sem_acesso", { motivo: "porta_trancada" })).toEqual([
+      "Sem acesso: porta trancada.",
+    ]);
+    expect(frasesDoEvento("nao_inspecionado", { mes: "2026-11" })).toEqual([
+      "Não foi inspecionado em novembro de 2026.",
+    ]);
+    expect(
+      frasesDoEvento("nc_aberta", { numero: 12, problema: "Lacre rompido" }),
+    ).toEqual(["Não-conformidade nº 12 aberta: lacre rompido."]);
+  });
+
+  it("de quem não pode ver, só diz que houve", () => {
+    const oculto = { oculto: true };
+    expect(frasesDoEvento("inspecionado", oculto)).toEqual([
+      "Houve uma inspeção.",
+    ]);
+    expect(frasesDoEvento("nc_aberta", oculto)).toEqual([
+      "Houve uma não-conformidade.",
+    ]);
+  });
+
   it("não quebra com o que não conhece", () => {
     expect(frasesDoEvento("outra_coisa", null)).toEqual(["Alterado."]);
   });

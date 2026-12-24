@@ -12,6 +12,7 @@ import { AvisoDeErro } from "@/ui/aviso";
 import { Botao, BotaoEnviar } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
 import { LinkIsolado } from "@/ui/link-isolado";
+import { apagarTodosOsRascunhos } from "../../(app)/rondas/rascunho";
 import { AvisoFocado } from "../aviso-focado";
 import { Cabecalho } from "../cabecalho";
 import { semCair, useFocoNoRetorno } from "../sem-rede";
@@ -118,6 +119,7 @@ export function Formulario({
       setSaindo(false);
       return;
     }
+    apagarTodosOsRascunhos();
     await aoPerguntar();
     // Se a pergunta falhar, a tela continua aqui: o botão precisa voltar.
     setSaindo(false);
