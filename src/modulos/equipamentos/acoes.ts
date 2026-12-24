@@ -7,7 +7,13 @@ import { agir as agirCom, texto, textos } from "@/modulos/organizacoes/agir";
 import type { Ator } from "@/modulos/organizacoes/pode";
 import { DADO } from "./atributos";
 import { adicionarEquipamentos, editarEquipamento } from "./cadastro";
-import { JaGravado, MUDOU, SEM_ESTE, SemPermissaoNoItem } from "./comum";
+import {
+  JaGravado,
+  MUDOU,
+  Retirado,
+  SEM_ESTE,
+  SemPermissaoNoItem,
+} from "./comum";
 import * as consulta from "./consulta";
 import * as operacoes from "./operacoes";
 import {
@@ -31,7 +37,7 @@ export type EstadoDeEquipamentos = EstadoDoFormulario & {
   /**
    * Vem com o `erro` que uma releitura resolve, para a tela não o reconhecer
    * pela frase. "versao": mudou desde que a tela leu. "indisponivel": o item
-   * sumiu ou saiu do alcance. "permissao": vê o item, mas não pode mexer nele.
+   * sumiu, saiu do alcance ou foi retirado de uso. "permissao": vê o item, mas não pode mexer nele.
    *
    * Atenção: quem perdeu a permissão em TODO lugar recebe a frase SEM código.
    * A tela não pode decidir se relê olhando só este campo.
@@ -59,6 +65,8 @@ async function agir(
   // O código desta não sai da frase: a mesma frase responde a quem não pode em
   // lugar nenhum e a quem escolheu um destino onde não pode, sem item no meio.
   let semPermissaoNoItem = false;
+  // Nem a do retirado: a frase diz o código do item.
+  let retirado = false;
   const resposta = await agirCom<EstadoDeEquipamentos>(
     PAGINA,
     async (ator, ip) => {
@@ -66,6 +74,7 @@ async function agir(
         return await operacao(ator, ip);
       } catch (erro) {
         semPermissaoNoItem = erro instanceof SemPermissaoNoItem;
+        retirado = erro instanceof Retirado;
         if (!(erro instanceof JaGravado)) throw erro;
         return { erro: erro.message, jaGravado: true, valores };
       }
@@ -74,9 +83,11 @@ async function agir(
   );
   const recusa = semPermissaoNoItem
     ? "permissao"
-    : resposta.erro
-      ? RECUSAS[resposta.erro]
-      : undefined;
+    : retirado
+      ? "indisponivel"
+      : resposta.erro
+        ? RECUSAS[resposta.erro]
+        : undefined;
   return recusa ? { ...resposta, recusa } : resposta;
 }
 

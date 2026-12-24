@@ -79,6 +79,8 @@ export async function exigirNasEdificacoes(
   permissao: Permissao,
   edificacaoIds: string[],
   naoHa = SEM_ESTE,
+  /** O campo do formulário que escolheu o lugar, se houver. */
+  campo?: string,
 ) {
   // Duas voltas: primeiro se vê TODOS, depois se pode em todos. Numa só, um
   // item visto sem permissão responderia antes de um oculto, e a diferença
@@ -90,7 +92,7 @@ export async function exigirNasEdificacoes(
       !alcance ||
       !(pode(ator, VER, alcance) || pode(ator, permissao, alcance))
     ) {
-      throw new RegraDeNegocio(naoHa);
+      throw new RegraDeNegocio(naoHa, campo);
     }
     vistos.push(alcance);
   }
@@ -131,6 +133,9 @@ export async function destino(
     permissao,
     [achado.edificacaoId],
     SEM_ESTE_LOCAL,
+    // No mesmo campo do local que não existe: a diferença contaria que este
+    // existe num prédio que a pessoa não vê.
+    "localId",
   );
   if (!(await localAberto(tx, localId))) {
     throw new RegraDeNegocio(LOCAL_ARQUIVADO, "localId");
@@ -304,12 +309,35 @@ export async function acharUm(
   return um;
 }
 
-export function exigirNaoRetirado(lista: { situacao: string }[]) {
-  if (lista.some((e) => e.situacao === "retirado")) {
-    throw new RegraDeNegocio(
+/**
+ * Com tipo próprio: a tela relê a lista, e o retirado sai da seleção. A frase
+ * leva o código, então não dá para reconhecê-la pelo texto.
+ */
+export class Retirado extends RegraDeNegocio {}
+
+/** Quem chega aqui já vê todos da lista: dizer o código não conta nada. */
+export function exigirNaoRetirado(
+  lista: { situacao: string; codigo: string }[],
+) {
+  const retirados = lista
+    .filter((e) => e.situacao === "retirado")
+    // Sempre o mesmo primeiro: a lista vem do banco sem ordem.
+    .sort((a, b) =>
+      a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true }),
+    );
+  if (retirados.length === 0) return;
+  if (lista.length === 1) {
+    throw new Retirado(
       "Este equipamento foi retirado de uso. Volte ao uso antes de mudar.",
     );
   }
+  const [{ codigo }] = retirados;
+  const outros = retirados.length - 1;
+  throw new Retirado(
+    outros === 0
+      ? `${codigo} foi retirado de uso. Tire-o da seleção para continuar.`
+      : `${codigo} e mais ${outros} foram retirados de uso. Tire-os da seleção para continuar.`,
+  );
 }
 
 /** A linha do histórico de cada equipamento. */
