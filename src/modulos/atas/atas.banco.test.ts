@@ -1405,8 +1405,10 @@ describe("massa", () => {
       console.log(`[atas] ${nome}: ${ms.toFixed(0)} ms`);
       expect(ms).toBeLessThan(limite);
     };
-    // O menu faz estas em toda página: o limite delas é mais curto.
-    const DO_MENU = 600;
+    // O menu faz estas em toda página. Sozinhas ficam abaixo de 100 ms; o
+    // limite é folgado porque a máquina dos testes é dividida, e com outros
+    // arquivos rodando junto uma delas já levou 2,9 s.
+    const DO_MENU = 5_000;
     const [assinouTudo, nada] = [gente[0], gente[19]];
     await medir("lista de quem cuida", () => consulta.listarAtas(e.ator));
     await medir("lista de quem só participa", () => consulta.listarAtas(nada));
