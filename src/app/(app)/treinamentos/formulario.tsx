@@ -15,10 +15,14 @@ import { classesDoBotao } from "@/ui/classes-botao";
 import { Selecao } from "@/ui/selecao";
 import { useChave } from "../equipamentos/dialogo";
 import { useAcao } from "./comum";
+import { pedirFoco } from "./foco";
 import { type Lugares, lerLugar, opcoesDeLugar } from "./lugares";
 import { EscolherPessoas, type PessoaDaLista } from "./participantes";
 
 const DE_FORA = "fora";
+
+export const SO_A_SI =
+  "Só você aparece na lista. Para incluir outras pessoas, o seu cargo precisa da permissão Ver as pessoas da brigada.";
 
 export type Opcoes = Lugares & {
   tipos: { id: string; nome: string }[];
@@ -44,7 +48,9 @@ export function FormularioDeTreinamento({
   opcoes,
   hoje,
   editado,
+  semVerBrigada,
 }: {
+  semVerBrigada?: boolean;
   opcoes: Opcoes;
   hoje: string;
   editado?: TreinamentoEditado;
@@ -90,7 +96,10 @@ export function FormularioDeTreinamento({
   const [marcadas, setMarcadas] = useState(() => new Set<string>());
   const [faltaLugar, setFaltaLugar] = useState(false);
 
-  const irParaFicha = (id: string) => router.push(`/treinamentos/${id}`);
+  const irParaFicha = (id: string) => {
+    pedirFoco("titulo");
+    router.push(`/treinamentos/${id}`);
+  };
   const criar = useAcao(criarTreinamento, (r) => {
     if (r.feito) irParaFicha(r.feito.id);
   });
@@ -232,6 +241,9 @@ export function FormularioDeTreinamento({
             />
           )}
         </div>
+        {!editado && semVerBrigada && (
+          <p className="text-corpo text-atencao">{SO_A_SI}</p>
+        )}
         {!editado && (
           <EscolherPessoas
             pessoas={opcoes.pessoas}

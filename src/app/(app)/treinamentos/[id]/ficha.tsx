@@ -18,7 +18,10 @@ import { Caixa } from "@/ui/caixa";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { useFocoSalvo } from "../../empresa/estrutura/foco";
 import { dataPorExtenso } from "../../equipamentos/textos";
+import { useRecusa } from "../../use-envio";
 import { useAcao } from "../comum";
+import { FocoAoChegar } from "../foco";
+import { SO_A_SI } from "../formulario";
 import { EscolherPessoas, type PessoaDaLista } from "../participantes";
 import { EtiquetaDoTreinamento, horas, meses } from "../textos";
 
@@ -91,9 +94,11 @@ function Confirmacao({
 function JanelaDeParticipantes({
   ficha,
   pessoas,
+  semVerBrigada,
   foco,
   aoFechar,
 }: {
+  semVerBrigada: boolean;
   ficha: DaFicha;
   pessoas: PessoaDaLista[];
   foco: HTMLElement | null;
@@ -130,6 +135,7 @@ function JanelaDeParticipantes({
       }
     >
       <AvisoDeErro mensagem={recusa} resposta={estado} />
+      {semVerBrigada && <p className="text-corpo text-atencao">{SO_A_SI}</p>}
       <fieldset disabled={enviando} className="min-w-0">
         <EscolherPessoas
           pessoas={todas}
@@ -166,7 +172,9 @@ export function Ficha({
   ficha,
   pessoas,
   hoje,
+  semVerBrigada,
 }: {
+  semVerBrigada: boolean;
   ficha: DaFicha;
   pessoas: PessoaDaLista[];
   hoje: string;
@@ -180,6 +188,8 @@ export function Ficha({
   const escolhidas = lista.filter((p) => marcadas.has(p.membroId));
   const presenca = useAcao(marcarPresenca, () => setMarcadas(new Set()));
   const confirmar = useAcao(confirmarPresenca);
+  // Recusado, o foco volta a quem pediu: o botão desabilita no envio.
+  const devolver = useRecusa(confirmar);
   const marcar = (valor: "presente" | "ausente" | null) =>
     presenca.mandar(
       {
@@ -221,7 +231,10 @@ export function Ficha({
         rotulo: "Confirmar presença",
         icone: <Check aria-hidden="true" />,
         desabilitada: confirmar.enviando,
-        fazer: () => confirmar.mandar({ id: ficha.id }, ficha.id),
+        fazer: (foco: HTMLElement | null) => {
+          devolver(foco);
+          confirmar.mandar({ id: ficha.id }, ficha.id);
+        },
       }
     : fechar;
 
@@ -240,6 +253,7 @@ export function Ficha({
 
   return (
     <>
+      <FocoAoChegar onde="titulo" />
       <CabecalhoDaPagina
         titulo={ficha.tipo}
         caminho={[{ href: "/treinamentos", rotulo: "Treinamentos" }]}
@@ -437,6 +451,7 @@ export function Ficha({
         <JanelaDeParticipantes
           ficha={ficha}
           pessoas={pessoas}
+          semVerBrigada={semVerBrigada}
           foco={janela.foco}
           aoFechar={() => setJanela(undefined)}
         />

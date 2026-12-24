@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { LinhaDeAlerta } from "@/modulos/alertas/consulta";
 import type { painel } from "@/modulos/painel/consulta";
+import type { oQueVence } from "@/modulos/treinamentos/consulta";
 import { BarraDeProgresso } from "@/ui/barra-de-progresso";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { cn } from "@/ui/cn";
@@ -306,6 +307,55 @@ export function PedeAtencao({
         </div>
       )}
       {falhou && <ParteComFalha />}
+    </Parte>
+  );
+}
+
+export type Vencendo = Awaited<ReturnType<typeof oQueVence>> | "falhou";
+
+/** Certificados vencidos e a vencer: o próprio, e o de quem se acompanha. */
+export function TreinamentosVencendo({
+  vencendo,
+  unidadeId,
+}: {
+  vencendo: Vencendo;
+  unidadeId?: string;
+}) {
+  if (vencendo !== "falhou" && vencendo.length === 0) return null;
+  const href = unidadeId
+    ? `/treinamentos/vencimentos?lugar=u:${unidadeId}`
+    : "/treinamentos/vencimentos";
+  const quantos = (s: "vencido" | "breve") =>
+    vencendo === "falhou" ? 0 : vencendo.filter((c) => c.situacao === s).length;
+  const vencidos = quantos("vencido");
+  const breves = quantos("breve");
+  return (
+    <Parte id="treinamentos" titulo="Treinamentos">
+      {vencendo === "falhou" ? (
+        <ParteComFalha />
+      ) : (
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] items-start gap-grade">
+          <CartaoDeNumeros
+            titulo="Certificados"
+            linhas={[
+              {
+                n: vencidos,
+                texto: vencidos === 1 ? "vencido" : "vencidos",
+                href,
+                critica: true,
+              },
+              {
+                n: breves,
+                texto:
+                  breves === 1
+                    ? "vence em até 30 dias"
+                    : "vencem em até 30 dias",
+                href,
+              },
+            ]}
+          />
+        </div>
+      )}
     </Parte>
   );
 }
