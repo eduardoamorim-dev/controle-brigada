@@ -1,3 +1,4 @@
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -9,6 +10,7 @@ const PRODUCAO = {
   BETTER_AUTH_SECRET: "um-segredo-de-verdade-bem-comprido-123",
   BETTER_AUTH_URL: "https://controlebrigada.tech",
   RESEND_API_KEY: "re_chave_de_mentira",
+  FOTOS_PASTA: "/var/dados/fotos",
 };
 const BANCO_DEV = "postgres://brigada_app:dev_app@db:5432/brigada";
 
@@ -49,10 +51,22 @@ describe("env em produção", () => {
     ],
     ["DATABASE_URL", { DATABASE_URL: BANCO_DEV }],
     ["RESEND_API_KEY", { RESEND_API_KEY: "" }],
+    ["FOTOS_PASTA", { FOTOS_PASTA: "" }],
+    ["FOTOS_PASTA", { FOTOS_PASTA: "../fotos" }],
+    ["FOTOS_PASTA", { FOTOS_PASTA: path.resolve("fotos") }],
+    ["FOTOS_PASTA", { FOTOS_PASTA: path.resolve("public/fotos") }],
+    // Um nome que começa com dois pontos continua dentro.
+    ["FOTOS_PASTA", { FOTOS_PASTA: path.resolve("..fotos") }],
   ])("recusa %s de desenvolvimento", async (nome, mudancas) => {
     await expect(subir(mudancas)).rejects.toThrow(
       `Variáveis de ambiente inválidas ou ausentes: ${nome}`,
     );
+  });
+
+  it("em desenvolvimento, recusa public também com nome começado em '..'", async () => {
+    await expect(
+      subir({ NODE_ENV: "development", FOTOS_PASTA: "public/..fotos" }),
+    ).rejects.toThrow("FOTOS_PASTA");
   });
 
   it("em localhost, aceita http e o banco de desenvolvimento", async () => {

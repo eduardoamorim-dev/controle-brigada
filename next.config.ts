@@ -54,6 +54,9 @@ const nextConfig: NextConfig = {
   // O log de ações em desenvolvimento imprime os argumentos, e neles vai o
   // CPF digitado.
   logging: { serverFunctions: false },
+  // A foto da ronda chega por ação, já reduzida no aparelho para até 3 MB; o
+  // padrão do Next é 1 MB.
+  experimental: { serverActions: { bodySizeLimit: "4mb" } },
   async headers() {
     return [{ source: "/:path*", headers: cabecalhosDeSeguranca }];
   },

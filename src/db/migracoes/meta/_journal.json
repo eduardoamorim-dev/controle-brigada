@@ -141,6 +141,34 @@
       "when": 1798079985825,
       "tag": "0019_envio_do_pedido",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798082265840,
+      "tag": "0020_rondas",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798082940899,
+      "tag": "0021_rondas_indices",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798084236420,
+      "tag": "0022_rondas_motivo",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798085501237,
+      "tag": "0023_rondas_fechamento",
+      "breakpoints": true
     }
   ]
 }

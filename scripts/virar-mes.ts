@@ -1,0 +1,45 @@
+// Fecha as rondas do mês passado e abre as do mês corrente, em todas as
+// empresas. Pode rodar quantas vezes for preciso: `pnpm rondas:virar-mes`.
+import { Client } from "pg";
+import { virarOMes } from "@/modulos/rondas/ciclo";
+import { descartarSoltas } from "@/modulos/rondas/fotos";
+
+async function main() {
+  // Só a lista de ids das empresas vem pelo dono do banco; tudo o mais roda
+  // como a aplicação, uma empresa por vez, com o isolamento valendo.
+  const url = process.env.DATABASE_URL_MIGRACAO;
+  if (!url) throw new Error("falta DATABASE_URL_MIGRACAO");
+  const dono = new Client({ connectionString: url });
+  await dono.connect();
+  const { rows } = await dono.query<{ id: string }>(
+    "select id from organizacao",
+  );
+  await dono.end();
+  // Sem passar por cima do isolamento, o dono não enxerga empresa nenhuma:
+  // melhor falhar do que dizer que está tudo em dia.
+  if (rows.length === 0) throw new Error("nenhuma empresa visível");
+  let falhas = 0;
+  for (const { id } of rows) {
+    try {
+      const { fechadas, criadas } = await virarOMes(id);
+      await descartarSoltas(id);
+      if (fechadas || criadas) {
+        console.log(`${id}: ${fechadas} fechadas, ${criadas} criadas`);
+      }
+    } catch (erro) {
+      // Uma empresa com problema não segura as outras.
+      falhas += 1;
+      console.error(`${id}: falhou`, (erro as Error).message);
+    }
+  }
+  console.log(`${rows.length} empresas, ${falhas} falhas`);
+  process.exitCode = falhas ? 1 : 0;
+}
+
+main().then(
+  () => process.exit(process.exitCode ?? 0),
+  (erro) => {
+    console.error(erro.message);
+    process.exit(1);
+  },
+);

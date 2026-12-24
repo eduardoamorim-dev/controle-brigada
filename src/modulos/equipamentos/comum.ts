@@ -1,10 +1,9 @@
 import "server-only";
-import { createHmac } from "node:crypto";
 import { eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Transacao } from "@/db/cliente";
-import { env } from "@/env";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
+import { resumoDe } from "@/modulos/comum/resumo";
 import { local } from "@/modulos/estrutura/schema";
 import {
   AcessoNegado,
@@ -199,19 +198,9 @@ export class JaGravado extends RegraDeNegocio {
   }
 }
 
-/**
- * Com segredo do servidor: a tabela não se apaga, e um resumo sem chave deixaria
- * quem tem uma cópia do banco testar CPFs até acertar o que foi digitado.
- */
-function resumoDe(conteudo: unknown) {
-  // Chave própria para este uso, tirada do segredo que o servidor já tem.
-  const chave = createHmac("sha256", env.BETTER_AUTH_SECRET)
-    .update("equipamentos:resumo-do-envio")
-    .digest();
-  return createHmac("sha256", chave)
-    .update(JSON.stringify(conteudo))
-    .digest("hex");
-}
+/** Chave própria para este uso, tirada do segredo do servidor. */
+const resumoDoEnvio = (conteudo: unknown) =>
+  resumoDe("equipamentos:resumo-do-envio", conteudo);
 
 /**
  * O resultado gravado, se este pedido é a repetição de um já feito. A chave
@@ -230,7 +219,7 @@ export async function jaEnviado(tx: Transacao, ator: Ator, pedido: Pedido) {
   // Responder "gravado" a dados diferentes diria que valeu o que não valeu.
   if (
     envio.destinoId !== pedido.destinoId ||
-    envio.resumo !== resumoDe(pedido.conteudo)
+    envio.resumo !== resumoDoEnvio(pedido.conteudo)
   ) {
     throw new JaGravado();
   }
@@ -247,7 +236,7 @@ export function guardarEnvio(
   const { conteudo, ...gravado } = pedido;
   return tx.insert(envioDeEquipamentos).values({
     ...gravado,
-    resumo: resumoDe(conteudo),
+    resumo: resumoDoEnvio(conteudo),
     organizacaoId: ator.organizacaoId,
     atorUsuarioId: ator.usuarioId,
     ids,

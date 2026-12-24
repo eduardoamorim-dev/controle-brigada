@@ -82,7 +82,22 @@ Com a chave preenchida, o `pnpm dev` envia e-mails de verdade.
 | `pnpm link:senha <e-mail>` | Só em desenvolvimento: imprime o link de criar uma senha nova |
 | `pnpm link:convite <e-mail>` | Só em desenvolvimento: imprime um link novo de um convite pendente |
 | `pnpm superadmin:senha` | Redefine a senha do super admin, no servidor |
+| `pnpm rondas:virar-mes` | Fecha as rondas do mês passado, abre as do mês e apaga fotos sem uso há 7 dias |
 | `pnpm superadmin:liberar-cpf` | Apaga uma conta de CPF travada, no servidor |
+
+## Rondas: virar o mês e fotos
+
+`pnpm rondas:virar-mes` roda às 2h do dia 1º (ainda sem agendador) e pode ser
+repetido. Se ninguém rodar, abrir a tela das rondas faz o mesmo para a empresa.
+Meses em que ninguém abriu o sistema são criados e fechados como incompletos,
+até 12 meses para trás. O comando lista as empresas com a conexão do dono do
+banco (`DATABASE_URL_MIGRACAO`), que precisa enxergar além do isolamento.
+
+As fotos ficam em disco (`FOTOS_PASTA`, ou `.fotos-locais`) enquanto o R2 não
+está ligado. **Isso não serve para hospedagem sem disco persistente:** a cada
+publicação as fotos se perderiam.
+Em produção com endereço público, `FOTOS_PASTA` é obrigatória, com caminho
+absoluto e fora do projeto; `public` é recusada em qualquer ambiente.
 
 ## Queda do Node no Windows (testes)
 

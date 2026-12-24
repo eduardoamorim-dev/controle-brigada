@@ -150,8 +150,15 @@ export async function editarCargo(
       );
     }
     // Só o que muda precisa ser seu: dá para renomear um cargo maior que você.
+    // Cargo antigo com Editar ou Retirar e sem Ver: o Ver que o servidor
+    // acrescenta não muda o que o cargo faz, então não é cobrado de quem edita.
+    const jaVia = antes.some(
+      (p) => p === "equipamentos.editar" || p === "equipamentos.excluir",
+    );
     exigirQueTenha(ator, [
-      ...permissoes.filter((p) => !antes.includes(p)),
+      ...permissoes.filter(
+        (p) => !antes.includes(p) && !(jaVia && p === "equipamentos.ver"),
+      ),
       ...antes.filter((p) => !permissoes.includes(p)),
     ]);
     await exigirNomeLivre(tx, nome, cargoId);

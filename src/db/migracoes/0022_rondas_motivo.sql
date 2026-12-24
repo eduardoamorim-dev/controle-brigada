@@ -1,0 +1,1 @@
+ALTER TABLE "justificativa" ADD CONSTRAINT "justificativa_motivo_ck" CHECK ("justificativa"."motivo" IN ('porta_trancada','passagem_bloqueada','area_interditada','nao_encontrado','outro'));

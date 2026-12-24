@@ -13,5 +13,7 @@ export default defineConfig({
     globalSetup: ["src/db/teste/banco-temporario.ts"],
     server: { deps: { inline: ["better-auth"] } },
     setupFiles: ["src/db/teste/sem-rede.ts"],
+    // Com a máquina carregada, a limpeza de um arquivo passa dos 10 s padrão.
+    hookTimeout: 60_000,
   },
 });

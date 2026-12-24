@@ -16,6 +16,7 @@
     "db:migrar": "node --env-file=.env.local node_modules/drizzle-kit/bin.cjs migrate",
     "link:confirmacao": "node --env-file=.env.local --conditions=react-server --import tsx scripts/link-de-confirmacao.ts",
     "link:convite": "node --env-file=.env.local --conditions=react-server --import tsx scripts/link-de-convite.ts",
+    "rondas:virar-mes": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/virar-mes.ts",
     "superadmin:senha": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/senha-do-superadmin.ts",
     "superadmin:liberar-cpf": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/liberar-cpf.ts",
     "link:senha": "node --env-file=.env.local --conditions=react-server --import tsx scripts/link-de-senha.ts"

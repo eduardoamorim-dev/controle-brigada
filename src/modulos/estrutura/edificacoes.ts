@@ -30,6 +30,10 @@ import {
   versaoDoNo,
 } from "./regras";
 
+// O formato dos registros de auditoria daqui é fonte de dados de
+// rondas/lista.ts (a lista de um mês que fechou): não mude os campos nem apague
+// por prazo sem rever lista.ts.
+
 const REPETIDA = () => "Já existe uma edificação com este nome nesta unidade.";
 
 const daUnidade = (tx: Transacao, unidadeId: string) =>

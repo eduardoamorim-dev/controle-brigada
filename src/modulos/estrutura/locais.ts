@@ -33,6 +33,10 @@ import {
 } from "./regras";
 import { local, TIPOS_DE_LOCAL } from "./schema";
 
+// O formato dos registros de auditoria daqui é fonte de dados de
+// rondas/lista.ts (a lista de um mês que fechou): não mude os campos nem apague
+// por prazo sem rever lista.ts.
+
 type Local = typeof local.$inferSelect;
 type Tipo = Local["tipo"];
 

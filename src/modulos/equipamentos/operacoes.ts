@@ -336,7 +336,15 @@ export async function moverEquipamentos(
       movem.map((e) => ({
         equipamentoId: e.id,
         // O endereço como era no dia: renomear depois não muda o histórico.
-        dados: { de: nomes.get(e.localId), para: nomes.get(localId) },
+        // O id vai junto: nome muda, e a ronda precisa saber de onde saiu.
+        dados: {
+          de: nomes.get(e.localId),
+          para: nomes.get(localId),
+          deLocalId: e.localId,
+          paraLocalId: localId,
+          deEdificacaoId: e.edificacaoId,
+          paraEdificacaoId: novo.edificacaoId,
+        },
       })),
     );
     const codigos = movem.map((e) => e.codigo);
@@ -501,7 +509,14 @@ export async function voltarAoUso(
     let lugares: Record<string, unknown> | undefined;
     if (mudou && novo) {
       const nomes = await enderecos(tx, [atual.localId, novo.id]);
-      lugares = { de: nomes.get(atual.localId), para: nomes.get(novo.id) };
+      lugares = {
+        de: nomes.get(atual.localId),
+        para: nomes.get(novo.id),
+        deLocalId: atual.localId,
+        paraLocalId: novo.id,
+        deEdificacaoId: atual.edificacaoId,
+        paraEdificacaoId: novo.edificacaoId,
+      };
     }
     await anotar(tx, ator, "voltou_ao_uso", [
       { equipamentoId: id, dados: lugares },

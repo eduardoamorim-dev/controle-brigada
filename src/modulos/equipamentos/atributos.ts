@@ -204,3 +204,38 @@ export function lerAtributos(
   for (const campo of some) delete atributos[campo];
   return { atributos };
 }
+
+const decimal = new Intl.NumberFormat("pt-BR");
+
+/** A linha "o que é": "Pó ABC, 6 kg". */
+export function descrever(tipo: Tipo, a: Record<string, unknown>): string {
+  const nome = (mapa: Record<string, string>, v: unknown) =>
+    mapa[String(v)] ?? "";
+  switch (tipo) {
+    case "extintor":
+      return [
+        nome(AGENTES, a.agente),
+        a.carga === undefined
+          ? ""
+          : `${decimal.format(Number(a.carga))} ${unidadeDaCarga(String(a.agente))}`,
+      ]
+        .filter(Boolean)
+        .join(", ");
+    case "hidrante": {
+      const n = Number(a.mangueiras);
+      const mangueiras =
+        n === 0 ? "sem mangueira" : `${n} mangueira${n === 1 ? "" : "s"}`;
+      return `${nome(TIPOS_DE_HIDRANTE, a.tipo)}, ${mangueiras}`;
+    }
+    case "iluminacao":
+      return nome(TIPOS_DE_ILUMINACAO, a.tipo);
+    case "sinalizacao":
+      return [nome(CATEGORIAS_DE_PLACA, a.categoria), a.mensagem]
+        .filter(Boolean)
+        .join(": ");
+    case "alarme":
+      return nome(TIPOS_DE_ALARME, a.tipo);
+    case "rota":
+      return nome(TIPOS_DE_ROTA, a.tipo);
+  }
+}

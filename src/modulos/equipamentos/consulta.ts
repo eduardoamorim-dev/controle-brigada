@@ -456,6 +456,22 @@ export type Evento = {
   por: string | null;
 };
 
+/** O que cada permissão deixa ler no histórico; o resto é de quem vê o lugar. */
+const PERMISSAO_DO_EVENTO: Record<
+  string,
+  "rondas.ver" | "nao_conformidades.ver"
+> = {
+  inspecionado: "rondas.ver",
+  inspecionado_de_novo: "rondas.ver",
+  nao_inspecionado: "rondas.ver",
+  sem_acesso: "rondas.ver",
+  justificativa_aceita: "rondas.ver",
+  justificativa_recusada: "rondas.ver",
+  nc_aberta: "nao_conformidades.ver",
+  nc_concluida: "nao_conformidades.ver",
+  nc_reaberta: "nao_conformidades.ver",
+};
+
 /** Do mais novo ao mais antigo, de 20 em 20. */
 export async function historicoDoEquipamento(
   ator: Ator,
@@ -492,7 +508,12 @@ export async function historicoDoEquipamento(
       eventos: linhas.slice(0, 20).map(({ ev, nome, daConta }) => ({
         id: ev.id,
         acao: ev.acao,
-        dados: ev.dados,
+        // Sem a permissão, fica só que aconteceu: o resto não sai do servidor.
+        dados:
+          PERMISSAO_DO_EVENTO[ev.acao] &&
+          !(alcance && pode(ator, PERMISSAO_DO_EVENTO[ev.acao], alcance))
+            ? { oculto: true }
+            : ev.dados,
         em: ev.criadoEm,
         por: vePessoas ? (nome ?? daConta) : null,
       })),

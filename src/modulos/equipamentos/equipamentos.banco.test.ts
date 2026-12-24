@@ -88,10 +88,11 @@ beforeEach(async () => {
   requisicao.cookie = "";
 });
 
+// Apagar as empresas dos testes de teto leva mais que o prazo padrão.
 afterAll(async () => {
   await aguardarEnvios();
   await apagarUsuarios(usuarios);
-});
+}, 60_000);
 
 async function atorDe(usuarioId: string) {
   const contexto = await carregarContextoDaEmpresa(usuarioId);
@@ -778,6 +779,11 @@ describe("o que a revisão pediu", () => {
     expect(historico?.eventos[0].dados).toEqual({
       de: { unidade: "Matriz", edificacao: "Sede", caminho: ["Térreo"] },
       para: { unidade: "Matriz", edificacao: "Anexo", caminho: ["Térreo"] },
+      // Os ids vão junto: a ronda que fecha depois não casa por nome.
+      deLocalId: e.terreo,
+      paraLocalId: anexo.terreo,
+      deEdificacaoId: expect.any(String),
+      paraEdificacaoId: expect.any(String),
     });
   });
 
@@ -1238,6 +1244,74 @@ describe("o que a revisão pediu", () => {
     );
     const dele = await equipamentosPorIds(zelador, "extintor", pedidos, HOJE);
     expect(dele.map((i) => i.id)).toEqual(meu.ids);
+  });
+
+  it("por id vêm até 50, e retirado não vem", async () => {
+    const e = await empresa();
+    const primeiros = await adicionar(e.ator, e.terreo, { quantidade: 50 });
+    const resto = await adicionar(e.ator, e.terreo, { codigo: "EXT-051" });
+    const ids = [...primeiros.ids, ...resto.ids];
+    const buscar = async (pedidos: string[]) =>
+      (await equipamentosPorIds(e.ator, "extintor", pedidos, HOJE)).map(
+        (i) => i.id,
+      );
+    expect(await buscar(ids)).toEqual(primeiros.ids);
+
+    await comContexto(e.ator, (tx) =>
+      tx
+        .update(equipamento)
+        .set({ situacao: "retirado" })
+        .where(eq(equipamento.id, ids[0])),
+    );
+    expect(await buscar(ids.slice(0, 2))).toEqual([ids[1]]);
+  });
+
+  it("renomear cargo antigo sem o ver não cobra o que o servidor acrescenta", async () => {
+    const e = await empresa();
+    const { id } = await criarCargo(
+      e.ator,
+      {
+        nome: "Antigo",
+        descricao: "",
+        permissoes: ["equipamentos.editar", "rondas.ver"],
+      },
+      ip,
+    );
+    await comContexto(e.ator, (tx) =>
+      tx.execute(sql`delete from cargo_permissao
+        where cargo_id = ${id} and permissao = 'equipamentos.ver'`),
+    );
+    // Cuida de cargos na empresa inteira e não tem nada de equipamentos.
+    const quemCuida = await pessoaNoPredio(
+      e.ator,
+      ["empresa.cargos"],
+      e.matriz,
+      e.predio,
+    );
+    await comContexto(e.ator, (tx) =>
+      tx
+        .update(atribuicaoCargo)
+        .set({ unidadeId: null, edificacaoId: null })
+        .where(eq(atribuicaoCargo.membroId, quemCuida.membroId)),
+    );
+    const ator = await atorDe(quemCuida.usuarioId);
+    const [{ versao }] = (await listarCargos(e.ator)).filter(
+      (c) => c.id === id,
+    );
+    await editarCargo(
+      ator,
+      id,
+      {
+        nome: "Renomeado",
+        descricao: "",
+        permissoes: ["equipamentos.editar", "rondas.ver"],
+        versao,
+      },
+      ip,
+    );
+    const depois = (await listarCargos(e.ator)).find((c) => c.id === id);
+    expect(depois?.nome).toBe("Renomeado");
+    expect(depois?.permissoes).toContain("equipamentos.ver");
   });
 
   it("a recusa de arquivar diz quantos, em um campo", async () => {

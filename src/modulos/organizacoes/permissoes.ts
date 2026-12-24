@@ -20,6 +20,7 @@ export const CATALOGO = {
       "rondas.ver": "Ver rondas",
       "rondas.inspecionar": "Inspecionar equipamentos",
       "rondas.distribuir": "Distribuir os pavimentos",
+      "rondas.planejar": "Planejar as rondas",
       "rondas.aceitar_justificativa":
         "Aceitar justificativa de equipamento inacessível",
       "rondas.editar_checklists": "Editar os checklists",
@@ -117,6 +118,7 @@ export const CARGOS_DE_FABRICA: {
       "rondas.ver",
       "rondas.inspecionar",
       "rondas.distribuir",
+      "rondas.planejar",
       "rondas.aceitar_justificativa",
       "nao_conformidades.ver",
       "nao_conformidades.abrir",
