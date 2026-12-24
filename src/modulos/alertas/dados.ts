@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
-import type { Transacao } from "@/db/cliente";
+import { semLacoAninhado, type Transacao } from "@/db/cliente";
 import { descrever } from "@/modulos/equipamentos/atributos";
 import { noAlcance as noAlcanceDeEquipamentos } from "@/modulos/equipamentos/comum";
 import {
@@ -124,27 +124,29 @@ export async function ncsAbertas(
   lugar: Lugar,
 ): Promise<NcAberta[]> {
   if (!pode(ator, "nao_conformidades.ver")) return [];
-  return tx
-    .select({
-      ...DO_EQUIPAMENTO,
-      id: naoConformidade.id,
-      numero: naoConformidade.numero,
-      titulo: naoConformidade.titulo,
-      gravidade: naoConformidade.gravidade,
-      prazo: naoConformidade.prazo,
-      responsavelId: naoConformidade.responsavelId,
-      equipamentoId: equipamento.id,
-    })
-    .from(naoConformidade)
-    .innerJoin(equipamento, eq(equipamento.id, naoConformidade.equipamentoId))
-    .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
-    .where(
-      and(
-        ne(naoConformidade.situacao, "concluida"),
-        noAlcance(ator, "nao_conformidades.ver"),
-        doLugar(lugar),
+  return semLacoAninhado(tx, () =>
+    tx
+      .select({
+        ...DO_EQUIPAMENTO,
+        id: naoConformidade.id,
+        numero: naoConformidade.numero,
+        titulo: naoConformidade.titulo,
+        gravidade: naoConformidade.gravidade,
+        prazo: naoConformidade.prazo,
+        responsavelId: naoConformidade.responsavelId,
+        equipamentoId: equipamento.id,
+      })
+      .from(naoConformidade)
+      .innerJoin(equipamento, eq(equipamento.id, naoConformidade.equipamentoId))
+      .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
+      .where(
+        and(
+          ne(naoConformidade.situacao, "concluida"),
+          noAlcance(ator, "nao_conformidades.ver"),
+          doLugar(lugar),
+        ),
       ),
-    );
+  );
 }
 
 /** As rondas em que ainda se mexe. */
@@ -152,7 +154,8 @@ export async function rondasAbertas(tx: Transacao, hoje: Data) {
   const doMes = await tx
     .select()
     .from(ronda)
-    .where(eq(ronda.mes, mesDe(hoje)));
+    .where(eq(ronda.mes, mesDe(hoje)))
+    .orderBy(ronda.tipo, ronda.id);
   return doMes.filter((r) => rondaAberta(r, hoje));
 }
 
@@ -165,45 +168,47 @@ export async function justificativasEsperando(
   if (!pode(ator, "rondas.aceitar_justificativa") || rondaIds.length === 0) {
     return [];
   }
-  return tx
-    .select({
-      ...DO_EQUIPAMENTO,
-      // O prédio onde a falta de acesso aconteceu, que decide quem responde.
-      edificacaoId: justificativa.edificacaoId,
-      // Onde o equipamento está hoje, que decide quem vê o endereço.
-      edificacaoAtualId: equipamento.edificacaoId,
-      id: justificativa.id,
-      rondaId: justificativa.rondaId,
-      equipamentoId: justificativa.equipamentoId,
-      motivo: justificativa.motivo,
-      em: justificativa.criadoEm,
-      porUsuarioId: justificativa.porUsuarioId,
-    })
-    .from(justificativa)
-    .innerJoin(equipamento, eq(equipamento.id, justificativa.equipamentoId))
-    .innerJoin(edificacao, eq(edificacao.id, justificativa.edificacaoId))
-    .where(
-      and(
-        inArray(justificativa.rondaId, rondaIds),
-        eq(justificativa.situacao, "pendente"),
-        noAlcanceDoRegistro(
-          ator,
-          "rondas.aceitar_justificativa",
-          justificativa.edificacaoId,
-        ),
-        ehId(lugar.unidadeId)
-          ? eq(edificacao.unidadeId, lugar.unidadeId)
-          : undefined,
-        ehId(lugar.edificacaoId)
-          ? eq(justificativa.edificacaoId, lugar.edificacaoId)
-          : undefined,
-        lugar.tipo ? eq(equipamento.tipo, lugar.tipo) : undefined,
-        sql`not exists (select 1 from inspecao i
+  return semLacoAninhado(tx, () =>
+    tx
+      .select({
+        ...DO_EQUIPAMENTO,
+        // O prédio onde a falta de acesso aconteceu, que decide quem responde.
+        edificacaoId: justificativa.edificacaoId,
+        // Onde o equipamento está hoje, que decide quem vê o endereço.
+        edificacaoAtualId: equipamento.edificacaoId,
+        id: justificativa.id,
+        rondaId: justificativa.rondaId,
+        equipamentoId: justificativa.equipamentoId,
+        motivo: justificativa.motivo,
+        em: justificativa.criadoEm,
+        porUsuarioId: justificativa.porUsuarioId,
+      })
+      .from(justificativa)
+      .innerJoin(equipamento, eq(equipamento.id, justificativa.equipamentoId))
+      .innerJoin(edificacao, eq(edificacao.id, justificativa.edificacaoId))
+      .where(
+        and(
+          inArray(justificativa.rondaId, rondaIds),
+          eq(justificativa.situacao, "pendente"),
+          noAlcanceDoRegistro(
+            ator,
+            "rondas.aceitar_justificativa",
+            justificativa.edificacaoId,
+          ),
+          ehId(lugar.unidadeId)
+            ? eq(edificacao.unidadeId, lugar.unidadeId)
+            : undefined,
+          ehId(lugar.edificacaoId)
+            ? eq(justificativa.edificacaoId, lugar.edificacaoId)
+            : undefined,
+          lugar.tipo ? eq(equipamento.tipo, lugar.tipo) : undefined,
+          sql`not exists (select 1 from inspecao i
               where i.ronda_id = ${justificativa.rondaId}
                 and i.equipamento_id = ${justificativa.equipamentoId}
                 and i.substituida_por is null)`,
+        ),
       ),
-    );
+  );
 }
 
 /** O alcance pelo prédio gravado no registro, e não pelo de hoje. */
@@ -237,40 +242,42 @@ export async function problemasSemDecisao(
   if (!pode(ator, "nao_conformidades.abrir") || rondaIds.length === 0) {
     return [];
   }
-  const comFalha = await tx
-    .select({
-      ...DO_EQUIPAMENTO,
-      edificacaoId: inspecao.edificacaoId,
-      edificacaoAtualId: equipamento.edificacaoId,
-      inspecaoId: inspecao.id,
-      rondaId: inspecao.rondaId,
-      equipamentoId: inspecao.equipamentoId,
-      versao: inspecao.checklistVersao,
-      respostas: inspecao.respostas,
-      em: inspecao.salvaEm,
-    })
-    .from(inspecao)
-    .innerJoin(equipamento, eq(equipamento.id, inspecao.equipamentoId))
-    .innerJoin(edificacao, eq(edificacao.id, inspecao.edificacaoId))
-    .where(
-      and(
-        inArray(inspecao.rondaId, rondaIds),
-        isNull(inspecao.substituidaPor),
-        sql`${inspecao.naoConformes} > 0`,
-        noAlcanceDoRegistro(
-          ator,
-          "nao_conformidades.abrir",
-          inspecao.edificacaoId,
+  const comFalha = await semLacoAninhado(tx, () =>
+    tx
+      .select({
+        ...DO_EQUIPAMENTO,
+        edificacaoId: inspecao.edificacaoId,
+        edificacaoAtualId: equipamento.edificacaoId,
+        inspecaoId: inspecao.id,
+        rondaId: inspecao.rondaId,
+        equipamentoId: inspecao.equipamentoId,
+        versao: inspecao.checklistVersao,
+        respostas: inspecao.respostas,
+        em: inspecao.salvaEm,
+      })
+      .from(inspecao)
+      .innerJoin(equipamento, eq(equipamento.id, inspecao.equipamentoId))
+      .innerJoin(edificacao, eq(edificacao.id, inspecao.edificacaoId))
+      .where(
+        and(
+          inArray(inspecao.rondaId, rondaIds),
+          isNull(inspecao.substituidaPor),
+          sql`${inspecao.naoConformes} > 0`,
+          noAlcanceDoRegistro(
+            ator,
+            "nao_conformidades.abrir",
+            inspecao.edificacaoId,
+          ),
+          ehId(lugar.unidadeId)
+            ? eq(edificacao.unidadeId, lugar.unidadeId)
+            : undefined,
+          ehId(lugar.edificacaoId)
+            ? eq(inspecao.edificacaoId, lugar.edificacaoId)
+            : undefined,
+          lugar.tipo ? eq(equipamento.tipo, lugar.tipo) : undefined,
         ),
-        ehId(lugar.unidadeId)
-          ? eq(edificacao.unidadeId, lugar.unidadeId)
-          : undefined,
-        ehId(lugar.edificacaoId)
-          ? eq(inspecao.edificacaoId, lugar.edificacaoId)
-          : undefined,
-        lugar.tipo ? eq(equipamento.tipo, lugar.tipo) : undefined,
       ),
-    );
+  );
   if (comFalha.length === 0) return [];
   const dispensadas = new Set(
     (

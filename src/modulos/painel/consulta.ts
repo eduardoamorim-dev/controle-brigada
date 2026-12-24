@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { comContexto } from "@/db/cliente";
+import { comContexto, semLacoAninhado } from "@/db/cliente";
 import { levantar, paraATela, temAlertas } from "@/modulos/alertas/consulta";
 import { ncsAbertas, rondasAbertas } from "@/modulos/alertas/dados";
 import { faltaPorPavimento } from "@/modulos/alertas/falta";
@@ -96,38 +96,42 @@ export async function painel(
       const recusadas =
         abertas.length === 0
           ? []
-          : await tx
-              .select({
-                rondaId: justificativa.rondaId,
-                equipamentoId: justificativa.equipamentoId,
-                codigo: equipamento.codigo,
-              })
-              .from(justificativa)
-              .innerJoin(
-                equipamento,
-                eq(equipamento.id, justificativa.equipamentoId),
-              )
-              .where(
-                and(
-                  inArray(
-                    justificativa.rondaId,
-                    abertas.map((r) => r.id),
-                  ),
-                  eq(justificativa.porUsuarioId, ator.usuarioId),
-                  eq(justificativa.situacao, "recusada"),
-                  // Só a última vale, e só enquanto ninguém inspecionou.
-                  // Em manutenção ou retirado, não há o que tentar de novo.
-                  eq(equipamento.situacao, "em_uso"),
-                  sql`not exists (select 1 from justificativa outra
+          : await semLacoAninhado(tx, () =>
+              tx
+                .select({
+                  rondaId: justificativa.rondaId,
+                  equipamentoId: justificativa.equipamentoId,
+                  codigo: equipamento.codigo,
+                })
+                .from(justificativa)
+                .innerJoin(
+                  equipamento,
+                  eq(equipamento.id, justificativa.equipamentoId),
+                )
+                .where(
+                  and(
+                    inArray(
+                      justificativa.rondaId,
+                      abertas.map((r) => r.id),
+                    ),
+                    eq(justificativa.porUsuarioId, ator.usuarioId),
+                    eq(justificativa.situacao, "recusada"),
+                    // Só a última vale, e só enquanto ninguém inspecionou.
+                    // Em manutenção ou retirado, não há o que tentar de novo.
+                    eq(equipamento.situacao, "em_uso"),
+                    sql`not exists (select 1 from justificativa outra
                         where outra.ronda_id = ${justificativa.rondaId}
                           and outra.equipamento_id = ${justificativa.equipamentoId}
                           and outra.criado_em > ${justificativa.criadoEm})`,
-                  sql`not exists (select 1 from inspecao i
+                    sql`not exists (select 1 from inspecao i
                         where i.ronda_id = ${justificativa.rondaId}
                           and i.equipamento_id = ${justificativa.equipamentoId}
                           and i.substituida_por is null)`,
-                ),
-              );
+                  ),
+                )
+                // Sem ordem, a lista mudaria conforme o caminho do banco.
+                .orderBy(equipamento.codigoOrdem, justificativa.rondaId),
+            );
       const unidades = await tx.select().from(unidade);
       const minhasUnidades = new Set<string>();
       for (const alcance of (await alcancesDasEdificacoes(ator, tx)).values()) {

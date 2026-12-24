@@ -13,7 +13,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import { comContexto, type Transacao } from "@/db/cliente";
+import { comContexto, semLacoAninhado, type Transacao } from "@/db/cliente";
 import { descrever } from "@/modulos/equipamentos/atributos";
 import { enderecos } from "@/modulos/equipamentos/comum";
 import { hojeEmBrasilia, TIPOS } from "@/modulos/equipamentos/regras";
@@ -848,23 +848,25 @@ export async function esperandoVoce(ator: Ator, rondaId: string) {
     ];
     const abro = [...(await alcancadas(tx, ator, "nao_conformidades.abrir"))];
     const justificativas = [];
-    const pendentes = await tx
-      .select({ j: justificativa, codigo: equipamento.codigo })
-      .from(justificativa)
-      .innerJoin(equipamento, eq(equipamento.id, justificativa.equipamentoId))
-      .where(
-        and(
-          eq(justificativa.rondaId, rondaId),
-          eq(justificativa.situacao, "pendente"),
-          inArray(justificativa.edificacaoId, respondo),
-          sql`not exists (select 1 from inspecao i
+    const pendentes = await semLacoAninhado(tx, () =>
+      tx
+        .select({ j: justificativa, codigo: equipamento.codigo })
+        .from(justificativa)
+        .innerJoin(equipamento, eq(equipamento.id, justificativa.equipamentoId))
+        .where(
+          and(
+            eq(justificativa.rondaId, rondaId),
+            eq(justificativa.situacao, "pendente"),
+            inArray(justificativa.edificacaoId, respondo),
+            sql`not exists (select 1 from inspecao i
                 where i.ronda_id = ${justificativa.rondaId}
                   and i.equipamento_id = ${justificativa.equipamentoId}
                   and i.substituida_por is null)`,
-        ),
-      )
-      .orderBy(justificativa.criadoEm)
-      .limit(POR_PAGINA);
+          ),
+        )
+        .orderBy(justificativa.criadoEm, justificativa.id)
+        .limit(POR_PAGINA),
+    );
     for (const { j, codigo } of pendentes) {
       const alcance = await alcanceDaEdificacao(ator, j.edificacaoId, tx);
       if (!alcance) continue;
@@ -895,23 +897,25 @@ export async function esperandoVoce(ator: Ator, rondaId: string) {
       observacao?: string;
       fotos: string[];
     }[] = [];
-    const comFalha = await tx
-      .select({
-        i: inspecao,
-        codigo: equipamento.codigo,
-        tipo: equipamento.tipo,
-      })
-      .from(inspecao)
-      .innerJoin(equipamento, eq(equipamento.id, inspecao.equipamentoId))
-      .where(
-        and(
-          eq(inspecao.rondaId, rondaId),
-          isNull(inspecao.substituidaPor),
-          sql`${inspecao.naoConformes} > 0`,
-          inArray(inspecao.edificacaoId, abro),
-        ),
-      )
-      .orderBy(inspecao.salvaEm);
+    const comFalha = await semLacoAninhado(tx, () =>
+      tx
+        .select({
+          i: inspecao,
+          codigo: equipamento.codigo,
+          tipo: equipamento.tipo,
+        })
+        .from(inspecao)
+        .innerJoin(equipamento, eq(equipamento.id, inspecao.equipamentoId))
+        .where(
+          and(
+            eq(inspecao.rondaId, rondaId),
+            isNull(inspecao.substituidaPor),
+            sql`${inspecao.naoConformes} > 0`,
+            inArray(inspecao.edificacaoId, abro),
+          ),
+        )
+        .orderBy(inspecao.salvaEm, inspecao.id),
+    );
     if (comFalha.length === 0) return { justificativas, falhas };
     const dispensadas = new Set(
       (
@@ -1050,44 +1054,56 @@ export async function listarNaoConformidades(
         )
         .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
         .$dynamic();
-    const linhas = await comJuncoes()
-      .where(filtros)
-      // Atrasadas primeiro, depois a gravidade e o prazo mais perto.
-      .orderBy(
-        sql`(${naoConformidade.situacao} <> 'concluida'
+    const linhas = await semLacoAninhado(tx, () =>
+      comJuncoes()
+        .where(filtros)
+        // Atrasadas primeiro, depois a gravidade e o prazo mais perto.
+        .orderBy(
+          sql`(${naoConformidade.situacao} <> 'concluida'
              and ${naoConformidade.prazo} < ${hoje}) desc nulls last`,
-        sql`case ${naoConformidade.gravidade} when 'alta' then 0 when 'media' then 1 else 2 end`,
-        sql`${naoConformidade.prazo} asc nulls last`,
-        naoConformidade.numero,
-      )
-      .limit(POR_PAGINA + 1)
-      .offset(desde);
+          sql`case ${naoConformidade.gravidade} when 'alta' then 0 when 'media' then 1 else 2 end`,
+          sql`${naoConformidade.prazo} asc nulls last`,
+          naoConformidade.numero,
+        )
+        .limit(POR_PAGINA + 1)
+        .offset(desde),
+    );
 
     // Os números do alto e dos atalhos: tudo o que está aberto no alcance.
-    const [numeros] = await tx
-      .select({
-        abertas: sql<number>`count(*) filter (where ${naoConformidade.situacao} = 'aberta')::int`,
-        emAtendimento: sql<number>`count(*) filter (where ${naoConformidade.situacao} = 'em_atendimento')::int`,
-        vencidas: sql<number>`count(*) filter (where ${naoConformidade.prazo} < ${hoje})::int`,
-        semResponsavel: sql<number>`count(*) filter (where ${naoConformidade.responsavelId} is null)::int`,
-        comigo: sql<number>`count(*) filter (where ${naoConformidade.responsavelId} = ${ator.membroId})::int`,
-      })
-      .from(naoConformidade)
-      .innerJoin(equipamento, eq(equipamento.id, naoConformidade.equipamentoId))
-      .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
-      .where(and(noAlcance(ator, NC_VER), abertas));
+    const [numeros] = await semLacoAninhado(tx, () =>
+      tx
+        .select({
+          abertas: sql<number>`count(*) filter (where ${naoConformidade.situacao} = 'aberta')::int`,
+          emAtendimento: sql<number>`count(*) filter (where ${naoConformidade.situacao} = 'em_atendimento')::int`,
+          vencidas: sql<number>`count(*) filter (where ${naoConformidade.prazo} < ${hoje})::int`,
+          semResponsavel: sql<number>`count(*) filter (where ${naoConformidade.responsavelId} is null)::int`,
+          comigo: sql<number>`count(*) filter (where ${naoConformidade.responsavelId} = ${ator.membroId})::int`,
+        })
+        .from(naoConformidade)
+        .innerJoin(
+          equipamento,
+          eq(equipamento.id, naoConformidade.equipamentoId),
+        )
+        .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
+        .where(and(noAlcance(ator, NC_VER), abertas)),
+    );
 
     // Para os filtros: as combinações que existem entre as que a pessoa vê.
-    const vistas = await tx
-      .selectDistinct({
-        responsavelId: naoConformidade.responsavelId,
-        edificacaoId: equipamento.edificacaoId,
-        unidadeId: edificacao.unidadeId,
-      })
-      .from(naoConformidade)
-      .innerJoin(equipamento, eq(equipamento.id, naoConformidade.equipamentoId))
-      .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
-      .where(noAlcance(ator, NC_VER));
+    const vistas = await semLacoAninhado(tx, () =>
+      tx
+        .selectDistinct({
+          responsavelId: naoConformidade.responsavelId,
+          edificacaoId: equipamento.edificacaoId,
+          unidadeId: edificacao.unidadeId,
+        })
+        .from(naoConformidade)
+        .innerJoin(
+          equipamento,
+          eq(equipamento.id, naoConformidade.equipamentoId),
+        )
+        .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
+        .where(noAlcance(ator, NC_VER)),
+    );
     const usuarioDe = new Map(
       (
         await tx
@@ -1154,7 +1170,10 @@ export async function listarNaoConformidades(
         edificacoes: predios
           .filter((p) => temPredio.has(p.id))
           .map((p) => ({ id: p.id, nome: p.nome, unidadeId: p.unidadeId })),
-        responsaveis: [...responsaveis].map(([id, nome]) => ({ id, nome })),
+        // Em ordem de nome: a do banco muda com o caminho que ele toma.
+        responsaveis: [...responsaveis]
+          .map(([id, nome]) => ({ id, nome }))
+          .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")),
       },
     };
   });

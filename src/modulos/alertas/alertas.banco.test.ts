@@ -1,0 +1,363 @@
+import "@/db/teste/ambiente";
+import { randomUUID } from "node:crypto";
+import { eq, sql } from "drizzle-orm";
+import { Client } from "pg";
+import { afterAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { comContexto, semLacoAninhado, type Transacao } from "@/db/cliente";
+import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
+import { urlDoDono } from "@/db/teste/endereco";
+import { criarContaConfirmada } from "@/db/teste/pessoa";
+import { listarAlertas } from "@/modulos/alertas/consulta";
+import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
+import { criarEdificacao } from "@/modulos/estrutura/edificacoes";
+import { local } from "@/modulos/estrutura/schema";
+import { criarCargo } from "@/modulos/organizacoes/cargos";
+import { contextoDe } from "@/modulos/organizacoes/equipe";
+import type { Ator } from "@/modulos/organizacoes/pode";
+import { atribuicaoCargo, membro } from "@/modulos/organizacoes/schema";
+import {
+  carregarContextoDaEmpresa,
+  criarOrganizacao,
+} from "@/modulos/organizacoes/servico";
+import { painel } from "@/modulos/painel/consulta";
+import {
+  esperandoVoce,
+  listarNaoConformidades,
+  listarRondas,
+} from "@/modulos/rondas/consulta";
+import { vigente } from "@/modulos/rondas/modelos";
+import { criarProgramacoes } from "@/modulos/rondas/planejamento";
+import { hojeDasRondas } from "@/modulos/rondas/regras";
+import {
+  justificativasEsperando,
+  ncsAbertas,
+  problemasSemDecisao,
+  rondasAbertas,
+} from "./dados";
+
+vi.mock("server-only", () => ({}));
+
+const ip = ipAleatorio();
+const usuarios: string[] = [];
+
+afterAll(async () => {
+  await apagarUsuarios(usuarios);
+}, 60_000);
+
+const TABELAS = [
+  "equipamento",
+  "inspecao",
+  "justificativa",
+  "nao_conformidade",
+];
+
+async function comoDono(comando: string) {
+  const dono = new Client({ connectionString: urlDoDono() });
+  await dono.connect();
+  try {
+    await dono.query(comando);
+  } finally {
+    await dono.end();
+  }
+}
+
+/** Alguém que só alcança um prédio. */
+async function soDe(dono: Ator, edificacaoId: string) {
+  const { id: cargoId } = await criarCargo(
+    dono,
+    {
+      nome: "De um prédio",
+      descricao: "",
+      permissoes: [
+        "equipamentos.ver",
+        "rondas.ver",
+        "rondas.inspecionar",
+        "rondas.aceitar_justificativa",
+        "nao_conformidades.ver",
+        "nao_conformidades.abrir",
+      ],
+    },
+    ip,
+  );
+  const conta = await criarContaConfirmada(emailAleatorio(), "x".repeat(20));
+  usuarios.push(conta.id);
+  const { organizacaoId } = dono;
+  const [matriz] = await estruturaDaEmpresa(dono);
+  await comContexto(contextoDe(dono), async (tx) => {
+    const [m] = await tx
+      .insert(membro)
+      .values({ organizacaoId, usuarioId: conta.id })
+      .returning();
+    await tx.insert(atribuicaoCargo).values({
+      organizacaoId,
+      membroId: m.id,
+      cargoId,
+      unidadeId: matriz.id,
+      edificacaoId,
+    });
+  });
+  const contexto = await carregarContextoDaEmpresa(conta.id);
+  if (!contexto) throw new Error("sem empresa");
+  return contexto.ator;
+}
+
+/**
+ * Uma empresa com `n` equipamentos, semeada direto no banco: não-conformidade
+ * em 3 de cada 10 (nesses, também uma justificativa recusada), justificativa
+ * esperando em 2 e inspeção com falha em 5.
+ */
+async function empresa(n: number) {
+  const conta = await criarContaConfirmada(emailAleatorio(), "x".repeat(20));
+  usuarios.push(conta.id);
+  await criarOrganizacao({
+    usuarioId: conta.id,
+    nomeDaEmpresa: "Alertas",
+    nomeDaUnidade: "Matriz",
+    ip,
+  });
+  const contexto = await carregarContextoDaEmpresa(conta.id);
+  if (!contexto) throw new Error("sem empresa");
+  const { ator } = contexto;
+  const [matriz] = await estruturaDaEmpresa(ator);
+  const { id: predio } = await criarEdificacao(
+    ator,
+    { unidadeId: matriz.id, nome: "Sede", pavimentos: ["Térreo"] },
+    ip,
+  );
+  const org = ator.organizacaoId;
+  const marca = randomUUID().slice(0, 8);
+  await comContexto(contextoDe(ator), async (tx) => {
+    const [terreo] = await tx
+      .select()
+      .from(local)
+      .where(eq(local.edificacaoId, predio));
+    await tx.execute(sql`insert into equipamento (organizacao_id,
+        edificacao_id, local_id, tipo, codigo, codigo_chave, codigo_ordem,
+        atributos, qr)
+      select ${org}, ${predio}, ${terreo.id}, 'extintor', 'E-' || i,
+        'E-' || i, lpad(i::text, 8, '0'), '{}', ${marca} || '-' || i
+        from generate_series(1, ${sql.raw(String(n))}) i`);
+  });
+  await criarProgramacoes(
+    ator,
+    {
+      tipos: ["extintor"],
+      unidadeId: matriz.id,
+      edificacaoIds: null,
+      repeticao: 1,
+      dia: null,
+    },
+    ip,
+  );
+  const [ronda] = (await listarRondas(ator)).rondas;
+  /** Os equipamentos de resto `de` até `ate` na divisão por 10. */
+  const alguns = (de: number, ate: number) =>
+    sql.raw(`(select * from (select *, row_number() over (order by id) as i
+      from equipamento) x where i % 10 between ${de} and ${ate}) e`);
+  await comContexto(contextoDe(ator), async (tx) => {
+    // A versão 1 do checklist, que diz quais itens são críticos.
+    await vigente(tx, ator, "extintor");
+    await tx.execute(sql`insert into nao_conformidade (organizacao_id, numero,
+        equipamento_id, edificacao_id, titulo, gravidade, aberta_por)
+      select organizacao_id, i, id, edificacao_id, 'Lacre', 'alta',
+        ${ator.usuarioId} from ${alguns(0, 2)}`);
+    await tx.execute(sql`insert into justificativa (id, organizacao_id,
+        ronda_id, equipamento_id, edificacao_id, motivo, por_usuario_id, resumo)
+      select gen_random_uuid(), organizacao_id, ${ronda.id}::uuid, id,
+        edificacao_id, 'outro', ${ator.usuarioId}, 'x' from ${alguns(3, 4)}`);
+    await tx.execute(sql`insert into justificativa (id, organizacao_id,
+        ronda_id, equipamento_id, edificacao_id, motivo, por_usuario_id,
+        resumo, situacao)
+      select gen_random_uuid(), organizacao_id, ${ronda.id}::uuid, id,
+        edificacao_id, 'outro', ${ator.usuarioId}, 'x', 'recusada'
+        from ${alguns(0, 2)}`);
+    await tx.execute(sql`insert into inspecao (id, organizacao_id, ronda_id,
+        equipamento_id, edificacao_id, pavimento_id, checklist_versao,
+        respostas, nao_conformes, ator_usuario_id, comecou_em, aberta, resumo)
+      select gen_random_uuid(), organizacao_id, ${ronda.id}::uuid, id,
+        edificacao_id, local_id, 1,
+        '[{"itemId":"ext-placa","resposta":"nao_conforme"}]', 1,
+        ${ator.usuarioId}, now(), 'lista', 'x' from ${alguns(5, 9)}`);
+  });
+  return ator;
+}
+
+describe("alertas, painel e listas com a estatística velha", () => {
+  it("não viram um laço de milhões de voltas, e devolvem o mesmo", async () => {
+    const autovacuum = (como: string) =>
+      comoDono(TABELAS.map((t) => `alter table ${t} ${como}`).join(";"));
+    await autovacuum("set (autovacuum_enabled = false)");
+    onTestFinished(() => autovacuum("reset (autovacuum_enabled)"));
+    // A estatística é feita com uma empresa pequena; a grande fica de fora.
+    await empresa(30);
+    await comoDono(`analyze ${TABELAS.join(", ")}`);
+    // Os arquivos de teste rodam juntos, no mesmo banco: um `analyze` de outro
+    // no meio do caminho traria a empresa grande para a estatística, e o teste
+    // passaria sem testar nada. Esta trava faz o `analyze` esperar, e deixa
+    // ler e gravar.
+    const trava = new Client({ connectionString: urlDoDono() });
+    await trava.connect();
+    let travado = true;
+    const soltar = async () => {
+      if (!travado) return;
+      travado = false;
+      await trava.end();
+    };
+    onTestFinished(soltar);
+    await trava.query(
+      `begin; lock table ${TABELAS.join(", ")} in share update exclusive mode`,
+    );
+    const ator = await empresa(10_000);
+
+    const ler = <T>(f: (tx: Transacao, ids: string[]) => Promise<T>) =>
+      comContexto(contextoDe(ator), async (tx) => {
+        const ids = (await rondasAbertas(tx, hojeDasRondas())).map((r) => r.id);
+        return f(tx, ids);
+      });
+    const leituras = {
+      ncs: () => ler((tx) => ncsAbertas(tx, ator, {})),
+      justificativas: () =>
+        ler((tx, ids) => justificativasEsperando(tx, ator, {}, ids)),
+      problemas: () => ler((tx, ids) => problemasSemDecisao(tx, ator, {}, ids)),
+      naoConformidades: async () => {
+        const r = await listarNaoConformidades(ator);
+        return [...r.itens, r.numeros, r.opcoes, { temMais: r.temMais }];
+      },
+      // As telas inteiras: o painel tem uma junção só dele, a das recusadas.
+      painel: async () => {
+        const r = await painel(ator);
+        return [r.seu?.recusadas, r.atencao];
+      },
+      alertas: async () => {
+        const r = await listarAlertas(ator);
+        return [r.numeros, r.total, r.itens];
+      },
+      esperando: async () => {
+        const [aberta] = await ler(async (_, ids) => ids);
+        const r = await esperandoVoce(ator, aberta);
+        return [...r.justificativas, ...r.falhas];
+      },
+    };
+    const ordenado = (l: unknown[]) => l.map((x) => JSON.stringify(x)).sort();
+    const lerTudo = async (limite?: number) => {
+      const saidas: Record<string, string[]> = {};
+      for (const [nome, f] of Object.entries(leituras)) {
+        const antes = performance.now();
+        const lida = await f();
+        // As listas com ordem têm de sair na mesma; as sem ordem, só iguais.
+        saidas[nome] = /naoConformidades|esperando|painel|alertas/.test(nome)
+          ? lida.map((x) => JSON.stringify(x))
+          : ordenado(lida);
+        const ms = Math.round(performance.now() - antes);
+        console.log(`[alertas] ${nome}: ${ms} ms`);
+        if (limite)
+          expect(ms, nome).toBeLessThan(
+            // São poucas: sem o conserto levam 1,3 s, e com ele 30 ms.
+            nome === "justificativas" ? 800 : limite,
+          );
+      }
+      return saidas;
+    };
+
+    const velha = await lerTudo(2_000);
+    expect(velha.ncs).toHaveLength(3_000);
+    expect(velha.justificativas).toHaveLength(2_000);
+    expect(velha.problemas).toHaveLength(5_000);
+    expect(velha.naoConformidades.length).toBeGreaterThan(50);
+    expect(velha.esperando).toHaveLength(100);
+    expect(JSON.parse(velha.painel[0])).toHaveLength(3_000);
+    await soltar();
+    await comoDono(`analyze ${TABELAS.join(", ")}`);
+    expect(await lerTudo()).toEqual(velha);
+  }, 240_000);
+
+  it("cortadas por um prédio só, não param para compilar", async () => {
+    const ator = await empresa(16);
+    const [matriz] = await estruturaDaEmpresa(ator);
+    const sede = matriz.edificacoes[0].id;
+    await comoDono(`analyze ${TABELAS.join(", ")}`);
+    const pessoa = await soDe(ator, sede);
+    const lugar = { edificacaoId: sede };
+    const ler = <T>(f: (tx: Transacao, ids: string[]) => Promise<T>) =>
+      comContexto(contextoDe(ator), async (tx) => {
+        const ids = (await rondasAbertas(tx, hojeDasRondas())).map((r) => r.id);
+        return f(tx, ids);
+      });
+    const leituras = {
+      ncs: () => ler((tx) => ncsAbertas(tx, ator, lugar)),
+      justificativas: () =>
+        ler((tx, ids) => justificativasEsperando(tx, ator, lugar, ids)),
+      problemas: () =>
+        ler((tx, ids) => problemasSemDecisao(tx, ator, lugar, ids)),
+      painel: () => painel(pessoa),
+      alertas: () => listarAlertas(ator, lugar),
+      lista: () => listarNaoConformidades(pessoa),
+    };
+    for (const [nome, f] of Object.entries(leituras)) {
+      // A melhor de três: a máquina carregada atrasa uma, e não as três.
+      const tempos: number[] = [];
+      for (let i = 0; i < 3; i++) {
+        const antes = performance.now();
+        await f();
+        tempos.push(performance.now() - antes);
+      }
+      const ms = Math.round(Math.min(...tempos));
+      console.log(`[um prédio] ${nome}: ${ms} ms`);
+      // Compilando, cada junção passa de 250 ms; sem, fica na casa dos 20.
+      expect
+        .soft(ms, nome)
+        .toBeLessThan(nome === "painel" || nome === "alertas" ? 500 : 180);
+    }
+
+    // O banco é posto como se quer na junção e volta ao que era.
+    const como = sql`select current_setting('jit') as jit,
+      current_setting('enable_nestloop') as laco`;
+    await comContexto(contextoDe(ator), async (tx) => {
+      const antes = (await tx.execute(como)).rows[0];
+      const dentro = await semLacoAninhado(tx, () => tx.execute(como));
+      expect(dentro.rows[0]).toEqual({ jit: "off", laco: "off" });
+      expect((await tx.execute(como)).rows[0]).toEqual(antes);
+    });
+  }, 120_000);
+
+  it("dão os pavimentos sem dono sempre na mesma ordem de ronda", async () => {
+    const ator = await empresa(3);
+    const [matriz] = await estruturaDaEmpresa(ator);
+    const sede = matriz.edificacoes[0].id;
+    await comContexto(contextoDe(ator), async (tx) => {
+      const [terreo] = await tx
+        .select()
+        .from(local)
+        .where(eq(local.edificacaoId, sede));
+      await tx.execute(sql`insert into equipamento (organizacao_id,
+          edificacao_id, local_id, tipo, codigo, codigo_chave, codigo_ordem,
+          atributos, qr)
+        values (${ator.organizacaoId}, ${sede}, ${terreo.id}, 'hidrante',
+          'H-1', 'H-1', 'H-1', '{}', ${randomUUID()})`);
+    });
+    await criarProgramacoes(
+      ator,
+      {
+        tipos: ["hidrante"],
+        unidadeId: matriz.id,
+        edificacaoIds: null,
+        repeticao: 1,
+        dia: null,
+      },
+      ip,
+    );
+    await listarRondas(ator);
+    // Regravar a primeira a leva para o fim da tabela. Com o índice o banco
+    // as devolve por tipo; lendo a tabela direto, na ordem em que estão.
+    await comContexto(contextoDe(ator), (tx) =>
+      tx.execute(sql`update ronda set mes = mes where tipo = 'extintor'`),
+    );
+    const abertas = await comContexto(contextoDe(ator), async (tx) => {
+      await tx.execute(
+        sql`set local enable_indexscan = off; set local enable_bitmapscan = off`,
+      );
+      return rondasAbertas(tx, hojeDasRondas());
+    });
+    expect(abertas.map((r) => r.tipo)).toEqual(["extintor", "hidrante"]);
+  }, 60_000);
+});

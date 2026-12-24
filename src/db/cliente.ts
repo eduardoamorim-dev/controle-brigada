@@ -74,3 +74,30 @@ export function comContexto<T>(
     return operacao(tx);
   });
 }
+
+/**
+ * Roda uma junção com `equipamento` sem laço aninhado. Empresa que ainda não
+ * está na estatística do banco (nova, ou com muita carga de uma vez) é estimada
+ * em uma linha, e a junção vira um laço de milhões de voltas: 5 mil
+ * equipamentos levavam o painel a passar de 4 s. Muda só o caminho que o banco
+ * toma, não o que ele devolve. Só em volta de quem precisa: há consultas em que
+ * o laço é o melhor caminho.
+ *
+ * O `jit` é desligado junto: com o corte em um prédio só, o laço é o único
+ * jeito de juntar, o banco o usa mesmo proibido, com um custo fictício enorme,
+ * e esse custo liga a compilação, que leva cem vezes mais que a consulta.
+ *
+ * `set local` vale só nesta transação, e `to default` devolve o que a conexão
+ * já tinha.
+ */
+export async function semLacoAninhado<T>(
+  tx: Transacao,
+  consulta: () => PromiseLike<T>,
+): Promise<T> {
+  await tx.execute(sql`set local enable_nestloop = off; set local jit = off`);
+  const resultado = await consulta();
+  await tx.execute(
+    sql`set local enable_nestloop to default; set local jit to default`,
+  );
+  return resultado;
+}
