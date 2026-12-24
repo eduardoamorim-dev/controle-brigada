@@ -1395,7 +1395,8 @@ export async function temInspecao(ator: Ator) {
   });
 }
 
-const podeLerChecklist = (ator: Ator) =>
+/** Quem lê os checklists. O menu usa a mesma condição da página. */
+export const podeLerChecklist = (ator: Ator) =>
   pode(ator, VER) || pode(ator, "rondas.editar_checklists", {});
 
 /** Os seis cartões: quantos itens, quantos críticos e quem mudou. */

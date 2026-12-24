@@ -152,10 +152,9 @@ export function alcanceDaLinha(
 }
 
 /**
- * O alcance de uma edificação, com a unidade lida do banco. É a única forma de
- * obter um recurso com edificação para `pode()` e `podeConceder()`: do
- * navegador vem só o id dela. Devolve null se o id não é um UUID ou se não há
- * edificação assim nesta empresa.
+ * O alcance de uma edificação, com a unidade lida do banco. É o caminho para o
+ * id que vem do navegador: dele vem só o id, e a unidade se lê aqui. Devolve
+ * null se o id não é um UUID ou se não há edificação assim nesta empresa.
  */
 export async function alcanceDaEdificacao(
   ator: Ator,

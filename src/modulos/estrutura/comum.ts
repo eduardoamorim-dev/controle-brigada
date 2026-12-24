@@ -4,6 +4,8 @@ import { eq, ne, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Transacao } from "@/db/cliente";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
+import { esquecerLeituras } from "@/modulos/comum/leitura-dividida";
+import { naFila } from "@/modulos/organizacoes/equipe";
 import { AcessoNegado, type Ator, exigir } from "@/modulos/organizacoes/pode";
 import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import {
@@ -18,6 +20,21 @@ import { chaveDoNome, LISTA_MUDOU } from "./regras";
 import type { local } from "./schema";
 
 export const EDITAR = "empresa.estrutura" as const;
+
+/**
+ * Toda gravação da estrutura passa por aqui: a `naFila` e, depois do commit, a
+ * retirada das leituras em curso, para quem gravou não receber a árvore de
+ * antes. Tirar antes, ou de dentro da transação, não serve: outra leitura velha
+ * começaria no meio.
+ */
+export function naEstrutura<T>(
+  ator: Ator,
+  operacao: (tx: Transacao, atual: Ator) => Promise<T>,
+): Promise<T> {
+  return naFila(ator, operacao).finally(() =>
+    esquecerLeituras(ator.organizacaoId),
+  );
+}
 
 const sumiu = (oQue: string) =>
   `${oQue} não está mais disponível. Recarregue a página.`;

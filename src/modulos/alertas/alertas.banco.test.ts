@@ -7,7 +7,7 @@ import { comContexto, semLacoAninhado, type Transacao } from "@/db/cliente";
 import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
 import { urlDoDono } from "@/db/teste/endereco";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
-import { listarAlertas } from "@/modulos/alertas/consulta";
+import { levantar, listarAlertas } from "@/modulos/alertas/consulta";
 import {
   equipamentosParaMarcar,
   equipamentosPorEdificacao,
@@ -18,6 +18,7 @@ import {
 import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
 import { criarEdificacao } from "@/modulos/estrutura/edificacoes";
 import { local } from "@/modulos/estrutura/schema";
+import { criarUnidade } from "@/modulos/estrutura/unidades";
 import { criarCargo } from "@/modulos/organizacoes/cargos";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
 import type { Ator } from "@/modulos/organizacoes/pode";
@@ -429,6 +430,64 @@ describe("alertas, painel e listas com a estatística velha", () => {
       expect(bloco?.total, nome).toBe(passou.total);
       expect([bloco?.total, bloco?.itens.length], nome).toEqual([7, 5]);
       expect(bloco?.itens, nome).toEqual(passou.itens.slice(0, 5));
+    }
+  });
+
+  it("o filtro cortado aqui traz o mesmo que o banco filtraria", async () => {
+    const ator = await empresa(10);
+    const [matriz] = await estruturaDaEmpresa(ator);
+    const sede = matriz.edificacoes[0].id;
+    const { id: filial } = await criarUnidade(ator, "Filial", ip);
+    const { id: anexo } = await criarEdificacao(
+      ator,
+      { unidadeId: filial, nome: "Anexo", pavimentos: ["Térreo"] },
+      ip,
+    );
+    const { organizacaoId: org } = ator;
+    await comContexto(contextoDe(ator), async (tx) => {
+      // Um hidrante vencido no outro prédio.
+      await tx.execute(sql`insert into equipamento (organizacao_id,
+          edificacao_id, local_id, tipo, codigo, codigo_chave, codigo_ordem,
+          atributos, qr)
+        select ${org}, ${anexo}::uuid, id, 'hidrante', 'H-1', 'H-1', 'H1', '{}',
+          gen_random_uuid()::text from local where edificacao_id = ${anexo}`);
+      await tx.execute(sql`insert into prazo (organizacao_id, equipamento_id,
+          tipo, vence_em)
+        select organizacao_id, id, 'ensaio_mangueira', current_date - 1
+          from equipamento where tipo = 'hidrante'`);
+      // Um equipamento com resposta esperando muda de prédio: a justificativa
+      // continua sendo do prédio onde a falta de acesso aconteceu.
+      await tx.execute(sql`update equipamento set edificacao_id = ${anexo}::uuid,
+          local_id = (select id from local where edificacao_id = ${anexo}::uuid)
+        where id = (select equipamento_id from justificativa
+          where situacao = 'pendente' order by equipamento_id limit 1)`);
+      // Atrasada: a ronda vira alerta em qualquer dia do mês.
+      await tx.execute(sql`update ronda set fazer_ate = current_date - 2`);
+    });
+    expect((await levantar(ator, {})).some((a) => a.linha === "ronda")).toBe(
+      true,
+    );
+    const filtros = [
+      { unidadeId: matriz.id },
+      { unidadeId: filial },
+      { edificacaoId: sede },
+      { edificacaoId: anexo.toUpperCase() },
+      { tipo: "extintor" as const },
+      { tipo: "hidrante" as const },
+      { unidadeId: matriz.id, edificacaoId: sede, tipo: "extintor" as const },
+    ];
+    for (const quem of [ator, await soDe(ator, sede)]) {
+      for (const filtro of filtros) {
+        const tela = await listarAlertas(quem, filtro);
+        const banco = await levantar(quem, {
+          ...filtro,
+          edificacaoId: filtro.edificacaoId?.toLowerCase(),
+        });
+        expect(
+          tela.itens.map((a) => a.chave).sort(),
+          JSON.stringify(filtro),
+        ).toEqual(banco.map((a) => a.chave).sort());
+      }
     }
   });
 

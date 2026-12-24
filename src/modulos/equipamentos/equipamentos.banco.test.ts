@@ -15,10 +15,15 @@ import {
 import {
   arquivarEdificacao,
   criarEdificacao,
+  renomearEdificacao,
 } from "@/modulos/estrutura/edificacoes";
 import { arquivarLocal, criarLocais } from "@/modulos/estrutura/locais";
 import { local } from "@/modulos/estrutura/schema";
-import { arquivarUnidade, criarUnidade } from "@/modulos/estrutura/unidades";
+import {
+  arquivarUnidade,
+  criarUnidade,
+  renomearUnidade,
+} from "@/modulos/estrutura/unidades";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
 import { criarCargo, editarCargo } from "@/modulos/organizacoes/cargos";
 import { suspenderPessoa } from "@/modulos/organizacoes/pessoas";
@@ -1029,6 +1034,164 @@ describe("todos os tipos, marcar e procurar local", () => {
     expect(await equipamentosPorEdificacao(emB)).toEqual({
       [b.predio]: { emUso: 1, manutencao: 0 },
     });
+  });
+
+  it("a árvore lida junto não passa de uma empresa nem de um cargo a outro", async () => {
+    const a = await empresa();
+    const b = await empresa();
+    await arquivarLocal(a.ator, a.cozinha, true, ip);
+    const soVe = await pessoaNoPredio(
+      a.ator,
+      ["equipamentos.ver"],
+      a.matriz,
+      a.predio,
+    );
+    const ver = (quem: Ator) =>
+      arvoreDaEdificacao(quem, a.predio, { arquivados: true });
+    const sozinhos = [await ver(a.ator), await ver(soVe)];
+    expect(sozinhos[0]).not.toEqual(sozinhos[1]);
+    // Pedidos no mesmo instante dividem a leitura, seja quem for o primeiro.
+    expect(await Promise.all([ver(a.ator), ver(soVe)])).toEqual(sozinhos);
+    expect(await Promise.all([ver(soVe), ver(a.ator)])).toEqual(
+      [...sozinhos].reverse(),
+    );
+    // O id vem do endereço: o de outra empresa não acha a leitura em curso.
+    expect(await Promise.all([ver(a.ator), ver(b.ator)])).toEqual([
+      sozinhos[0],
+      null,
+    ]);
+    expect(await Promise.all([ver(b.ator), ver(a.ator)])).toEqual([
+      null,
+      sozinhos[0],
+    ]);
+  });
+
+  /**
+   * Grava um setor e relê, com outras leituras do mesmo pedido em curso.
+   * Devolve em quantas vezes a releitura veio sem o que acabou de gravar.
+   */
+  async function relidasVelhas(
+    ator: Ator,
+    predio: string,
+    paiId: string,
+    achou: (nome: string) => Promise<boolean>,
+    outra: () => Promise<unknown>,
+  ) {
+    let velhas = 0;
+    for (let i = 0; i < 200; i++) {
+      const nome = `Novo-${i}-fim`;
+      let gravou = false;
+      // Sempre há uma leitura começada antes de a gravação terminar.
+      const emVolta = [0, 1, 2].map(async () => {
+        while (!gravou) await outra();
+      });
+      await criarLocais(
+        ator,
+        { edificacaoId: predio, paiId, tipo: "setor", nomes: [nome] },
+        ip,
+      );
+      gravou = true;
+      if (!(await achou(nome))) velhas++;
+      await Promise.all(emVolta);
+    }
+    return velhas;
+  }
+
+  it("quem grava e relê a árvore vê o que gravou", async () => {
+    const e = await empresa();
+    const ler = () => arvoreDaEdificacao(e.ator, e.predio);
+    const velhas = await relidasVelhas(
+      e.ator,
+      e.predio,
+      e.terreo,
+      async (nome) => JSON.stringify(await ler()).includes(nome),
+      ler,
+    );
+    expect(velhas).toBe(0);
+  }, 240_000);
+
+  it("quem grava e procura o local acha o que gravou", async () => {
+    const e = await empresa();
+    const velhas = await relidasVelhas(
+      e.ator,
+      e.predio,
+      e.terreo,
+      async (nome) => (await procurarLocais(e.ator, nome)).locais.length === 1,
+      () => procurarLocais(e.ator, ""),
+    );
+    expect(velhas).toBe(0);
+  }, 240_000);
+
+  it("mudar unidade, prédio ou local também aparece na releitura", async () => {
+    const e = await empresa();
+    let velhas = 0;
+    const gravarERler = async (
+      gravar: (i: number) => Promise<unknown>,
+      ler: () => Promise<unknown>,
+      achou: (lido: unknown, i: number) => boolean,
+    ) => {
+      for (let i = 0; i < 30; i++) {
+        let gravou = false;
+        const emVolta = [0, 1, 2].map(async () => {
+          while (!gravou) await ler();
+        });
+        await gravar(i);
+        gravou = true;
+        if (!achou(await ler(), i)) velhas++;
+        await Promise.all(emVolta);
+      }
+    };
+    const arvore = () => arvoreDaEdificacao(e.ator, e.predio);
+    const nomes = async () => {
+      const lido = await arvore();
+      if (!lido) throw new Error("sem árvore");
+      return lido;
+    };
+    const tem = (lido: unknown, nome: string) =>
+      JSON.stringify(lido).includes(`"${nome}"`);
+    await gravarERler(
+      async (i) => {
+        const { unidade } = await nomes();
+        await renomearUnidade(
+          e.ator,
+          e.matriz,
+          { nome: `Unidade ${i}`, versao: unidade.versao },
+          ip,
+        );
+      },
+      arvore,
+      (lido, i) => tem(lido, `Unidade ${i}`),
+    );
+    await gravarERler(
+      async (i) => {
+        const { edificacao } = await nomes();
+        await renomearEdificacao(
+          e.ator,
+          e.predio,
+          { nome: `Predio ${i}`, versao: edificacao.versao },
+          ip,
+        );
+      },
+      arvore,
+      (lido, i) => tem(lido, `Predio ${i}`),
+    );
+    await gravarERler(
+      (i) => arquivarLocal(e.ator, e.cozinha, i % 2 === 0, ip),
+      async () => (await procurarLocais(e.ator, "cozinha")).locais.length,
+      (quantos, i) => quantos === (i % 2 === 0 ? 0 : 1),
+    );
+    expect(velhas).toBe(0);
+  }, 240_000);
+
+  it("o id do prédio em maiúsculas traz a mesma árvore", async () => {
+    const e = await empresa();
+    const certa = await arvoreDaEdificacao(e.ator, e.predio);
+    const juntas = await Promise.all(
+      [e.predio.toUpperCase(), e.predio].map((id) =>
+        arvoreDaEdificacao(e.ator, id),
+      ),
+    );
+    expect(juntas).toEqual([certa, certa]);
   });
 
   it("procura local sem acento, no caminho inteiro e só no alcance", async () => {

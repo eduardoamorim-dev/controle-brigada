@@ -1,7 +1,6 @@
 import "server-only";
 import { eq } from "drizzle-orm";
 import type { Transacao } from "@/db/cliente";
-import { naFila } from "@/modulos/organizacoes/equipe";
 import { type Ator, exigir } from "@/modulos/organizacoes/pode";
 import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import { unidade } from "@/modulos/organizacoes/schema";
@@ -14,6 +13,7 @@ import {
   exigirTeto,
   gravarOrdem,
   lerId,
+  naEstrutura,
   novaOrdem,
   proximaOrdem,
   semEsta,
@@ -54,7 +54,7 @@ export async function criarUnidade(
 ): Promise<{ id: string }> {
   exigir(ator, EDITAR, {});
   const nome = lerNome(nomeDigitado);
-  return naFila(ator, async (tx, ator) => {
+  return naEstrutura(ator, async (tx, ator) => {
     exigir(ator, EDITAR, {});
     const lista = await todas(tx);
     exigirNomesLivres(lista, [nome], REPETIDA);
@@ -86,7 +86,7 @@ export async function renomearUnidade(
   lerId(id, semEsta.unidade);
   exigir(ator, EDITAR, { unidadeId: id });
   const nome = lerNome(dados.nome);
-  await naFila(ator, async (tx, ator) => {
+  await naEstrutura(ator, async (tx, ator) => {
     exigir(ator, EDITAR, { unidadeId: id });
     const { atual, lista } = await achar(tx, id);
     const arquivado = Boolean(atual.arquivadoEm);
@@ -114,7 +114,7 @@ export async function arquivarUnidade(
 ): Promise<{ nome: string; pessoasSoAqui: number }> {
   lerId(id, semEsta.unidade);
   exigir(ator, EDITAR, {});
-  return naFila(ator, async (tx, ator) => {
+  return naEstrutura(ator, async (tx, ator) => {
     exigir(ator, EDITAR, {});
     const { atual, lista } = await achar(tx, id);
     const soAqui = arquivar ? (await contarSoAqui(tx)).get(id) : undefined;
@@ -149,7 +149,7 @@ export async function reordenarUnidades(
   ip: string,
 ): Promise<void> {
   exigir(ator, EDITAR, {});
-  await naFila(ator, async (tx, ator) => {
+  await naEstrutura(ator, async (tx, ator) => {
     exigir(ator, EDITAR, {});
     const ordens = novaOrdem(await todas(tx), ids);
     if (ordens.length === 0) return;

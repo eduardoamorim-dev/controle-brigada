@@ -169,6 +169,37 @@ export function temAlertas(ator: Ator) {
   ).some((p) => pode(ator, p));
 }
 
+/**
+ * O mesmo corte que `levantar(ator, lugar)` faria no banco. Justificativa e
+ * problema são do prédio onde aconteceram (`edificacaoId`).
+ */
+async function doLugar(
+  ator: Ator,
+  lugar: Lugar,
+  lista: Alerta[],
+  rondas: RondasDoMes,
+): Promise<Alerta[]> {
+  const { unidadeId, edificacaoId, tipo } = lugar;
+  if (!unidadeId && !edificacaoId && !tipo) return lista;
+  // A ronda é da unidade: se falta algo nela num prédio, só o banco diz.
+  const daqui = new Set(
+    (
+      await rondasParaAlerta(
+        ator,
+        lugar,
+        rondas.filter((r) => !unidadeId || r.unidadeId === unidadeId),
+      )
+    ).map((r) => r.rondaId),
+  );
+  return lista.filter((a) =>
+    a.linha === "ronda"
+      ? daqui.has(a.rondaId)
+      : (!unidadeId || a.unidadeId === unidadeId) &&
+        (!edificacaoId || a.edificacaoId === edificacaoId) &&
+        (!tipo || a.tipo === tipo),
+  );
+}
+
 /** Quantos há em cada aba: a mesma conta do filtro "Quando" sozinho. */
 function contarAbas(lista: Alerta[]) {
   const com = (q: Quando) => lista.filter((a) => a.quando.includes(q)).length;
@@ -273,33 +304,21 @@ export async function listarAlertas(
   const quando = QUANDOS.find((q) => q === filtros.quando) as
     | Quando
     | undefined;
-  // Id torto é ignorado aqui, de uma vez: cada fonte o trataria de um jeito.
+  // Id torto é ignorado aqui, de uma vez: cada fonte o trataria de um jeito. Em
+  // minúsculas, porque o corte abaixo compara texto, e o banco não olha a caixa.
+  const id = (v: unknown) => (ehId(v) ? v.toLowerCase() : undefined);
   const lugar = {
-    unidadeId: ehId(filtros.unidadeId) ? filtros.unidadeId : undefined,
-    edificacaoId: ehId(filtros.edificacaoId) ? filtros.edificacaoId : undefined,
+    unidadeId: id(filtros.unidadeId),
+    edificacaoId: id(filtros.edificacaoId),
     tipo: TIPOS.find((t) => t === filtros.tipo),
   };
-  const hoje = hojeEmBrasilia();
-  // As abas contam sem os filtros da barra. Só com filtro há uma segunda
-  // leitura, e as rondas, que são a parte cara, são lidas uma vez para as duas.
-  let tudo: Alerta[];
-  let semFiltro: Alerta[];
-  const { unidadeId } = lugar;
-  if (unidadeId || lugar.edificacaoId || lugar.tipo) {
-    const rondas = pode(ator, "rondas.ver")
-      ? (await listarRondas(ator)).rondas
-      : [];
-    semFiltro = await levantar(ator, {}, hoje, rondas);
-    tudo = await levantar(
-      ator,
-      lugar,
-      hoje,
-      rondas.filter((r) => !unidadeId || r.unidadeId === unidadeId),
-    );
-  } else {
-    tudo = await levantar(ator, lugar, hoje);
-    semFiltro = tudo;
-  }
+  // Uma leitura só, da empresa no alcance: as abas e a lista saem dela, e o
+  // filtro da barra é um corte aqui.
+  const rondas = pode(ator, "rondas.ver")
+    ? (await listarRondas(ator)).rondas
+    : [];
+  const semFiltro = await levantar(ator, {}, hojeEmBrasilia(), rondas);
+  const tudo = await doLugar(ator, lugar, semFiltro, rondas);
   const resposta = (["justificativa", "problema"] as const).find(
     (r) => r === filtros.resposta,
   );

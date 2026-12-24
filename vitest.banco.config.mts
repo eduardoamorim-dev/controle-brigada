@@ -15,5 +15,8 @@ export default defineConfig({
     setupFiles: ["src/db/teste/sem-rede.ts"],
     // Com a máquina carregada, a limpeza de um arquivo passa dos 10 s padrão.
     hookTimeout: 60_000,
+    // O prazo é contra teste travado: os limites de desempenho ficam nas
+    // asserções de cada teste.
+    testTimeout: 30_000,
   },
 });

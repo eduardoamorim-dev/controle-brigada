@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { Transacao } from "@/db/cliente";
 import { user } from "@/modulos/identidade/schema";
-import { naFila } from "@/modulos/organizacoes/equipe";
 import { type Ator, exigir, pode } from "@/modulos/organizacoes/pode";
 import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import { edificacao, membro, unidade } from "@/modulos/organizacoes/schema";
@@ -18,6 +17,7 @@ import {
   exigirTeto,
   gravarOrdem,
   lerId,
+  naEstrutura,
   novaOrdem,
   proximaOrdem,
   semEsta,
@@ -91,7 +91,7 @@ export async function criarEdificacao(
   if (lote.nomes.length === 0) {
     throw new RegraDeNegocio("Marque pelo menos um pavimento.", "pavimentos");
   }
-  return naFila(ator, async (tx, ator) => {
+  return naEstrutura(ator, async (tx, ator) => {
     exigir(ator, EDITAR, { unidadeId });
     await unidadeAberta(tx, unidadeId);
     const irmas = await daUnidade(tx, unidadeId);
@@ -134,7 +134,7 @@ export async function renomearEdificacao(
 ): Promise<void> {
   lerId(id, semEsta.edificacao);
   const nome = lerNome(dados.nome);
-  await naFila(ator, async (tx, ator) => {
+  await naEstrutura(ator, async (tx, ator) => {
     await exigirNaEdificacao(tx, ator, id);
     const atual = await achar(tx, id);
     await unidadeAberta(tx, atual.unidadeId);
@@ -228,7 +228,7 @@ export async function moverEdificacao(
   lerId(id, semEsta.edificacao);
   const destino = dados.unidadeId;
   lerId(destino, semEsta.unidade);
-  return naFila(ator, async (tx, ator) => {
+  return naEstrutura(ator, async (tx, ator) => {
     const atual = await achar(tx, id);
     // Sai de um alcance e entra em outro: precisa mandar nas duas unidades.
     exigir(ator, EDITAR, { unidadeId: atual.unidadeId });
@@ -299,7 +299,7 @@ export async function arquivarEdificacao(
   ip: string,
 ): Promise<{ nome: string; pessoasSoAqui: number }> {
   lerId(id, semEsta.edificacao);
-  return naFila(ator, async (tx, ator) => {
+  return naEstrutura(ator, async (tx, ator) => {
     await exigirNaEdificacao(tx, ator, id);
     const atual = await achar(tx, id);
     await unidadeAberta(tx, atual.unidadeId);
@@ -334,7 +334,7 @@ export async function reordenarEdificacoes(
   lerId(unidadeId, semEsta.unidade);
   // A ordem é da unidade: quem cuida de uma edificação só não a muda.
   exigir(ator, EDITAR, { unidadeId });
-  await naFila(ator, async (tx, ator) => {
+  await naEstrutura(ator, async (tx, ator) => {
     exigir(ator, EDITAR, { unidadeId });
     await unidadeAberta(tx, unidadeId);
     const irmas = await daUnidade(tx, unidadeId);

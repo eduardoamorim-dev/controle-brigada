@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm";
 import { comContexto, semLacoAninhado, type Transacao } from "@/db/cliente";
 import { ehId } from "@/modulos/comum/id";
+import { leituraDividida, vez } from "@/modulos/comum/leitura-dividida";
 import { local } from "@/modulos/estrutura/schema";
 import { user } from "@/modulos/identidade/schema";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
@@ -808,9 +809,6 @@ export type LocalAchado = {
 
 const LOCAIS_NA_BUSCA = 20;
 const PALAVRAS_NA_BUSCA = 10;
-/** Uma leitura presa não segura quem chega depois: passado isto, lê-se outra. */
-const VIDA_DA_LEITURA = 5_000;
-
 // O mesmo que `chaveDoNome`, mais barato: são milhares de nomes por leitura.
 const semAcento = (texto: string) =>
   texto
@@ -821,30 +819,12 @@ const semAcento = (texto: string) =>
 /** Os locais ativos de uma empresa, pelo pai (local ou edificação). */
 type Arvore = Map<string, { id: string; nome: string; chave: string }[]>;
 
-const arvoresEmLeitura = new Map<string, Promise<Arvore>>();
-
 /**
- * Ler e preparar a árvore é o caro da busca, e é igual para a empresa inteira:
- * quem busca junto divide a mesma leitura. Nada fica guardado depois que ela
- * termina. O isolamento do banco é só por empresa, então o resultado não depende
- * de quem pediu primeiro; o corte do que cada um alcança é feito por pedido.
+ * Ler e preparar a árvore é o caro da busca, e é igual para a empresa inteira.
+ * O isolamento do banco é só por empresa, então o resultado não depende de quem
+ * pediu primeiro; o corte do que cada um alcança é feito por pedido.
  */
-function arvoreDaEmpresa(ator: Ator): Promise<Arvore> {
-  const chave = ator.organizacaoId;
-  const emCurso = arvoresEmLeitura.get(chave);
-  if (emCurso) return emCurso;
-  const vence = setTimeout(
-    () => arvoresEmLeitura.delete(chave),
-    VIDA_DA_LEITURA,
-  );
-  vence.unref();
-  const minha: Promise<Arvore> = lerArvore(ator).finally(() => {
-    clearTimeout(vence);
-    if (arvoresEmLeitura.get(chave) === minha) arvoresEmLeitura.delete(chave);
-  });
-  arvoresEmLeitura.set(chave, minha);
-  return minha;
-}
+const dividirArvore = leituraDividida<Arvore>();
 
 async function lerArvore(ator: Ator): Promise<Arvore> {
   const todos = await comContexto(contextoDe(ator), (tx) =>
@@ -892,12 +872,10 @@ export async function procurarLocais(
           .slice(0, PALAVRAS_NA_BUSCA)
       : [];
   const [arvore, predios] = await Promise.all([
-    arvoreDaEmpresa(ator),
+    dividirArvore(ator.organizacaoId, "", () => lerArvore(ator)),
     comContexto(contextoDe(ator), (tx) => edificacoesCom(tx, ator, para)),
   ]);
-  // Quem dividiu a leitura acorda junto: cada um espera a sua vez, e o resto do
-  // servidor passa no meio.
-  await new Promise<void>((pronto) => setImmediate(pronto));
+  await vez();
 
   const locais: LocalAchado[] = [];
   let temMais = false;

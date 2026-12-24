@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import { comContexto, type Transacao } from "@/db/cliente";
 import { ehId } from "@/modulos/comum/id";
+import { leituraDividida, vez } from "@/modulos/comum/leitura-dividida";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
 import { type Ator, pode } from "@/modulos/organizacoes/pode";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
@@ -184,6 +185,21 @@ export async function estruturaDaEmpresa(
   });
 }
 
+function lerLinhas(ator: Ator, edificacaoId: string) {
+  return comContexto(contextoDe(ator), (tx) =>
+    tx
+      .select({ u: unidade, e: edificacao, l: local })
+      .from(unidade)
+      .innerJoin(edificacao, eq(edificacao.unidadeId, unidade.id))
+      .leftJoin(local, eq(local.edificacaoId, edificacao.id))
+      .where(eq(edificacao.id, edificacaoId))
+      .orderBy(asc(local.ordem), asc(local.criadoEm), asc(local.id)),
+  );
+}
+
+/** Só as linhas são divididas: a montagem e o corte são de cada pedido. */
+const dividirLinhas = leituraDividida<Awaited<ReturnType<typeof lerLinhas>>>();
+
 /**
  * Para a tela de uma edificação. A arquivada vem para quem pode mexer nela, para
  * abrir só para leitura: confira `unidade.arquivado` e `edificacao.arquivado`.
@@ -194,15 +210,13 @@ export async function arvoreDaEdificacao(
   { arquivados = false } = {},
 ): Promise<{ unidade: NoUnidade; edificacao: NoEdificacao } | null> {
   if (!ehId(edificacaoId)) return null;
-  const linhas = await comContexto(contextoDe(ator), (tx) =>
-    tx
-      .select({ u: unidade, e: edificacao, l: local })
-      .from(unidade)
-      .innerJoin(edificacao, eq(edificacao.unidadeId, unidade.id))
-      .leftJoin(local, eq(local.edificacaoId, edificacao.id))
-      .where(eq(edificacao.id, edificacaoId))
-      .orderBy(asc(local.ordem), asc(local.criadoEm), asc(local.id)),
+  // O banco não olha a caixa; o que compara texto aqui, olha.
+  const predio = edificacaoId.toLowerCase();
+  // Por empresa: o id da edificação vem do endereço, e pode ser de outra.
+  const linhas = await dividirLinhas(ator.organizacaoId, predio, () =>
+    lerLinhas(ator, predio),
   );
+  await vez();
 
   const porPai = new Map<string, LinhaDeLocal[]>();
   for (const { l } of linhas) {
@@ -221,9 +235,9 @@ export async function arvoreDaEdificacao(
       contar(l.id);
     }
   };
-  contar(edificacaoId);
+  contar(predio);
 
-  const [u] = montar(ator, linhas, true, new Map([[edificacaoId, total]]));
+  const [u] = montar(ator, linhas, true, new Map([[predio, total]]));
   const achada = u?.edificacoes[0];
   if (!achada) return null;
 
@@ -246,7 +260,7 @@ export async function arvoreDaEdificacao(
       });
   return {
     unidade: u,
-    edificacao: { ...achada, locais: galhos(edificacaoId) },
+    edificacao: { ...achada, locais: galhos(predio) },
   };
 }
 

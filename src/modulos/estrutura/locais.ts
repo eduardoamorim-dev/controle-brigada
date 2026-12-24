@@ -1,7 +1,6 @@
 import "server-only";
 import { eq } from "drizzle-orm";
 import type { Transacao } from "@/db/cliente";
-import { naFila } from "@/modulos/organizacoes/equipe";
 import type { Ator } from "@/modulos/organizacoes/pode";
 import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
@@ -14,6 +13,7 @@ import {
   exigirTeto,
   gravarOrdem,
   lerId,
+  naEstrutura,
   novaOrdem,
   proximaOrdem,
   semEsta,
@@ -240,7 +240,7 @@ export async function criarLocais(
     throw new RegraDeNegocio("Escreva pelo menos um nome.", "nomes");
   }
 
-  return naFila(ator, async (tx, ator) => {
+  return naEstrutura(ator, async (tx, ator) => {
     await exigirNaEdificacao(tx, ator, edificacaoId);
     await exigirAberta(tx, edificacaoId);
     const lista = await daEdificacao(tx, edificacaoId);
@@ -277,7 +277,7 @@ export async function editarLocal(
   lerId(id, semEsta.local);
   const nome = lerNomeDoLocal(dados.nome);
   const tipo = lerTipo(dados.tipo);
-  await naFila(ator, async (tx, ator) => {
+  await naEstrutura(ator, async (tx, ator) => {
     const { atual, lista } = await achar(tx, ator, id);
     if (dados.versao !== versao(atual)) throw new RegraDeNegocio(ITEM_MUDOU);
     await exigirAberta(tx, atual.edificacaoId);
@@ -305,7 +305,7 @@ export async function moverLocal(
 ): Promise<{ nome: string; onde: string | null }> {
   lerId(id, semEsta.local);
   const paiId = dados.paiId ? lerId(dados.paiId, semEsta.local) : null;
-  return naFila(ator, async (tx, ator) => {
+  return naEstrutura(ator, async (tx, ator) => {
     const { atual, lista } = await achar(tx, ator, id);
     if (dados.versao !== versao(atual)) throw new RegraDeNegocio(ITEM_MUDOU);
     const destino = lista.find((l) => l.id === paiId)?.nome ?? null;
@@ -350,7 +350,7 @@ export async function arquivarLocal(
   ip: string,
 ): Promise<{ nome: string }> {
   lerId(id, semEsta.local);
-  return naFila(ator, async (tx, ator) => {
+  return naEstrutura(ator, async (tx, ator) => {
     const { atual, lista } = await achar(tx, ator, id);
     const feito = { nome: atual.nome };
     if (Boolean(atual.arquivadoEm) === arquivar) return feito;
@@ -390,7 +390,7 @@ export async function reordenarLocais(
   const edificacaoId = lerId(dados.edificacaoId, semEsta.edificacao);
   const paiId = dados.paiId ? lerId(dados.paiId, semEsta.local) : null;
   exigirEmAlgumLugar(ator);
-  await naFila(ator, async (tx, ator) => {
+  await naEstrutura(ator, async (tx, ator) => {
     await exigirNaEdificacao(tx, ator, edificacaoId);
     await exigirAberta(tx, edificacaoId);
     const lista = await daEdificacao(tx, edificacaoId);

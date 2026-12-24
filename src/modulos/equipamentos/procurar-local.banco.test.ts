@@ -5,7 +5,10 @@ import { comContexto } from "@/db/cliente";
 import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
 import { urlDoDono } from "@/db/teste/endereco";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
-import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
+import {
+  arvoreDaEdificacao,
+  estruturaDaEmpresa,
+} from "@/modulos/estrutura/consulta";
 import { criarEdificacao } from "@/modulos/estrutura/edificacoes";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
 import type { Ator } from "@/modulos/organizacoes/pode";
@@ -113,6 +116,28 @@ describe("procurar local com a empresa no teto", () => {
     expect(todas[1].locais).toEqual([]);
     // Cada empresa só recebe os locais dela, mesmo buscando na mesma hora.
     expect((await daOutra).locais.map((l) => l.caminho)).toEqual([["Térreo"]]);
+
+    // A árvore de um prédio inteiro (quase 2 mil locais), pedida 30 vezes.
+    const [matriz] = await estruturaDaEmpresa(grande);
+    const predio = matriz.edificacoes[0].id;
+    const piores: number[] = [];
+    for (let rodada = 0; rodada < 3; rodada++) {
+      let pronto = false;
+      const arvores = Promise.all(
+        Array.from({ length: 30 }, () => arvoreDaEdificacao(grande, predio)),
+      ).finally(() => {
+        pronto = true;
+      });
+      const demoras: number[] = [];
+      while (!pronto) demoras.push(await listar());
+      expect((await arvores)[0]?.edificacao.locais).toHaveLength(5);
+      piores.push(Math.round(Math.max(...demoras)));
+    }
+    console.log(
+      `[local] 30 árvores: outra empresa até ${piores.join(", ")} ms`,
+    );
+    // Sozinho fica perto de 100 ms; sem dividir a leitura, passa de 1 s.
+    expect(Math.min(...piores)).toBeLessThan(300);
 
     // Nada fica guardado: a mudança aparece na busca seguinte.
     await comContexto(contextoDe(outra), (tx) =>
