@@ -37,6 +37,7 @@ const PRINCIPAIS = [
   "/atas",
   "/mural",
   "/pessoas",
+  "/brigada",
   "/perfil",
   "/empresa/dados",
   "/empresa/estrutura",
