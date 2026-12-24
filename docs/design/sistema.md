@@ -117,8 +117,8 @@ A lista continua viva: clicar em outra linha troca o painel sem fechar. ↑ e �
 | Mais detalhes | Recolhido | Ponto de referência, selo do INMETRO, fabricante, observação e os outros campos de hoje. Com vários iguais, também `Cada um dos 5` |
 
 - Rodapé: `Cancelar` e `Adicionar extintor`. Com cinco iguais: `Adicionar 5 extintores`. Enviando: `Adicionando…`, com a mesma largura.
-- Sucesso: a janela fecha, as linhas novas aparecem marcadas por 2 s e o recado diz `EXT-025 adicionado`, com os botões `Imprimir etiqueta` e `Adicionar outro`. `Adicionar outro` reabre com o mesmo local, agente e carga.
-- Erro do servidor: aviso no alto do corpo da janela, `Não deu para adicionar. Tente de novo.` Nada do que foi digitado some.
+- Sucesso: a janela fecha, as linhas novas aparecem marcadas por 2 s e o recado diz `EXT-025 adicionado.` ou, com vários iguais, `5 extintores adicionados.` ([regra](#71-o-nome-de-cada-tipo)), com os botões `Imprimir etiqueta` e `Adicionar outro`. `Adicionar outro` reabre com o mesmo local, agente e carga.
+- Erro do servidor: aviso acima dos botões, no rodapé da janela, `Não deu para adicionar. Tente de novo.` Nada do que foi digitado some.
 - Editar usa a mesma janela, com `Salvar`.
 - O endereço `/equipamentos/extintores/novo` continua valendo e abre a lista com a janela.
 - Celular: tela cheia, rodapé preso, campos de 48 px.
@@ -390,7 +390,9 @@ Substitui a regra do `layout.md` de que "quebrar é o normal": ela vale na ficha
 
 - São femininos: luminária, placa, porta, rota. `Nenhuma luminária cadastrada`.
 - `de alarme` só cai no botão e na contagem das telas do próprio tipo, onde o título já diz. Em ronda, alerta, histórico e auditoria vai inteiro.
-- **O recado repete o botão:** `Adicionar porta` dá `1 porta adicionada`; `Adicionar 5 rotas`, `5 rotas adicionadas`; `Adicionar aparelho`, `1 aparelho adicionado`. O título da página continua `Adicionar portas e rotas`: ele vem antes da escolha e não muda enquanto a pessoa preenche.
+- **Recado, vários:** a contagem, com o nome do botão. `5 rotas adicionadas.`, `5 aparelhos adicionados.`
+- **Recado, um só:** a partir da fatia 13, o código, no gênero do tipo: `EXT-025 adicionado.`, `POR-003 adicionada.` É o que a pessoa precisa para achar o equipamento e a etiqueta. Até lá, a contagem: `1 porta adicionada.`
+- O título da página continua `Adicionar portas e rotas`: ele vem antes da escolha e não muda enquanto a pessoa preenche.
 - `Aparelho` serve para central, detector, acionador e sirene. O nome do tipo, no menu e nas abas, não muda.
 
 ## 8. Janela, painel lateral ou página
@@ -536,7 +538,7 @@ As três primeiras são os exemplos da seção 1.
 | 7 | Pessoas | Lista | Todas, Convites, Suspensas | Cargo | `Adicionar pessoa` | Busca por nome, sempre à vista. Colunas: Nome, E-mail ou CPF mascarado, Cargo, Situação. `Mudar cargo` no "⋯". `Adicionar várias` no "⋯" do cabeçalho |
 | 8 | Adicionar pessoa | Janela | – | – | `Adicionar pessoa` | A senha gerada aparece na mesma janela, como hoje, que só fecha por `Já anotei a senha` |
 | 9 | Alertas | Lista | Todos, Vencidos, Próximos 30 dias, Sem data | Tipo, Unidade | – | Grupos por urgência; a linha abre a ficha no painel |
-| 10 | Painel | Página | – | Unidade, no cabeçalho | `Ler QR Code` | `Para você hoje`, `Vencidos` e `Rondas do mês`, até 5 linhas cada e `Ver todos`. Sem saudação grande |
+| 10 | Painel | Página | – | Unidade, no cabeçalho | `Ler QR Code` | `Para você hoje`, `Vencidos` e `Rondas do mês`, até 5 linhas cada e `Ver todos`. `Vencidos` são as linhas da aba Vencidos de Alertas. Sem saudação grande |
 | 11 | Planejar rondas | Página | – | – | `Planejar rondas` | Etapas à esquerda; à direita, o resumo do que será criado |
 | 12 | Programação | Lista | – | Tipo, Unidade | `Planejar rondas` | Busca por unidade ou tipo. Editar em janela. Programação parada some da lista, como hoje |
 | 13 | Distribuir ronda | Página-lista | – | – | `Salvar` | Marcar pavimentos e `Dar para…` |

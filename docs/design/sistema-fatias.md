@@ -156,6 +156,7 @@ Pessoas primeiro porque todos os dados já estão na tela: dá para acertar a pe
 
 - `dialogo.tsx`: larguras 440 e 640, cabeçalho e rodapé presos, botões à direita, tela cheia no celular, proteção do que foi preenchido. São 28 arquivos com janela: a peça muda por dentro, e cada uso só passa os botões para o rodapé.
 - As confirmações ganham o foco em `Cancelar`.
+- A pergunta ao sair passa ao texto da seção 7 do `sistema.md`, com `Continuar preenchendo` e `Descartar`, nas janelas e nos formulários de página. `Descartar` não é vermelho cheio. O Voltar do navegador também pergunta.
 
 **Pronta quando:** clique fora, Esc e erro do servidor não apagam nada em nenhuma janela com campo.
 
@@ -251,7 +252,7 @@ A tela do brigadista. Se o dono quiser ver a ronda antes, esta fatia pode subir 
 ### 16 a 21
 
 - **16. Rondas, Programação, Checklists.** Os dados já vêm inteiros; busca, filtros e abas são no navegador. Os dois últimos já estão no menu desde a fatia 4.
-- **17. Alertas e Painel.** O Painel reaproveita as linhas de Alertas, até 5 por bloco.
+- **17. Alertas e Painel.** O Painel reaproveita as linhas de Alertas, até 5 por bloco. O bloco `Vencidos` são as 5 primeiras linhas da aba Vencidos, na mesma ordem: prazo de equipamento vencido, não-conformidade fora do prazo e ronda atrasada. O número do bloco é o da aba, e `Ver todos` a abre. Uma ronda atrasada aparece também em `Rondas do mês`: ali o assunto é o andamento.
 - **18. Estrutura, Edificação, Cargos.** Some `Ver locais`. Cargos mostra o número de permissões, não a lista.
 - **19. Auditoria.** O detalhe, que hoje é janela, passa ao painel lateral.
 - **20. Páginas longas.** Duas áreas quando há resumo ou prévia; uma quando não há.
@@ -267,7 +268,7 @@ Levantado lendo as consultas em 24/12/2026. Vale para todos: empresa pela sessã
 | S2 | 8 | `listarNaoConformidades` já filtra por minhas, vencidas e sem responsável, e conta cada uma. Ordena por atraso e gravidade, sem separar a situação. A busca vai no endereço | Situação antes na ordem: aberta, em atendimento. Contagem das concluídas. Total com o filtro aplicado. Na aba Concluídas, a mais recente primeiro, com a data da conclusão na linha. Uma ação de leitura para busca e `Mostrar mais`, como a de Equipamentos, para o texto sair do endereço |
 | S3 | 10 | A lista exige um tipo. `resumoPorTipo` já dá as contagens das abas | Tipo opcional, com ordem estável entre tipos. Contagem das abas sem os filtros da barra |
 | S4 | 11 | O lote recebe os ids marcados | Os ids de tudo o que o filtro alcança, com teto e com aviso quando passa dele. Cada ação continua conferindo item por item. Conferir o teto de hoje em mover e em etiquetas |
-| S5 | 13 | `locaisDaEdificacao` traz a árvore de um prédio por vez | Procurar local por texto em todos os prédios em que a pessoa pode cadastrar: até 20, com o caminho completo. Sem texto, os primeiros da estrutura |
+| S5 | 13 | `locaisDaEdificacao` traz a árvore de um prédio por vez | Procurar local por texto em todos os prédios em que a pessoa pode cadastrar: até 20, com o caminho completo. Sem texto, os primeiros da estrutura. E `adicionar` devolve também os códigos criados, para o recado `EXT-025 adicionado.` |
 | S6 | 17 | `listarAlertas` pagina e conta vencidos, atrasados e próximos | Contagem por aba, com `Sem data`, e o grupo de cada linha. Conferir se as contagens de hoje já bastam antes de escrever outra |
 | S7 | 18 | `estruturaDaEmpresa` traz pavimentos, setores e áreas | Quantos equipamentos em uso há em cada edificação, só no que a pessoa vê. É opcional: sem ele, a coluna não entra |
 | S8 | 19 | A lista e o detalhe existem | Nada previsto. Só se o painel precisar abrir o registro pelo endereço |
