@@ -252,7 +252,7 @@ A tela do brigadista. Se o dono quiser ver a ronda antes, esta fatia pode subir 
 ### 16 a 21
 
 - **16. Rondas, Programação, Checklists.** Os dados já vêm inteiros; busca, filtros e abas são no navegador. Os dois últimos já estão no menu desde a fatia 4.
-- **17. Alertas e Painel.** O Painel reaproveita as linhas de Alertas, até 5 por bloco. O bloco `Vencidos` são as 5 primeiras linhas da aba Vencidos, na mesma ordem: prazo de equipamento vencido, não-conformidade fora do prazo e ronda atrasada. O número do bloco é o da aba, e `Ver todos` a abre. Uma ronda atrasada aparece também em `Rondas do mês`: ali o assunto é o andamento.
+- **17. Alertas e Painel.** O Painel reaproveita as linhas de Alertas, até 5 por bloco. O bloco `Vencidos` são as 5 primeiras linhas da aba Vencidos, na mesma ordem: prazo de equipamento vencido, não-conformidade fora do prazo e ronda atrasada. Sem unidade escolhida, o número do bloco é o da aba; com unidade, é só o dela, e `Ver todos` abre a aba já filtrada (seção 12 do `sistema.md`). Uma ronda atrasada aparece também em `Rondas do mês`: ali o assunto é o andamento.
 - **18. Estrutura, Edificação, Cargos.** Some `Ver locais`. Cargos mostra o número de permissões, não a lista.
 - **19. Auditoria.** O detalhe, que hoje é janela, passa ao painel lateral.
 - **20. Páginas longas.** Duas áreas quando há resumo ou prévia; uma quando não há.

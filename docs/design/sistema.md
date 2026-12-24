@@ -538,7 +538,7 @@ As três primeiras são os exemplos da seção 1.
 | 7 | Pessoas | Lista | Todas, Convites, Suspensas | Cargo | `Adicionar pessoa` | Busca por nome, sempre à vista. Colunas: Nome, E-mail ou CPF mascarado, Cargo, Situação. `Mudar cargo` no "⋯". `Adicionar várias` no "⋯" do cabeçalho |
 | 8 | Adicionar pessoa | Janela | – | – | `Adicionar pessoa` | A senha gerada aparece na mesma janela, como hoje, que só fecha por `Já anotei a senha` |
 | 9 | Alertas | Lista | Todos, Vencidos, Próximos 30 dias, Sem data | Tipo, Unidade | – | Grupos por urgência; a linha abre a ficha no painel |
-| 10 | Painel | Página | – | Unidade, no cabeçalho | `Ler QR Code` | `Para você hoje`, `Vencidos` e `Rondas do mês`, até 5 linhas cada e `Ver todos`. `Vencidos` são as linhas da aba Vencidos de Alertas. Sem saudação grande |
+| 10 | Painel | Página | – | Unidade, no cabeçalho | `Ler QR Code` | `Para você hoje`, `Vencidos` e `Rondas do mês`, até 5 linhas cada e `Ver todos`. `Vencidos` são as linhas da aba Vencidos de Alertas. **O filtro de unidade vale para todos os blocos, linhas e número,** e `Ver todos` leva a unidade junto: Alertas abre na aba Vencidos, com a etiqueta `Unidade é Matriz`. Lá a aba conta todas as unidades (`12`), e a barra diz `5 de 12 vencidos`: o primeiro número é o do Painel. Sem saudação grande |
 | 11 | Planejar rondas | Página | – | – | `Planejar rondas` | Etapas à esquerda; à direita, o resumo do que será criado |
 | 12 | Programação | Lista | – | Tipo, Unidade | `Planejar rondas` | Busca por unidade ou tipo. Editar em janela. Programação parada some da lista, como hoje |
 | 13 | Distribuir ronda | Página-lista | – | – | `Salvar` | Marcar pavimentos e `Dar para…` |
