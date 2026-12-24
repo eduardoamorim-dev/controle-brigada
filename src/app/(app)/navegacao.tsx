@@ -1,12 +1,19 @@
 "use client";
 
-import { Building2, LayoutDashboard, ShieldCheck, Users } from "lucide-react";
+import {
+  Building2,
+  FireExtinguisher,
+  LayoutDashboard,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/ui/cn";
 
 const icones = {
   painel: LayoutDashboard,
+  equipamentos: FireExtinguisher,
   pessoas: Users,
   cargos: ShieldCheck,
   estrutura: Building2,

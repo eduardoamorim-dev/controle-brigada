@@ -2,6 +2,7 @@ import { Check } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { temEquipamento } from "@/modulos/equipamentos/consulta";
 import { estruturaPronta } from "@/modulos/estrutura/consulta";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import type { Permissao } from "@/modulos/organizacoes/permissoes";
@@ -35,6 +36,7 @@ type Passo = {
 
 const BRIGADA = "Trazer a brigada";
 const ESTRUTURA = "Montar a estrutura";
+const EQUIPAMENTOS = "Cadastrar os equipamentos";
 
 const todos: Passo[] = [
   {
@@ -56,11 +58,16 @@ const todos: Passo[] = [
     },
   },
   {
-    titulo: "Cadastrar os equipamentos",
+    titulo: EQUIPAMENTOS,
     texto:
       "Extintores, hidrantes, alarmes e os demais, cada um com a sua etiqueta.",
     feito: false,
     permissoes: ["equipamentos.editar"],
+    tela: {
+      href: "/equipamentos",
+      botao: "Cadastrar equipamento",
+      ver: { href: "/equipamentos", botao: "Ver equipamentos" },
+    },
   },
   {
     titulo: BRIGADA,
@@ -99,8 +106,10 @@ async function Conteudo() {
     ? (await listarEquipe(ator)).filter((p) => p.tipo === "membro").length
     : 0;
   const montada = temPassos && (await estruturaPronta(ator));
+  const equipada = temPassos && (await temEquipamento(ator));
   const feitos: Record<string, boolean> = {
     [ESTRUTURA]: montada,
+    [EQUIPAMENTOS]: equipada,
     [BRIGADA]: membros > 1,
   };
   const passos = todos.map((p) =>

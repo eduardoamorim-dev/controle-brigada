@@ -37,6 +37,7 @@ async function Conteudo() {
         soAqui={soAqui}
         // Criar, ordenar e arquivar unidade é de quem cuida da empresa inteira.
         daEmpresa={daEmpresa}
+        veEquipamentos={pode(ator, "equipamentos.ver")}
       />
     </LimparAoSair>
   );

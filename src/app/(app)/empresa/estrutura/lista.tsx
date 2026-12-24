@@ -89,10 +89,12 @@ export function ListaDaEstrutura({
   unidades,
   soAqui,
   daEmpresa,
+  veEquipamentos,
 }: {
   unidades: NoUnidade[];
   soAqui: Record<string, number>;
   daEmpresa: boolean;
+  veEquipamentos: boolean;
 }) {
   const router = useRouter();
   const verArquivados = useSearchParams().get("arquivados") === "1";
@@ -320,6 +322,12 @@ export function ListaDaEstrutura({
             }${avisoDeSoAqui(soAqui[aberto.edificacao.id])}`}
             acao={arquivarEdificacao}
             id={aberto.edificacao.id}
+            nome={aberto.edificacao.nome}
+            ver={
+              veEquipamentos
+                ? `/equipamentos?edificacao=${aberto.edificacao.id}`
+                : undefined
+            }
             aoFechar={fechar}
             foco={aberto.foco}
           />
@@ -329,6 +337,12 @@ export function ListaDaEstrutura({
             texto={`${textoDaUnidade(edificacoesDe(aberto.unidade))}${avisoDeSoAqui(soAqui[aberto.unidade.id])}`}
             acao={arquivarUnidade}
             id={aberto.unidade.id}
+            nome={aberto.unidade.nome}
+            ver={
+              veEquipamentos
+                ? `/equipamentos?unidade=${aberto.unidade.id}`
+                : undefined
+            }
             aoFechar={fechar}
             foco={aberto.foco}
           />

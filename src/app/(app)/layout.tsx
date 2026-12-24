@@ -18,6 +18,13 @@ async function dadosDoMenu() {
     { href: "/painel", rotulo: "Painel", icone: "painel" },
   ];
   // O mesmo teste que a consulta da lista faz.
+  if (pode(ator, "equipamentos.ver")) {
+    itens.push({
+      href: "/equipamentos",
+      rotulo: "Equipamentos",
+      icone: "equipamentos",
+    });
+  }
   if (
     pode(ator, "brigada.ver") ||
     pode(ator, "brigada.cadastrar", {}) ||

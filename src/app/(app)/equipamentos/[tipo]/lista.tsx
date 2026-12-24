@@ -1,0 +1,766 @@
+"use client";
+
+import {
+  Building2,
+  FireExtinguisher,
+  ListFilter,
+  Plus,
+  SearchX,
+} from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
+import {
+  equipamentosPorIds,
+  listarMaisEquipamentos,
+  locaisDaEdificacao,
+} from "@/modulos/equipamentos/acoes";
+import type { Filtros, Item } from "@/modulos/equipamentos/consulta";
+import {
+  DO_PRAZO,
+  DO_TIPO,
+  SELECAO_POR_VEZ,
+  SITUACOES_DE_PRAZO,
+  type Tipo,
+} from "@/modulos/equipamentos/regras";
+import type { NoLocal } from "@/modulos/estrutura/consulta";
+import { AvisoDeErro } from "@/ui/aviso";
+import { Botao } from "@/ui/botao";
+import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
+import { Campo } from "@/ui/campo";
+import { classesDoBotao } from "@/ui/classes-botao";
+import { cn } from "@/ui/cn";
+import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { EstadoVazio } from "@/ui/estado-vazio";
+import { Etiqueta } from "@/ui/etiqueta";
+import { Selecao } from "@/ui/selecao";
+import { useFocoSalvo } from "../../empresa/estrutura/foco";
+import { MaisAcoes } from "../../empresa/estrutura/mais-acoes";
+import { type DasJanelas, useAcoesDoItem } from "../acoes-do-item";
+import { DialogoDeServico } from "../dialogos";
+import { EtiquetaDePrazo } from "../etiqueta-de-prazo";
+import { enderecoComFiltros } from "../filtros";
+import { type EdificacaoDoFiltro, FiltrosDeLugar } from "../lugar";
+import { esquecerNovos, lerNovos } from "../memoria";
+import { DialogoDeMover } from "../mover";
+import { contagemDePrazo, SITUACOES_NA_TELA, textoDoPrazo } from "../textos";
+import { contar, DA_TELA, descrever, enderecoDe, temPrazo } from "../tipos";
+
+type Pagina = {
+  itens: Item[];
+  total: number;
+  temMais: boolean;
+  contagens: { vencido: number; breve: number; sem_data: number };
+};
+
+const SEM_REDE =
+  "Não deu para falar com o sistema. Confira a internet e tente de novo.";
+
+const NOME_DO_PRAZO = {
+  vencido: "Vencidos",
+  breve: "Vencem em breve",
+  sem_data: "Sem data",
+  em_dia: "Em dia",
+} as const;
+
+/** O prazo que dá a etiqueta da linha: o primeiro na pior situação. */
+const piorPrazo = (item: Item) =>
+  item.prazos.find((p) => p.situacao === item.pior);
+
+/** Filtro Local: os locais do prédio escolhido, com recuo pelo nível. */
+function FiltroDeLocal({
+  edificacaoId,
+  valor,
+  aoMudar,
+}: {
+  edificacaoId?: string;
+  valor?: string;
+  aoMudar: (localId: string | undefined) => void;
+}) {
+  const [locais, setLocais] = useState<{ de: string; arvore: NoLocal[] }>();
+  useEffect(() => {
+    if (!edificacaoId) return;
+    let vale = true;
+    locaisDaEdificacao(edificacaoId, "ver").then(
+      (arvore) => vale && setLocais({ de: edificacaoId, arvore: arvore ?? [] }),
+      () => {},
+    );
+    return () => {
+      vale = false;
+    };
+  }, [edificacaoId]);
+
+  const plano = (nos: NoLocal[], nivel: number): ReactNode[] =>
+    nos.flatMap((no) => [
+      <option key={no.id} value={no.id}>
+        {`${"  ".repeat(nivel)}${no.nome}`}
+      </option>,
+      ...plano(no.filhos, nivel + 1),
+    ]);
+  const prontos = locais && locais.de === edificacaoId;
+
+  return (
+    <Selecao
+      rotulo="Local"
+      disabled={!edificacaoId || !prontos}
+      value={prontos ? (valor ?? "") : ""}
+      onChange={(e) => aoMudar(e.target.value || undefined)}
+    >
+      <option value="">
+        {edificacaoId ? "Todos" : "Escolha a edificação"}
+      </option>
+      {prontos && plano(locais.arvore, 0)}
+    </Selecao>
+  );
+}
+
+export function Lista({
+  tipo,
+  filtros,
+  primeira,
+  quantos,
+  estruturaPronta,
+  podeAdicionar,
+  podeMontar,
+  doFiltro,
+  ...janelas
+}: DasJanelas & {
+  tipo: Tipo;
+  filtros: Filtros;
+  primeira: Pagina;
+  quantos: { emUso: number; manutencao: number; retirados: number };
+  estruturaPronta: boolean;
+  podeAdicionar: boolean;
+  podeMontar: boolean;
+  doFiltro: EdificacaoDoFiltro[];
+}) {
+  const router = useRouter();
+  const doTipo = DA_TELA[tipo];
+  const nome = DO_TIPO[tipo].nome;
+  const lista = enderecoDe(tipo);
+  const comPrazo = temPrazo(tipo);
+  const [trocando, iniciar] = useTransition();
+
+  // Os recém-criados sobem e acendem, só nesta abertura.
+  const [novos, setNovos] = useState(() => new Set<string>());
+  useLayoutEffect(() => {
+    const chegaram = lerNovos();
+    if (chegaram.size > 0) setNovos(chegaram);
+    const depois = setTimeout(esquecerNovos, 500);
+    return () => clearTimeout(depois);
+  }, []);
+
+  // Busca e "Mostrar mais" vêm por ação; o resto, da própria página.
+  const [busca, setBusca] = useState("");
+  const [paginas, setPaginas] = useState(1);
+  const [trazida, setTrazida] = useState<Pagina & { busca: string }>();
+  const [procurando, setProcurando] = useState(false);
+  const [falha, setFalha] = useState<string>();
+  const [tentativa, setTentativa] = useState(0);
+  const texto = busca.trim();
+  const porAcao = texto !== "" || paginas > 1;
+  const chaveDosFiltros = enderecoComFiltros("", filtros);
+  const focarEm = useRef<number>(undefined);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `primeira` muda depois de uma ação, e a busca precisa ser refeita
+  useEffect(() => {
+    if (!porAcao) {
+      setTrazida(undefined);
+      setFalha(undefined);
+      setProcurando(false);
+      return;
+    }
+    let vale = true;
+    setProcurando(true);
+    const espera = setTimeout(async () => {
+      try {
+        const partes = await Promise.all(
+          Array.from({ length: paginas }, (_, n) =>
+            listarMaisEquipamentos(tipo, { ...filtros, busca: texto }, n),
+          ),
+        );
+        if (!vale) return;
+        const boas = partes.filter((p) => p !== null);
+        const ultima = boas.at(-1);
+        if (ultima) {
+          setTrazida({
+            ...ultima,
+            itens: boas.flatMap((p) => p.itens),
+            busca: texto,
+          });
+        }
+        setFalha(undefined);
+      } catch {
+        if (vale) setFalha(SEM_REDE);
+      }
+      if (vale) setProcurando(false);
+    }, 300);
+    return () => {
+      vale = false;
+      clearTimeout(espera);
+    };
+  }, [texto, paginas, chaveDosFiltros, primeira, tentativa]);
+
+  const dados = porAcao && trazida?.busca === texto ? trazida : primeira;
+  // Os novos podem estar fora dos 50 da página: vêm pelos ids.
+  const [recentes, setRecentes] = useState<Item[]>([]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `primeira` muda depois de uma ação, e eles podem ter mudado
+  useEffect(() => {
+    if (novos.size === 0) return setRecentes([]);
+    let vale = true;
+    equipamentosPorIds(tipo, [...novos]).then(
+      (lista) => vale && setRecentes(lista),
+      () => {},
+    );
+    return () => {
+      vale = false;
+    };
+  }, [tipo, novos, primeira]);
+  // Na busca, só o que foi procurado.
+  const noAlto = texto
+    ? []
+    : recentes.length > 0
+      ? recentes
+      : dados.itens.filter((i) => novos.has(i.id));
+  const itens = [
+    ...noAlto,
+    ...dados.itens.filter((i) => !noAlto.some((n) => n.id === i.id)),
+  ];
+
+  const acoes = useAcoesDoItem(janelas, itens);
+  // Retirar ou registrar serviço pode tirar a linha, e o "⋯" junto.
+  useFocoSalvo(dados);
+
+  // Depois de "Mostrar mais", o foco vai ao primeiro que chegou.
+  useEffect(() => {
+    if (focarEm.current === undefined || itens.length <= focarEm.current)
+      return;
+    document
+      .querySelectorAll<HTMLElement>("[data-codigo]")
+      [focarEm.current]?.focus();
+    focarEm.current = undefined;
+  }, [itens.length]);
+
+  const [selecionando, setSelecionando] = useState(false);
+  const [marcados, setMarcados] = useState(() => new Map<string, Item>());
+  const [doLote, setDoLote] = useState<{
+    o: "servico" | "mover";
+    foco: HTMLElement;
+    /** Como estavam ao abrir: a seleção é limpa antes de a janela sair. */
+    itens: Item[];
+  }>();
+  const [folha, setFolha] = useState<HTMLElement>();
+  const titulo = useRef<HTMLDivElement>(null);
+
+  const limparSelecao = () => {
+    setSelecionando(false);
+    setMarcados(new Map());
+  };
+  // A barra some com a seleção: o foco vai para o botão que a abre de novo.
+  const botaoSelecionar = useRef<HTMLDivElement>(null);
+  const depoisDoLote = () => {
+    limparSelecao();
+    setTimeout(() => {
+      const botao = botaoSelecionar.current?.querySelector("button");
+      if (botao) return botao.focus();
+      const h1 = titulo.current?.querySelector("h1");
+      h1?.setAttribute("tabindex", "-1");
+      h1?.focus();
+    }, 400);
+  };
+  const filtrar = (novos: Filtros) => {
+    limparSelecao();
+    setPaginas(1);
+    // Filtrou: a lista volta à ordem dela.
+    setNovos(new Set());
+    iniciar(() =>
+      router.replace(enderecoComFiltros(lista, novos), { scroll: false }),
+    );
+  };
+  // Retirado não muda de lugar nem recebe serviço.
+  const selecionaveis = itens.filter(
+    (i) => i.podeEditar && i.situacao !== "retirado",
+  );
+  const escolhidos = [...marcados.values()];
+  const comServico = escolhidos.filter((i) => i.prazos.length > 0);
+
+  function marcarUm(item: Item, sim: boolean) {
+    setMarcados((antes) => {
+      const depois = new Map(antes);
+      if (sim && depois.size < SELECAO_POR_VEZ) depois.set(item.id, item);
+      else depois.delete(item.id);
+      return depois;
+    });
+  }
+
+  const extras = [
+    filtros.unidadeId,
+    filtros.edificacaoId,
+    filtros.localId,
+    filtros.situacao,
+    filtros.prazo,
+  ].filter(Boolean).length;
+  const comFiltro = extras > 0 || texto !== "";
+  const tipoVazio =
+    quantos.emUso + quantos.manutencao + quantos.retirados === 0;
+
+  const resumo = [
+    `${quantos.emUso} em uso`,
+    quantos.manutencao > 0 && `${quantos.manutencao} em manutenção`,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  const cabecalho = (
+    <CabecalhoDaPagina
+      titulo={nome}
+      texto={tipoVazio ? "Nada cadastrado ainda." : `${resumo}.`}
+      voltar={{
+        href: enderecoComFiltros("/equipamentos", {
+          unidadeId: filtros.unidadeId,
+          edificacaoId: filtros.edificacaoId,
+        }),
+        rotulo: "Equipamentos",
+      }}
+      acoes={
+        podeAdicionar && !tipoVazio ? (
+          <Link
+            href={`${lista}/novo`}
+            className={classesDoBotao({
+              // Com a seleção aberta, o vermelho é o da barra de baixo.
+              variante: selecionando ? "secundario" : "primario",
+              tamanho: "grande",
+            })}
+          >
+            <Plus className="size-5 shrink-0" aria-hidden="true" />
+            Adicionar {doTipo.varios}
+          </Link>
+        ) : undefined
+      }
+    />
+  );
+
+  if (tipoVazio) {
+    return (
+      <>
+        {cabecalho}
+        <div className="mt-secao">
+          {!estruturaPronta ? (
+            <EstadoVazio
+              icone={Building2}
+              titulo="Primeiro, monte a estrutura"
+              texto="Todo equipamento precisa de um local."
+            >
+              {podeMontar ? (
+                <Link
+                  href="/empresa/estrutura"
+                  className={classesDoBotao({ tamanho: "grande" })}
+                >
+                  Montar estrutura
+                </Link>
+              ) : (
+                <p className="text-corpo">
+                  Quem administra a empresa cuida desta parte.
+                </p>
+              )}
+            </EstadoVazio>
+          ) : (
+            <EstadoVazio
+              icone={FireExtinguisher}
+              titulo={`${doTipo.feminino ? "Nenhuma" : "Nenhum"} ${doTipo.um} ${doTipo.feminino ? "cadastrada" : "cadastrado"}`}
+              texto={
+                podeAdicionar
+                  ? "Dá para adicionar vários iguais de uma vez."
+                  : "Quem cuida dos equipamentos ainda não adicionou nenhum."
+              }
+            >
+              {podeAdicionar && (
+                <Link
+                  href={`${lista}/novo`}
+                  className={classesDoBotao({ tamanho: "grande" })}
+                >
+                  Adicionar {doTipo.varios}
+                </Link>
+              )}
+            </EstadoVazio>
+          )}
+        </div>
+      </>
+    );
+  }
+
+  const demais = (
+    <>
+      {doFiltro.length > 0 && (
+        <FiltrosDeLugar
+          edificacoes={doFiltro}
+          filtros={filtros}
+          aoMudar={filtrar}
+        />
+      )}
+      <FiltroDeLocal
+        edificacaoId={filtros.edificacaoId}
+        valor={filtros.localId}
+        aoMudar={(localId) => filtrar({ ...filtros, localId })}
+      />
+      <Selecao
+        rotulo="Situação"
+        value={filtros.situacao ?? ""}
+        onChange={(e) =>
+          filtrar({
+            ...filtros,
+            situacao: (e.target.value || undefined) as Filtros["situacao"],
+          })
+        }
+      >
+        <option value="">Em uso e em manutenção</option>
+        <option value="em_uso">Em uso</option>
+        <option value="manutencao">Em manutenção</option>
+        <option value="retirado">Retirados</option>
+      </Selecao>
+      {comPrazo && (
+        <Selecao
+          rotulo="Prazo"
+          value={filtros.prazo ?? ""}
+          onChange={(e) =>
+            filtrar({
+              ...filtros,
+              prazo: (e.target.value || undefined) as Filtros["prazo"],
+            })
+          }
+        >
+          <option value="">Todos</option>
+          {SITUACOES_DE_PRAZO.map((s) => (
+            <option key={s} value={s}>
+              {NOME_DO_PRAZO[s]}
+            </option>
+          ))}
+        </Selecao>
+      )}
+    </>
+  );
+  const limparFiltros = () => {
+    setBusca("");
+    filtrar({});
+  };
+  const atalhos = (["vencido", "breve", "sem_data"] as const).filter(
+    (s) => dados.contagens[s] > 0 || filtros.prazo === s,
+  );
+  const ocupado = trocando || procurando;
+
+  return (
+    <>
+      <div ref={titulo}>{cabecalho}</div>
+
+      <div className="mt-secao grid grid-cols-1 gap-4">
+        {comPrazo && atalhos.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {atalhos.map((s) => (
+              <Botao
+                key={s}
+                variante="secundario"
+                aria-pressed={filtros.prazo === s}
+                className="aria-pressed:border-texto aria-pressed:bg-fundo-recuo"
+                onClick={() =>
+                  filtrar({
+                    ...filtros,
+                    prazo: filtros.prazo === s ? undefined : s,
+                  })
+                }
+              >
+                {contagemDePrazo(s, dados.contagens[s])}
+              </Botao>
+            ))}
+          </div>
+        )}
+        <div className="grid grid-cols-1 items-end gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <Campo
+            rotulo="Código ou ponto de referência"
+            name="busca"
+            type="search"
+            autoComplete="off"
+            value={busca}
+            onChange={(e) => {
+              setBusca(e.target.value);
+              setPaginas(1);
+              limparSelecao();
+            }}
+          />
+          <div className="hidden md:contents">{demais}</div>
+          <Botao
+            variante="secundario"
+            tamanho="grande"
+            className="md:hidden"
+            onClick={(e) => setFolha(e.currentTarget)}
+          >
+            <ListFilter className="size-5 shrink-0" aria-hidden="true" />
+            {extras > 0 ? `Filtrar (${extras})` : "Filtrar"}
+          </Botao>
+        </div>
+
+        <div
+          ref={botaoSelecionar}
+          className="flex flex-wrap items-center gap-3"
+        >
+          <output className="text-corpo text-texto-suave">
+            {ocupado ? "Procurando…" : contar(tipo, dados.total)}
+          </output>
+          {selecionaveis.length > 0 && !selecionando && (
+            <Botao variante="secundario" onClick={() => setSelecionando(true)}>
+              Selecionar vários
+            </Botao>
+          )}
+          {selecionando && (
+            <Botao
+              variante="secundario"
+              onClick={() =>
+                setMarcados(
+                  new Map(
+                    selecionaveis
+                      .slice(0, SELECAO_POR_VEZ)
+                      .map((i) => [i.id, i]),
+                  ),
+                )
+              }
+            >
+              Marcar os {Math.min(selecionaveis.length, SELECAO_POR_VEZ)} à
+              vista
+            </Botao>
+          )}
+        </div>
+
+        <AvisoDeErro mensagem={acoes.recusa} resposta={acoes.resposta} />
+        {falha && (
+          <div className="grid justify-items-start gap-3">
+            <AvisoDeErro mensagem={falha} />
+            <Botao
+              variante="secundario"
+              onClick={() => {
+                // O botão some com o aviso: o foco vai para a busca antes.
+                document
+                  .querySelector<HTMLElement>("main input[name=busca]")
+                  ?.focus();
+                setFalha(undefined);
+                setTentativa((t) => t + 1);
+              }}
+            >
+              Tentar de novo
+            </Botao>
+          </div>
+        )}
+
+        {itens.length === 0 ? (
+          <EstadoVazio
+            icone={SearchX}
+            titulo={`${doTipo.feminino ? "Nenhuma" : "Nenhum"} ${doTipo.um} com estes filtros`}
+            texto={
+              comFiltro
+                ? "Tire um filtro ou procure por outro código."
+                : "Os retirados aparecem pelo filtro Situação."
+            }
+          >
+            {comFiltro && (
+              <Botao
+                variante="secundario"
+                tamanho="grande"
+                onClick={limparFiltros}
+              >
+                Limpar filtros
+              </Botao>
+            )}
+          </EstadoVazio>
+        ) : (
+          <div className="@container">
+            <ul
+              aria-busy={ocupado}
+              className={cn(
+                "rounded-cartao border border-linha bg-painel shadow-cartao transition-opacity duration-150",
+                ocupado && "opacity-60",
+              )}
+            >
+              {itens.map((item) => {
+                const prazo = piorPrazo(item);
+                const marcado = marcados.has(item.id);
+                return (
+                  <li
+                    key={item.id}
+                    className={cn(
+                      "flex items-start gap-3 border-b border-linha p-cartao first:rounded-t-cartao last:rounded-b-cartao last:border-b-0",
+                      novos.has(item.id) && "animate-acender",
+                      marcado && "bg-fundo-recuo",
+                    )}
+                  >
+                    {selecionando && selecionaveis.includes(item) && (
+                      <label className="flex size-12 shrink-0 items-center justify-center">
+                        <input
+                          type="checkbox"
+                          checked={marcado}
+                          disabled={
+                            !marcado && marcados.size >= SELECAO_POR_VEZ
+                          }
+                          onChange={(e) => marcarUm(item, e.target.checked)}
+                          aria-label={`Selecionar ${item.codigo}`}
+                          className="size-6 accent-(--acao)"
+                        />
+                      </label>
+                    )}
+                    <div className="grid min-w-0 flex-1 grid-cols-1 items-start gap-2 text-corpo wrap-anywhere @4xl:grid-cols-[1.2fr_1.6fr_0.8fr_1.2fr] @4xl:gap-4">
+                      <div className="min-w-0">
+                        <Link
+                          href={`${lista}/${item.id}`}
+                          data-codigo
+                          className="inline-flex min-h-11 items-center text-subtitulo underline underline-offset-4"
+                        >
+                          {item.codigo}
+                        </Link>
+                        <p>{descrever(tipo, item.atributos)}</p>
+                      </div>
+                      <div className="min-w-0">
+                        <p>
+                          {[item.edificacao.nome, ...item.caminho].join(" › ")}
+                        </p>
+                        {item.referencia && (
+                          <p className="text-texto-suave">{item.referencia}</p>
+                        )}
+                      </div>
+                      <p>{SITUACOES_NA_TELA[item.situacao]}</p>
+                      <div className="min-w-0">
+                        {item.pior && prazo && (
+                          <>
+                            <EtiquetaDePrazo situacao={item.pior}>
+                              {textoDoPrazo(item.pior, prazo.dias)}
+                            </EtiquetaDePrazo>
+                            <p className="text-texto-suave">
+                              {DO_PRAZO[prazo.tipo].nome}
+                            </p>
+                          </>
+                        )}
+                        {item.situacao === "retirado" && (
+                          <Etiqueta tom="neutra" icone={FireExtinguisher}>
+                            Fora de uso
+                          </Etiqueta>
+                        )}
+                      </div>
+                    </div>
+                    {!selecionando && (
+                      <MaisAcoes de={item.codigo} acoes={acoes.acoesDe(item)} />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+
+        {dados.temMais && (
+          <div className="justify-self-start">
+            <Botao
+              variante="secundario"
+              carregando={procurando}
+              onClick={() => {
+                focarEm.current = itens.length;
+                setPaginas((n) => n + 1);
+              }}
+            >
+              Mostrar mais
+            </Botao>
+          </div>
+        )}
+      </div>
+
+      <AnimatePresence>
+        {selecionando && (
+          <motion.div
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 24 }}
+            transition={{ duration: 0.22 }}
+            className="sticky bottom-0 z-10 -mx-pagina mt-4 flex flex-wrap items-center gap-3 border-t border-linha bg-fundo px-pagina pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
+          >
+            <output className="w-full text-corpo font-medium md:w-auto">
+              {marcados.size === 1
+                ? "1 selecionado"
+                : `${marcados.size} selecionados`}
+            </output>
+            {comPrazo && (
+              <Botao
+                disabled={comServico.length === 0}
+                onClick={(e) =>
+                  setDoLote({
+                    o: "servico",
+                    foco: e.currentTarget,
+                    itens: comServico,
+                  })
+                }
+              >
+                Registrar serviço
+              </Botao>
+            )}
+            <Botao
+              variante="secundario"
+              disabled={marcados.size === 0}
+              onClick={(e) =>
+                setDoLote({
+                  o: "mover",
+                  foco: e.currentTarget,
+                  itens: escolhidos,
+                })
+              }
+            >
+              Mover
+            </Botao>
+            <Botao variante="secundario" onClick={depoisDoLote}>
+              Cancelar
+            </Botao>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <Dialogo
+        aberto={!!folha}
+        aoFechar={() => setFolha(undefined)}
+        devolverFocoA={folha}
+        titulo="Filtrar"
+      >
+        <div className="grid grid-cols-1 gap-4">{demais}</div>
+        <BotoesDoDialogo>
+          <Botao tamanho="grande" onClick={() => setFolha(undefined)}>
+            Ver {contar(tipo, dados.total)}
+          </Botao>
+          <Botao variante="secundario" tamanho="grande" onClick={limparFiltros}>
+            Limpar filtros
+          </Botao>
+        </BotoesDoDialogo>
+      </Dialogo>
+
+      {acoes.janelas}
+      {doLote?.o === "servico" && (
+        <DialogoDeServico
+          itens={doLote.itens.map((i) => itens.find((a) => a.id === i.id) ?? i)}
+          hoje={janelas.hoje}
+          empresaAnterior={janelas.empresaAnterior}
+          foco={doLote.foco}
+          aoDarCerto={depoisDoLote}
+          aoFechar={() => setDoLote(undefined)}
+        />
+      )}
+      {doLote?.o === "mover" && (
+        <DialogoDeMover
+          itens={doLote.itens.map((i) => itens.find((a) => a.id === i.id) ?? i)}
+          edificacoes={janelas.edificacoes}
+          foco={doLote.foco}
+          aoDarCerto={depoisDoLote}
+          aoFechar={() => setDoLote(undefined)}
+        />
+      )}
+    </>
+  );
+}

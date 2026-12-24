@@ -68,7 +68,19 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
   const formulario = useRef<HTMLFormElement>(null);
   const [nome, setNome] = useState(props.nome);
   const [descricao, setDescricao] = useState(props.descricao);
-  const [marcadas, setMarcadas] = useState(() => new Set(props.marcadas));
+  // Quem cadastra ou retira equipamento também os vê: cargo antigo sem o "Ver"
+  // abre com ele marcado.
+  const [iniciais] = useState(() => {
+    const marcadas = new Set(props.marcadas);
+    if (
+      marcadas.has("equipamentos.editar") ||
+      marcadas.has("equipamentos.excluir")
+    ) {
+      marcadas.add("equipamentos.ver");
+    }
+    return marcadas;
+  });
+  const [marcadas, setMarcadas] = useState(() => new Set(iniciais));
   const [abertos, setAbertos] = useState(() => new Set([areas[0].id]));
   const [dialogo, setDialogo] = useState<"perder" | "sair" | "excluir">();
   const [erroDeNome, setErroDeNome] = useState<string>();
@@ -96,8 +108,8 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
   const mudou =
     nome !== props.nome ||
     descricao !== props.descricao ||
-    marcadas.size !== props.marcadas.length ||
-    props.marcadas.some((p) => !marcadas.has(p));
+    marcadas.size !== iniciais.size ||
+    [...iniciais].some((p) => !marcadas.has(p));
 
   function mudar(codigos: Permissao[], marcar: boolean) {
     setMarcadas((antes) => {

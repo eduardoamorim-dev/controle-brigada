@@ -10,9 +10,14 @@ import {
   useEffect,
   useState,
 } from "react";
+import { Botao } from "./botao";
 import { BotaoIcone } from "./botao-icone";
 
-const Contexto = createContext<(mensagem: string) => void>(() => {});
+export type AcaoDoRecado = { rotulo: string; fazer: () => void };
+
+const Contexto = createContext<(mensagem: string, acao?: AcaoDoRecado) => void>(
+  () => {},
+);
 
 /** Mostra uma confirmação curta. Só confirma: erro e senha nunca vão aqui. */
 export const useRecado = () => useContext(Contexto);
@@ -22,18 +27,24 @@ export const useRecado = () => useContext(Contexto);
  * barra presa dos formulários, para nunca cobrir Salvar e Cancelar.
  */
 export function ProvedorDeRecado({ children }: { children: ReactNode }) {
-  const [recado, setRecado] = useState<{ texto: string; vez: number } | null>(
-    null,
-  );
+  const [recado, setRecado] = useState<{
+    texto: string;
+    acao?: AcaoDoRecado;
+    vez: number;
+  } | null>(null);
   const [parado, setParado] = useState(false);
-  const mostrar = useCallback((texto: string) => {
+  const mostrar = useCallback((texto: string, acao?: AcaoDoRecado) => {
     setParado(false);
-    setRecado((r) => ({ texto, vez: (r?.vez ?? 0) + 1 }));
+    setRecado((r) => ({ texto, acao, vez: (r?.vez ?? 0) + 1 }));
   }, []);
 
   useEffect(() => {
     if (!recado || parado) return;
-    const espera = setTimeout(() => setRecado(null), 6000);
+    // Com um botão, dá mais tempo para chegar até ele.
+    const espera = setTimeout(
+      () => setRecado(null),
+      recado.acao ? 12_000 : 6000,
+    );
     return () => clearTimeout(espera);
   }, [recado, parado]);
 
@@ -61,6 +72,17 @@ export function ProvedorDeRecado({ children }: { children: ReactNode }) {
               <span className="min-w-0 text-corpo wrap-anywhere">
                 {recado.texto}
               </span>
+              {recado.acao && (
+                <Botao
+                  variante="discreto"
+                  onClick={() => {
+                    recado.acao?.fazer();
+                    setRecado(null);
+                  }}
+                >
+                  {recado.acao.rotulo}
+                </Botao>
+              )}
               <BotaoIcone aria-label="Fechar" onClick={() => setRecado(null)}>
                 <X className="size-5" aria-hidden="true" />
               </BotaoIcone>

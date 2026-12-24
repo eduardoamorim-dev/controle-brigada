@@ -28,6 +28,7 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
         }}
         edificacao={achada.edificacao}
         daEmpresa={pode(ator, "empresa.estrutura", {})}
+        veEquipamentos={pode(ator, "equipamentos.ver")}
       />
     </LimparAoSair>
   );

@@ -1,0 +1,158 @@
+"use client";
+
+import { useState } from "react";
+import { mover, voltarAoUso } from "@/modulos/equipamentos/acoes";
+import type { Item } from "@/modulos/equipamentos/consulta";
+import { AvisoDeErro } from "@/ui/aviso";
+import { Campo } from "@/ui/campo";
+import {
+  ArvoreDeLocais,
+  type EdificacaoParaEscolher,
+  type LocalEscolhido,
+} from "../escolher-local";
+import { DialogoDeEquipamento, useChave } from "./dialogo";
+import { locaisParaEditar, locaisParaVoltar } from "./locais";
+import { contar } from "./tipos";
+
+type Base = {
+  edificacoes: EdificacaoParaEscolher[];
+  aoFechar: () => void;
+  foco: HTMLElement | null;
+};
+
+const caminhoDe = (i: Item) => [i.edificacao.nome, ...i.caminho].join(" › ");
+
+export function DialogoDeMover({
+  itens,
+  aoDarCerto,
+  edificacoes,
+  ...janela
+}: Base & { itens: Item[]; aoDarCerto?: () => void }) {
+  const [chave, renovarChave] = useChave();
+  const um = itens.length === 1 ? itens[0] : undefined;
+  // Abre com o lugar atual à vista, quando todos estão no mesmo.
+  const [local, setLocal] = useState<LocalEscolhido | null>(() => {
+    const [primeiro] = itens;
+    return itens.every((i) => i.localId === primeiro.localId)
+      ? {
+          edificacaoId: primeiro.edificacao.id,
+          localId: primeiro.localId,
+          caminho: caminhoDe(primeiro),
+        }
+      : null;
+  });
+  const [referencia, setReferencia] = useState("");
+  const [tentou, setTentou] = useState(0);
+  return (
+    <DialogoDeEquipamento
+      {...janela}
+      titulo={`Mover ${um ? um.codigo : contar(itens[0].tipo, itens.length)}`}
+      texto={um ? `Hoje está em: ${caminhoDe(um)}.` : undefined}
+      botao="Mover"
+      acao={mover}
+      renovarChave={renovarChave}
+      campos={() => ({
+        chave,
+        item: itens.map((i) => `${i.id}:${i.versao}`),
+        localId: local?.localId ?? "",
+        referencia: um ? referencia : "",
+      })}
+      visiveis={["localId", "referencia"]}
+      conferir={() => {
+        setTentou((n) => n + 1);
+        return !!local;
+      }}
+      aoDarCerto={aoDarCerto}
+    >
+      {(erros, resposta) => {
+        const falta =
+          erros.localId ?? (tentou && !local ? "Escolha o local." : undefined);
+        return (
+          <>
+            <div
+              aria-invalid={falta ? true : undefined}
+              tabIndex={-1}
+              className="min-w-0"
+            >
+              <ArvoreDeLocais
+                edificacoes={edificacoes}
+                carregar={locaisParaEditar}
+                valor={local}
+                aoMudar={setLocal}
+              />
+              <AvisoDeErro
+                mensagem={falta}
+                // A do servidor se repete quando ele responde; a da tela, no clique.
+                resposta={erros.localId ? resposta : tentou}
+              />
+            </div>
+            {um && (
+              <Campo
+                rotulo="Ponto de referência (opcional)"
+                name="referencia"
+                autoComplete="off"
+                maxLength={120}
+                value={referencia}
+                onChange={(e) => setReferencia(e.target.value)}
+                erro={erros.referencia}
+              />
+            )}
+          </>
+        );
+      }}
+    </DialogoDeEquipamento>
+  );
+}
+
+/** Só quando o lugar em que ele ficava foi arquivado. */
+export function DialogoDeVolta({
+  item,
+  edificacoes,
+  ...janela
+}: Base & { item: Item }) {
+  const [local, setLocal] = useState<LocalEscolhido | null>(null);
+  const [tentou, setTentou] = useState(0);
+  return (
+    <DialogoDeEquipamento
+      {...janela}
+      titulo={`Voltar ${item.codigo} ao uso`}
+      texto="O lugar onde ele ficava está arquivado. Escolha outro."
+      botao="Voltar ao uso"
+      acao={voltarAoUso}
+      campos={() => ({
+        id: item.id,
+        versao: String(item.versao),
+        localId: local?.localId ?? "",
+      })}
+      visiveis={["localId"]}
+      conferir={() => {
+        setTentou((n) => n + 1);
+        return !!local;
+      }}
+    >
+      {(erros, resposta) => {
+        const falta =
+          erros.localId ?? (tentou && !local ? "Escolha o local." : undefined);
+        return (
+          <div
+            aria-invalid={falta ? true : undefined}
+            tabIndex={-1}
+            className="min-w-0"
+          >
+            <ArvoreDeLocais
+              edificacoes={edificacoes}
+              carregar={locaisParaVoltar}
+              valor={local}
+              aoMudar={setLocal}
+            />
+            <AvisoDeErro
+              mensagem={falta}
+              // A do servidor se repete quando ele responde; a da tela, no clique.
+              resposta={erros.localId ? resposta : tentou}
+            />
+          </div>
+        );
+      }}
+    </DialogoDeEquipamento>
+  );
+}

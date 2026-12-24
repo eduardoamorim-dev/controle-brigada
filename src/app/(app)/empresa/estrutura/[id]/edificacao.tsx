@@ -211,9 +211,11 @@ export function Edificacao({
   unidade,
   edificacao,
   daEmpresa,
+  veEquipamentos,
 }: {
   /** Cuida da estrutura da empresa inteira. */
   daEmpresa: boolean;
+  veEquipamentos: boolean;
   unidade: { nome: string; arquivada: boolean };
   edificacao: NoEdificacao;
 }) {
@@ -474,6 +476,12 @@ export function Edificacao({
           texto={textoDeArquivar(contarDentro(aberto.alvo.no.filhos))}
           acao={arquivarLocal}
           id={aberto.alvo.no.id}
+          nome={aberto.alvo.no.nome}
+          ver={
+            veEquipamentos
+              ? `/equipamentos?edificacao=${edificacao.id}`
+              : undefined
+          }
           foco={aberto.foco}
           aoFechar={fechar}
         />

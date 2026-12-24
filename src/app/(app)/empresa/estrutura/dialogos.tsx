@@ -2,11 +2,13 @@
 
 import { Archive, ArrowDown, ArrowUp } from "lucide-react";
 import { motion } from "motion/react";
+import Link from "next/link";
 import { RadioGroup } from "radix-ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import type { EstadoDaEstrutura } from "@/modulos/estrutura/acoes";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
+import { classesDoBotao } from "@/ui/classes-botao";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
 import { useEnvio } from "../../use-envio";
@@ -150,6 +152,8 @@ export function DialogoArquivar({
   texto,
   acao,
   id,
+  nome,
+  ver,
   aoFechar,
   foco,
 }: DoDialogo & {
@@ -157,6 +161,9 @@ export function DialogoArquivar({
   texto: string;
   acao: AcaoDaEstrutura;
   id: string;
+  nome: string;
+  /** Onde estão os equipamentos que impedem de arquivar, para quem os vê. */
+  ver?: string;
 }) {
   const recado = useRecado();
   const { estado, recusa, enviando, enviar } = useEnvio<EstadoDaEstrutura>(
@@ -166,28 +173,39 @@ export function DialogoArquivar({
       aoFechar();
     },
   );
+  // Com equipamento no lugar, repetir "Arquivar" não adianta: a janela passa a
+  // mostrar o caminho.
+  const temEquipamento = !!estado.comEquipamento;
   return (
     <Dialogo
       alerta
       aberto
       aoFechar={aoFechar}
       devolverFocoA={foco}
-      titulo={titulo}
-      texto={texto}
+      titulo={temEquipamento ? `${nome} ainda tem equipamentos` : titulo}
+      texto={temEquipamento ? undefined : texto}
     >
       <AvisoDeErro mensagem={recusa} resposta={estado} />
       <BotoesDoDialogo>
-        <Botao
-          variante="perigo"
-          tamanho="grande"
-          carregando={enviando}
-          onClick={() => enviar(dadosDe({ id }))}
-        >
-          <Archive className="size-5 shrink-0" aria-hidden="true" />
-          Arquivar
-        </Botao>
+        {temEquipamento ? (
+          ver && (
+            <Link href={ver} className={classesDoBotao({ tamanho: "grande" })}>
+              Ver equipamentos
+            </Link>
+          )
+        ) : (
+          <Botao
+            variante="perigo"
+            tamanho="grande"
+            carregando={enviando}
+            onClick={() => enviar(dadosDe({ id }))}
+          >
+            <Archive className="size-5 shrink-0" aria-hidden="true" />
+            Arquivar
+          </Botao>
+        )}
         <Botao variante="secundario" tamanho="grande" onClick={aoFechar}>
-          Cancelar
+          {temEquipamento ? "Fechar" : "Cancelar"}
         </Botao>
       </BotoesDoDialogo>
     </Dialogo>
