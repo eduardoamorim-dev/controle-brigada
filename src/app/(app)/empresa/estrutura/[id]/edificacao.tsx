@@ -27,7 +27,7 @@ import { EstadoVazio } from "@/ui/estado-vazio";
 import { Etiqueta } from "@/ui/etiqueta";
 import { useItemNovo } from "@/ui/item-novo";
 import { useRecado } from "@/ui/recado";
-import { useEnvio } from "../../../use-envio";
+import { useEnvio, useRecusa } from "../../../use-envio";
 import { Arquivados } from "../arquivados";
 import {
   contarDentro,
@@ -210,7 +210,10 @@ function textoDeArquivar(dentro: number) {
 export function Edificacao({
   unidade,
   edificacao,
+  daEmpresa,
 }: {
+  /** Cuida da estrutura da empresa inteira. */
+  daEmpresa: boolean;
   unidade: { nome: string; arquivada: boolean };
   edificacao: NoEdificacao;
 }) {
@@ -228,6 +231,7 @@ export function Edificacao({
   const reativar = useEnvio(reativarEdificacao, (r) => {
     if (r.aviso) recado(r.aviso);
   });
+  const antesDeReativar = useRecusa(reativar);
 
   /** Abre o bloco em que o local está. */
   function mostrar(id: string) {
@@ -337,7 +341,8 @@ export function Edificacao({
             {unidade.arquivada ? "Unidade arquivada" : "Arquivada"}
           </Etiqueta>
           <AvisoDeErro mensagem={reativar.recusa} />
-          {edificacao.podeEditar &&
+          {/* Só quem cuida da empresa inteira reativa a unidade. */}
+          {(unidade.arquivada ? daEmpresa : edificacao.podeEditar) &&
             (unidade.arquivada ? (
               <Link
                 href="/empresa/estrutura?arquivados=1"
@@ -349,7 +354,10 @@ export function Edificacao({
               <Botao
                 tamanho="grande"
                 carregando={reativar.enviando}
-                onClick={() => reativar.enviar(dadosDe({ id: edificacao.id }))}
+                onClick={(e) => {
+                  antesDeReativar(e.currentTarget);
+                  reativar.enviar(dadosDe({ id: edificacao.id }));
+                }}
               >
                 Reativar edificação
               </Botao>

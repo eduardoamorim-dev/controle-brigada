@@ -43,6 +43,7 @@ export function DialogoDeFormulario({
   campos,
   conferir,
   aoDarCerto,
+  confirmacao,
   aoFechar,
   foco,
   children,
@@ -55,6 +56,8 @@ export function DialogoDeFormulario({
   /** Falso segura o envio: a tela já mostrou o erro. */
   conferir?: () => boolean;
   aoDarCerto?: (resposta: EstadoDaEstrutura) => void;
+  /** Título enquanto o servidor pede um sim, e o que desfazer no "Voltar". */
+  confirmacao?: { titulo: string; aoVoltar: () => void };
   children: (estado: EstadoDaEstrutura, limpar: () => void) => ReactNode;
 }) {
   const recado = useRecado();
@@ -70,6 +73,19 @@ export function DialogoDeFormulario({
     },
   );
 
+  const pede = estado.confirmar ? confirmacao : undefined;
+
+  // O pedido de um sim troca a janela: o foco vai para o título, onde um Enter
+  // a mais não confirma nada.
+  useEffect(() => {
+    if (!estado.confirmar) return;
+    const titulo = formulario.current
+      ?.closest("[role=dialog]")
+      ?.querySelector("h2");
+    titulo?.setAttribute("tabindex", "-1");
+    titulo?.focus();
+  }, [estado]);
+
   useEffect(() => {
     if (!estado.erro && !estado.campos) return;
     formulario.current
@@ -82,8 +98,8 @@ export function DialogoDeFormulario({
       aberto
       aoFechar={aoFechar}
       devolverFocoA={foco}
-      titulo={titulo}
-      texto={texto}
+      titulo={pede?.titulo ?? titulo}
+      texto={pede ? undefined : texto}
     >
       <form
         ref={formulario}
@@ -110,9 +126,18 @@ export function DialogoDeFormulario({
             type="button"
             variante="secundario"
             tamanho="grande"
-            onClick={aoFechar}
+            onClick={() => {
+              if (!pede) return aoFechar();
+              pede.aoVoltar();
+              limpar();
+              requestAnimationFrame(() =>
+                formulario.current
+                  ?.querySelector<HTMLElement>("select, input")
+                  ?.focus(),
+              );
+            }}
           >
-            Cancelar
+            {pede ? "Voltar" : "Cancelar"}
           </Botao>
         </BotoesDoDialogo>
       </form>

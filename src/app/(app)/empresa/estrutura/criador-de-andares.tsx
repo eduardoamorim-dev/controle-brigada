@@ -56,7 +56,7 @@ export function useAndares(existentes: string[] = []) {
   const erros: ErrosDosAndares = {
     acima: nAcima === null ? "Informe um número de 0 a 60." : undefined,
     subsolos: nSubsolos === null ? "Informe um número de 0 a 10." : undefined,
-    setores: emCada.length > 10 ? "São no máximo 10 setores." : undefined,
+    setores: emCada.length > 10 ? "São no máximo 10 por vez." : undefined,
     pavimentos:
       itens.length > 0 && escolhidos.length === 0
         ? "Marque pelo menos um pavimento."

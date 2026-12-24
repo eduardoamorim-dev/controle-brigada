@@ -38,7 +38,7 @@ import { useItemNovo } from "@/ui/item-novo";
 import { ItemDoMenu, Menu } from "@/ui/menu";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
-import { useEnvio } from "../use-envio";
+import { useEnvio, useRecusa } from "../use-envio";
 import { MudarCargoDoConvite, MudarCargos } from "./mudar-cargo";
 import { SenhaProvisoria } from "./senha-provisoria";
 import type { CargoDaTela, Poderes } from "./tipos";
@@ -180,16 +180,14 @@ function Linha({
     pessoa.podeReativar ||
     reenvia;
 
-  const reenviar = () => {
+  const reenviar = (origem: HTMLElement | null) => {
+    antesDeReenviar(origem);
     const dados = new FormData();
     dados.set("conviteId", pessoa.id);
     reenvio.enviar(dados);
   };
   // A recusa aparece acima da lista: o recado só confirma.
-  const { recusa } = reenvio;
-  useEffect(() => {
-    if (recusa) aoFalhar(recusa);
-  }, [recusa, aoFalhar]);
+  const antesDeReenviar = useRecusa(reenvio, aoFalhar);
   const abrirCargo = () => abrir({ o: "cargo", pessoa, foco: mais.current });
 
   return (
@@ -227,7 +225,7 @@ function Linha({
               variante="secundario"
               className="@max-4xl:flex-1"
               carregando={reenvio.enviando}
-              onClick={reenviar}
+              onClick={(e) => reenviar(e.currentTarget)}
             >
               Reenviar convite
             </Botao>
@@ -305,7 +303,7 @@ function Linha({
                 </ItemDoMenu>
               )}
               {reenvia && botao !== "reenviar" && (
-                <ItemDoMenu onSelect={reenviar}>
+                <ItemDoMenu onSelect={() => reenviar(mais.current)}>
                   <Mail className="size-5 shrink-0" aria-hidden="true" />
                   Reenviar convite
                 </ItemDoMenu>

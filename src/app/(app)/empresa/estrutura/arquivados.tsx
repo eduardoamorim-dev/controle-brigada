@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { EstadoDaEstrutura } from "@/modulos/estrutura/acoes";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { useRecado } from "@/ui/recado";
-import { useEnvio } from "../../use-envio";
+import { useEnvio, useRecusa } from "../../use-envio";
 import { type AcaoDaEstrutura, dadosDe } from "./dialogos";
 
 export type Arquivado = {
@@ -25,17 +25,12 @@ function Linha({
   aoRecusar: (erro?: string) => void;
 }) {
   const recado = useRecado();
-  const { recusa, enviando, enviar } = useEnvio<EstadoDaEstrutura>(
-    item.acao,
-    (r) => {
-      aoRecusar(undefined);
-      if (r.aviso) recado(r.aviso);
-    },
-  );
+  const envio = useEnvio<EstadoDaEstrutura>(item.acao, (r) => {
+    if (r.aviso) recado(r.aviso);
+  });
   // A recusa aparece acima da lista.
-  useEffect(() => {
-    if (recusa) aoRecusar(recusa);
-  }, [recusa, aoRecusar]);
+  const enviando = envio.enviando;
+  const antesDeEnviar = useRecusa(envio, aoRecusar);
   return (
     <li className="flex flex-wrap items-center gap-3 border-b border-linha p-cartao last:border-b-0">
       <div className="min-w-48 flex-1 wrap-anywhere">
@@ -48,7 +43,10 @@ function Linha({
         variante="secundario"
         carregando={enviando}
         aria-label={`Reativar ${item.nome}`}
-        onClick={() => enviar(dadosDe({ id: item.id }))}
+        onClick={(e) => {
+          antesDeEnviar(e.currentTarget);
+          envio.enviar(dadosDe({ id: item.id }));
+        }}
       >
         Reativar
       </Botao>

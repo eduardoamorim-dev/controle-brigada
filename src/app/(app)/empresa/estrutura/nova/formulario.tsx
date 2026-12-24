@@ -53,6 +53,9 @@ export function FormularioDaEdificacao({
 
   const mais = tipo === "mais";
   const faltas = {
+    // A mesma regra do servidor, para apontar tudo de uma vez.
+    nome:
+      nome.trim().length < 2 ? "Informe um nome de 2 a 120 letras." : undefined,
     unidade: unidadeId ? undefined : "Escolha a unidade.",
     tipo: tipo ? undefined : "Escolha uma opção.",
   };
@@ -67,7 +70,12 @@ export function FormularioDaEdificacao({
   }, [tentou, estado]);
 
   function salvar() {
-    if (faltas.unidade || faltas.tipo || (mais && !andares.valido)) {
+    if (
+      faltas.nome ||
+      faltas.unidade ||
+      faltas.tipo ||
+      (mais && !andares.valido)
+    ) {
       setTentou((v) => v + 1);
       return;
     }
@@ -118,7 +126,7 @@ export function FormularioDaEdificacao({
               maxLength={120}
               autoComplete="off"
               ajuda="Exemplo: Prédio administrativo."
-              erro={estado.campos?.nome}
+              erro={(tentou ? faltas.nome : undefined) ?? estado.campos?.nome}
             />
             {unidades.length > 1 && (
               <Selecao

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { arvoreDaEdificacao } from "@/modulos/estrutura/consulta";
 import { exigirContexto } from "@/modulos/identidade/sessao";
+import { pode } from "@/modulos/organizacoes/pode";
 import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import Carregando from "../../../loading";
 import { Edificacao } from "./edificacao";
@@ -26,6 +27,7 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
           arquivada: achada.unidade.arquivado,
         }}
         edificacao={achada.edificacao}
+        daEmpresa={pode(ator, "empresa.estrutura", {})}
       />
     </LimparAoSair>
   );

@@ -31,6 +31,7 @@ import { classesDoBotao } from "@/ui/classes-botao";
 import { EstadoVazio } from "@/ui/estado-vazio";
 import { useItemNovo } from "@/ui/item-novo";
 import { Selecao } from "@/ui/selecao";
+import { listaDeNomes, quantidades } from "./afetados";
 import { Arquivados } from "./arquivados";
 import { plural, resumo } from "./arvore";
 import {
@@ -347,33 +348,6 @@ export function ListaDaEstrutura({
   );
 }
 
-/** Os nomes só chegam a quem já vê a equipe; para os outros, a quantidade. */
-function Afetados({
-  titulo,
-  nomes,
-  quantos,
-  verbo,
-}: {
-  titulo: string;
-  nomes: string[];
-  quantos: number;
-  verbo: [um: string, varios: string];
-}) {
-  if (quantos === 0) return null;
-  return nomes.length > 0 ? (
-    <p>
-      <strong>{titulo}:</strong> {nomes.join(", ")}.
-    </p>
-  ) : (
-    <p>
-      <strong>
-        {plural(quantos, "pessoa", "pessoas")}{" "}
-        {quantos === 1 ? verbo[0] : verbo[1]} acesso.
-      </strong>
-    </p>
-  );
-}
-
 function textoDaUnidade(edificacoes: NoEdificacao[]) {
   if (edificacoes.length === 0) {
     return "Sai das listas. Você pode reativar quando quiser.";
@@ -486,50 +460,46 @@ function Mover({
         unidadeId: destino,
         confirmacao,
       })}
+      confirmacao={{
+        titulo: `Isto muda quem cuida de ${edificacao.nome}`,
+        aoVoltar: () => setConfirmacao(""),
+      }}
       foco={foco}
       aoFechar={aoFechar}
     >
-      {(estado, limpar) => (
-        <>
-          <p className="text-corpo text-atencao">
-            Quem cuida só de uma unidade pode perder ou ganhar acesso a este
-            prédio.
-          </p>
-          <Selecao
-            rotulo="Nova unidade"
-            value={destino}
-            onChange={(e) => {
-              setDestino(e.target.value);
-              setConfirmacao("");
-              limpar();
-            }}
-            erro={estado.campos?.unidadeId}
-          >
-            {destinos.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.nome}
-              </option>
-            ))}
-          </Selecao>
-          {estado.confirmar && (
-            <div role="alert" className="grid gap-2 text-corpo wrap-anywhere">
-              <Afetados
-                titulo="Perdem acesso"
-                nomes={estado.confirmar.perdem}
-                quantos={estado.confirmar.quantosPerdem}
-                verbo={["perde", "perdem"]}
-              />
-              <Afetados
-                titulo="Ganham acesso"
-                nomes={estado.confirmar.ganham}
-                quantos={estado.confirmar.quantosGanham}
-                verbo={["ganha", "ganham"]}
-              />
-              <p>Nada foi mudado ainda.</p>
-            </div>
-          )}
-        </>
-      )}
+      {(estado, limpar) => {
+        const afetados = estado.confirmar;
+        if (!afetados) {
+          return (
+            <Selecao
+              rotulo="Nova unidade"
+              value={destino}
+              onChange={(e) => {
+                setDestino(e.target.value);
+                setConfirmacao("");
+                limpar();
+              }}
+              erro={estado.campos?.unidadeId}
+            >
+              {destinos.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.nome}
+                </option>
+              ))}
+            </Selecao>
+          );
+        }
+        const { perdem, ganham, quantosPerdem, quantosGanham } = afetados;
+        // Os nomes só chegam a quem já vê a equipe nas duas unidades.
+        const semNomes = perdem.length + ganham.length === 0;
+        return (
+          <div className="grid gap-2 text-corpo wrap-anywhere">
+            {semNomes && <p>{quantidades(quantosPerdem, quantosGanham)}</p>}
+            {perdem.length > 0 && <p>Perdem acesso: {listaDeNomes(perdem)}.</p>}
+            {ganham.length > 0 && <p>Ganham acesso: {listaDeNomes(ganham)}.</p>}
+          </div>
+        );
+      }}
     </DialogoDeFormulario>
   );
 }
