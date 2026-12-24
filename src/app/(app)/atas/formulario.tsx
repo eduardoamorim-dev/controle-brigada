@@ -42,10 +42,13 @@ export type AtaEditada = {
   lugar: string | null;
   participantes: { membroId: string; nome: string }[];
   deliberacoes: {
+    id: string;
     texto: string;
     /** Null: a conta do responsável foi apagada. O servidor pede outro. */
     responsavelId: string | null;
     responsavel: string | null;
+    /** Há responsável, mas quem edita não o vê em Pessoas. */
+    responsavelOculto: boolean;
     prazo: string;
   }[];
 };
@@ -53,6 +56,10 @@ export type AtaEditada = {
 // `n` só serve de chave ao React: a ordem da lista é a que vai ao servidor.
 type Deliberacao = {
   n: number;
+  /** Só as que a ata já tinha: com ele o servidor sabe quem era o responsável. */
+  id?: string;
+  /** O responsável existe e não aparece na lista: vazio quer dizer "fica". */
+  oculto: boolean;
   texto: string;
   responsavelId: string;
   prazo: string;
@@ -108,6 +115,8 @@ export function FormularioDeAta({
   const [deliberacoes, setDeliberacoes] = useState<Deliberacao[]>(() =>
     (editada?.deliberacoes ?? []).map((d, n) => ({
       n,
+      id: d.id,
+      oculto: d.responsavelOculto,
       texto: d.texto,
       responsavelId: d.responsavelId ?? "",
       prazo: d.prazo,
@@ -160,9 +169,12 @@ export function FormularioDeAta({
       texto,
       ...lerLugar(lugar),
       participantes: [...marcadas],
+      // A que já existia vai com o id: sem responsável escolhido, o servidor
+      // mantém quem era (é o caso de quem a pessoa não vê).
       deliberacoes: deliberacoes.map((d) => ({
+        ...(d.id ? { id: d.id } : {}),
         texto: d.texto,
-        responsavelId: d.responsavelId,
+        responsavelId: d.responsavelId || null,
         prazo: d.prazo,
       })),
     };
@@ -292,7 +304,9 @@ export function FormularioDeAta({
                       mudarDeliberacao(d.n, { responsavelId: e.target.value })
                     }
                   >
-                    <option value="">Escolha…</option>
+                    <option value="">
+                      {d.oculto ? "Responsável que você não vê" : "Escolha…"}
+                    </option>
                     {pessoas.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.nome}
@@ -337,6 +351,7 @@ export function FormularioDeAta({
                   ...antes,
                   {
                     n: proximo.current,
+                    oculto: false,
                     texto: "",
                     responsavelId: "",
                     prazo: "",

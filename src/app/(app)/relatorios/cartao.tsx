@@ -12,7 +12,11 @@ import {
   type EstadoDoRelatorio,
   exportarRelatorio,
 } from "@/modulos/relatorios/acoes";
-import type { FiltrosDoRelatorio, Relatorio } from "@/modulos/relatorios/tipos";
+import {
+  type FiltrosDoRelatorio,
+  type Relatorio,
+  SITUACOES_DA_ATA_NO_RELATORIO,
+} from "@/modulos/relatorios/tipos";
 import { SITUACOES_DA_NC, type SituacaoDaNc } from "@/modulos/rondas/regras";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
@@ -27,6 +31,10 @@ const DA_SITUACAO: Record<Situacao, string> = {
   em_uso: "Em uso",
   manutencao: "Em manutenção",
   retirado: "Retirado",
+};
+const DA_ATA: Record<(typeof SITUACOES_DA_ATA_NO_RELATORIO)[number], string> = {
+  publicada: "Publicada",
+  cancelada: "Cancelada",
 };
 const DA_NC: Record<SituacaoDaNc, string> = {
   aberta: "Aberta",
@@ -73,6 +81,17 @@ const RELATORIO: Record<
   pessoas: {
     titulo: "Pessoas",
     texto: "Quem é da empresa, com os cargos e onde valem.",
+  },
+  atas: {
+    titulo: "Atas",
+    // Sem o texto da ata e sem nome de ninguém: só os números.
+    texto:
+      "Cada ata publicada ou cancelada, com quantos assinaram e as deliberações abertas.",
+    periodo: "Reunião",
+    situacoes: {
+      vazio: "Publicadas e canceladas",
+      opcoes: SITUACOES_DA_ATA_NO_RELATORIO.map((s) => [s, DA_ATA[s]]),
+    },
   },
 };
 

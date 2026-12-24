@@ -285,8 +285,9 @@ function LinhaDaDeliberacao({ d, n }: { d: Deliberacao; n: number }) {
           </p>
           <p className="text-texto-suave">
             {[
-              // Sem nome: é alguém que a pessoa não vê em Pessoas.
-              `Responsável: ${d.responsavel ?? "pessoa que você não vê"}`,
+              // Sem nome: alguém que a pessoa não vê em Pessoas, ou cuja conta
+              // foi apagada.
+              `Responsável: ${d.responsavel ?? (d.responsavelOculto ? "pessoa que você não vê" : "sem responsável")}`,
               `prazo ${dataPorExtenso(d.prazo)}`,
               concluida ? "Concluída" : "Aberta",
             ].join(" · ")}
@@ -545,7 +546,7 @@ export function Ficha({
               Mais {quantas(ficha.outros, "pessoa")} que você não vê.
             </p>
           )}
-          {lista.length > 0 && (
+          {(lista.length > 0 || ficha.assinaturasSemConta.length > 0) && (
             <ul className="-mx-pagina border-t border-linha">
               {lista.map((p) => (
                 <li
@@ -558,6 +559,21 @@ export function Ficha({
                     (p.euMesmo || ficha.pode.verAssinaturas) && (
                       <p className="text-texto-suave">{assinaturaDe(p)}</p>
                     )}
+                </li>
+              ))}
+              {/* Quem assinou e teve a conta apagada: o nome é o da época. Só
+                  chega para quem cuida. */}
+              {ficha.assinaturasSemConta.map((s) => (
+                <li
+                  key={`${s.nome}-${new Date(s.assinouEm).getTime()}`}
+                  className="border-b border-linha px-pagina py-3 wrap-anywhere"
+                >
+                  <p>{s.nome} (sem conta na empresa)</p>
+                  <p className="text-texto-suave">
+                    {s.assinou === "atual"
+                      ? `Assinou em ${diaEHora(s.assinouEm)}`
+                      : "Assinou a versão anterior"}
+                  </p>
                 </li>
               ))}
             </ul>
