@@ -194,15 +194,17 @@ export function lerAtributos(
   const atributos = Object.fromEntries(
     Object.entries(lido.data).filter(([, v]) => v !== undefined),
   ) as Atributos;
-  // Sem mangueira, o que é dela não se guarda; o resto da porta só na porta.
-  const some =
-    tipo === "hidrante" && atributos.mangueiras === 0
-      ? ["comprimento", "diametro", "tipoDaMangueira"]
-      : tipo === "rota" && atributos.tipo !== "porta"
-        ? ["classificacao", "antipanico", "vedacao"]
-        : [];
-  for (const campo of some) delete atributos[campo];
+  for (const campo of foraDeUso(tipo, atributos)) delete atributos[campo];
   return { atributos };
+}
+
+/** Sem mangueira, o que é dela não se guarda; o resto da porta só na porta. */
+export function foraDeUso(tipo: Tipo, atributos: Record<string, unknown>) {
+  return tipo === "hidrante" && atributos.mangueiras === 0
+    ? ["comprimento", "diametro", "tipoDaMangueira"]
+    : tipo === "rota" && atributos.tipo !== "porta"
+      ? ["classificacao", "antipanico", "vedacao"]
+      : [];
 }
 
 const decimal = new Intl.NumberFormat("pt-BR");

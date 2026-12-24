@@ -183,6 +183,75 @@ async function exigirCodigosLivres(
   );
 }
 
+/** As chaves dos códigos que já existem na empresa, em uso ou retirados. */
+export async function codigosEmUso(
+  tx: Transacao,
+  codigos: string[],
+): Promise<Set<string>> {
+  if (codigos.length === 0) return new Set();
+  const usados = await tx
+    .select({ chave: equipamento.codigoChave })
+    .from(equipamento)
+    .where(inArray(equipamento.codigoChave, codigos.map(chaveDoCodigo)));
+  return new Set(usados.map((u) => u.chave));
+}
+
+export async function exigirQueCaibam(tx: Transacao, quantidade: number) {
+  const jaTem = await tx.$count(equipamento);
+  if (jaTem + quantidade > EQUIPAMENTOS_POR_EMPRESA) {
+    throw new RegraDeNegocio(
+      "A empresa pode ter até 20.000 equipamentos, contando os retirados.",
+    );
+  }
+}
+
+export type Novo = {
+  tipo: Tipo;
+  codigo: string;
+  localId: string;
+  edificacaoId: string;
+  referencia: string | null;
+  observacao: string | null;
+  atributos: Record<string, string | number>;
+  prazos: { tipo: Prazo; feitoEm: string | null; venceEm: string | null }[];
+};
+
+/**
+ * Grava equipamentos já conferidos, com os prazos e a linha "cadastrado" do
+ * histórico de cada um. O cadastro pela tela e a importação passam por aqui:
+ * o que nasce de um jeito nasce igual do outro.
+ */
+export async function inserir(
+  tx: Transacao,
+  ator: Ator,
+  novos: Novo[],
+): Promise<string[]> {
+  const { organizacaoId } = ator;
+  const ids = novos.map(() => randomUUID());
+  await tx.insert(equipamento).values(
+    novos.map(({ prazos: _, codigo, ...novo }, i) => ({
+      ...novo,
+      id: ids[i],
+      organizacaoId,
+      codigo,
+      codigoChave: chaveDoCodigo(codigo),
+      codigoOrdem: ordemDoCodigo(codigo),
+      qr: randomBytes(12).toString("base64url"),
+    })),
+  );
+  const prazos = novos.flatMap((novo, i) =>
+    novo.prazos.map((p) => ({ ...p, organizacaoId, equipamentoId: ids[i] })),
+  );
+  if (prazos.length > 0) await tx.insert(prazo).values(prazos);
+  await anotar(
+    tx,
+    ator,
+    "cadastrado",
+    ids.map((equipamentoId) => ({ equipamentoId })),
+  );
+  return ids;
+}
+
 /** Um ou vários iguais no mesmo local. Ou entram todos, ou nenhum. */
 export async function adicionarEquipamentos(
   ator: Ator,
@@ -258,45 +327,21 @@ export async function adicionarEquipamentos(
     if (repetido) return { ids: repetido.ids, codigos: repetido.codigos };
 
     const onde = await destino(tx, ator, EDITAR, localId);
-    const jaTem = await tx.$count(equipamento);
-    if (jaTem + quantidade > EQUIPAMENTOS_POR_EMPRESA) {
-      throw new RegraDeNegocio(
-        "A empresa pode ter até 20.000 equipamentos, contando os retirados.",
-      );
-    }
+    await exigirQueCaibam(tx, quantidade);
     await exigirCodigosLivres(tx, codigos);
 
-    const { organizacaoId } = ator;
-    const ids = codigos.map(() => randomUUID());
-    await tx.insert(equipamento).values(
-      codigos.map((codigo, i) => ({
-        ...cada[i],
-        id: ids[i],
-        organizacaoId,
-        edificacaoId: onde.edificacaoId,
-        localId,
-        tipo,
-        codigo,
-        codigoChave: chaveDoCodigo(codigo),
-        codigoOrdem: ordemDoCodigo(codigo),
-        observacao,
-        qr: randomBytes(12).toString("base64url"),
-      })),
-    );
-    if (prazos.length > 0) {
-      await tx
-        .insert(prazo)
-        .values(
-          ids.flatMap((equipamentoId) =>
-            prazos.map((p) => ({ ...p, organizacaoId, equipamentoId })),
-          ),
-        );
-    }
-    await anotar(
+    const ids = await inserir(
       tx,
       ator,
-      "cadastrado",
-      ids.map((equipamentoId) => ({ equipamentoId })),
+      codigos.map((codigo, i) => ({
+        ...cada[i],
+        tipo,
+        codigo,
+        localId,
+        edificacaoId: onde.edificacaoId,
+        observacao,
+        prazos,
+      })),
     );
     await guardarEnvio(tx, ator, pedido, ids, codigos);
     await auditar(tx, ator, ip, "equipamento.adicionado", ids, {

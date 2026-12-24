@@ -94,6 +94,7 @@ export const ACOES = {
   "ata.deliberacao_reaberta": de("pessoas", "Deliberação de ata"),
 
   "equipamento.adicionado": de("equipamentos", "Cadastrado"),
+  "equipamento.importado": de("equipamentos", "Importado de planilha"),
   "equipamento.editado": de("equipamentos", "Editado"),
   "equipamento.servico": de("equipamentos", "Serviço registrado"),
   "equipamento.data_corrigida": de("equipamentos", "Data corrigida"),

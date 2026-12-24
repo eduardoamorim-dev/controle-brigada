@@ -4,7 +4,8 @@ import { arvoreDaEdificacao } from "@/modulos/estrutura/consulta";
 import type { EstadoDoFormulario } from "@/modulos/identidade/acoes";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { agir as agirCom, texto, textos } from "@/modulos/organizacoes/agir";
-import type { Ator } from "@/modulos/organizacoes/pode";
+import { AcessoNegado, type Ator } from "@/modulos/organizacoes/pode";
+import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import { DADO } from "./atributos";
 import { adicionarEquipamentos, editarEquipamento } from "./cadastro";
 import {
@@ -15,9 +16,12 @@ import {
   SemPermissaoNoItem,
 } from "./comum";
 import * as consulta from "./consulta";
+import { conferirPlanilha, importarPlanilha, type Previa } from "./importacao";
 import * as operacoes from "./operacoes";
+import { BYTES_DA_PLANILHA } from "./planilha";
 import {
   PRAZOS,
+  recadoDaImportacao,
   recadoDoCadastro,
   recadoDoServico,
   SELECAO_POR_VEZ,
@@ -47,6 +51,8 @@ export type EstadoDeEquipamentos = EstadoDoFormulario & {
   ids?: string[];
   /** Os códigos criados, na mesma ordem dos ids, para o recado. */
   codigos?: string[];
+  /** Da importação: o que a conferência achou. Com erros, nada foi gravado. */
+  previa?: Previa;
 };
 
 const PAGINA = "/equipamentos";
@@ -158,6 +164,75 @@ export async function adicionar(_a: EstadoDeEquipamentos, f: FormData) {
       codigos,
     };
   }, valores);
+}
+
+/** O arquivo do formulário, recusado pelo tamanho antes de ser lido. */
+async function planilhaDe(f: FormData) {
+  const arquivo = f.get("arquivo");
+  if (!(arquivo instanceof Blob) || arquivo.size === 0) {
+    throw new RegraDeNegocio("Escolha o arquivo da planilha.", "arquivo");
+  }
+  if (arquivo.size > BYTES_DA_PLANILHA) {
+    throw new RegraDeNegocio(
+      "O arquivo passa de 1 MB. Divida a planilha em arquivos menores.",
+      "arquivo",
+    );
+  }
+  return {
+    tipo: texto(f, "tipo"),
+    localId: texto(f, "localId"),
+    arquivo: new Uint8Array(await arquivo.arrayBuffer()),
+  };
+}
+
+/**
+ * Primeira etapa da importação: confere e não grava. Campos: `tipo`,
+ * `localId` e `arquivo` (CSV). Devolve `previa`; o que recusa o arquivo
+ * inteiro volta em `campos.arquivo`, e o local, em `campos.localId`.
+ */
+export async function conferirImportacao(
+  _a: EstadoDeEquipamentos,
+  f: FormData,
+): Promise<EstadoDeEquipamentos> {
+  // Sem o `agir` daqui: nada mudou, a página não precisa reler.
+  const { ator } = await exigirContexto();
+  try {
+    return { previa: await conferirPlanilha(ator, await planilhaDe(f)) };
+  } catch (erro) {
+    if (erro instanceof RegraDeNegocio && erro.campo) {
+      return { campos: { [erro.campo]: erro.message } };
+    }
+    if (erro instanceof RegraDeNegocio || erro instanceof AcessoNegado) {
+      return { erro: erro.message };
+    }
+    throw erro;
+  }
+}
+
+/**
+ * Segunda etapa: o MESMO arquivo de novo, com `chave` (um uuid por
+ * conferência aprovada). Grava tudo ou nada. Se o arquivo ou o banco mudaram
+ * e há erro, devolve `previa` e não grava.
+ */
+export async function importarEquipamentos(
+  _a: EstadoDeEquipamentos,
+  f: FormData,
+) {
+  return agir(async (ator, ip) => {
+    const planilha = await planilhaDe(f);
+    const feito = await importarPlanilha(
+      ator,
+      { ...planilha, chave: texto(f, "chave") },
+      ip,
+    );
+    if ("previa" in feito) return { previa: feito.previa };
+    const tipo = TIPOS.find((t) => t === planilha.tipo);
+    return {
+      aviso: tipo && recadoDaImportacao(tipo, feito.codigos.length),
+      ids: feito.ids,
+      codigos: feito.codigos,
+    };
+  });
 }
 
 /** Campos: `id`, `versao`, `codigo`, `referencia`, `observacao` e `dado.<campo>`. */
