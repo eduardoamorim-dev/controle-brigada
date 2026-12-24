@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   assinarAta,
   cancelarAta,
@@ -75,6 +75,7 @@ function Confirmacao<P>({
   foco,
   aoFechar,
   aoDarCerto,
+  aoRecusar,
 }: {
   titulo: string;
   texto: string;
@@ -86,11 +87,17 @@ function Confirmacao<P>({
   foco: HTMLElement | null;
   aoFechar: () => void;
   aoDarCerto?: () => void;
+  /** A recusa sai da janela: quem chama fecha e mostra na página. */
+  aoRecusar?: (recusa: string) => void;
 }) {
   const { estado, recusa, enviando, mandar } = useAcao(acao, () => {
     aoFechar();
     aoDarCerto?.();
   });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: roda a cada resposta
+  useEffect(() => {
+    if (recusa) aoRecusar?.(recusa);
+  }, [estado]);
   return (
     <Dialogo
       alerta
@@ -316,6 +323,9 @@ export function Ficha({
   useFocoSalvo(ficha);
   const [janela, setJanela] = useState<Janela>();
   const fechar = () => setJanela(undefined);
+  // A assinatura recusada (o texto mudou no meio) aparece na página, com o
+  // texto relido: na janela, a pessoa assinaria de novo sem ler.
+  const [naoAssinou, setNaoAssinou] = useState<string>();
   const abrir = (qual: Janela["qual"]) => (foco: HTMLElement | null) =>
     setJanela({ qual, foco });
   const aqui = `/atas/${ficha.id}`;
@@ -328,7 +338,10 @@ export function Ficha({
       ? {
           rotulo: "Assinar ata",
           icone: <FileSignature aria-hidden="true" />,
-          fazer: abrir("assinar"),
+          fazer: (foco) => {
+            setNaoAssinou(undefined);
+            abrir("assinar")(foco);
+          },
         }
       : ficha.pode.publicar
         ? {
@@ -416,12 +429,17 @@ export function Ficha({
             {primario.rotulo}
           </Botao>
         )}
+        <AvisoDeErro mensagem={naoAssinou} />
         <div className="flex flex-wrap items-center gap-3">
           <EtiquetaDaAta situacao={ficha.situacao} />
           {ficha.situacao === "rascunho" && (
             <p className="text-texto-suave">
               Só quem cuida das atas vê o rascunho. Ninguém assina antes de
               publicar.
+              {/* Sem isto o botão de publicar some sem explicação. */}
+              {ficha.pode.editar &&
+                !ficha.pode.publicar &&
+                " Para publicar, a data da reunião precisa ter chegado e a ata precisa de ao menos um participante."}
             </p>
           )}
           {ficha.situacao === "cancelada" && (
@@ -559,6 +577,12 @@ export function Ficha({
           id={ficha.id}
           foco={janela.foco}
           aoFechar={fechar}
+          aoDarCerto={() => setNaoAssinou(undefined)}
+          aoRecusar={(recusa) => {
+            setNaoAssinou(recusa);
+            fechar();
+            router.refresh();
+          }}
         />
       )}
       {janela?.qual === "publicar" && (
