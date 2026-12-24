@@ -10,7 +10,7 @@ T-077, 24/12/2026. A ordem para levar o [sistema.md](sistema.md) ao produto. Cad
 - Cada fatia sai com a lista da seção 13 do `sistema.md` conferida nas telas que ela toca.
 - O pedido ao servidor (S1 a S8) fica pronto **antes** da fatia que o usa.
 
-**O dono aprovou o rumo e os cinco pontos em 24/12/2026.** Nenhuma fatia espera decisão dele; ele continua vendo cada uma antes da seguinte.
+**O dono aprovou o rumo e os cinco pontos em 24/12/2026.** Nenhuma fatia espera decisão dele, só o item 12.1; ele continua vendo cada uma antes da seguinte.
 
 As fatias 5 a 8 estão detalhadas em [sistema-listas.md](sistema-listas.md).
 
@@ -145,6 +145,74 @@ Pessoas primeiro porque todos os dados já estão na tela: dá para acertar a pe
 - As confirmações ganham o foco em `Cancelar`.
 
 **Pronta quando:** clique fora, Esc e erro do servidor não apagam nada em nenhuma janela com campo.
+
+#### 12.1 Mudar gravidade oferece o prazo novo: PROVISÓRIO
+
+**Espera o dono.** Muda uma regra do produto, não só o desenho. A fatia 12 pode sair sem este item.
+
+**O problema.** Hoje o prazo não muda com a gravidade. Uma média com 15 dias que vira alta continua com os 15 dias e fica, na lista, abaixo de médias que vencem antes.
+
+**A regra**
+
+| Caso | Prazo |
+| --- | --- |
+| Subiu a gravidade | A janela oferece o prazo sugerido da gravidade nova, contado de hoje (alta 3 dias, média 15), e **nunca depois do atual**. A pessoa confirma ou troca |
+| Subiu, e o prazo atual já é igual ou mais curto | O campo vem com o prazo atual |
+| Subiu, sem prazo | O campo vem com o sugerido |
+| Subiu, já vencida | O prazo não muda e o campo não aparece: um prazo novo a tiraria de `Vencidas` e esconderia o atraso. Para combinar outro, `Mudar prazo` |
+| Baixou, ou ficou igual | O prazo não muda e o campo não aparece |
+
+Nesta janela a data vai de hoje até o prazo atual; sem prazo atual, não há limite para a frente. Adiar é outra decisão, com motivo próprio, e continua em `Mudar prazo`.
+
+**A janela, 440 px**
+
+1. Título: `Mudar gravidade`. Sai a frase `O prazo não muda sozinho.`
+2. `Gravidade`, com a atual escolhida.
+3. `Resolver até`, só quando sobe e não está vencida. Trocar a gravidade de novo refaz a sugestão, mesmo que a data já tenha sido mexida.
+4. `Por quê?`, obrigatório, de 3 a 200 letras. Um motivo só, para as duas mudanças.
+5. Rodapé: `Cancelar` e `Mudar gravidade`.
+
+| Quando | Texto |
+| --- | --- |
+| Ajuda da data, prazo encurtado | `Antes era 06/01/2027. Para gravidade alta, sugerimos 3 dias.` |
+| Ajuda da data, prazo atual mantido | `O prazo atual já cabe nos 3 dias sugeridos.` |
+| Ajuda da data, sem prazo antes | `Estava sem prazo. Para gravidade alta, sugerimos 3 dias.` |
+| No lugar da data, já vencida | `O prazo venceu em 20/12/2026 e continua o mesmo. Para combinar outro, use Mudar prazo.` |
+| No lugar da data, ao baixar | `O prazo continua 27/12/2026.` Sem prazo: `Continua sem prazo.` |
+| Erro, data vazia | `Escolha o prazo.` |
+| Erro, antes de hoje | `O prazo não pode ser antes de hoje.` |
+| Erro, depois do atual | `Aqui o prazo vai até 06/01/2027. Para adiar, use Mudar prazo.` |
+| Recado, com prazo novo | `Gravidade mudada para alta, com prazo até 27/12/2026.` |
+| Recado, sem prazo novo | `Gravidade mudada para alta.` |
+
+O campo aparece e some em 160 ms, sem mover o foco, que fica em `Gravidade`. O texto de ajuda é lido por `aria-live="polite"`. Com movimento reduzido, aparece direto.
+
+**Servidor**
+
+- Gravidade e prazo mudam juntos: uma transação e uma subida de versão. Nunca um sem o outro.
+- O servidor lê o prazo e a gravidade atuais do banco, confere se subiu e valida o limite. A data que a tela sugeriu não vale como prova.
+- Pedido sem data mantém o prazo. Data enviada quando a gravidade não subiu, ou já vencida, é ignorada.
+- Permissão: a mesma de hoje para as duas, `nao_conformidades.tratar`.
+
+**Auditoria, na mesma transação**
+
+| Registro | Dados | Quando |
+| --- | --- | --- |
+| `nc.gravidade` | `antes`, `depois` | Sempre, como hoje |
+| `nc.prazo` | `antes`, `depois` | Só se a data mudou de verdade |
+
+São as duas ações que já existem, com as frases que a tela de Auditoria já mostra. Assim, quem procura mudanças de prazo acha esta também. O motivo escrito **não** vai para a auditoria: fica na não-conformidade, como hoje.
+
+**Andamento:** uma entrada só, `gravidade`, com o motivo e os dados `antes`, `depois`, `prazoAntes` e `prazoDepois` (os dois últimos só se a data mudou). Na ficha: `Gravidade mudada`, embaixo `De média para alta. Prazo de 06/01/2027 para 27/12/2026.` e o motivo. Entrada antiga, sem esses dados, mostra só o que tiver.
+
+**Para o dono decidir**
+
+| Pergunta | PROVISÓRIO | Alternativa |
+| --- | --- | --- |
+| Ao subir a gravidade, o prazo encurta? | A janela já traz o prazo mais curto, e a pessoa confirma ou troca | Continua como hoje: só muda em `Mudar prazo` |
+| Dá para adiar o prazo nessa mesma janela? | Não, só em `Mudar prazo` | Sim, qualquer data de hoje em diante |
+
+**Pronto quando:** estes casos têm teste no banco: sobe com prazo longo; sobe com prazo curto; sobe sem prazo; sobe já vencida; baixa; data depois do atual; data que não mudou não gera `nc.prazo`; falha no meio não deixa só uma das mudanças.
 
 ### 13. Adicionar e editar equipamento
 

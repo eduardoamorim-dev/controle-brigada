@@ -424,7 +424,7 @@ Os dias são sugestão nossa, sem norma por trás, e dá para mudar em cada uma.
 | --- | --- |
 | **Definir responsável** | Pessoa, entre as que alcançam o prédio e têm `nao_conformidades.ver` · Resolver até (sugerido pela gravidade, não antes de hoje) · Recado para a pessoa (opcional). Recado: "Rita Lemos ficou responsável até 26/12/2026." |
 | **Contar o que foi feito** | Texto obrigatório de 3 a 500 letras e até 3 fotos. "Conte o que você fez." Não conclui. Recado: "Andamento registrado." |
-| **Mudar gravidade** | Alta, Média ou Baixa, e "Por quê?" obrigatório. O prazo não muda sozinho |
+| **Mudar gravidade** | Alta, Média ou Baixa, e "Por quê?" obrigatório. O prazo não muda sozinho. Há uma mudança PROVISÓRIA proposta no item 12.1 de [sistema-fatias.md](sistema-fatias.md) |
 | **Mudar prazo** | Data e "Por quê?" obrigatório. O histórico guarda a anterior |
 | **Concluir** | "Como terminou?": **Resolvido** ou **Aberta por engano**. Resolvido pede "O que foi feito?" e **foto de depois**, as duas obrigatórias. Engano pede só "Por que foi engano?". Recado: "Não-conformidade nº 12 concluída." |
 | **Reabrir** | Só na concluída: "Por que reabrir?" obrigatório e novo prazo. Volta para "Em atendimento", com o mesmo responsável, ou "Aberta", se ele não alcança mais o lugar |
