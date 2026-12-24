@@ -1470,6 +1470,9 @@ export async function checklistDaEmpresa(ator: Ator, tipo: string) {
       versoes: versoes.map((v) => ({
         versao: v.versao,
         em: v.em,
+        // A cópia do modelo não tem quem publicou. Sai à parte do nome, que só
+        // vai para quem vê a brigada.
+        padrao: v.por === null,
         por: nomes.get(v.por ?? ""),
       })),
     };
@@ -1488,7 +1491,12 @@ export async function versaoDoChecklist(
   return comContexto(contextoDe(ator), async (tx) => {
     const achada = await versao(tx, qual, numero);
     return achada
-      ? { versao: achada.versao, em: achada.publicadoEm, itens: achada.itens }
+      ? {
+          versao: achada.versao,
+          em: achada.publicadoEm,
+          padrao: achada.publicadoPor === null,
+          itens: achada.itens,
+        }
       : null;
   });
 }

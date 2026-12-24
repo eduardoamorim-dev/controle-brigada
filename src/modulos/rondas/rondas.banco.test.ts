@@ -847,6 +847,43 @@ describe("checklist", () => {
       ),
     ).toBe("Escolha para quais vale.");
   });
+
+  it("marca só a versão de fábrica, mesmo para quem não vê nomes", async () => {
+    const e = await empresa();
+    const antes = await consulta.checklistDaEmpresa(e.ator, "extintor");
+    const revisao = await modelos.salvarRascunho(e.ator, {
+      tipo: "extintor",
+      revisao: 0,
+      itens: antes?.itens.slice(1) ?? [],
+    });
+    await modelos.publicar(e.ator, { tipo: "extintor", revisao }, ip);
+    const semNomes = await pessoa(
+      e.ator,
+      ["rondas.ver"],
+      e.unidadeId,
+      e.predio,
+    );
+
+    for (const ator of [e.ator, semNomes]) {
+      const lista = await consulta.checklistDaEmpresa(ator, "extintor");
+      expect(lista?.versoes.map((v) => [v.versao, v.padrao])).toEqual([
+        [2, false],
+        [1, true],
+      ]);
+      for (const [numero, padrao] of [
+        [1, true],
+        [2, false],
+      ] as const) {
+        expect(
+          (await consulta.versaoDoChecklist(ator, "extintor", numero))?.padrao,
+        ).toBe(padrao);
+      }
+    }
+    const lida = await consulta.checklistDaEmpresa(semNomes, "extintor");
+    expect(lida?.versoes.map((v) => v.por)).toEqual([undefined, undefined]);
+    const comNome = await consulta.checklistDaEmpresa(e.ator, "extintor");
+    expect(comNome?.versoes[0].por).toBeTruthy();
+  });
 });
 
 const mesQueVem = (n = 1) => `${somarAoMes(mesDe(hojeDasRondas()), n)}-05`;
