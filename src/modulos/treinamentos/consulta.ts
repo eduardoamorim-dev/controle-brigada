@@ -412,3 +412,25 @@ export async function opcoesDoTreinamento(ator: Ator) {
     };
   });
 }
+
+/**
+ * Para o menu, em toda página: há o que ver em treinamentos? Quem tem
+ * permissão em algum lugar nem vai ao banco; para os outros, só se está em
+ * alguma lista ou é instrutor, sem contar e sem ler nome de ninguém.
+ */
+export async function temTreinamentosParaVer(ator: Ator): Promise<boolean> {
+  if (pode(ator, "brigada.treinamentos") || pode(ator, "brigada.ver")) {
+    return true;
+  }
+  return comContexto(contextoDe(ator), async (tx) => {
+    const { rows } = await tx.execute(sql`
+      select exists (
+          select 1 from ${participacao}
+           where ${participacao.membroId} = ${ator.membroId}
+        ) or exists (
+          select 1 from ${treinamento}
+           where ${treinamento.instrutorId} = ${ator.membroId}
+        ) as tem`);
+    return (rows[0] as { tem: boolean }).tem;
+  });
+}
