@@ -1,4 +1,4 @@
-import { CalendarClock, ClipboardCheck, ListChecks, Plus } from "lucide-react";
+import { ClipboardCheck, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -80,22 +80,6 @@ async function Conteudo({ busca }: { busca: Busca }) {
           )
         }
         secundario={planeja && <BotaoLerQr noCabecalho />}
-        mais={[
-          ...(planeja
-            ? [
-                {
-                  rotulo: "Programação",
-                  icone: <CalendarClock aria-hidden="true" />,
-                  href: "/rondas/programacao",
-                },
-              ]
-            : []),
-          {
-            rotulo: "Checklists",
-            icone: <ListChecks aria-hidden="true" />,
-            href: "/rondas/checklists",
-          },
-        ]}
       />
       <p className="mt-6 text-corpo text-texto-suave">{mesPorExtenso(mes)}</p>
       {/* No celular ficam embaixo, para a ronda ser a primeira coisa. */}

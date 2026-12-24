@@ -9,9 +9,12 @@ import { cn } from "./cn";
 /** Menu que abre a partir de um botão. `gatilho` precisa ser um <button>. */
 export function Menu({
   gatilho,
+  lado,
   children,
 }: {
   gatilho: ReactNode;
+  /** De que lado do botão o menu abre; o padrão é embaixo. */
+  lado?: "top";
   children: ReactNode;
 }) {
   const [aberto, setAberto] = useAbertoNaPagina();
@@ -23,6 +26,7 @@ export function Menu({
         <DropdownMenu.Content
           asChild
           align="end"
+          side={lado}
           sideOffset={8}
           collisionPadding={8}
         >

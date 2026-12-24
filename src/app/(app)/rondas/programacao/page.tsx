@@ -69,7 +69,6 @@ async function Conteudo() {
     <>
       <CabecalhoDaPagina
         titulo="Programação"
-        caminho={[{ href: "/rondas", rotulo: "Rondas" }]}
         // Lista vazia: o botão fica só no estado vazio.
         primario={
           planeja &&

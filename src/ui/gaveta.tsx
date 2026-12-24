@@ -1,45 +1,47 @@
 "use client";
 
-import { Menu as IconeDeMenu, X } from "lucide-react";
+import { X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { Dialog } from "radix-ui";
-import { type ReactNode, useEffect } from "react";
-import { useAbertoNaPagina } from "./aberto-na-pagina";
+import { type ReactNode, type RefObject, useEffect } from "react";
 import { BotaoIcone } from "./botao-icone";
 
 const SAIDA = { duration: 0.16 };
 
+/** O ☰ da página à vista; o Next guarda escondidas as anteriores. */
+export const botaoAVista = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-botao-menu]")].find(
+    (b) => b.getClientRects().length > 0,
+  );
+
 /**
  * Menu que entra pela esquerda nas telas estreitas. O Dialog do Radix prende
- * o foco, fecha com Esc e com toque fora, e devolve o foco ao botão.
+ * o foco e fecha com Esc e com toque fora. Quem abre é o ☰ de cada página,
+ * por isso o foco de volta é devolvido aqui.
  */
 export function Gaveta({
+  aberta,
+  aoMudar,
+  focoAoFechar,
   titulo,
   children,
 }: {
+  aberta: boolean;
+  aoMudar: (aberta: boolean) => void;
+  focoAoFechar: RefObject<HTMLElement | null>;
   titulo: ReactNode;
-  /** Recebe `fechar`, para a gaveta fechar ao escolher uma página. */
-  children: (fechar: () => void) => ReactNode;
+  children: ReactNode;
 }) {
-  const [aberta, setAberta] = useAbertoNaPagina();
-  const fechar = () => setAberta(false);
-
   // Girou o aparelho ou alargou a janela: o menu lateral assume.
   useEffect(() => {
     const larga = window.matchMedia("(width >= 64rem)");
-    const aoMudar = () => larga.matches && setAberta(false);
-    larga.addEventListener("change", aoMudar);
-    return () => larga.removeEventListener("change", aoMudar);
-  }, [setAberta]);
+    const mudou = () => larga.matches && aoMudar(false);
+    larga.addEventListener("change", mudou);
+    return () => larga.removeEventListener("change", mudou);
+  }, [aoMudar]);
 
   return (
-    <Dialog.Root open={aberta} onOpenChange={setAberta}>
-      <Dialog.Trigger asChild>
-        <BotaoIcone aria-label="Abrir menu">
-          <IconeDeMenu className="size-5" aria-hidden="true" />
-        </BotaoIcone>
-      </Dialog.Trigger>
-
+    <Dialog.Root open={aberta} onOpenChange={aoMudar}>
       {/* forceMount: quem tira da tela é o motion, depois da saída. */}
       <AnimatePresence>
         {aberta && (
@@ -52,16 +54,30 @@ export function Gaveta({
                 exit={{ opacity: 0, transition: SAIDA }}
               />
             </Dialog.Overlay>
-            <Dialog.Content forceMount asChild aria-describedby={undefined}>
+            <Dialog.Content
+              forceMount
+              asChild
+              aria-describedby={undefined}
+              onCloseAutoFocus={(e) => {
+                e.preventDefault();
+                // O Next guarda escondidas as páginas anteriores, cada uma
+                // com o seu ☰: depois de navegar, vale o da página à vista.
+                const origem = focoAoFechar.current;
+                const alvo = origem?.getClientRects().length
+                  ? origem
+                  : botaoAVista();
+                alvo?.focus();
+              }}
+            >
               <motion.div
                 className="fixed inset-y-0 left-0 z-30 flex w-[min(20rem,100vw-3.5rem)] flex-col border-r border-linha bg-fundo-recuo pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
                 initial={{ x: "-100%", opacity: 0 }}
                 animate={{ x: 0, opacity: 1 }}
                 exit={{ x: "-100%", opacity: 0, transition: SAIDA }}
               >
-                <div className="flex shrink-0 items-start gap-2 p-3">
+                <div className="flex min-h-14 shrink-0 items-center gap-2 px-3">
                   <Dialog.Title asChild>
-                    <div className="min-w-0 flex-1 self-center">{titulo}</div>
+                    <div className="min-w-0 flex-1">{titulo}</div>
                   </Dialog.Title>
                   <Dialog.Close asChild>
                     <BotaoIcone aria-label="Fechar menu">
@@ -69,7 +85,7 @@ export function Gaveta({
                     </BotaoIcone>
                   </Dialog.Close>
                 </div>
-                {children(fechar)}
+                {children}
               </motion.div>
             </Dialog.Content>
           </Dialog.Portal>

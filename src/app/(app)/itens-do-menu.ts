@@ -1,0 +1,93 @@
+import { temAlertas } from "@/modulos/alertas/consulta";
+import { podeVerAuditoria } from "@/modulos/auditoria/catalogo";
+import { type Ator, pode } from "@/modulos/organizacoes/pode";
+import { tipoDePainel } from "@/modulos/painel/comece";
+import { podeLerChecklist } from "@/modulos/rondas/consulta";
+import type { GrupoDoMenu, ItemDeMenu } from "./navegacao";
+
+// O que o menu mostra. Isso é conforto, não segurança: cada página confere a
+// permissão de novo.
+
+// PROVISÓRIO, espera o dono: mostrar Programação e Checklists a quem não vê
+// rondas mas pode abrir a página. Se o dono disser não, troque para `true`.
+const PEDE_TAMBEM_VER_RONDAS = false;
+
+export function gruposDoMenu(ator: Ator): GrupoDoMenu[] {
+  const se = (vale: boolean, item: ItemDeMenu) => (vale ? [item] : []);
+  const veRondas = pode(ator, "rondas.ver");
+  const planejamento = !PEDE_TAMBEM_VER_RONDAS || veRondas;
+
+  const grupos: GrupoDoMenu[] = [
+    {
+      itens: [
+        { href: "/painel", rotulo: "Painel", icone: "painel" },
+        ...se(tipoDePainel(ator) === "cuida" && temAlertas(ator), {
+          href: "/alertas",
+          rotulo: "Alertas",
+          icone: "alertas",
+        }),
+      ],
+    },
+    {
+      titulo: "Operação",
+      itens: [
+        ...se(pode(ator, "equipamentos.ver"), {
+          href: "/equipamentos",
+          rotulo: "Equipamentos",
+          icone: "equipamentos",
+        }),
+        ...se(veRondas, { href: "/rondas", rotulo: "Rondas", icone: "rondas" }),
+        ...se(pode(ator, "nao_conformidades.ver"), {
+          href: "/nao-conformidades",
+          rotulo: "Não-conformidades",
+          icone: "nc",
+        }),
+      ],
+    },
+    {
+      titulo: "Planejamento",
+      itens: [
+        ...se(planejamento && pode(ator, "rondas.planejar"), {
+          href: "/rondas/programacao",
+          rotulo: "Programação",
+          icone: "programacao",
+        }),
+        ...se(planejamento && podeLerChecklist(ator), {
+          href: "/rondas/checklists",
+          rotulo: "Checklists",
+          icone: "checklists",
+        }),
+      ],
+    },
+    {
+      titulo: "Empresa",
+      itens: [
+        ...se(
+          pode(ator, "brigada.ver") ||
+            pode(ator, "brigada.cadastrar", {}) ||
+            pode(ator, "empresa.convidar", {}) ||
+            pode(ator, "empresa.atribuir", {}) ||
+            pode(ator, "empresa.remover", {}),
+          { href: "/pessoas", rotulo: "Pessoas", icone: "pessoas" },
+        ),
+        ...se(pode(ator, "empresa.estrutura"), {
+          href: "/empresa/estrutura",
+          rotulo: "Estrutura",
+          icone: "estrutura",
+        }),
+        ...se(pode(ator, "empresa.cargos", {}), {
+          href: "/empresa/cargos",
+          rotulo: "Cargos",
+          icone: "cargos",
+        }),
+        ...se(podeVerAuditoria(ator), {
+          href: "/empresa/auditoria",
+          rotulo: "Auditoria",
+          icone: "auditoria",
+        }),
+      ],
+    },
+  ];
+  // Grupo sem item permitido some inteiro.
+  return grupos.filter((g) => g.itens.length > 0);
+}

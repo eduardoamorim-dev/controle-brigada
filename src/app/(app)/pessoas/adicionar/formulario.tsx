@@ -100,6 +100,7 @@ function Formulario({
     return (
       <>
         <CabecalhoDaPagina
+          semSaida
           titulo={`O acesso de ${nome.trim().split(/\s+/)[0]} está pronto`}
         />
         <div className="mt-6 grid max-w-formulario grid-cols-1 gap-6">

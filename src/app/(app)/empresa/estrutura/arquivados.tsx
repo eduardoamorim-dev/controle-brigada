@@ -33,7 +33,7 @@ function Linha({
   const antesDeEnviar = useRecusa(envio, aoRecusar);
   return (
     <li className="flex flex-wrap items-center gap-3 border-b border-linha p-cartao last:border-b-0">
-      <div className="min-w-48 flex-1 wrap-anywhere">
+      <div className="min-w-[min(12rem,100%)] flex-1 wrap-anywhere">
         <p className="text-corpo font-semibold">{item.nome}</p>
         <p className="text-corpo text-texto-suave">
           {[item.onde, item.dentro].filter(Boolean).join(" · ")}

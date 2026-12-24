@@ -256,6 +256,7 @@ export function FormularioDeVarias({
     return (
       <>
         <CabecalhoDaPagina
+          semSaida
           titulo={
             naoEntraram.length > 0
               ? `${total}, ${plural(naoEntraram.length, "não entrou", "não entraram")}`
@@ -360,7 +361,7 @@ export function FormularioDeVarias({
         ]}
       />
       {etapa !== "colar" && (
-        <p className="mt-6 text-corpo text-texto-suave">
+        <p className="text-corpo text-texto-suave">
           {`${plural(prontos.length, "pronta", "prontas")}, ${itens.length - prontos.length} com problema.`}
         </p>
       )}

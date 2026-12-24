@@ -1,0 +1,164 @@
+"use client";
+
+import { Menu as IconeDeMenu } from "lucide-react";
+import { usePathname } from "next/navigation";
+import {
+  createContext,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { BotaoIcone } from "./botao-icone";
+import { cn } from "./cn";
+import { botaoAVista, Gaveta } from "./gaveta";
+
+/** Os nomes dos itens que a pessoa vê e o da empresa. */
+export type ResumoDoMenu = {
+  itens: { href: string; rotulo: string }[];
+  empresa: string;
+};
+
+type MenuDoApp = {
+  abrir: (quem: HTMLElement) => void;
+  fechar: () => void;
+  /** Fecha porque a pessoa escolheu uma página. */
+  escolher: () => void;
+  resumo?: ResumoDoMenu;
+  registrar: (resumo: ResumoDoMenu) => void;
+};
+
+const Contexto = createContext<MenuDoApp | null>(null);
+
+export const useMenuDoApp = () => useContext(Contexto);
+
+/** Aceso é o endereço mais longo que combina: nunca há dois. */
+export function hrefAceso(caminho: string, itens: { href: string }[]) {
+  return itens
+    .map((i) => i.href)
+    .filter((h) => caminho === h || caminho.startsWith(`${h}/`))
+    .sort((a, b) => b.length - a.length)[0];
+}
+
+// A página chega em partes: o ☰ da espera dá lugar ao dela. Enquanto o foco
+// ficar solto, ele volta ao ☰, até a pessoa mexer em algo.
+function devolverAoBotao() {
+  const devolver = () => {
+    const com = document.activeElement;
+    if (com && com !== document.body && com.getClientRects().length) return;
+    botaoAVista()?.focus();
+  };
+  const olho = new MutationObserver(devolver);
+  const parar = () => {
+    olho.disconnect();
+    clearTimeout(prazo);
+    removeEventListener("pointerdown", parar, true);
+    removeEventListener("keydown", parar, true);
+  };
+  const prazo = setTimeout(parar, 8000);
+  addEventListener("pointerdown", parar, true);
+  addEventListener("keydown", parar, true);
+  olho.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+  });
+  devolver();
+}
+
+// `usePathname` suspende em rota com parâmetro: fica sozinho, dentro de um
+// Suspense, para o resto da moldura continuar pronto no HTML. Voltar e
+// avançar do navegador trocam a página sem clique nenhum: a gaveta fecha.
+function FecharAoNavegar({ fechar }: { fechar: () => void }) {
+  const caminho = usePathname();
+  const anterior = useRef(caminho);
+  useEffect(() => {
+    if (anterior.current === caminho) return;
+    anterior.current = caminho;
+    fechar();
+  }, [caminho, fechar]);
+  return null;
+}
+
+/**
+ * Abaixo de 1024 não há barra da empresa: o ☰ do cabeçalho de cada página
+ * abre a mesma gaveta, que mora aqui, uma vez só.
+ */
+export function ProvedorDoMenu({
+  titulo,
+  gaveta,
+  children,
+}: {
+  titulo: ReactNode;
+  gaveta: ReactNode;
+  children: ReactNode;
+}) {
+  const [aberta, setAberta] = useState(false);
+  const [resumo, setResumo] = useState<ResumoDoMenu>();
+  // Quem abriu recebe o foco de volta.
+  const origem = useRef<HTMLElement>(null);
+  const valor = useMemo<MenuDoApp>(
+    () => ({
+      abrir: (quem) => {
+        origem.current = quem;
+        setAberta(true);
+      },
+      fechar: () => setAberta(false),
+      escolher: () => {
+        // O menu lateral usa o mesmo item: só vale com a gaveta aberta.
+        escolheu.current = aberta;
+        setAberta(false);
+      },
+      resumo,
+      registrar: setResumo,
+    }),
+    [resumo, aberta],
+  );
+  // Escolher uma página na gaveta: o foco vai ao ☰ da página que chega.
+  const escolheu = useRef(false);
+  const aoNavegar = useCallback(() => {
+    setAberta(false);
+    if (!escolheu.current) return;
+    escolheu.current = false;
+    devolverAoBotao();
+  }, []);
+
+  return (
+    <Contexto.Provider value={valor}>
+      {children}
+      <Gaveta
+        aberta={aberta}
+        aoMudar={setAberta}
+        focoAoFechar={origem}
+        titulo={titulo}
+      >
+        {gaveta}
+      </Gaveta>
+      <Suspense>
+        <FecharAoNavegar fechar={aoNavegar} />
+      </Suspense>
+    </Contexto.Provider>
+  );
+}
+
+/** O ☰ do cabeçalho. Fora do app (sem provedor), não aparece. */
+export function BotaoDoMenu({ className }: { className?: string }) {
+  const menu = useMenuDoApp();
+  return (
+    <BotaoIcone
+      forte
+      aria-label="Abrir menu"
+      aria-haspopup="dialog"
+      data-botao-menu
+      // O BotaoIcone encolhe no computador; o ☰ some antes disso.
+      className={cn("-ml-3 lg:hidden", className)}
+      onClick={(e) => menu?.abrir(e.currentTarget)}
+    >
+      <IconeDeMenu className="size-5" aria-hidden="true" />
+    </BotaoIcone>
+  );
+}

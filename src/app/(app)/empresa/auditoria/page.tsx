@@ -101,7 +101,7 @@ async function Conteudo({ busca }: { busca: Busca }) {
 
 function Esperando() {
   return (
-    <div className="animate-pulse" aria-hidden="true">
+    <div className="animate-pulse" aria-busy="true">
       <CabecalhoEsperando />
       <div className="mt-secao grid gap-3">
         {[1, 2, 3, 4, 5, 6].map((n) => (

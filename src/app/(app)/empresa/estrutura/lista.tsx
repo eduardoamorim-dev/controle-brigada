@@ -233,7 +233,7 @@ export function ListaDaEstrutura({
             ) : (
               !semNenhuma && (
                 <div className="mt-4 flex flex-wrap items-center gap-3 rounded-cartao border border-linha bg-fundo-recuo p-cartao">
-                  <p className="min-w-48 flex-1 text-corpo">
+                  <p className="min-w-[min(12rem,100%)] flex-1 text-corpo">
                     Nenhuma edificação nesta unidade.
                   </p>
                   {u.podeEditar && (

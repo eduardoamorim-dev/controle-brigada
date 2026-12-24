@@ -2,7 +2,13 @@
 
 import { ChevronsUpDown, LogOut, SunMoon } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import { useState, useTransition } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useState,
+  useTransition,
+} from "react";
 import { sairSemRedirecionar } from "@/modulos/identidade/acoes";
 import { alternarTema } from "@/ui/alternar-tema";
 import { AvisoDeErro } from "@/ui/aviso";
@@ -32,16 +38,18 @@ function Avatar({ nome }: { nome: string }) {
   );
 }
 
+type Saida = { saindo: boolean; encerrar: () => void };
+
+const ContextoDaSaida = createContext<Saida>({
+  saindo: false,
+  encerrar: () => {},
+});
+
 /**
- * Menu da conta: os nomes inteiros, o tema e o Sair. `compacto` é o botão da
- * barra do topo, só com as iniciais; sem ele, é o pé do menu lateral.
+ * O Sair mora acima do menu: a gaveta desmonta ao fechar, e a recusa de um
+ * Sair que falhou não pode sumir junto.
  */
-export function MenuDaConta({
-  nome,
-  cargos,
-  empresa,
-  compacto = false,
-}: Conta & { compacto?: boolean }) {
+export function ProvedorDaSaida({ children }: { children: ReactNode }) {
   const [saindo, iniciar] = useTransition();
   const [falha, setFalha] = useState<string>();
   // Recarrega a página inteira: navegando por dentro, o Next guardaria
@@ -60,65 +68,9 @@ export function MenuDaConta({
       }
     });
 
-  const gatilho = compacto ? (
-    <button
-      type="button"
-      aria-label="Sua conta"
-      className="inline-flex size-toque shrink-0 items-center justify-center rounded-full"
-    >
-      <Avatar nome={nome} />
-    </button>
-  ) : (
-    <button
-      type="button"
-      className="flex min-h-controle w-full items-center gap-2 rounded-controle p-2 text-left transition-colors duration-150 hover:bg-linha/50"
-    >
-      <span className="sr-only">Sua conta:</span>
-      <Avatar nome={nome} />
-      <span className="min-w-0 flex-1">
-        <span
-          title={nome}
-          className="line-clamp-3 text-corpo font-medium wrap-anywhere"
-        >
-          {nome}
-        </span>
-        <span
-          title={cargos}
-          className="line-clamp-2 text-corpo text-texto-suave wrap-anywhere"
-        >
-          {cargos}
-        </span>
-      </span>
-      <ChevronsUpDown
-        className="size-5 shrink-0 text-texto-suave"
-        aria-hidden="true"
-      />
-    </button>
-  );
-
-  const menu = (
-    <Menu gatilho={gatilho}>
-      <DropdownMenu.Label className="px-3 py-2 wrap-anywhere">
-        <p className="text-corpo font-semibold">{nome}</p>
-        <p className="text-corpo text-texto-suave">{cargos}</p>
-        <p className="mt-2 text-corpo text-texto-suave">{empresa}</p>
-      </DropdownMenu.Label>
-      <DropdownMenu.Separator className="my-1 h-px bg-linha" />
-      <ItemDoMenu onSelect={alternarTema}>
-        <SunMoon className="size-5 shrink-0" aria-hidden="true" />
-        Alternar tema
-      </ItemDoMenu>
-      {/* Sem <form>: o menu fecha ao escolher e levaria o envio junto. */}
-      <ItemDoMenu disabled={saindo} onSelect={encerrar}>
-        <LogOut className="size-5 shrink-0" aria-hidden="true" />
-        Sair
-      </ItemDoMenu>
-    </Menu>
-  );
-
   return (
-    <>
-      {menu}
+    <ContextoDaSaida.Provider value={{ saindo, encerrar }}>
+      {children}
       <Dialogo
         alerta
         aberto={falha !== undefined}
@@ -140,6 +92,55 @@ export function MenuDaConta({
           </Botao>
         </BotoesDoDialogo>
       </Dialogo>
-    </>
+    </ContextoDaSaida.Provider>
+  );
+}
+
+/**
+ * A conta, no pé do menu e da gaveta: iniciais e nome em uma linha. O menu
+ * abre para cima, com os cargos, a empresa, o tema e o Sair.
+ */
+export function MenuDaConta({ nome, cargos, empresa }: Conta) {
+  const { saindo, encerrar } = useContext(ContextoDaSaida);
+
+  return (
+    <Menu
+      lado="top"
+      gatilho={
+        <button
+          type="button"
+          className="my-1 flex min-h-toque w-full items-center gap-2 rounded-controle px-2 text-left transition-colors duration-150 hover:bg-linha/50"
+        >
+          <span className="sr-only">Sua conta:</span>
+          <Avatar nome={nome} />
+          <span
+            title={nome}
+            className="min-w-0 flex-1 truncate text-corpo font-medium"
+          >
+            {nome}
+          </span>
+          <ChevronsUpDown
+            className="size-5 shrink-0 text-texto-suave"
+            aria-hidden="true"
+          />
+        </button>
+      }
+    >
+      <DropdownMenu.Label className="px-3 py-2 wrap-anywhere">
+        <p className="text-corpo font-semibold">{nome}</p>
+        <p className="text-corpo text-texto-suave">{cargos}</p>
+        <p className="mt-2 text-corpo text-texto-suave">{empresa}</p>
+      </DropdownMenu.Label>
+      <DropdownMenu.Separator className="my-1 h-px bg-linha" />
+      <ItemDoMenu onSelect={alternarTema}>
+        <SunMoon className="size-5 shrink-0" aria-hidden="true" />
+        Alternar tema
+      </ItemDoMenu>
+      {/* Sem <form>: o menu fecha ao escolher e levaria o envio junto. */}
+      <ItemDoMenu disabled={saindo} onSelect={encerrar}>
+        <LogOut className="size-5 shrink-0" aria-hidden="true" />
+        Sair
+      </ItemDoMenu>
+    </Menu>
   );
 }

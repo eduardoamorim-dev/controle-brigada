@@ -2,9 +2,11 @@
 
 import { ArrowLeft, ChevronRight, Ellipsis } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   isValidElement,
   type ReactNode,
+  Suspense,
   useLayoutEffect,
   useRef,
   useState,
@@ -18,7 +20,24 @@ import {
 } from "./classes-botao";
 import { cn } from "./cn";
 import { ItemDoMenu, Menu } from "./menu";
+import { BotaoDoMenu, hrefAceso, useMenuDoApp } from "./menu-do-app";
 import { useEstreito } from "./use-estreito";
+
+// As telas com item no menu. Serve só à espera: quem sabe o que a pessoa vê
+// é o servidor.
+const PRINCIPAIS = [
+  "/painel",
+  "/alertas",
+  "/equipamentos",
+  "/rondas",
+  "/nao-conformidades",
+  "/rondas/programacao",
+  "/rondas/checklists",
+  "/pessoas",
+  "/empresa/estrutura",
+  "/empresa/cargos",
+  "/empresa/auditoria",
+];
 
 /** Um nível acima desta página, no caminho. */
 export type Nivel = {
@@ -216,6 +235,7 @@ export function CabecalhoDaPagina({
   secundario,
   primario,
   nomeDoMenu = "Mais ações",
+  semSaida = false,
 }: {
   titulo: string;
   /** Os níveis de cima, do mais alto ao mais perto. */
@@ -225,6 +245,11 @@ export function CabecalhoDaPagina({
   secundario?: AcaoDoCabecalho | ReactNode;
   primario?: AcaoDoCabecalho | ReactNode;
   nomeDoMenu?: string;
+  /**
+   * Sem ☰: só as telas da senha, onde sair perde o que está nelas. A saída é
+   * o botão da própria tela.
+   */
+  semSaida?: boolean;
 }) {
   const linha = useRef<HTMLElement>(null);
   const h1 = useRef<HTMLHeadingElement>(null);
@@ -268,8 +293,11 @@ export function CabecalhoDaPagina({
 
   return (
     <header ref={linha} data-cabecalho className={LINHA}>
+      {!acima && !semSaida && <BotaoDoMenu />}
       {acima && (
         <>
+          {/* Entre 768 e 1023 o caminho toma o lugar do ←: o ☰ vem antes. */}
+          <BotaoDoMenu className="max-md:hidden" />
           <Link
             href={acima.href}
             onNavigate={acima.aoNavegar}
@@ -300,7 +328,8 @@ export function CabecalhoDaPagina({
       <h1
         ref={h1}
         title={titulo}
-        className="min-w-0 text-subtitulo wrap-anywhere max-md:line-clamp-2 max-md:leading-tight md:truncate"
+        // Com a letra muito grande o título desce inteiro para a 2ª linha.
+        className="min-w-0 text-subtitulo wrap-anywhere max-md:line-clamp-2 max-md:leading-tight md:truncate max-[20rem]:order-last max-[20rem]:line-clamp-none max-[20rem]:basis-full max-[20rem]:whitespace-normal"
       >
         {titulo}
       </h1>
@@ -325,18 +354,68 @@ export function CabecalhoDaPagina({
   );
 }
 
-// Presa só no computador e em tela alta; no celular, até o menu novo, rola.
+// Presa em tela alta; deitado, ou com a letra muito grande, rola junto. O
+// recuo do alto é a área segura do aparelho.
 const LINHA =
-  "-mx-pagina -mt-(--margem-topo) flex h-14 items-center gap-3 border-b border-linha bg-fundo px-pagina [@media(width>=64rem)_and_(height>=34rem)]:sticky [@media(width>=64rem)_and_(height>=34rem)]:top-0 [@media(width>=64rem)_and_(height>=34rem)]:z-10";
+  "-mx-pagina -mt-(--margem-topo) flex min-h-[calc(3.5rem+env(safe-area-inset-top))] items-center gap-3 border-b border-linha bg-fundo px-pagina pt-[env(safe-area-inset-top)] max-[20rem]:flex-wrap max-[20rem]:pb-2 [@media(height>=34rem)_and_(width>=20rem)]:sticky [@media(height>=34rem)_and_(width>=20rem)]:top-0 [@media(height>=34rem)_and_(width>=20rem)]:z-10";
+
+// O lugar do ☰ ou do ← enquanto a página vem: o mesmo da tela que chega. As
+// telas do menu têm ☰; as outras voltam um nível no endereço.
+function PrimeiroLugarEsperando() {
+  const caminho = usePathname();
+  if (PRINCIPAIS.includes(caminho)) return <BotaoDoMenu />;
+  const acima =
+    caminho.replace(/\/(inspecoes|inspecionar)\/[^/]+$|\/[^/]+$/, "") ||
+    "/painel";
+  return (
+    <>
+      <BotaoDoMenu className="max-md:hidden" />
+      <Link
+        href={acima}
+        aria-label="Voltar"
+        className="-ml-3 flex size-toque shrink-0 items-center justify-center rounded-controle hover:bg-fundo-recuo md:hidden"
+      >
+        <ArrowLeft className="size-5" aria-hidden="true" />
+      </Link>
+    </>
+  );
+}
 
 /** O lugar do cabeçalho enquanto a página carrega: a mesma linha. */
 export function CabecalhoEsperando({ comBotao }: { comBotao?: boolean }) {
   return (
-    <div className={LINHA}>
-      <span className="h-5 w-48 max-w-[50%] rounded bg-linha" />
+    <div data-cabecalho className={LINHA}>
+      {/* `usePathname` suspende em rota com parâmetro. */}
+      <Suspense fallback={<span className="-ml-3 size-toque lg:hidden" />}>
+        <PrimeiroLugarEsperando />
+      </Suspense>
+      <span className="h-5 w-48 max-w-[50%] animate-pulse rounded bg-linha" />
       {comBotao && (
-        <span className="ml-auto h-controle w-12 rounded-controle bg-linha md:w-44" />
+        <span className="ml-auto h-controle w-12 animate-pulse rounded-controle bg-linha md:w-44" />
       )}
+    </div>
+  );
+}
+
+// A linha das telas de estado (sem acesso, erro, não encontrado): o nome do
+// item aceso ou, sem nenhum, o da empresa. O h1 é a frase do corpo.
+function NomeNoEstado() {
+  const caminho = usePathname();
+  const resumo = useMenuDoApp()?.resumo;
+  if (!resumo) return null;
+  const aceso = hrefAceso(caminho, resumo.itens);
+  return resumo.itens.find((i) => i.href === aceso)?.rotulo ?? resumo.empresa;
+}
+
+export function CabecalhoDeEstado() {
+  return (
+    <div data-cabecalho className={LINHA}>
+      <BotaoDoMenu />
+      <p className="min-w-0 text-subtitulo wrap-anywhere line-clamp-2">
+        <Suspense>
+          <NomeNoEstado />
+        </Suspense>
+      </p>
     </div>
   );
 }

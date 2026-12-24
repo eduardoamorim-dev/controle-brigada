@@ -260,7 +260,7 @@ export function Ficha({
                     key={p.tipo}
                     className="flex flex-wrap items-center gap-3 border-b border-linha p-cartao last:border-b-0"
                   >
-                    <div className="min-w-48 flex-1 text-corpo">
+                    <div className="min-w-[min(12rem,100%)] flex-1 text-corpo">
                       <p className="font-semibold">{DO_PRAZO[p.tipo].nome}</p>
                       {p.venceEm ? (
                         <p>

@@ -254,6 +254,9 @@ function RondaAberta({
   const [outro, setOutro] = useState<{ item: Item; grupo: Grupo }>();
   const [pronto, setPronto] = useState<Grupo>();
   const [indo, setIndo] = useState<string>();
+  // Trava por pavimento: o 2º clique no mesmo é o mesmo pedido; o de outro
+  // pavimento segue.
+  const noAr = useRef(new Set<string>());
   const [falha, setFalha] = useState<{ texto: string; vez: number }>();
 
   // Só fica "pela metade" o que ainda dá para fazer: o que outra pessoa já
@@ -354,12 +357,16 @@ function RondaAberta({
   };
 
   const trocar = async (grupo: Grupo) => {
+    if (noAr.current.has(grupo.pavimentoId)) return;
+    noAr.current.add(grupo.pavimentoId);
     setIndo(grupo.pavimentoId);
     setFalha(undefined);
     const acao = grupo.meu ? deixarPavimento : pegarPavimento;
     const r = await semCair(() =>
       acao({ rondaId: tela.id, pavimentoId: grupo.pavimentoId }),
-    );
+    ).finally(() => {
+      noAr.current.delete(grupo.pavimentoId);
+    });
     setIndo(undefined);
     const texto = r.erro ?? Object.values(r.campos ?? {})[0];
     if (texto) {

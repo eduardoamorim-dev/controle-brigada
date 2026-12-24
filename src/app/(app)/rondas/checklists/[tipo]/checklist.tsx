@@ -55,6 +55,13 @@ const dia = (data: Date) =>
 const atencao =
   "rounded-controle bg-atencao-suave px-3 py-3 text-corpo text-atencao wrap-anywhere";
 
+type Falha = { texto: string; vez: number } | undefined;
+
+const AINDA_GRAVANDO =
+  "A mudança anterior ainda está sendo gravada. Tente de novo.";
+const NAO_ENTROU =
+  "A mudança anterior foi gravada. A última não entrou: repita.";
+
 export function Checklist({
   tipo,
   nome,
@@ -71,7 +78,8 @@ export function Checklist({
   const [janela, setJanela] = useState<Janela>();
   const [origem, setOrigem] = useState<HTMLElement | null>(null);
   const [enviando, setEnviando] = useState(false);
-  const [falha, setFalha] = useState<{ texto: string; vez: number }>();
+  const [falha, setFalha] = useState<Falha>();
+  const [falhaNaLista, setFalhaNaLista] = useState<Falha>();
 
   const endereco = `/rondas/checklists/${apelidoDe(tipo)}`;
   const itens = antiga?.itens ?? lista.rascunho ?? lista.itens;
@@ -82,6 +90,8 @@ export function Checklist({
   );
   const temRascunho = edita && lista.rascunho !== null;
 
+  // Duas recusas, cada uma com o seu dono: a da janela aberta some com ela; a
+  // da lista (Subir e Descer, ou a de uma janela já fechada) sobrevive.
   const abrir = (nova: Janela, botao: HTMLElement | null = null) => {
     setOrigem(botao);
     setFalha(undefined);
@@ -92,43 +102,76 @@ export function Checklist({
     setFalha(undefined);
   };
 
-  /** Grava no rascunho da empresa e devolve a recusa, se houver. */
-  const ocupado = useRef(false);
-  // A janela do envio no ar: só o botão dela gira.
-  const [noAr, setNoAr] = useState<Janela>();
-  // O sucesso do envio no ar não apaga a recusa de quem chegou no meio.
+  /** O envio no ar: um por vez, porque todos partem da mesma revisão. */
+  const noAr = useRef<{
+    janela?: Janela;
+    resposta: Promise<string | undefined>;
+  }>(undefined);
+  // Só o botão da janela que enviou gira.
+  const [janelaNoAr, setJanelaNoAr] = useState<Janela>();
+  /** A janela que está na tela agora, para saber de quem é a resposta. */
+  const aVista = useRef<Janela>(undefined);
+  aVista.current = janela;
+  /** Alguém foi recusado por chegar durante o envio. */
   const recusouNoMeio = useRef(false);
-  const mandar = async (
+
+  const recusar = (dona: Janela | undefined, texto: string) => {
+    const poe = dona && aVista.current === dona ? setFalha : setFalhaNaLista;
+    poe((f) => ({ texto, vez: (f?.vez ?? 0) + 1 }));
+  };
+
+  /** Grava no rascunho da empresa e devolve a recusa, se houver. */
+  const mandar = (
     acao: () => Promise<{ erro?: string; campos?: Record<string, string> }>,
     deuCerto?: string,
-  ) => {
-    const recusar = (texto: string) => {
-      setFalha((f) => ({ texto, vez: (f?.vez ?? 0) + 1 }));
-      return texto;
-    };
-    // Recusa, nunca silêncio: a janela lê "sem recusa" como gravado.
-    if (ocupado.current) {
-      recusouNoMeio.current = true;
-      return recusar(
-        "A mudança anterior ainda está sendo gravada. Tente de novo.",
-      );
-    }
-    ocupado.current = true;
+  ): Promise<string | undefined> => {
     // A janela que enviou. Outra, aberta durante o envio, fica aberta.
     const enviada = janela;
+    if (noAr.current) {
+      // Dois cliques no mesmo instante na mesma janela são um envio só: os
+      // dois recebem a resposta dele.
+      if (enviada && noAr.current.janela === enviada) {
+        return noAr.current.resposta;
+      }
+      // Recusa, nunca silêncio: a janela lê "sem recusa" como gravado.
+      recusouNoMeio.current = true;
+      recusar(enviada, AINDA_GRAVANDO);
+      return Promise.resolve(AINDA_GRAVANDO);
+    }
     recusouNoMeio.current = false;
-    setNoAr(enviada);
+    setJanelaNoAr(enviada);
     setEnviando(true);
-    const r = await semCair(acao).finally(() => {
-      ocupado.current = false;
+    // `finally`: o `semCair` relança o redirecionamento, e a trava não pode
+    // ficar presa.
+    const pedida = semCair(acao).finally(() => {
+      noAr.current = undefined;
+      setEnviando(false);
     });
-    setEnviando(false);
-    const texto = r.erro ?? Object.values(r.campos ?? {})[0];
-    if (texto) return recusar(texto);
-    if (!recusouNoMeio.current) setFalha(undefined);
-    setJanela((atual) => (atual === enviada ? undefined : atual));
-    if (deuCerto) recado(deuCerto);
-    router.refresh();
+    const resposta = pedida.then((r) => {
+      const texto = r.erro ?? Object.values(r.campos ?? {})[0];
+      if (texto) {
+        recusar(enviada, texto);
+        return texto;
+      }
+      if (recusouNoMeio.current) {
+        // A de quem chegou no meio continua, mas já não há envio no ar.
+        const depois = (f: Falha) =>
+          f?.texto === AINDA_GRAVANDO
+            ? { texto: NAO_ENTROU, vez: f.vez + 1 }
+            : f;
+        setFalha(depois);
+        setFalhaNaLista(depois);
+      } else {
+        setFalha(undefined);
+        setFalhaNaLista(undefined);
+      }
+      setJanela((atual) => (atual === enviada ? undefined : atual));
+      if (deuCerto) recado(deuCerto);
+      router.refresh();
+      return undefined;
+    });
+    noAr.current = { janela: enviada, resposta };
+    return resposta;
   };
   const guardar = (novos: Item[]) =>
     mandar(() =>
@@ -242,9 +285,11 @@ export function Checklist({
             ? `Versão antiga${antiga.em ? `, de ${dia(antiga.em)}` : ""}. Só para consulta.`
             : "Este modelo é um ponto de partida. Confira com o responsável técnico da empresa."}
         </p>
-        {temRascunho && lista.rascunhoDe && (
+        {/* Sem o nome (quem não vê a brigada), a linha fica sem o "por". */}
+        {temRascunho && (
           <p className="text-corpo">
-            Há mudanças sem publicar, mexidas por {lista.rascunhoDe}.
+            Há mudanças sem publicar
+            {lista.rascunhoDe ? `, mexidas por ${lista.rascunhoDe}` : ""}.
           </p>
         )}
         {edita && itens.length > 15 && (
@@ -252,9 +297,10 @@ export function Checklist({
             Com muitas perguntas, a ronda fica demorada.
           </p>
         )}
-        {!janela && (
-          <AvisoDeErro mensagem={falha?.texto} resposta={falha?.vez} />
-        )}
+        <AvisoDeErro
+          mensagem={falhaNaLista?.texto}
+          resposta={falhaNaLista?.vez}
+        />
         <ol className="border-t border-linha">
           {itens.map((item, i) => (
             <li
@@ -435,7 +481,8 @@ export function Checklist({
                   >
                     Versão {v.versao}
                     <span className="text-texto-suave">
-                      {[v.em && dia(v.em), v.por ?? "Modelo"]
+                      {/* Sem data é a de fábrica. */}
+                      {(v.em ? [dia(v.em), v.por] : ["Modelo"])
                         .filter(Boolean)
                         .join(" · ")}
                     </span>
@@ -449,7 +496,7 @@ export function Checklist({
             {janela.qual === "publicar" && (
               <Botao
                 tamanho="grande"
-                carregando={enviando && noAr === janela}
+                carregando={enviando && janelaNoAr === janela}
                 onClick={() =>
                   mandar(
                     () => publicarChecklist(pedido),
@@ -464,7 +511,7 @@ export function Checklist({
               <Botao
                 variante="perigo"
                 tamanho="grande"
-                carregando={enviando && noAr === janela}
+                carregando={enviando && janelaNoAr === janela}
                 onClick={() =>
                   guardar(itens.filter((i) => i.id !== janela.item.id))
                 }
@@ -476,7 +523,7 @@ export function Checklist({
               <Botao
                 variante="perigo"
                 tamanho="grande"
-                carregando={enviando && noAr === janela}
+                carregando={enviando && janelaNoAr === janela}
                 onClick={() =>
                   mandar(
                     () => descartarRascunhoDoChecklist(pedido),
@@ -490,7 +537,7 @@ export function Checklist({
             {janela.qual === "padrao" && (
               <Botao
                 tamanho="grande"
-                carregando={enviando && noAr === janela}
+                carregando={enviando && janelaNoAr === janela}
                 onClick={() => mandar(() => voltarAoPadraoDoChecklist(pedido))}
               >
                 Voltar ao padrão

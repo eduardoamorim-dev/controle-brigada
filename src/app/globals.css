@@ -114,9 +114,8 @@
   --spacing-faixa: 2.25rem;
   --text-lista: 1rem;
   --text-lista--line-height: 1.5;
-  --spacing-barra: 3.5rem;
   --spacing-abas: 4rem;
-  --spacing-lateral: 16.5rem;
+  --spacing-lateral: 15rem;
 
   --container-acesso: 25rem;
   --container-formulario: 45rem;
@@ -196,24 +195,13 @@
     /* Com o rodapé de ações preso, o que recebe o foco rola para cima dele.
        A medida vem de src/ui/barra-de-acoes.tsx. */
     scroll-padding-bottom: calc(var(--barra-de-acoes, 0px) + 0.5rem);
-    /* E para baixo do que fica preso no alto: no celular, a barra da empresa. */
-    scroll-padding-top: calc(
-      var(--spacing-barra) +
-      env(safe-area-inset-top) +
-      0.5rem
-    );
+    scroll-padding-top: 0.5rem;
   }
 
-  @media (width >= 64rem) {
+  /* E para baixo do cabeçalho da página, quando ele prende: 56 px. */
+  @media (height >= 34rem) and (width >= 20rem) {
     html {
-      scroll-padding-top: 0.5rem;
-    }
-  }
-
-  /* O cabeçalho da página prende: 56 px. */
-  @media (width >= 64rem) and (height >= 34rem) {
-    html {
-      scroll-padding-top: 4rem;
+      scroll-padding-top: calc(4rem + env(safe-area-inset-top));
     }
   }
 
@@ -390,13 +378,10 @@
 }
 
 /*
-  Inspecionar é tela inteira no celular: a barra da empresa sai (docs/design/
+  Inspecionar é tela inteira no celular: sem a margem da moldura (docs/design/
   rondas.md, seção 8). O atributo é posto e tirado pela própria tela.
 */
 @media (width < 64rem) {
-  html[data-tela-cheia] [data-moldura="topo"] {
-    display: none;
-  }
   html[data-tela-cheia] [data-moldura="conteudo"] {
     padding: 0;
   }
