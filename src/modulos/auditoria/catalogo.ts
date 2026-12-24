@@ -76,6 +76,11 @@ export const ACOES = {
   "treinamento.fechado": de("pessoas", "Treinamento"),
   "treinamento.cancelado": de("pessoas", "Treinamento"),
 
+  "aviso.publicado": de("pessoas", "Aviso do mural"),
+  "aviso.editado": de("pessoas", "Aviso do mural"),
+  "aviso.arquivado": de("pessoas", "Aviso do mural"),
+  "aviso.lido": de("pessoas", "Aviso lido"),
+
   "equipamento.adicionado": de("equipamentos", "Cadastrado"),
   "equipamento.editado": de("equipamentos", "Editado"),
   "equipamento.servico": de("equipamentos", "Serviço registrado"),

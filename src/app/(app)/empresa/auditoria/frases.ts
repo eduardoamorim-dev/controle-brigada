@@ -182,6 +182,13 @@ const FRASES: Record<string, (c: Campos) => string> = {
     `Treinamento ${c.alvo ?? ""} fechado${em(c.onde)}`,
   "treinamento.cancelado": (c) =>
     `Treinamento ${c.alvo ?? ""} cancelado${em(c.onde)}`,
+  "aviso.publicado": (c) => `Aviso publicado no mural${em(c.onde)}`,
+  "aviso.editado": (c) =>
+    c.de
+      ? `Aviso do mural passou de ${c.de} para ${c.onde ?? "a empresa inteira"}`
+      : `Aviso do mural editado${em(c.onde)}`,
+  "aviso.arquivado": (c) => `Aviso do mural arquivado${em(c.onde)}`,
+  "aviso.lido": (c) => `Aviso do mural lido${em(c.onde)}`,
   "convite.cargo_mudado": (c) =>
     `${convite(c.pessoa)}: cargo mudou de ${c.de ?? "um cargo excluído"} para ${c.para ?? "um cargo excluído"}`,
   "convite.cancelado": (c) => {

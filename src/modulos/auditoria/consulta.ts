@@ -642,6 +642,23 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
       if (typeof d.quantidade === "number") campos.quantidade = d.quantidade;
       ondeVale();
       break;
+    case "aviso.publicado":
+    case "aviso.arquivado":
+    case "aviso.lido":
+      ondeVale();
+      break;
+    case "aviso.editado": {
+      ondeVale();
+      // Só vem quando o aviso mudou de lugar.
+      if (d.de) {
+        const de = objeto(d.de);
+        campos.de =
+          nomeDaEdificacao(de.edificacaoId) ??
+          nomeDaUnidade(de.unidadeId) ??
+          "a empresa inteira";
+      }
+      break;
+    }
     case "equipamento.adicionado":
       campos.onde = caminho(d.localId);
       campos.tipo = um(TIPOS, d.tipo) ?? campos.tipo;
