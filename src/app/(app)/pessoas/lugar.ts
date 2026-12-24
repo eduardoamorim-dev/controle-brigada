@@ -52,6 +52,35 @@ export const umLugarSo = ({ unidades }: LugaresParaCargo) =>
   unidades.length <= 1 && (unidades[0]?.edificacoes.length ?? 0) <= 1;
 
 /**
+ * Na janela de cargos, o "Onde vale" some onde não há o que escolher. Quem já
+ * tem cargo preso a um lugar (um prédio arquivado, por exemplo) continua vendo,
+ * senão não saberia onde vale nem conseguiria trocar.
+ */
+export const escondeLugar = (lugares: LugaresParaCargo, daPessoa: Par[]) =>
+  lugares.empresaInteira &&
+  umLugarSo(lugares) &&
+  daPessoa.every((c) => chaveDe(c) === EMPRESA);
+
+/**
+ * Dos lugares de `antes`, os que nenhum cargo de `depois` cobre: a empresa
+ * inteira cobre tudo, e a unidade cobre os prédios dela.
+ */
+export function lugaresPerdidos(
+  antes: Chave[],
+  depois: Chave[],
+  daPessoa: Par[],
+): Chave[] {
+  if (depois.includes(EMPRESA)) return [];
+  return [...new Set(antes)].filter((chave) => {
+    const predio = daPessoa.find((c) => c.edificacaoId && chaveDe(c) === chave);
+    return (
+      !depois.includes(chave) &&
+      !depois.includes(`unidade:${predio?.unidadeId}`)
+    );
+  });
+}
+
+/**
  * O lugar que vale no formulário de quem adiciona ou convida. O escolhido fica,
  * se o cargo puder ser dado ali; senão volta a `inicial`.
  */

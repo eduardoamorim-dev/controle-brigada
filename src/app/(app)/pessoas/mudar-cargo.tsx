@@ -21,12 +21,13 @@ import {
   chaveDe,
   EMPRESA,
   ESCOLHA_ONDE,
+  escondeLugar,
   lugarEfetivo,
+  lugaresPerdidos,
   noPedido,
   type Opcao,
   opcoesDe,
   podeEmAlgum,
-  umLugarSo,
 } from "./lugar";
 import { OndeVale } from "./onde-vale";
 import type { CargoDaTela } from "./tipos";
@@ -101,7 +102,7 @@ export function MudarCargos({
       .filter(([id]) => !cargos.some((c) => c.id === id))
       .map(([id, nome]) => ({ id, nome, cargo: undefined })),
   ];
-  const semEscolha = lugares.empresaInteira && umLugarSo(lugares);
+  const semEscolha = escondeLugar(lugares, pessoa.cargos);
   const opcoesDoCargo = (c?: CargoDaTela): Opcao[] => {
     if (!c) return [];
     const todas = opcoesDe(lugares, c.ondePosso);
@@ -183,9 +184,7 @@ export function MudarCargos({
     const onde = (mapa: Escolhas) =>
       [...mapa].flatMap(([id, l]) => (daCargos(id) ? [...l] : []));
     const depois = onde(escolhas);
-    const perdidos = onde(antes).filter(
-      (chave) => !depois.includes(chave) && !depois.includes(EMPRESA),
-    );
+    const perdidos = lugaresPerdidos(onde(antes), depois, pessoa.cargos);
     if (perdidos.length === 0) return null;
     if (perdidos.includes(EMPRESA))
       return depois.length ? " na empresa inteira" : "";

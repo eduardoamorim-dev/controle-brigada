@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { avisosDoLugar, EMPRESA, lugarEfetivo } from "./lugar";
+import {
+  avisosDoLugar,
+  EMPRESA,
+  escondeLugar,
+  lugarEfetivo,
+  lugaresPerdidos,
+} from "./lugar";
 import type { CargoDaTela } from "./tipos";
 
 const lugares = {
@@ -82,5 +88,50 @@ describe("aviso do que o cargo perde fora da empresa inteira", () => {
     ]);
     expect(avisosDoLugar(planeja, ["unidade:u"], ["unidade:u"])).toEqual([]);
     expect(avisosDoLugar(planeja, [EMPRESA])).toEqual([]);
+  });
+});
+
+const naEmpresa = { unidadeId: null, edificacaoId: null };
+const noPredio = { unidadeId: "u", edificacaoId: "a" };
+
+describe("o campo do lugar numa empresa com um prédio só", () => {
+  const umSo = {
+    empresaInteira: true,
+    unidades: [
+      {
+        id: "u",
+        nome: "Matriz",
+        posso: true,
+        edificacoes: [{ id: "b", nome: "Bloco B" }],
+      },
+    ],
+  };
+
+  it("some para quem só tem cargo na empresa inteira", () => {
+    expect(escondeLugar(umSo, [naEmpresa])).toBe(true);
+    expect(escondeLugar(umSo, [])).toBe(true);
+  });
+
+  it("aparece para quem tem cargo preso a um lugar, mesmo arquivado", () => {
+    expect(escondeLugar(umSo, [naEmpresa, noPredio])).toBe(false);
+  });
+});
+
+describe("o que a pessoa perde ao tirar um cargo dela mesma", () => {
+  const daPessoa = [{ unidadeId: "u", edificacaoId: null }, noPredio];
+  const antes = ["unidade:u", "edificacao:a"];
+
+  it("não perde o prédio que a unidade ainda cobre", () => {
+    expect(lugaresPerdidos(antes, ["unidade:u"], daPessoa)).toEqual([]);
+  });
+
+  it("perde a unidade quando fica só com o prédio", () => {
+    expect(lugaresPerdidos(antes, ["edificacao:a"], daPessoa)).toEqual([
+      "unidade:u",
+    ]);
+  });
+
+  it("não perde nada com a empresa inteira", () => {
+    expect(lugaresPerdidos(antes, [EMPRESA], daPessoa)).toEqual([]);
   });
 });
