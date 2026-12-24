@@ -1,6 +1,8 @@
 # Sistema da interface
 
-T-075, 24/12/2026. Vale para todas as telas do produto. Enquanto o dono não aprovar as três telas de exemplo, é **proposta**: só os consertos da seção 2.1 podem entrar já. As fatias 1 e 2 de [sistema-fatias.md](sistema-fatias.md) podem ser construídas, e o coordenador decide se entram antes do sim.
+T-075, 24/12/2026. Vale para todas as telas do produto. **Decidido pelo dono em 24/12/2026:** ele aprovou as três telas de exemplo e os cinco pontos da seção 14.
+
+A ordem de construção está em [sistema-fatias.md](sistema-fatias.md); o detalhe das listas de Pessoas, Equipamentos e Não-conformidades, em [sistema-listas.md](sistema-listas.md).
 
 O problema em uma frase: cada tela foi desenhada sozinha, como página de texto, com título grande, filtros empilhados e cartões. Um sistema é o contrário: a moldura não muda, o botão está sempre no mesmo canto e a lista ocupa a tela.
 
@@ -17,7 +19,7 @@ O problema em uma frase: cada tela foi desenhada sozinha, como página de texto,
 11. [Componentes](#11-componentes)
 12. [Cada tela no padrão novo, em ordem de prioridade](#12-cada-tela-no-padrão-novo-em-ordem-de-prioridade)
 13. [Como conferir](#13-como-conferir)
-14. [Dúvidas para o dono](#14-dúvidas-para-o-dono)
+14. [Decisões do dono](#14-decisões-do-dono)
 15. [O que não foi conferido](#15-o-que-não-foi-conferido)
 
 ## 1. As três telas de exemplo
@@ -32,25 +34,24 @@ As imagens do "depois" são montagens com os tokens reais, não o produto. Nomes
 | --- | --- | --- |
 | Caminho | Menu → página de cartões → tipo → lista | Menu → lista. O tipo é uma aba |
 | Primeiro item em 1440 × 900 | 519 px | 228 px |
-| Extintores à vista | 3 | 12 em 16 px, 15 em 15 px |
+| Extintores à vista | 3 | 12 |
 | Filtros | 1 botão e 6 campos, sempre abertos | Busca, "Filtro" e só as etiquetas do que está aplicado |
 | Botão principal | Muda de altura conforme a tela | Canto direito do cabeçalho, sempre |
 
 **Estrutura, de cima para baixo**
 
 1. Cabeçalho: título `Equipamentos`. À direita: "⋯", `Ler QR Code` (secundário) e `Adicionar extintor` (primário).
-2. Abas de tipo com contagem: `Todos`, `Extintores`, `Hidrantes`, `Iluminação`, `Sinalização`, `Alarme`, `Portas e rotas`. O botão primário acompanha a aba: `Adicionar hidrante`, `Adicionar luminária`. Em `Todos` ele diz `Adicionar` e abre o menu dos tipos.
-3. Barra: busca `Código, referência ou selo`, que é onde o servidor procura hoje; procurar também pelo local é pedido novo. Depois, `Filtro`, etiquetas, `Limpar`, contagem `21 de 24 extintores`, botão `Exibir`.
+2. Abas de tipo com contagem: `Todos`, `Extintores`, `Hidrantes`, `Iluminação`, `Sinalização`, `Alarme`, `Portas e rotas`. O botão primário acompanha a aba: `Adicionar hidrante`, `Adicionar placa`. Em `Todos` ele diz `Adicionar` e abre o menu dos tipos.
+3. Barra: busca `Código, referência ou selo`, que é onde o servidor procura hoje; procurar também pelo local é pedido novo. Depois, `Filtro`, etiquetas, `Limpar`, contagem `21 de 24 extintores`.
 4. Colunas: marcar · Código · O que é · Local · Próximo prazo · Quando · "⋯".
-5. Grupos por prazo, nesta ordem: `Vencido`, `Vence em 30 dias`, `Sem data`, `Em dia`, `Sem prazo` (tipos que não têm nenhum). Cada equipamento entra em um grupo só, o mais grave. Grupo vazio não aparece.
+5. Grupos por prazo, nesta ordem: `Vencido`, `Vence em até 30 dias`, `Sem data`, `Em dia`, `Sem prazo` (tipos que não têm nenhum). Cada equipamento entra em um grupo só, o mais grave. Grupo vazio não aparece.
 
 **Comportamento**
 
 - Clicar na linha abre a ficha no painel lateral. Ctrl + clique abre a página em outra aba.
 - "⋯" do cabeçalho: `Imprimir etiquetas`. "⋯" da linha: `Abrir ficha` e as ações que já existem em `acoes-do-item`, na ordem da seção 9. Só entra o que a pessoa pode fazer.
 - Marcar uma linha troca a barra de filtros pela barra de lote: `3 marcados` · `Mudar de local` · `Imprimir etiquetas` · `Mudar situação` · `Desmarcar`.
-- Filtros: Unidade, Edificação, Local, Situação, Prazo. Situação começa em "Em uso e em manutenção", como hoje, e isso aparece como etiqueta: filtro que a pessoa não vê parece erro na contagem.
-- `Exibir`: agrupar por Prazo, Local ou Nada; ordenar por Código, Local ou Quando.
+- Filtros: Unidade, Edificação, Local, Situação, Prazo. Situação começa em "Em uso e em manutenção", como hoje, sem etiqueta: é o normal da tela. Outro valor aparece como etiqueta.
 
 **Celular**
 
@@ -60,10 +61,10 @@ As imagens do "depois" são montagens com os tokens reais, não o produto. Nomes
 - Item com duas linhas. Em cima, código e data. Embaixo, o que é e o local. Cabem 7 em 390 × 844; hoje cabe 1.
 - Sem "⋯" e sem marcar na lista: as ações ficam na página do equipamento. Imprimir etiquetas em lote é tarefa de computador.
 
-**Vazio**: `Nenhum extintor ainda` / `Adicione o primeiro para controlar os prazos e as rondas.` / botão `Adicionar extintor`.
+**Vazio**: `Nenhum extintor cadastrado` / `Dá para adicionar vários iguais de uma vez.` / botão `Adicionar extintor`.
 **Filtro sem resultado**: `Nada com estes filtros` / `Tire um filtro ou limpe todos.` / botão `Limpar filtros`.
 
-**Servidor.** A contagem por tipo já existe (`resumoPorTipo`). Faltam a aba `Todos`, a contagem por grupo e a escolha da ordem. As contagens de hoje não servem para os grupos: quem tem um prazo vencido e outro sem data entra nas duas. Enquanto `Todos` não existir, a tela abre em `Extintores`. Os pedidos estão em [sistema-fatias.md](sistema-fatias.md).
+**Servidor.** A contagem por tipo já existe (`resumoPorTipo`). Falta a aba `Todos`. Enquanto `Todos` não existir, a tela abre em `Extintores`. Os pedidos estão em [sistema-fatias.md](sistema-fatias.md).
 
 ### 1.2 Não-conformidades com painel lateral
 
@@ -72,10 +73,10 @@ As imagens do "depois" são montagens com os tokens reais, não o produto. Nomes
 **Lista**
 
 - Abas: `Abertas`, `Minhas`, `Sem responsável`, `Vencidas`, `Concluídas`. `Abertas` junta aberta e em atendimento.
-- Colunas: gravidade (ícone) · Nº · Problema · Equipamento · Responsável · Resolver até · "⋯". Com o painel aberto, Responsável e "⋯" somem da lista.
+- Colunas: gravidade (ícone) · Nº · Problema · Equipamento · Responsável · Resolver até. Com o painel aberto, Responsável some da lista. Sem "⋯" na linha: as ações ficam no painel e na página.
 - Grupos por situação. Dentro do grupo, o prazo mais perto vem primeiro.
 - Gravidade é um ícone de barras com cor e com nome no texto alternativo e na dica: `Gravidade alta`. Nunca só cor.
-- Sem botão primário no cabeçalho: não-conformidade nasce da ronda. "⋯": `Exportar`, só se a exportação existir.
+- Sem botão primário no cabeçalho: não-conformidade nasce da ronda.
 
 **Painel lateral, 480 px**
 
@@ -89,7 +90,7 @@ A lista continua viva: clicar em outra linha troca o painel sem fechar. ↑ e �
 
 **Celular.** O item abre a página, com as mesmas partes. O rodapé tem um botão na largura toda, de 56 px; o resto vai no "⋯".
 
-**Vazio**: `Nenhuma não-conformidade aberta` / `O que for encontrado nas rondas aparece aqui.` Sem botão.
+**Vazio**: `Nenhuma não-conformidade aberta` / `Os problemas achados nas rondas aparecem aqui.` Sem botão.
 
 ### 1.3 Adicionar extintor em janela
 
@@ -122,20 +123,9 @@ A lista continua viva: clicar em outra linha troca o painel sem fechar. ↑ e �
 - O endereço `/equipamentos/extintores/novo` continua valendo e abre a lista com a janela.
 - Celular: tela cheia, rodapé preso, campos de 48 px.
 
-### 1.4 A escolha da densidade
+### 1.4 Letra das listas
 
-![Equipamentos nas duas densidades](sistema/1-equipamentos-densidade.png)
-
-![Não-conformidades nas duas densidades](sistema/2-nao-conformidades-densidade.png)
-
-| | Opção A | Opção B |
-| --- | --- | --- |
-| Letra da lista no computador | 16 px | 15 px |
-| Altura da linha | 44 px | 36 px |
-| Equipamentos à vista em 1440 × 900 | 12 | 15 |
-| Letra no celular | 16 px | 16 px |
-
-**Recomendo a A.** Já é quatro vezes o que se vê hoje, e o dono já reprovou letra pequena. A B ganha três linhas e perde conforto. Rótulos de grupo, contagens e cabeçalho de coluna ficam em 14 px nas duas. A escolha mora em dois tokens (seção 10): trocar depois não mexe em tela.
+**16 px, com linha de 44 px**, no computador e no celular. Decidido pelo dono em 24/12/2026. Só contagem, cabeçalho de coluna e nome de grupo do menu têm 14 px.
 
 ### 1.5 Tema escuro
 
@@ -214,7 +204,7 @@ O que o faz parecer sistema: o menu e o cabeçalho formam uma moldura que nunca 
 | Cabeçalho fino, com os mesmos controles no mesmo canto | Seção 4.2 |
 | Lista alinhada, agrupada por estado, com contagem no grupo | Seção 5.4 |
 | Filtro em etiqueta "campo é valor", que se soma e se tira; fica no endereço | Seção 5.2 |
-| Visões salvas e "Exibir" (agrupar e ordenar) | Abas prontas agora; salvar a própria visão depois |
+| Visões salvas e "Exibir" (agrupar e ordenar) | Abas prontas agora; salvar a própria visão e escolher a ordem, na segunda etapa |
 | Propriedades numa coluna à direita | Seção 8 |
 | Criar em janela curta | Seção 7 |
 | Menu de comandos | `Ctrl K`, segunda etapa |
@@ -248,7 +238,7 @@ Fontes: [redesenho](https://linear.app/now/how-we-redesigned-the-linear-ui), [at
 Fixo, 240 px, a partir de 1024. Abaixo disso, gaveta aberta por ☰.
 
 1. **Empresa**, 56 px: marca e nome em uma linha, com reticências e o nome inteiro na dica. Leva ao Painel.
-2. **`Buscar ou ir para`**, com `Ctrl K` à direita. Só entra quando o menu de comandos existir. Campo que não busca não vai para a tela.
+2. **`Buscar ou ir para`**, com `Ctrl K` à direita: **segunda etapa**. Até lá o campo não aparece; por isso não está nas imagens.
 3. **Sem título:** `Painel`, `Alertas` (com contagem).
 4. **Operação:** `Equipamentos`, `Rondas`, `Não-conformidades`.
 5. **Planejamento:** `Programação`, `Checklists`.
@@ -262,7 +252,7 @@ Item: 40 px de altura e 16 px de letra no computador, 48 px na gaveta. Ícone de
 Uma linha de 56 px, presa no alto, com borda fina embaixo.
 
 - **Esquerda:** título em 18 px, peso 600. Em nível interno, o caminho: `Equipamentos › EXT-014`. Os níveis de cima são links em `texto-suave`. O último é o `h1`.
-- **Direita, sempre nesta ordem:** "⋯", secundário (no máximo 1), primário (no máximo 1). O "⋯" vem antes para não ficar espremido entre dois botões com texto. As montagens da seção 1 ainda o mostram no meio; vale este texto. O primário encosta na margem direita. Sem primário, o canto fica com o que houver; nada desce.
+- **Direita, sempre nesta ordem:** "⋯", secundário (no máximo 1), primário (no máximo 1). O "⋯" vem antes para não ficar espremido entre dois botões com texto. O primário encosta na margem direita. Sem primário, o canto fica com o que houver; nada desce.
 - **Sem subtítulo.** Contagem vai para a barra da lista; explicação, para o estado vazio.
 - Falta de largura: primeiro o secundário entra no "⋯"; depois o título ganha reticências. O primário nunca quebra nem some.
 - **Celular:** ☰ na tela principal ou ← nas internas, título, até 2 ícones de 48 px. O "⋯" é um deles, sempre na mesma linha do título, nunca sozinho embaixo. A empresa e a conta ficam na gaveta.
@@ -279,9 +269,9 @@ Toda lista de registros usa a mesma peça. Não há cartão por item.
 
 Uma linha com altura mínima de 56 px, presa abaixo das abas:
 
-`[busca 260 px] [Filtro] [etiquetas…] [Limpar]` … `[contagem] [Exibir]`
+`[busca 280 px] [Filtro] [etiquetas…] [Limpar]` … `[contagem]`
 
-- **Busca:** filtra ao digitar, com espera de 300 ms; Enter busca na hora. Sem botão `Buscar`. O rótulo dentro do campo diz onde procura: `Código ou local`. O mesmo texto é o nome para o leitor de tela. "×" limpa.
+- **Busca:** filtra ao digitar, com espera de 300 ms; Enter busca na hora. Sem botão `Buscar`. O rótulo dentro do campo diz onde procura: `Código, referência ou selo`. O mesmo texto é o nome para o leitor de tela. "×" limpa.
 - **Toda lista que pode crescer tem busca, sempre à vista**, mesmo com poucos itens: controle que aparece depois muda a tela de lugar. Vale para Pessoas, Cargos, Estrutura e Programação, onde falta hoje. Checklists são sempre seis: sem busca.
 - **O texto da busca não vai para o endereço**, como já é em Equipamentos. Em Pessoas ele pode ser CPF ou e-mail. Não-conformidades hoje põe; passa a seguir a regra.
 - **Contagem:** `24 extintores`; com filtro, `21 de 24 extintores`. Anunciada com `aria-live="polite"`.
@@ -291,31 +281,32 @@ Uma linha com altura mínima de 56 px, presa abaixo das abas:
 ### 5.2 Filtros
 
 - `Filtro` abre um menu com os campos. Escolher o campo mostra os valores no mesmo menu. Com mais de 10 valores, há busca no alto dele.
-- O valor vale na hora. Pode marcar mais de um no mesmo campo: `Local é Térreo ou 1º andar`. Três ou mais: `Local é 3 locais`.
+- O valor vale na hora. Um valor por campo; mais de um fica para a segunda etapa.
+- Lista com um filtro só: o botão leva o nome do campo, como `Cargo`, e abre direto nos valores.
 - Etiqueta em três partes: campo, `é`, valor, e "×". Clicar no valor reabre a escolha. O "×" tem nome: `Tirar o filtro Unidade`.
 - `Limpar` aparece com um filtro ou mais.
 - Filtro dependente: trocar a edificação tira o local que não pertence a ela.
-- Filtros, aba, ordem e agrupamento ficam no endereço. Voltar da ficha devolve a lista igual, na mesma altura.
+- Filtros e aba ficam no endereço. Voltar da ficha devolve a lista igual, na mesma altura.
 - Filtrar ou ordenar leva a lista ao começo.
 - **Celular:** folha de baixo com todos os campos, botões `Limpar` e `Ver 21 extintores` no pé.
 
 ### 5.3 Linha no computador
 
-- **Abrir é clicar na linha.** Não há botão `Ver ronda`, `Ver checklist` nem `Ver locais` em cada item. Ação repetida em toda linha, como `Mudar cargo`, vai para o "⋯". Fica na linha só o que resolve uma pendência daquele item, em botão pequeno: `Reenviar convite`.
-- Altura 44 px (opção A). Uma linha de texto por célula, sem quebra. Borda fina entre linhas, sem zebra e sem caixa em volta.
-- Cabeçalho de coluna de 36 px, preso. Ordena quem tem ordem útil: um clique sobe, outro desce, o terceiro volta ao padrão. Seta só na coluna ativa. `aria-sort` no cabeçalho.
+- **Abrir é clicar na linha.** Não há botão `Ver ronda`, `Ver checklist` nem `Ver locais` em cada item. Ação repetida em toda linha, como `Mudar cargo`, vai para o "⋯". Fica na linha só o que resolve uma pendência daquele item, em botão pequeno: `Reenviar`.
+- Altura 44 px, letra de 16 px. Uma linha de texto por célula, sem quebra. Borda fina entre linhas, sem zebra e sem caixa em volta.
+- Cabeçalho de coluna de 36 px, preso. Ordena só quem tem a lista inteira na tela ou a ordem no servidor; nos outros, o título é texto comum. Um clique sobe, outro desce, o terceiro volta ao padrão. Seta só na coluna ativa. `aria-sort` no cabeçalho.
 - Ordem das colunas: marcar, identificador, o que é, onde, quem, situação ou prazo, "⋯". Número e data com `tabular-nums`. Data à esquerda, quantidade à direita.
 - Identificador com peso 500 e `texto`. O resto, `texto` ou `texto-suave`. Sem sublinhado.
 - A linha inteira abre o item. O link de verdade é o identificador, estendido à linha; marcar e "⋯" ficam por cima.
 - Passar o mouse: fundo `fundo-recuo`. Item aberto no painel: o mesmo fundo, com `aria-current="true"`.
-- "⋯" e caixa de marcar **sempre visíveis**. A caixa só existe se há ação em lote que a pessoa possa fazer.
-- **Coluna que não cabe some; a tela não rola de lado.** Some primeiro o que está no painel lateral, e nunca o identificador, a situação ou o prazo. Em Equipamentos, abaixo de 1280, some `O que é`. O que decide é a largura da lista (`@container`), não a da tela.
-- A lista só vira item de celular quando ela própria tem menos de 560 px. Em 1024, com o menu aberto, continua tabela.
+- "⋯" e caixa de marcar **sempre visíveis**, quando a linha tem ação. A caixa só existe se há ação em lote que a pessoa possa fazer.
+- **Coluna que não cabe some; a tela não rola de lado.** Some primeiro o que está no painel lateral, e nunca o identificador, a situação ou o prazo. A ordem em que somem está no [sistema-listas.md](sistema-listas.md). O que decide é a largura da lista (`@container`), não a da tela.
+- A lista só vira item de celular quando ela própria tem menos de 560 px (640 em Pessoas). Em 1024, com o menu aberto, continua tabela.
 - A coluna de data tem largura para `Venceu em 18/12/2026` inteiro: 188 px em letra de 16. Data nunca leva reticências.
 
 ### 5.4 Grupos
 
-Faixa de 36 px em `fundo-recuo`, com ícone de estado, nome e contagem. Só o ícone tem cor. Grupo não recolhe na primeira versão. A contagem é do total filtrado, não da página carregada.
+Faixa de 36 px em `fundo-recuo`, com ícone de estado, nome e contagem. Só o ícone tem cor. Grupo não recolhe na primeira versão. A contagem do grupo é do total filtrado, não da página carregada. A da aba é sem os filtros da barra: não muda enquanto a pessoa filtra.
 
 ### 5.5 Celular
 
@@ -336,7 +327,7 @@ Com uma linha marcada, a barra da lista vira barra de lote, na mesma altura, sem
 | --- | --- |
 | Carregando | Moldura, abas e barra já prontas; 8 linhas de esqueleto com a altura real. Só depois de 200 ms |
 | Trocando filtro | A lista antiga fica, em 60%, até a nova chegar. Nada pula |
-| Vazio de verdade | Título, uma frase e a ação, se a pessoa puder. No alto da área da lista, sem desenho |
+| Vazio de verdade | Título, uma frase e a ação, se a pessoa puder. No alto da área da lista, com o quadrinho de ícone e sem ilustração |
 | Filtro sem resultado | `Nada com estes filtros` / `Tire um filtro ou limpe todos.` / `Limpar filtros` |
 | Busca sem resultado | `Nada encontrado para "EXT-99"` / `Confira o código ou limpe a busca.` / `Limpar busca` |
 | Erro | `Não deu para carregar a lista.` / `Tentar de novo`. Abas e filtros continuam |
@@ -348,10 +339,10 @@ Substitui a regra do `layout.md` de que "quebrar é o normal": ela vale na ficha
 
 | Campo | Na lista, computador | Na lista, celular | Na ficha e no painel |
 | --- | --- | --- | --- |
-| Código | Uma linha. Longo, corta **no meio**: `EXT-BLO…0123`. É o fim que distingue | Uma linha, corte no fim | Inteiro, `wrap-anywhere` |
+| Código | Uma linha. Longo, corta **no meio**: `EXT-BLO…0123`. É o fim que distingue | Igual | Inteiro, `wrap-anywhere` |
 | Nome de pessoa | Reticências no fim | Uma linha | Inteiro |
 | E-mail | Reticências no fim | Uma linha | Inteiro, quebra antes do `@` |
-| Local | Reticências no fim | Até 2 linhas | Inteiro, quebra entre níveis |
+| Local | Uma linha. Corta o começo e **guarda o último nível**: `Prédio admi… › 3º andar` | Até 2 linhas | Inteiro, quebra entre níveis |
 | Ponto de referência | Não tem coluna. Se a busca achou por ele, aparece depois do local, na mesma linha, com reticências | Não aparece, com a mesma exceção | Inteiro, até as 120 letras |
 | Problema, título | Reticências no fim | Até 2 linhas | Inteiro |
 | Descrição, observação | Não aparece | Não aparece | Inteiro, largura de leitura |
@@ -421,8 +412,8 @@ Responda na ordem. A primeira que der sim decide.
 | --- | --- | --- |
 | `--spacing-lateral` | 16.5rem | 15rem |
 | `--spacing-toque` | 2.75rem | 3rem |
-| `--spacing-linha` | não existe | 2.75rem (A) ou 2.25rem (B); no celular, mínimo de 4.5rem |
-| `--text-lista` | não existe | 1rem (A) ou 0.9375rem (B); no celular, sempre 1rem |
+| `--spacing-linha` | não existe | 2.75rem; no celular, mínimo de 4.5rem |
+| `--text-lista` | não existe | 1rem. Token próprio, para a letra das listas mudar em um lugar só |
 | `--spacing-faixa` | não existe | 2.25rem: cabeçalho de coluna e grupo |
 | `--container-janela` | não existe | 40rem |
 | `--container-painel` | não existe | 30rem |
@@ -442,14 +433,29 @@ Responda na ordem. A primeira que der sim decide.
 
 | Tamanho | Altura | Onde |
 | --- | --- | --- |
-| Pequeno | 36 px | Só na barra da lista, no computador |
-| Médio | 40 px | Cabeçalho, janela e painel, no computador |
+| Pequeno | 36 px | Só dentro da linha da lista, no computador |
+| Médio | 40 px | Cabeçalho, barra da lista, janela e painel, no computador |
 | Grande | 48 px | Celular e acesso |
 | Ronda | 56 px | Ação principal da ronda e do detalhe, no celular |
 
 Largura é a do rótulo, com recuo de 16; na largura toda, só no celular. O ícone vem antes do texto. Variantes: primário (vermelho), secundário (borda), fantasma, perigo (texto `critico` e borda; cheio só na confirmação). Canto de 10 no controle e 12 na janela.
 
-**Cor.** Vermelho cheio só no botão primário. `critico`, `atencao` e `ok` só para estado, sempre com ícone ou texto. Link e voltar em `texto`; o link dentro de frase tem sublinhado. Sombra só no que flutua. Lista não tem caixa.
+**Cor.** Vermelho da marca só em três lugares: o símbolo do produto, o botão primário e o ícone que faz o papel dele no cabeçalho do celular (`+`). `critico`, `atencao` e `ok` só para estado, sempre com ícone ou texto. Sombra só no que flutua. Lista não tem caixa.
+
+- **Avatar com iniciais:** fundo `linha`, letra `texto`.
+- **Quadrinho com ícone** (estado vazio, telas de estado): fundo `fundo-recuo`, borda `linha`, ícone `texto-suave`. Se o ícone diz um estado, usa a cor do estado: `ok` numa conclusão, `critico` num erro.
+- **Caixa e botão de escolha marcados:** `texto`, com o sinal em `fundo`. Não são a ação da tela.
+
+**Link.** Tem de parecer link sem passar o mouse. Sempre em `texto`, nunca em vermelho.
+
+| Onde | Como |
+| --- | --- |
+| Dentro de frase | Sublinhado sempre |
+| **Sozinho**, fora de menu ou lista: `Esqueci minha senha`, `Ver todos`, `Mudar` ao lado de um valor | Peso 500 e sublinhado sempre. Área de toque de 44 px no computador e 48 no celular |
+| Onde o lugar já diz que se clica: menu, abas, caminho do cabeçalho, voltar com seta, identificador na lista | Sem sublinhado parado; ao passar o mouse, o fundo ou a cor muda |
+| Ação importante | Não é link: é botão |
+
+O sublinhado tem 1 px, em `texto-suave`, a 4 px da letra; ao passar o mouse, passa a `texto`. Botão que se parece com link segue a mesma regra.
 
 **Movimento.** Janela: 160 ms, sobe 8 px com opacidade. Painel: 200 ms, entra 24 px da direita. Menu: 120 ms. Linha nova: fundo `ok-suave` que some em 2 s. Trocar o item do painel não anima. Com movimento reduzido, só opacidade.
 
@@ -461,7 +467,7 @@ Largura é a do rótulo, com recuo de 16; na largura toda, só no celular. O íc
 
 | Peça | O que faz |
 | --- | --- |
-| `barra-da-lista.tsx` | Busca, filtro, etiquetas, contagem, `Exibir`; troca pela barra de lote |
+| `barra-da-lista.tsx` | Busca, filtro, etiquetas, contagem; troca pela barra de lote |
 | `filtro.tsx` | Menu de campo e valor, etiqueta removível, folha no celular |
 | `lista.tsx` | Colunas, grupos, ordenação, marcar, "⋯", item do celular, esqueleto. Uma `<table>` de verdade no computador, `<ul>` no celular |
 | `abas.tsx` | Links com contagem |
@@ -537,7 +543,7 @@ Cada tela entregue passa por esta lista, em 1920, 1440, 1280, 1024, 390 e 360, n
 2. O primário está na margem direita do cabeçalho, na mesma altura das outras telas.
 3. O primeiro item aparece até 240 px em 1440 e mostra 10 itens ou mais; em 390 × 844, 6 ou mais.
 4. Nenhuma data, número ou situação com reticências.
-5. Nada abaixo de 14 px, e nada que se lê abaixo da letra escolhida pelo dono.
+5. Nada abaixo de 14 px, e nada que se lê abaixo de 16 px.
 6. No celular, todo alvo com 48 px; na ronda, 56 na ação principal.
 7. Botão dentro de formulário, menos o de enviar, não envia nem acende erro.
 8. Formulário preenchido sobrevive a clique fora, Esc e erro do servidor.
@@ -545,13 +551,15 @@ Cada tela entregue passa por esta lista, em 1920, 1440, 1280, 1024, 390 e 360, n
 10. Letra do navegador em 200%: nada some.
 11. Vazio, carregando, erro e filtro sem resultado, vistos de verdade.
 
-## 14. Dúvidas para o dono
+## 14. Decisões do dono
 
-1. **Letra das listas no computador:** 16 px (A, minha recomendação) ou 15 px (B)?
-2. **Equipamentos** vira uma tela só, com os tipos em abas?
-3. **Programação e Checklists** sobem para o menu, num grupo Planejamento?
-4. **Criar e editar em janela** até 8 campos, e página só para o que é longo?
-5. **Buscar tudo com Ctrl K** e **salvar as próprias visões** ficam para a segunda etapa? Recomendo que sim.
+Decididas em 24/12/2026.
+
+1. **Letra das listas no computador:** 16 px.
+2. **Equipamentos** é uma tela só, com os tipos em abas.
+3. **Programação e Checklists** sobem para o menu, no grupo Planejamento.
+4. **Criar e editar em janela** até 8 campos à vista. Página só para o que é longo.
+5. **Ctrl K e visões salvas** ficam para a segunda etapa.
 
 ## 15. O que não foi conferido
 
