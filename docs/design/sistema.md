@@ -74,7 +74,7 @@ As imagens do "depois" são montagens com os tokens reais, não o produto. Nomes
 
 - Abas: `Abertas`, `Minhas`, `Sem responsável`, `Vencidas`, `Concluídas`. `Abertas` junta aberta e em atendimento.
 - Colunas: gravidade (ícone) · Nº · Problema · Equipamento · Responsável · Resolver até. Com o painel aberto, Responsável some da lista. Sem "⋯" na linha: as ações ficam no painel e na página.
-- Grupos por situação. Dentro do grupo, o prazo mais perto vem primeiro.
+- Grupos por situação. Dentro do grupo, o prazo mais perto vem primeiro; grave sem prazo vem logo depois das vencidas ([regra inteira](sistema-listas.md#grupos-e-ordem)).
 - Gravidade é um ícone de barras com cor e com nome no texto alternativo e na dica: `Gravidade alta`. Nunca só cor.
 - Sem botão primário no cabeçalho: não-conformidade nasce da ronda.
 

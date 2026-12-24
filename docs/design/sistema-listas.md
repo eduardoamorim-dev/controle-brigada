@@ -331,7 +331,7 @@ Clicar na linha abre a página, até o painel da fatia 9. Cabeçalho só com o t
 | Problema | `minmax(12rem, 1fr)` | Título, peso 500, reticências no fim |
 | Equipamento | `6.5rem` | Código, corte no meio |
 | Responsável | `minmax(8.25rem, 11rem)` | Nome ou `Sem responsável`. Quando existe e a pessoa não pode ver o nome: `Definido` |
-| Resolver até | `11.75rem` | `27/12/2026`, ou `Venceu em 20/12/2026` em `critico`. Sem prazo: `–` |
+| Resolver até | `11.75rem` | `27/12/2026`, ou `Venceu em 20/12/2026` em `critico`. Sem prazo: `Sem prazo`, em `atencao` se a gravidade é alta e em `texto-suave` nas outras |
 
 | Largura da lista | O que muda |
 | --- | --- |
@@ -339,11 +339,22 @@ Clicar na linha abre a página, até o painel da fatia 9. Cabeçalho só com o t
 | Menos de 672 | Problema com mínimo de `9rem`. Data curta em `7rem`; a vencida leva `circle-alert` com o nome `Vencida` |
 | Menos de 560 | Vira item de celular |
 
-Em `Concluídas`, a última coluna é `Concluída em`. Precisa de um pequeno acréscimo no servidor (seção 6); sem ele, a coluna mostra o prazo e se chama `Prazo`, sem vermelho.
+Em `Concluídas`, a última coluna é `Concluída em`. Mostra a data, `20/12/2026`, em `texto-suave`.
 
 ### Grupos e ordem
 
-`Aberta` com `circle`, `Em atendimento` com `circle-dot`, `Concluída` com `circle-check` em `ok`. Os dois primeiros ícones em `texto-suave`: a gravidade é que tem cor. Ordem dentro do grupo: prazo mais perto, depois gravidade (`porSituacao`). Contagem do grupo: `grupos`.
+`Aberta` com `circle`, `Em atendimento` com `circle-dot`, `Concluída` com `circle-check` em `ok`. Os dois primeiros ícones em `texto-suave`: a gravidade é que tem cor. Contagem do grupo: `grupos`.
+
+**Ordem dentro de `Aberta` e de `Em atendimento`:**
+
+1. Vencidas, a mais atrasada primeiro.
+2. **Gravidade alta sem prazo.**
+3. As que têm prazo de hoje em diante, a mais perto primeiro.
+4. Média sem prazo e, depois, baixa sem prazo.
+
+Empate: a gravidade maior e, depois, o número menor, que é a mais antiga. `Concluída` tem ordem própria: a mais recente primeiro.
+
+Falta de prazo não pode esconder um problema grave: sem data, ninguém é cobrado. Ela só perde para as vencidas, que já falharam com um compromisso. Média e baixa sem prazo ficam no fim, para não passar na frente do que vence amanhã. Hoje isso é exceção: toda não-conformidade nasce com prazo e nenhuma ação o apaga. A regra protege a lista de dado antigo ou importado.
 
 ### Busca e filtros
 
@@ -356,7 +367,7 @@ Em `Concluídas`, a última coluna é `Concluída em`. Precisa de um pequeno acr
 | Linha | Esquerda | Direita |
 | --- | --- | --- |
 | 1 | Ícone de gravidade e problema, peso 500, até 2 linhas | – |
-| 2 | `Nº 7 · EXT-003 · Sem responsável`, uma linha, reticências no fim | `27/12/26`; vencida, com `circle-alert` e em `critico` |
+| 2 | `Nº 7 · EXT-003 · Sem responsável`, uma linha, reticências no fim | `27/12/26`; vencida, com `circle-alert` e em `critico`; sem data, `Sem prazo`, com a cor da tabela |
 
 ### Vazios
 
@@ -374,7 +385,7 @@ Sem botão em nenhuma. O ícone é `circle-check` em `texto-suave`; em `Sem resp
 
 O que o Mangote já tem na pasta de trabalho em 24/12/2026 atende às fatias 7 e 8: `grupo`, `grupos`, `totalSemFiltro` em Equipamentos; `porSituacao`, `grupos`, `total`, `concluidas`, `temResponsavel` e `listarMaisNaoConformidades` em Não-conformidades.
 
-Falta um ajuste pequeno, para a aba Concluídas: a mais recente primeiro (`concluidaEm`, decrescente) e a data da conclusão na linha. Não segura a fatia 8.
+A aba Concluídas também está atendida: a mais recente primeiro, com a data da conclusão na linha. Falta só a posição das sem prazo na ordem da seção 5.
 
 Pessoas não pede nada.
 
