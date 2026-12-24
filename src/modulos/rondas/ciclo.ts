@@ -1,4 +1,3 @@
-import type { Acao } from "@/modulos/auditoria/catalogo";
 import "server-only";
 // Nascimento e fechamento das rondas. Não têm quem os peça: rodam pelo comando
 // do dia 1º ou quando alguém abre a tela e a tarefa atrasou. Os dois podem
@@ -80,7 +79,7 @@ async function fechar(
 function registrar(
   tx: Transacao,
   organizacaoId: string,
-  acao: Acao,
+  acao: string,
   alvoTipo: string,
   alvoId: string,
   dados: Record<string, unknown>,
