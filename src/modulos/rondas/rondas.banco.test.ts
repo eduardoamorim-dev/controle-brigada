@@ -1756,3 +1756,100 @@ describe("o que cada um lê no histórico e na ronda", () => {
     expect(await tela()).toEqual({ meusVazio: false, itens: 2 });
   });
 });
+
+describe("justificativa aceita na tela de inspecionar", () => {
+  it("só a aceita, só nesta ronda e neste equipamento", async () => {
+    const e = await empresa();
+    await programar(e);
+    const { id: rondaId } = await rondaDe(e.ator);
+    const aceita = async (equipamentoId: string) =>
+      (await consulta.telaDeInspecao(e.ator, rondaId, equipamentoId))
+        ?.justificativaAceita;
+    const id = await semAcesso(e.ator, rondaId, e.ids[0]);
+    expect(await aceita(e.ids[0])).toBe(false);
+    await justificativas.responderJustificativa(
+      e.ator,
+      { id, aceitar: true },
+      ip,
+    );
+    expect(await aceita(e.ids[0])).toBe(true);
+    expect(await aceita(e.ids[1])).toBe(false);
+  });
+});
+
+describe("fazer igual nas outras com a tela velha", () => {
+  it("copiar lê o que está definido agora e não regrava esta ronda", async () => {
+    const e = await empresa();
+    await adicionarEquipamentos(
+      e.ator,
+      {
+        chave: randomUUID(),
+        tipo: "sinalizacao",
+        quantidade: 1,
+        codigo: "SIN-001",
+        localId: e.terreo,
+        atributos: { categoria: Object.keys(CATEGORIAS_DE_PLACA)[0] },
+      },
+      ip,
+    );
+    await planejamento.criarProgramacoes(
+      e.ator,
+      {
+        tipos: ["extintor", "sinalizacao"],
+        unidadeId: e.unidadeId,
+        edificacaoIds: null,
+        repeticao: 1,
+        dia: null,
+      },
+      ip,
+    );
+    const { rondas } = await consulta.listarRondas(e.ator);
+    const [esta, outra] = ["extintor", "sinalizacao"].map(
+      (tipo) => rondas.find((r) => r.tipo === tipo)?.id ?? "",
+    );
+    const faz = ["rondas.ver", "rondas.inspecionar"];
+    const um = await pessoa(e.ator, faz, e.unidadeId, e.predio);
+    const dois = await pessoa(e.ator, faz, e.unidadeId, e.predio);
+    const definir = (membroId: string) =>
+      distribuicao.distribuir(
+        e.ator,
+        {
+          rondaId: esta,
+          pavimentos: [{ pavimentoId: e.terreo, membroIds: [membroId] }],
+        },
+        ip,
+      );
+    const copiar = () =>
+      distribuicao.distribuir(
+        e.ator,
+        { rondaId: esta, pavimentos: [], copiar: [e.terreo] },
+        ip,
+      );
+    const donos = async (rondaId: string) =>
+      (
+        await sql1(
+          e.ator,
+          sql`select membro_ids as membros from ronda_pavimento
+               where ronda_id = ${rondaId}`,
+        )
+      )[0]?.membros;
+
+    // Sem definição, a cópia não apaga quem pegou na outra.
+    await distribuicao.pegarPavimento(
+      dois,
+      { rondaId: outra, pavimentoId: e.terreo },
+      ip,
+    );
+    await copiar();
+    expect(await donos(outra)).toEqual([dois.membroId]);
+    expect(await donos(esta)).toBeUndefined();
+
+    await definir(um.membroId);
+    await copiar();
+    expect(await donos(outra)).toEqual([um.membroId]);
+
+    // Os dois pedidos juntos: esta fica com o novo, em qualquer ordem.
+    await Promise.all([definir(dois.membroId), copiar()]);
+    expect(await donos(esta)).toEqual([dois.membroId]);
+  });
+});

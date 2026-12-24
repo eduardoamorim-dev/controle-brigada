@@ -53,7 +53,14 @@ type Passo =
   | { o: "item" | "problema" | "porque"; i: number }
   | { o: "conferir" }
   /** Não dá mais para salvar: outra pessoa salvou, ou saiu da ronda. */
-  | { o: "outro"; recado: string; porOutro: boolean; feita?: string };
+  | {
+      o: "outro";
+      recado: string;
+      porOutro: boolean;
+      feita?: string;
+      /** A que recusou: pode ser a do mês novo, não a desta tela. */
+      ronda: string;
+    };
 
 const assinarRede = (avisar: () => void) => {
   window.addEventListener("online", avisar);
@@ -137,7 +144,7 @@ export function Inspecionar({
   const [falha, setFalha] = useState<{ mensagem: string; vez: number }>();
   const [salvando, setSalvando] = useState(false);
   // Por que a tela voltou a um item sozinha.
-  const [mudou, setMudou] = useState<string>();
+  const [mudou, setMudou] = useState(false);
   /** O rascunho veio da ronda de um mês que já fechou. */
   const [doMesPassado, setDoMesPassado] = useState(false);
   // O mês virou no meio e o equipamento está na ronda nova.
@@ -234,8 +241,10 @@ export function Inspecionar({
 
   // Com o botão desabilitado durante o envio, o foco se perde.
   useEffect(() => {
-    if (falha || mesNovo) aviso.current?.focus({ preventScroll: true });
-  }, [falha, mesNovo]);
+    if (falha || mesNovo || mudou) {
+      aviso.current?.focus({ preventScroll: true });
+    }
+  }, [falha, mesNovo, mudou]);
 
   const irConferir = (r: Rascunho) => {
     const falta = primeiroPendente(r);
@@ -372,7 +381,7 @@ export function Inspecionar({
     }
     setSalvando(true);
     setFalha(undefined);
-    setMudou(undefined);
+    setMudou(false);
     // Sempre montado na mesma ordem: o reenvio tem de ser igual.
     const resposta = await semCair(() =>
       salvarInspecao({
@@ -383,7 +392,10 @@ export function Inspecionar({
         comecouEm: atual.comecouEm,
         aberta: "lista",
         observacao: atual.observacao,
-        motivoDeRefazer: atual.motivoDeRefazer,
+        // Refazer vale só na ronda em que se decidiu: na do mês novo, quem já
+        // inspecionou não pode ser substituído sem aviso.
+        motivoDeRefazer:
+          destino === rondaId ? atual.motivoDeRefazer : undefined,
         equipamentoVersao: atual.equipamentoVersao,
         respostas: atual.itens.map((item) => {
           const dada = atual.respostas[item.id];
@@ -422,6 +434,7 @@ export function Inspecionar({
         o: "outro",
         recado: outro ?? saiu ?? "",
         porOutro: !!outro,
+        ronda: destino,
         feita: outro ? resposta.inspecaoId : undefined,
       });
       return;
@@ -431,7 +444,7 @@ export function Inspecionar({
       resposta.campos?.perguntas_mudaram ||
       resposta.campos?.checklist_mudou
     ) {
-      setMudou("As perguntas mudaram. Responda o que falta e salve de novo.");
+      setMudou(true);
       await atualizarPerguntas(atual);
       return;
     }
@@ -725,7 +738,13 @@ export function Inspecionar({
           transition={{ duration: 0.18 }}
           className="grid grid-cols-1 gap-3"
         >
-          <AvisoDeErro mensagem={mudou} />
+          <AvisoDeErro
+            mensagem={
+              mudou
+                ? "As perguntas mudaram. Responda o que falta e salve de novo."
+                : undefined
+            }
+          />
           {h1(item.pergunta)}
           <p className="sr-only">
             Item {passo.i + 1} de {total}
@@ -874,7 +893,9 @@ export function Inspecionar({
         fotos={atual.fotos}
         observacoes={atual.respostas}
         equipamentoId={equipamento.id}
-        aoSeguir={() => terminar(undefined, proximo)}
+        aoSeguir={() =>
+          terminar(undefined, `/rondas/${passo.ronda}?ir=proximo`)
+        }
         verInspecao={
           // Pela inspeção: se o mês virou, ela não é desta ronda.
           passo.feita ? `/rondas/inspecoes/${passo.feita}` : undefined
@@ -944,12 +965,17 @@ export function Inspecionar({
       <>
         <div ref={aviso} tabIndex={-1} className="empty:hidden">
           <AvisoDeErro mensagem={falha?.mensagem} resposta={falha?.vez} />
+          {mudou && (
+            <output className="block rounded-controle bg-atencao-suave px-3 py-3 text-corpo text-atencao">
+              As perguntas mudaram. Confira e salve de novo.
+            </output>
+          )}
+          {mesNovo && (
+            <output className="block text-corpo font-medium">
+              A ronda deste mês fechou. Salvar na de {nomeDoMes(mesNovo.mes)}?
+            </output>
+          )}
         </div>
-        {mesNovo && (
-          <output className="text-corpo font-medium">
-            A ronda deste mês fechou. Salvar na de {nomeDoMes(mesNovo.mes)}?
-          </output>
-        )}
         {perdidas.length > 0 ? (
           <>
             <AvisoDeErro
@@ -984,7 +1010,6 @@ export function Inspecionar({
     children: (
       <div className="grid grid-cols-1 gap-4">
         {h1("Confira e salve")}
-        <AvisoDeErro mensagem={mudou} />
         <p className="text-corpo">
           {[
             conta(conformes, "conforme", "conformes"),

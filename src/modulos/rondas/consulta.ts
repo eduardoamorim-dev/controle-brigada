@@ -641,6 +641,17 @@ export async function telaDeInspecao(
           ne(naoConformidade.situacao, "concluida"),
         ),
       );
+    const [aceita] = await tx
+      .select({ id: justificativa.id })
+      .from(justificativa)
+      .where(
+        and(
+          eq(justificativa.rondaId, r.id),
+          eq(justificativa.equipamentoId, q.id),
+          eq(justificativa.situacao, "aceita"),
+        ),
+      )
+      .limit(1);
     const hoje = hojeDasRondas();
     const alcance = await alcanceDaEdificacao(ator, q.edificacaoId, tx);
     const marca = (await marcasDe(tx, r, [q.id], hoje)).get(q.id);
@@ -672,6 +683,8 @@ export async function telaDeInspecao(
           : undefined,
       })),
       jaInspecionado: feita ?? null,
+      /** A tela apaga o rascunho: a falta de acesso valeu pela inspeção. */
+      justificativaAceita: Boolean(aceita),
       abertas,
       podeAbrirNc: await podeNa(
         tx,

@@ -52,6 +52,11 @@ describe("histórico do equipamento", () => {
     expect(frasesDoEvento("inspecionado", oculto)).toEqual([
       "Houve uma inspeção.",
     ]);
+    for (const acao of ["nao_inspecionado", "sem_acesso"]) {
+      expect(frasesDoEvento(acao, oculto)).toEqual([
+        "Houve um registro de ronda.",
+      ]);
+    }
     expect(frasesDoEvento("nc_aberta", oculto)).toEqual([
       "Houve uma não-conformidade.",
     ]);

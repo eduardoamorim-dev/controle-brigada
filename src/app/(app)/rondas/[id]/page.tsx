@@ -60,7 +60,9 @@ async function Conteudo({
         (g) => g.pavimentoId === item?.pavimentoId,
       );
       // Em pavimento de outra pessoa, a ronda pergunta antes.
-      if (grupo?.meu || grupo?.livre) destino += `/inspecionar/${proximo}`;
+      if (grupo?.possoInspecionar && (grupo.meu || grupo.livre)) {
+        destino += `/inspecionar/${proximo}`;
+      }
     }
     redirect(destino);
   }

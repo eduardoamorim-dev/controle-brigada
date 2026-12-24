@@ -33,16 +33,9 @@ export function Distribuir({ tela }: { tela: Tela }) {
       ),
     ),
   );
-  // Só vai o que é definido ou foi mexido: mandar um pavimento livre vazio
-  // soltaria quem o pegou na ronda.
-  const [mexidos, setMexidos] = useState(
-    () =>
-      new Set(
-        tela.edificacoes.flatMap((e) =>
-          e.pavimentos.flatMap((p) => (p.definido ? [p.pavimentoId] : [])),
-        ),
-      ),
-  );
+  // A tela pode estar velha: grava-se só o que a pessoa mexeu aqui. Mandar um
+  // livre não mexido soltaria quem o pegou nesse meio tempo.
+  const [mexidos, setMexidos] = useState(() => new Set<string>());
   const mexer = (ids: string[]) => setMexidos((m) => new Set([...m, ...ids]));
   const [origem, setOrigem] = useState<HTMLElement | null>(null);
   const [nasOutras, setNasOutras] = useState(false);
@@ -70,25 +63,26 @@ export function Distribuir({ tela }: { tela: Tela }) {
   };
 
   const salvar = async () => {
-    // Ao copiar para as outras, o livre que ninguém pegou também vai.
-    const livres = new Set(
-      tela.edificacoes.flatMap((e) =>
-        e.pavimentos.flatMap((p) =>
-          p.membroIds.length === 0 ? [p.pavimentoId] : [],
-        ),
-      ),
-    );
     const pavimentos = Object.entries(membros)
-      .filter(([id]) => mexidos.has(id) || (nasOutras && livres.has(id)))
+      .filter(([id]) => mexidos.has(id))
       .map(([pavimentoId, membroIds]) => ({ pavimentoId, membroIds }));
-    if (pavimentos.length === 0 && nasOutras) {
-      setFalha((f) => ({
-        texto: "Não há nada definido aqui para fazer igual nas outras.",
-        vez: (f?.vez ?? 0) + 1,
-      }));
-      return;
-    }
-    if (pavimentos.length === 0) {
+    // O definido em que ninguém mexeu vai só pelo id: o servidor lê como está
+    // agora e grava apenas nas outras rondas.
+    const copiar = nasOutras
+      ? tela.edificacoes.flatMap((e) =>
+          e.pavimentos.flatMap((p) =>
+            p.definido && !mexidos.has(p.pavimentoId) ? [p.pavimentoId] : [],
+          ),
+        )
+      : [];
+    if (pavimentos.length === 0 && copiar.length === 0) {
+      if (nasOutras) {
+        setFalha((f) => ({
+          texto: "Não há nada definido aqui para fazer igual nas outras.",
+          vez: (f?.vez ?? 0) + 1,
+        }));
+        return;
+      }
       recado("Distribuição salva.");
       router.push(volta);
       return;
@@ -99,6 +93,7 @@ export function Distribuir({ tela }: { tela: Tela }) {
       distribuir({
         rondaId: tela.id,
         pavimentos,
+        copiar,
         nasOutras,
       }),
     );

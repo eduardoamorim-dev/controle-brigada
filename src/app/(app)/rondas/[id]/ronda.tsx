@@ -262,13 +262,24 @@ function RondaAberta({
       const achados = pelaMetade(usuarioId, tela.id);
       for (const [equipamentoId, m] of achados) {
         const naTela = tela.itens.find((i) => i.id === equipamentoId);
-        if (naTela && !naTela.inspecao) continue;
-        const agora = await telaDeInspecao(tela.id, equipamentoId).catch(
-          () => undefined,
-        );
-        // Sem resposta, fica: pode ser só a internet.
-        if (agora === undefined) continue;
-        if (!agora?.naRonda || (agora.jaInspecionado && !m.refazer)) {
+        // "sem_acesso" é a justificativa aceita: está resolvido.
+        const aceito = naTela?.estado === "sem_acesso";
+        // Com tudo resolvido, só uma inspeção refeita ainda faz sentido.
+        const fechou = tela.total > 0 && tela.resolvidos === tela.total;
+        let velho = !m.refazer && (aceito || fechou);
+        if (!velho) {
+          if (naTela && !naTela.inspecao) continue;
+          const agora = await telaDeInspecao(tela.id, equipamentoId).catch(
+            () => undefined,
+          );
+          // Sem resposta, fica: pode ser só a internet.
+          if (agora === undefined) continue;
+          velho =
+            !agora?.naRonda ||
+            agora.justificativaAceita ||
+            Boolean(agora.jaInspecionado && !m.refazer);
+        }
+        if (velho) {
           apagarRascunho(
             chaveDoRascunho({ usuarioId, rondaId: tela.id, equipamentoId }),
           );

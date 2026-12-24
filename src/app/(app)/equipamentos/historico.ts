@@ -65,10 +65,12 @@ export function enderecoDoEvento(acao: string, dados: Dados): string | null {
 export function frasesDoEvento(acao: string, dados: Dados): string[] {
   // O servidor manda só isto a quem não pode ver o conteúdo.
   if (dados?.oculto) {
+    if (acao.startsWith("nc_")) return ["Houve uma não-conformidade."];
+    // Sem acesso, justificativa e mês sem inspeção não são inspeção.
     return [
-      acao.startsWith("nc_")
-        ? "Houve uma não-conformidade."
-        : "Houve uma inspeção.",
+      acao.startsWith("inspecionado")
+        ? "Houve uma inspeção."
+        : "Houve um registro de ronda.",
     ];
   }
   switch (acao) {

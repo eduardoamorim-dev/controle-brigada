@@ -99,19 +99,29 @@ const MUITOS_PAVIMENTOS = 500;
 /**
  * Salva vários pavimentos de uma vez, todos ou nenhum. `nasOutras` repete nas
  * outras rondas do mês da mesma unidade, onde o prédio também entra.
+ *
+ * `copiar` leva às outras o que está definido nesta agora, lido aqui e sem
+ * regravar nesta: a tela pode estar velha.
  */
 export function distribuir(
   ator: Ator,
-  pedido: { rondaId: unknown; pavimentos: unknown; nasOutras?: boolean },
+  pedido: {
+    rondaId: unknown;
+    pavimentos: unknown;
+    copiar?: unknown;
+    nasOutras?: boolean;
+  },
   ip: string,
 ) {
   exigirEmAlgumLugar(ator, DISTRIBUIR);
   const rondaId = lerId(pedido.rondaId);
   const lista = pedido.pavimentos;
+  const copiar = pedido.copiar ?? [];
   if (
     !Array.isArray(lista) ||
-    lista.length === 0 ||
-    lista.length > MUITOS_PAVIMENTOS
+    !Array.isArray(copiar) ||
+    lista.length + copiar.length === 0 ||
+    lista.length + copiar.length > MUITOS_PAVIMENTOS
   ) {
     throw new RegraDeNegocio(RECARREGUE);
   }
@@ -127,9 +137,26 @@ export function distribuir(
       ];
     }),
   );
+  // O que veio em `pavimentos` vale sobre a cópia.
+  const copias = [...new Set(copiar.map((id: unknown) => lerId(id)))].filter(
+    (id) => !pedidos.has(id),
+  );
   return naFila(ator, async (tx, atual) => {
     const podemNo = new Map<string, Set<string>>();
-    const feitos: { pavimentoId: string; edificacaoId: string }[] = [];
+    const podemEm = async (edificacaoId: string) => {
+      let podem = podemNo.get(edificacaoId);
+      if (!podem) {
+        podem = await quemPode(tx, atual, INSPECIONAR, edificacaoId);
+        podemNo.set(edificacaoId, podem);
+      }
+      return podem;
+    };
+    type Feito = {
+      pavimentoId: string;
+      edificacaoId: string;
+      membroIds: string[];
+    };
+    const feitos: Feito[] = [];
     for (const [pavimentoId, membroIds] of pedidos) {
       const { edificacaoId } = await pavimentoDaRonda(
         tx,
@@ -138,23 +165,36 @@ export function distribuir(
         rondaId,
         pavimentoId,
       );
-      let podem = podemNo.get(edificacaoId);
-      if (!podem) {
-        podem = await quemPode(tx, atual, INSPECIONAR, edificacaoId);
-        podemNo.set(edificacaoId, podem);
-      }
+      const podem = await podemEm(edificacaoId);
       if (membroIds.some((id) => !podem.has(id))) {
         throw new RegraDeNegocio(
           "Uma das pessoas não faz rondas aqui. Recarregue a página.",
           "membroIds",
         );
       }
-      feitos.push({ pavimentoId, edificacaoId });
+      feitos.push({ pavimentoId, edificacaoId, membroIds });
+    }
+    const copiados: Feito[] = [];
+    for (const pavimentoId of copias) {
+      const { edificacaoId, atual: linha } = await pavimentoDaRonda(
+        tx,
+        atual,
+        DISTRIBUIR,
+        rondaId,
+        pavimentoId,
+      );
+      const podem = await podemEm(edificacaoId);
+      const membroIds = linha?.definido
+        ? linha.membroIds.filter((id) => podem.has(id))
+        : [];
+      // Deixou de estar definido: não há o que copiar, e nada se apaga lá.
+      if (membroIds.length === 0) continue;
+      copiados.push({ pavimentoId, edificacaoId, membroIds });
     }
     const alvos = [rondaId];
     const [esta] = await tx.select().from(ronda).where(eq(ronda.id, rondaId));
     const outras =
-      pedido.nasOutras === true
+      pedido.nasOutras === true || copiados.length > 0
         ? await tx
             .select()
             .from(ronda)
@@ -168,13 +208,17 @@ export function distribuir(
             )
         : [];
     for (const r of [esta, ...outras]) {
-      // Nas outras, só onde elas têm o que inspecionar.
-      const tem = r.id === rondaId ? null : await pavimentosComItens(tx, r);
+      // Nesta, só o mexido; nas outras, também a cópia, e só onde elas têm o
+      // que inspecionar.
+      const nesta = r.id === rondaId;
+      const tem = nesta ? null : await pavimentosComItens(tx, r);
+      const aGravar = nesta
+        ? feitos
+        : [...(pedido.nasOutras === true ? feitos : []), ...copiados];
       let gravou = false;
-      for (const { pavimentoId, edificacaoId } of feitos) {
+      for (const { pavimentoId, edificacaoId, membroIds } of aGravar) {
         if (tem && !tem.has(pavimentoId)) continue;
         gravou = true;
-        const membroIds = pedidos.get(pavimentoId) ?? [];
         await gravar(
           tx,
           atual,
@@ -186,9 +230,15 @@ export function distribuir(
     }
     await auditar(tx, atual, ip, "ronda.distribuida", "ronda", rondaId, {
       pavimentos: Object.fromEntries(pedidos),
+      copiados: Object.fromEntries(
+        copiados.map((c) => [c.pavimentoId, c.membroIds]),
+      ),
       rondas: alvos,
     });
-    return { pavimentos: feitos.length, rondas: alvos.length };
+    return {
+      pavimentos: feitos.length + copiados.length,
+      rondas: alvos.length,
+    };
   });
 }
 
