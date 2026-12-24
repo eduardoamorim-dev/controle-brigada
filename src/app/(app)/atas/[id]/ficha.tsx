@@ -383,12 +383,17 @@ export function Ficha({
     ["Número", ficha.numero === null ? "Sai na publicação" : `${ficha.numero}`],
     ["Data da reunião", dataPorExtenso(ficha.data)],
     ["Onde", ficha.lugar ?? "Empresa inteira"],
-    [
-      "Versão do texto",
-      ficha.versaoDoTexto > 1
-        ? `${ficha.versaoDoTexto} (retificada)`
-        : `${ficha.versaoDoTexto}`,
-    ],
+    // Rascunho ainda não tem versão: ela nasce na publicação.
+    ...(ficha.situacao === "rascunho"
+      ? []
+      : [
+          [
+            "Versão do texto",
+            ficha.versaoDoTexto > 1
+              ? `${ficha.versaoDoTexto} (retificada)`
+              : `${ficha.versaoDoTexto}`,
+          ],
+        ]),
   ];
 
   return (
@@ -506,10 +511,8 @@ export function Ficha({
           </h2>
           {ficha.situacao !== "rascunho" && ficha.assinaturas !== null && (
             <p className="text-texto-suave">
-              {ficha.assinaturas} de{" "}
-              {quantas(totalDeParticipantes, "participante")}{" "}
-              {ficha.assinaturas === 1 ? "assinou" : "assinaram"} a versão
-              atual.
+              Assinaram a versão atual: {ficha.assinaturas} de{" "}
+              {totalDeParticipantes}.
             </p>
           )}
           {lista.length === 0 && (
@@ -561,7 +564,7 @@ export function Ficha({
       {janela?.qual === "publicar" && (
         <Confirmacao
           titulo="Publicar a ata?"
-          texto={`Ela ganha o número e os ${quantas(totalDeParticipantes, "participante")} passam a poder assinar. O texto e as deliberações travam: depois disso, só com retificação.`}
+          texto={`Ela ganha o número e quem participa (${quantas(totalDeParticipantes, "pessoa")}) passa a poder assinar. O texto e as deliberações travam: depois disso, só com retificação.`}
           botao="Publicar ata"
           acao={publicarAta}
           pedido={{ id: ficha.id, versao: ficha.versao }}

@@ -137,23 +137,29 @@ async function Conteudo({ busca }: { busca: Busca }) {
                       a.lugar ?? "Empresa inteira",
                       a.participantes === null || a.situacao === "rascunho"
                         ? null
-                        : `${a.assinaturas ?? 0} de ${quantas(a.participantes, "assinatura")}`,
+                        : `Assinaram ${a.assinaturas ?? 0} de ${a.participantes}`,
                       a.faltaMinhaAssinatura
                         ? "Falta a sua assinatura"
-                        : a.participo && a.situacao !== "rascunho"
+                        : // Na cancelada não se sabe daqui qual versão a pessoa
+                          // assinou: a lista só diz que ela participa.
+                          a.participo && a.situacao === "publicada"
                           ? "Você assinou"
-                          : null,
+                          : a.participo && a.situacao === "cancelada"
+                            ? "Você participa"
+                            : null,
                     ]
                       .filter(Boolean)
                       .join(" · ")}
                   </p>
                 </div>
                 <EtiquetaDaAta situacao={a.situacao} />
-                {/* Assina-se depois de ler: o botão leva ao texto. */}
+                {/* Assina-se depois de ler: o botão leva ao texto. Para quem
+                    cuida, o vermelho da tela é "Nova ata": aqui fica neutro. */}
                 {a.faltaMinhaAssinatura && (
                   <Link
                     href={`/atas/${a.id}`}
                     className={classesDoBotao({
+                      variante: podeCriar ? "secundario" : "primario",
                       className: "max-md:basis-full",
                     })}
                     aria-label={`Ler e assinar: ${nomeDaAta(a.numero, a.titulo)}`}
