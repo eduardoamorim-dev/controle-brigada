@@ -16,15 +16,23 @@ async function Conteudo() {
   const { ator } = await exigirContexto();
   const quais = RELATORIOS.filter((q) => podeExportarRelatorio(ator, q));
   if (quais.length === 0) return <SemAcesso />;
-  // Só o que a pessoa alcança; o servidor corta as linhas de novo.
-  const edificacoes = (await estruturaDaEmpresa(ator)).flatMap((u) =>
-    u.edificacoes.map((e) => ({
-      id: e.id,
-      nome: e.nome,
-      unidadeId: u.id,
-      unidade: u.nome,
-    })),
-  );
+  // Exportar vale na empresa inteira: quem abre a página recebe todos os
+  // prédios. Os arquivados só vêm para quem pode mexer na estrutura, e vão no
+  // fim: dá para pedir as inspeções antigas de um deles.
+  const edificacoes = (await estruturaDaEmpresa(ator, { arquivados: true }))
+    .flatMap((u) =>
+      u.edificacoes.map((e) => {
+        const arquivado = u.arquivado || e.arquivado;
+        return {
+          id: e.id,
+          nome: arquivado ? `${e.nome} (arquivado)` : e.nome,
+          unidadeId: u.id,
+          unidade: u.arquivado ? `${u.nome} (arquivado)` : u.nome,
+          arquivado,
+        };
+      }),
+    )
+    .sort((a, b) => Number(a.arquivado) - Number(b.arquivado));
 
   return (
     <LimparAoSair>

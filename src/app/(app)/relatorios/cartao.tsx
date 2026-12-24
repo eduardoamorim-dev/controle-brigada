@@ -113,7 +113,10 @@ export function CartaoDoRelatorio({
     (_, dados) =>
       exportarRelatorio(qual, JSON.parse(String(dados.get("filtros")))),
     (r) => {
-      if (r.arquivo && r.conteudo !== undefined) baixar(r.arquivo, r.conteudo);
+      // Sem linha nenhuma, o arquivo seria só o cabeçalho: não se entrega.
+      if (r.arquivo && r.conteudo !== undefined && r.linhas) {
+        baixar(r.arquivo, r.conteudo);
+      }
     },
   );
 
@@ -167,7 +170,11 @@ export function CartaoDoRelatorio({
         <h2 className="text-subtitulo">{titulo}</h2>
         <p className="text-corpo text-texto-suave">{texto}</p>
       </div>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      {/* Travados no envio: o resultado embaixo é o destes filtros. */}
+      <fieldset
+        disabled={enviando}
+        className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2"
+      >
         {periodo &&
           (["de", "ate"] as const).map((nome) => (
             <Campo
@@ -225,11 +232,12 @@ export function CartaoDoRelatorio({
             }
           />
         )}
-      </div>
+      </fieldset>
       <div className="mt-auto grid gap-3">
         <AvisoDeErro mensagem={solta} resposta={estado} />
         <output className="block text-corpo">
-          {estado.linhas !== undefined && (
+          {estado.linhas === 0 && <p>Nada bate com esses filtros.</p>}
+          {!!estado.linhas && (
             <p>
               Arquivo baixado com {numero.format(estado.linhas)}{" "}
               {estado.linhas === 1 ? "linha" : "linhas"}.
