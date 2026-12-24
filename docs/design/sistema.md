@@ -251,11 +251,83 @@ Item: 40 px de altura e 16 px de letra no computador, 48 px na gaveta. Ícone de
 
 Uma linha de 56 px, presa no alto, com borda fina embaixo.
 
-- **Esquerda:** título em 18 px, peso 600. Em nível interno, o caminho: `Equipamentos › EXT-014`. Os níveis de cima são links em `texto-suave`. O último é o `h1`.
+- **Esquerda:** título em 18 px, peso 600. Em nível interno, o caminho: `Extintores › EXT-014` até a fatia 10; depois, `Equipamentos › EXT-014`. Os níveis de cima são links em `texto-suave`. O último é o `h1`.
 - **Direita, sempre nesta ordem:** "⋯", secundário (no máximo 1), primário (no máximo 1). O "⋯" vem antes para não ficar espremido entre dois botões com texto. O primário encosta na margem direita. Sem primário, o canto fica com o que houver; nada desce.
 - **Sem subtítulo.** Contagem vai para a barra da lista; explicação, para o estado vazio.
 - Falta de largura: primeiro o secundário entra no "⋯"; depois o título ganha reticências. O primário nunca quebra nem some.
 - **Celular:** ☰ na tela principal ou ← nas internas, título, até 2 ícones de 48 px. O "⋯" é um deles, sempre na mesma linha do título, nunca sozinho embaixo. A empresa e a conta ficam na gaveta.
+
+#### O que era subtítulo
+
+- **Dado** (mês, prazo, unidade, situação, versão) vira a primeira linha do corpo: 16 px, `texto-suave`, 24 px abaixo do cabeçalho, quebra se precisar. Não repete o que já está no título ou no caminho.
+- **Contagem** vai para a barra da lista. Onde ela ainda não existe, fica em uma linha logo acima da lista.
+- **Explicação** some. Se sem ela a pessoa erra, vira ajuda do campo ou uma linha no corpo, como na tabela.
+
+| Tela | Primeira linha do corpo |
+| --- | --- |
+| Ronda | `Dezembro de 2026 · Fazer até 31/12 · Matriz`, 12 px acima do progresso |
+| Rondas | O mês escolhido, `Dezembro de 2026`, até as abas da fatia 16 |
+| Ficha do equipamento | `CO₂, 6 kg · Em uso` |
+| Não-conformidade | O título inteiro, em 18 px, peso 600, como `h2`. Embaixo, `EXT-003 · Aberta em 24/12/2026`. No cabeçalho fica `Nº 7` |
+| Inspeção salva | Quando, quem e versão |
+| Edificação | `Matriz · 12 pavimentos, 23 setores e áreas` |
+| Distribuir | `Dezembro de 2026`: o tipo já está no caminho |
+| Mudar programação | `Extintores · Matriz` |
+| Checklist | `Versão 3 · 10 itens` |
+| Editar cargo | O texto de hoje: quantas pessoas têm o cargo, ou que o Master não muda. Na cópia, de qual cargo veio |
+| Editar equipamento | `Os prazos mudam pelo serviço ou pela correção de data.` |
+| Vários andares | `O que já existe não é criado de novo.` |
+| Várias pessoas, ao colar | Nada. A ajuda do campo passa a `Uma pessoa por linha: nome e, depois, CPF ou e-mail. Exemplo: Carlos Nogueira; carlos@exemplo.com` |
+| Várias pessoas, ao conferir | `1 pronta, 1 com problema.` |
+| Auditoria | Nada no alto. No fim da lista: `Os registros não podem ser alterados nem apagados.` |
+| Painel | Nada. O título é `Painel` |
+
+**Senha pronta e pessoas adicionadas:** o texto de hoje fica no corpo, junto da senha. O cabeçalho só tem o título, sem caminho nem ←: sair dali perde a senha, e a saída é o botão da tela.
+
+#### Ações de cada tela
+
+Só aparece o que a pessoa pode fazer. Lista vazia: o primário fica só no estado vazio.
+
+| Tela | "⋯" | Secundário | Primário |
+| --- | --- | --- | --- |
+| Painel, até a fatia 17 | – | `Ler QR Code` | – (o vermelho é o do cartão) |
+| Equipamentos, os cartões, até a fatia 10 | `Imprimir etiquetas` | `Ler QR Code` | – |
+| Lista por tipo | `Imprimir etiquetas` | `Ler QR Code`, a partir da fatia 7 | `Adicionar extintor`; secundário enquanto a barra de seleção estiver aberta |
+| Ficha do equipamento | `Editar`, quando não é o secundário, e o resto | `Inspecionar agora`; sem ela, `Editar` | `Registrar serviço` |
+| Ficha aberta pela etiqueta | `Editar` e o resto | `Registrar serviço` | `Inspecionar agora` |
+| Não-conformidade | O resto | `Reabrir`, só na concluída | A ação da vez |
+| Rondas | `Programação`, `Checklists`, até a fatia 4 | `Ler QR Code` | `Planejar rondas` |
+| Rondas, para quem só executa | – | – | `Ler QR Code` |
+| Ronda | – | `Distribuir` | –: `Ler QR Code` fica na barra do pé |
+| Programação | – | – | `Planejar rondas` |
+| Checklist | O de hoje | `Adicionar item` | –: `Publicar mudanças` fica na barra do pé |
+| Estrutura | – | `Adicionar unidade` | `Adicionar edificação` |
+| Edificação | O de hoje, se houver | `Criar vários andares` | `Adicionar locais` |
+| Pessoas | `Adicionar várias` | – | `Adicionar pessoa` |
+| Cargos | – | – | `Criar cargo` |
+| Auditoria | – | `Exportar` | – |
+| Alertas, Não-conformidades, Checklists | – | – | – |
+| Formulário de página | – | – | –: `Cancelar` e o principal moram na barra do pé |
+
+Quando a seção 12 diz `Salvar`, `Imprimir` ou `Planejar rondas` em uma página de formulário, é o botão da barra do pé, não do cabeçalho.
+
+#### No celular
+
+- **Voltar:** ← de 48 px à esquerda do título, no lugar do caminho. O nome acessível diz para onde: `Voltar para Extintores`. A pergunta de sair vale nele também.
+- **Título:** 18 px. Se não cabe em uma linha, usa duas, dentro dos mesmos 56 px, e só então ganha reticências. O nome inteiro continua no `h1` para o leitor de tela. No computador, uma linha, com o inteiro na dica.
+- **Primário que cria** (`Adicionar`, `Criar`, `Planejar`): ícone `+` de 48 px, vermelho, sem fundo, com o nome da ação: `Adicionar extintor`.
+- **Primário que não cria** (`Registrar serviço`, a ação da não-conformidade, `Inspecionar agora`, `Ler QR Code` para quem só executa): barra do pé, na largura toda, 56 px, com o texto. Não aparece no cabeçalho. Na ficha, se houver `Inspecionar agora` e `Registrar serviço`, os dois ficam na barra, um sobre o outro, pela regra da seção 7.
+- **Secundário:** vira ícone só quando o desenho dispensa o texto: `Ler QR Code` (`scan-qr-code`), `Exportar` (`download`) e `Adicionar item` (`+` na cor do texto). Os outros entram no começo do "⋯", que passa a existir se não havia.
+- **Ordem:** "⋯", secundário, primário, como no computador. Até 2 ícones; Rondas tem 3 só até a fatia 4, quando `Programação` e `Checklists` vão para o menu e o "⋯" sai.
+
+#### Medidas
+
+- De ponta a ponta da área do conteúdo, no alto (some o vão de hoje acima do título), fundo `fundo`, borda `linha` embaixo, recuo lateral da página. Botões de 40 no computador, centrados na altura.
+- O caminho é um nível só, o do voltar de hoje: `Extintores › EXT-014`. Falta de largura corta primeiro o nível de cima.
+- Presa no alto no computador. O que recebe foco ou é aberto por link não pode parar embaixo dela.
+- Em tela com menos de 34rem de altura, não prende.
+- A espera (`CabecalhoEsperando`) tem os mesmos 56 px: nada pula quando os dados chegam.
+- A inspeção em andamento e as telas de acesso têm o cabeçalho próprio de hoje e não mudam.
 
 ### 4.3 Abas
 

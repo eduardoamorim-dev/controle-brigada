@@ -80,9 +80,12 @@ Os cinco da seção 2.1. O do `Botao` já foi corrigido, com o terceiro caso, `T
 - `Imprimir etiquetas` sobe para o cabeçalho. Em Rondas, `Planejar rondas` é o primário; `Programação` e `Checklists` entram no "⋯", para não sumirem, e saem dele na fatia 4, quando chegam ao menu.
 - No checklist, `Adicionar item` sobe para o cabeçalho, secundário, à direita do "⋯", e sai do fim da lista: com 10 itens ele fica a mais de 1.300 px do alto. Só para quem edita. O item novo entra no fim; ao fechar a janela, a tela rola até ele, a linha acende e recebe o foco. Com 30 itens, o botão continua, desabilitado, com `O checklist vai até 30 itens.` embaixo do cabeçalho. No celular, ícone `+` de 48 px, com o nome `Adicionar item`.
 - Botão discreto só com texto, sozinho à esquerda, recua 16 px para o texto alinhar com o título: `Mesmas pessoas no prédio todo`, `Corrigir data`, `Marcar tudo`.
+- **O destino de cada subtítulo, as ações de cada tela e as regras do celular** estão no [sistema.md, 4.2](sistema.md#42-cabeçalho-da-página). Nenhuma regra de produto muda.
+- Fichas de equipamento e de não-conformidade ganham a barra do pé no celular (`barra-de-acoes.tsx`), como na imagem aprovada.
+- No celular o cabeçalho **não prende** nesta fatia: rola junto com a página. Preso embaixo da barra da empresa seriam 112 px parados, e na ronda, com a barra do pé, um terço da tela. Ele prende na fatia 4, quando as duas barras viram uma.
 - No celular ainda aparece abaixo da barra da empresa, até a fatia 4. Por isso a 3 e a 4 vão ao dono em dias seguidos.
 
-**Pronta quando:** com as telas abertas lado a lado em 1440, o primário cai no mesmo ponto em todas.
+**Pronta quando:** com as telas abertas lado a lado em 1440, o primário cai no mesmo ponto em todas; e nenhum dado que estava no subtítulo sumiu, fora os da tabela.
 
 ### 4. Menu
 
