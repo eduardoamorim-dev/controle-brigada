@@ -316,6 +316,9 @@ const nomeDoMes = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "UTC",
 });
 
+const quemFaz = (porPavimento: unknown) =>
+  porPavimento === true ? "definido por pavimento" : "cada um escolhe na hora";
+
 /** "todo mês, dia 5, prédios: Sede, Anexo" */
 function planejamentoEmTexto(v: unknown, n: Nomes) {
   const p = objeto(v);
@@ -670,15 +673,16 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
       if (acao === "programacao.mudada") {
         extra.antes = planejamentoEmTexto(d.antes, n);
         extra.depois = planejamentoEmTexto(d.depois, n);
-        // Quem faz cada pavimento só foi gravado no "depois". Com o resto
-        // igual, diz-se como ficou, sem inventar como era.
-        const porPavimento = objeto(d.depois).definirPorPavimento;
-        if (extra.antes === extra.depois && typeof porPavimento === "boolean") {
-          const quem = porPavimento
-            ? "definido por pavimento"
-            : "cada um escolhe na hora";
+        const antigo = objeto(d.antes).definirPorPavimento;
+        const novo = objeto(d.depois).definirPorPavimento;
+        if (typeof antigo === "boolean" && typeof novo === "boolean") {
+          extra.antes += `; quem faz cada pavimento: ${quemFaz(antigo)}`;
+          extra.depois += `; quem faz cada pavimento: ${quemFaz(novo)}`;
+        } else if (extra.antes === extra.depois && typeof novo === "boolean") {
+          // Registro antigo, só com o "depois": com o resto igual, diz-se como
+          // ficou, sem inventar como era.
           extra.notas = [
-            `Como ficou: ${extra.depois}; quem faz cada pavimento: ${quem}`,
+            `Como ficou: ${extra.depois}; quem faz cada pavimento: ${quemFaz(novo)}`,
           ];
           delete extra.antes;
           delete extra.depois;

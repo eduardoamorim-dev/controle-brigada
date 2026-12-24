@@ -22,7 +22,11 @@ import {
   criarOrganizacao,
   listarCargos,
 } from "@/modulos/organizacoes/servico";
-import { criarProgramacoes } from "@/modulos/rondas/planejamento";
+import {
+  criarProgramacoes,
+  mudarProgramacao,
+} from "@/modulos/rondas/planejamento";
+import { programacao } from "@/modulos/rondas/schema";
 import { ACOES } from "./catalogo";
 import {
   detalharRegistro,
@@ -641,6 +645,33 @@ describe("Detalhes", () => {
     expect(r?.notas).toEqual([
       "Como ficou: todo mês, sem dia marcado, todos os prédios; quem faz cada pavimento: definido por pavimento",
     ]);
+  }, 60_000);
+
+  it("mostra quem faz cada pavimento quando o antes foi gravado", async () => {
+    const e = await empresa();
+    const forma = { edificacaoIds: null, repeticao: 1, dia: null };
+    await criarProgramacoes(
+      e.ator,
+      { tipos: ["extintor"], unidadeId: e.matriz.id, ...forma },
+      ip,
+    );
+    const [p] = await comContexto(contextoDe(e.ator), (tx) =>
+      tx.select().from(programacao),
+    );
+    await mudarProgramacao(
+      e.ator,
+      { id: p.id, versao: p.versao, ...forma, definirPorPavimento: true },
+      ip,
+    );
+    const feitas = await todas(e.ator, { area: "rondas" });
+    const linha = feitas.find((l) => l.acao === "programacao.mudada");
+    const r = await detalharRegistro(e.ator, linha?.id ?? "");
+    const resto = "todo mês, sem dia marcado, todos os prédios";
+    expect(r).toMatchObject({
+      antes: `${resto}; quem faz cada pavimento: cada um escolhe na hora`,
+      depois: `${resto}; quem faz cada pavimento: definido por pavimento`,
+    });
+    expect(r).not.toHaveProperty("notas");
   }, 60_000);
 
   it("a busca pelo nome acha a não-conformidade de que a pessoa é responsável", async () => {

@@ -2,7 +2,7 @@ import "@/db/teste/ambiente";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { Client } from "pg";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { comContexto } from "@/db/cliente";
 import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
 import { urlDoDono } from "@/db/teste/endereco";
@@ -30,6 +30,7 @@ import { criarUnidade } from "@/modulos/estrutura/unidades";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
 import { criarCargo } from "@/modulos/organizacoes/cargos";
 import type { Ator } from "@/modulos/organizacoes/pode";
+import { EMPRESA_OCUPADA } from "@/modulos/organizacoes/regra";
 import { atribuicaoCargo, membro } from "@/modulos/organizacoes/schema";
 import {
   carregarContextoDaEmpresa,
@@ -546,8 +547,110 @@ describe("foto sem uso", () => {
   });
 });
 
+describe("quem espera a virada de outro", () => {
+  /** Uma ronda do mês passado por fechar, com a linha dela travada. */
+  async function travada() {
+    const e = await empresa();
+    await programar(e);
+    const { id } = await rondaDe(e.ator);
+    const passado = somarAoMes(mesDe(hojeDasRondas()), -1);
+    await comoDono(`update ronda set mes = '${passado}' where id = '${id}'`);
+    const dono = new Client({ connectionString: urlDoDono() });
+    await dono.connect();
+    await dono.query("begin");
+    await dono.query(`select 1 from ronda where id = '${id}' for update`);
+    const { rows } = await dono.query("select pg_backend_pid() as pid");
+    const prazos = { ...consulta.PRAZOS_DA_VIRADA };
+    let solta = false;
+    const soltar = async () => {
+      if (solta) return;
+      solta = true;
+      await dono.query("rollback");
+      await dono.end();
+    };
+    onTestFinished(async () => {
+      Object.assign(consulta.PRAZOS_DA_VIRADA, prazos);
+      await soltar();
+    });
+    /** Até a primeira virada estar mesmo parada na linha travada. */
+    const parada = async () => {
+      const olheiro = new Client({ connectionString: urlDoDono() });
+      await olheiro.connect();
+      try {
+        await vi.waitFor(
+          async () => {
+            const presas = await olheiro.query(
+              `select 1 from pg_stat_activity
+                where ${rows[0].pid} = any(pg_blocking_pids(pid))`,
+            );
+            expect(presas.rowCount).toBeGreaterThan(0);
+          },
+          { timeout: 10_000, interval: 100 },
+        );
+      } finally {
+        await olheiro.end();
+      }
+    };
+    return { ...e, soltar, parada };
+  }
+  const recado = (p: Promise<unknown>) =>
+    p.then(
+      () => "fez",
+      (e: Error) => e.message,
+    );
+
+  it("desiste no prazo, com o recado da fila", async () => {
+    const e = await travada();
+    consulta.PRAZOS_DA_VIRADA.espera = 1_000;
+    const quemComecou = recado(consulta.porEmDia(e.ator));
+    await e.parada();
+    const antes = performance.now();
+    expect(await recado(consulta.porEmDia(e.ator))).toBe(EMPRESA_OCUPADA);
+    expect(performance.now() - antes).toBeLessThan(4_000);
+    await e.soltar();
+    expect(await quemComecou).toBe("fez");
+  }, 20_000);
+
+  it("virada velha deixa de ser compartilhada, e a travada é cancelada", async () => {
+    const e = await travada();
+    Object.assign(consulta.PRAZOS_DA_VIRADA, {
+      espera: 60_000,
+      vida: 100,
+      consulta: 20_000,
+    });
+    const quemComecou = recado(consulta.porEmDia(e.ator));
+    await e.parada();
+    // Se ainda esperasse a primeira, ficaria até ela ser cancelada; por
+    // conta própria, desiste no prazo da fila.
+    const antes = performance.now();
+    expect(await recado(consulta.porEmDia(e.ator))).toBe(EMPRESA_OCUPADA);
+    expect(performance.now() - antes).toBeLessThan(12_000);
+    expect(await quemComecou).toBe(EMPRESA_OCUPADA);
+    await e.soltar();
+    expect(await recado(consulta.porEmDia(e.ator))).toBe("fez");
+  }, 45_000);
+});
+
 describe("volume", () => {
   it("lê e fecha uma ronda de 5 mil equipamentos em tempo de tela", async () => {
+    // Estatística velha de propósito, como no meio de um dia cheio: feita com
+    // outra empresa e sem a desta, que o banco estima então em uma linha. Foi
+    // o que fazia o fechamento passar de 8 s.
+    const autovacuum = (como: string) =>
+      comoDono(
+        ["equipamento", "equipamento_evento"]
+          .map((t) => `alter table ${t} ${como}`)
+          .join(";"),
+      );
+    await autovacuum("set (autovacuum_enabled = false)");
+    onTestFinished(() => autovacuum("reset (autovacuum_enabled)"));
+    const outra = await empresa();
+    await comContexto(outra.ator, (tx) =>
+      tx.execute(sql`insert into equipamento_evento
+          (organizacao_id, equipamento_id, acao)
+        select organizacao_id, id, 'movido' from equipamento`),
+    );
+    await comoDono("analyze equipamento, equipamento_evento");
     const e = await empresa();
     await criarLocais(
       e.ator,
@@ -600,30 +703,23 @@ describe("volume", () => {
           'lista', 'x'
           from equipamento order by id limit 2500`),
     );
-    const medir = async (
-      nome: string,
-      f: () => Promise<unknown>,
-      limite = 4_000,
-    ) => {
+    const medir = async (nome: string, f: () => Promise<unknown>) => {
       const antes = performance.now();
       await f();
       const ms = Math.round(performance.now() - antes);
       console.log(`[volume] ${nome}: ${ms} ms`);
-      expect(ms).toBeLessThan(limite);
+      expect(ms).toBeLessThan(4_000);
     };
     await medir("lista", () => consulta.listarRondas(e.ator));
     await medir("tela", () => consulta.telaDaRonda(e.ator, id));
     await medir("progresso", () => consulta.progressoDaRonda(e.ator, id));
-    // Virar o mês roda sem ninguém esperando a tela, e sob a suíte inteira
-    // passava dos 4 s.
-    await medir(
-      "virar",
-      () =>
-        virarOMes(
-          e.ator.organizacaoId,
-          `${somarAoMes(mesDe(hojeDasRondas()), 1)}-05`,
-        ),
-      10_000,
+    // Sem ninguém esperando só na tarefa do dia 1º: quando ela falha, é a
+    // primeira abertura da tela que paga este tempo.
+    await medir("virar", () =>
+      virarOMes(
+        e.ator.organizacaoId,
+        `${somarAoMes(mesDe(hojeDasRondas()), 1)}-05`,
+      ),
     );
   }, 240_000);
 });

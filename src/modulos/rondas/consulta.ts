@@ -21,7 +21,7 @@ import { equipamento, prazo } from "@/modulos/equipamentos/schema";
 import { contextoDe, naFila } from "@/modulos/organizacoes/equipe";
 import type { Permissao } from "@/modulos/organizacoes/permissoes";
 import { type Ator, concessoesPara, pode } from "@/modulos/organizacoes/pode";
-import { EMPRESA_OCUPADA } from "@/modulos/organizacoes/regra";
+import { EMPRESA_OCUPADA, RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import { edificacao, membro, unidade } from "@/modulos/organizacoes/schema";
 import { alcanceDaEdificacao } from "@/modulos/organizacoes/servico";
 import { itensQueValem } from "./checklists";
@@ -98,8 +98,25 @@ async function alcancadas(tx: Transacao, ator: Ator, permissao: Permissao) {
   );
 }
 
+/**
+ * Os prazos da virada feita por quem abre a tela. Objeto para os testes
+ * poderem encurtar. PROVISÓRIO.
+ */
+export const PRAZOS_DA_VIRADA = {
+  /** Quanto espera quem chega durante a virada de outro, como na fila. */
+  espera: 5_000,
+  /** Depois disto a virada em andamento deixa de ser compartilhada. */
+  vida: 60_000,
+  /** A consulta da virada que passar disto é cancelada: solta a conexão. */
+  consulta: 60_000,
+};
+
 /** Fecha e abre o que a tarefa do dia 1º ainda não fez. */
-export async function porEmDia(ator: Ator, podeEsperar = true): Promise<void> {
+export async function porEmDia(
+  ator: Ator,
+  podeEsperar = true,
+  ate = Date.now() + PRAZOS_DA_VIRADA.espera,
+): Promise<void> {
   const hoje = hojeDasRondas();
   const falta = await comContexto(contextoDe(ator), (tx) => atrasado(tx, hoje));
   if (!falta) return;
@@ -110,27 +127,66 @@ export async function porEmDia(ator: Ator, podeEsperar = true): Promise<void> {
   // ainda põe o seu pedido na fila.
   const chave = `${ator.organizacaoId}:${mesDe(hoje)}`;
   const andando = viradas.get(chave);
-  // Na segunda tentativa, junta-se à que estiver em andamento e fica com o
-  // resultado dela.
-  if (andando && !podeEsperar) return andando;
   if (andando) {
-    return andando.catch((erro) => {
+    const espera = noPrazo(andando, ate - Date.now());
+    // Na segunda tentativa, fica com o resultado da que estiver em andamento.
+    if (!podeEsperar) return espera;
+    return espera.catch((erro) => {
       // Fila ocupada vale para todos. O resto pode ser de quem começou (perdeu
       // o acesso, por exemplo): aí tentam de novo, juntos, uma vez.
       if (erro instanceof Error && erro.message === EMPRESA_OCUPADA) throw erro;
-      return porEmDia(ator, false);
+      return porEmDia(ator, false, ate);
     });
   }
-  const minha = virar(ator, hoje).finally(() => viradas.delete(chave));
+  // Uma virada que travasse sem dar erro prenderia a empresa até o processo
+  // reiniciar: passado o prazo, quem chegar tenta por conta própria.
+  const vence = setTimeout(() => viradas.delete(chave), PRAZOS_DA_VIRADA.vida);
+  vence.unref();
+  const minha: Promise<void> = virar(ator, hoje).finally(() => {
+    clearTimeout(vence);
+    if (viradas.get(chave) === minha) viradas.delete(chave);
+  });
   viradas.set(chave, minha);
   return minha;
 }
 
 const viradas = new Map<string, Promise<void>>();
 
+/** Desiste de esperar, com o recado da fila. A virada continua. */
+async function noPrazo(virada: Promise<void>, ms: number) {
+  let relogio: NodeJS.Timeout | undefined;
+  const desiste = new Promise<never>((_, recusar) => {
+    relogio = setTimeout(
+      () => recusar(new RegraDeNegocio(EMPRESA_OCUPADA)),
+      Math.max(ms, 0),
+    );
+  });
+  try {
+    await Promise.race([virada, desiste]);
+  } finally {
+    clearTimeout(relogio);
+  }
+}
+
 // Um passo por vez: entre eles a fila da empresa fica livre.
 async function virar(ator: Ator, hoje: string) {
-  while ((await naFila(ator, (tx) => emDia(tx, hoje))).falta);
+  let falta = true;
+  while (falta) {
+    try {
+      falta = await naFila(ator, async (tx) => {
+        // A fila só limita a espera para entrar nela; uma linha travada no
+        // meio da virada esperaria sem fim.
+        await tx.execute(
+          sql`select set_config('statement_timeout', ${String(PRAZOS_DA_VIRADA.consulta)}, true)`,
+        );
+        return (await emDia(tx, hoje)).falta;
+      });
+    } catch (erro) {
+      // 57014: a consulta passou do prazo.
+      if ((erro as { code?: string }).code !== "57014") throw erro;
+      throw new RegraDeNegocio(EMPRESA_OCUPADA);
+    }
+  }
 }
 
 type NaLista = {

@@ -198,6 +198,7 @@ export function mudarProgramacao(
         edificacaoIds: antes.edificacaoIds,
         repeticao: antes.repeticao,
         dia: antes.dia,
+        definirPorPavimento: antes.definirPorPavimento,
       },
       depois,
     });

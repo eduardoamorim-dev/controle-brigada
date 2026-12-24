@@ -273,10 +273,14 @@ export async function listaNoFim(
       em: equipamentoEvento.criadoEm,
     })
     .from(equipamentoEvento)
-    .innerJoin(equipamento, eq(equipamento.id, equipamentoEvento.equipamentoId))
+    // Pelos ids já lidos, sem juntar com `equipamento`: empresa que ainda não
+    // está na estatística do banco é estimada em uma linha, e a junção vira um
+    // laço de milhões de voltas (5 mil equipamentos passavam de 8 s).
     .where(
       and(
-        eq(equipamento.tipo, r.tipo as "extintor"),
+        sql`${equipamentoEvento.equipamentoId} = any(${sql.param(
+          todos.map((q) => q.id),
+        )}::uuid[])`,
         sql`(${equipamentoEvento.acao} in ('manutencao', 'voltou_da_manutencao',
               'retirado', 'voltou_ao_uso', 'movido', 'editado')
              or (${equipamentoEvento.acao} = 'servico'
