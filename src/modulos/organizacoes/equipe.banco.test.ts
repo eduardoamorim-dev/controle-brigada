@@ -331,7 +331,7 @@ describe("acesso por CPF", () => {
     });
 
     expect(await logar(cpf, "senha-errada-longa")).toMatch("incorretos");
-    expect(await logar(cpf, senha)).toBe("redirect:/painel");
+    expect(await logar(cpf, senha)).toBe("redirect:/trocar-senha");
     const nome = "brigada.session_token";
     requisicao.cookie = `${nome}=${requisicao.gravados.get(nome)}`;
     expect(
@@ -381,7 +381,7 @@ describe("acesso por CPF", () => {
       await tentar(() => criarAcessoPorCpf(a.ator, { nome: "Rita", cpf }, ip)),
     ).toMatch("já está");
     // A senha da primeira empresa continua valendo.
-    expect(await logar(cpf, senha)).toBe("redirect:/painel");
+    expect(await logar(cpf, senha)).toBe("redirect:/trocar-senha");
   });
 
   it("nova senha: a antiga para; não vale para outra empresa nem para quem está acima", async () => {
@@ -395,7 +395,7 @@ describe("acesso por CPF", () => {
     );
     const nova = await gerarNovaSenha(a.ator, membroId, ip);
     expect(await logar(cpf, senha)).toMatch("incorretos");
-    expect(await logar(cpf, nova.senha)).toBe("redirect:/painel");
+    expect(await logar(cpf, nova.senha)).toBe("redirect:/trocar-senha");
     expect(await tentar(() => gerarNovaSenha(b.ator, membroId, ip))).toBe(
       "Pessoa não encontrada.",
     );
@@ -850,7 +850,7 @@ describe("ressalvas da Sentinela", () => {
     const e = await empresa();
     const cpf = cpfAleatorio();
     const { senha } = await novo(e.ator, cpf);
-    expect(await logar(cpf, senha)).toBe("redirect:/painel");
+    expect(await logar(cpf, senha)).toBe("redirect:/trocar-senha");
     const nome = "brigada.session_token";
     requisicao.cookie = `${nome}=${requisicao.gravados.get(nome)}`;
     await vencer(cpf);

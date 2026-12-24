@@ -170,6 +170,26 @@ export async function alcanceDaEdificacao(
   );
 }
 
+/**
+ * O alcance de todas as edificações da empresa numa consulta só, para quem
+ * precisa perguntar de muitas: uma a uma, o custo crescia com os prédios.
+ */
+export async function alcancesDasEdificacoes(
+  ator: Ator,
+  tx: Transacao,
+): Promise<Map<string, AlcanceDaEdificacao>> {
+  const linhas = await tx
+    .select({ id: edificacao.id, unidadeId: edificacao.unidadeId })
+    .from(edificacao)
+    .where(eq(edificacao.organizacaoId, ator.organizacaoId));
+  return new Map(
+    linhas.map((l) => [
+      l.id,
+      { unidadeId: l.unidadeId, edificacaoId: l.id } as AlcanceDaEdificacao,
+    ]),
+  );
+}
+
 export type ContextoDaEmpresa = {
   ator: Ator;
   organizacao: { id: string; nome: string };

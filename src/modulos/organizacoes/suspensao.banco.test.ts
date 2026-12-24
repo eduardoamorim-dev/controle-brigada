@@ -329,7 +329,7 @@ describe("suspender e reativar", () => {
     await reativar(e.ator, membroId, ip);
     expect((await linha(e, membroId))?.situacao).toBe("primeiro-acesso");
     requisicao.ip = ipAleatorio();
-    expect(await logar(cpf, senha)).toBe("redirect:/painel");
+    expect(await logar(cpf, senha)).toBe("redirect:/trocar-senha");
     const nome = "brigada.session_token";
     requisicao.cookie = `${nome}=${requisicao.gravados.get(nome)}`;
     await resposta(() =>
@@ -349,7 +349,7 @@ describe("suspender e reativar", () => {
     const [conta] = await db.select().from(user).where(eq(user.username, cpf));
     usuarios.push(conta.id);
     await suspender(e.ator, membroId, ip);
-    expect(await logar(cpf, senha)).toBe("redirect:/painel");
+    expect(await logar(cpf, senha)).toBe("redirect:/trocar-senha");
     const nome = "brigada.session_token";
     requisicao.cookie = `${nome}=${requisicao.gravados.get(nome)}`;
     await resposta(() =>

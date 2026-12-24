@@ -99,6 +99,12 @@ publicação as fotos se perderiam.
 Em produção com endereço público, `FOTOS_PASTA` é obrigatória, com caminho
 absoluto e fora do projeto; `public` é recusada em qualquer ambiente.
 
+## Etiquetas com QR Code
+
+**Não imprima nenhuma etiqueta antes de o domínio definitivo estar no ar.** O endereço vai dentro do QR Code (`<BETTER_AUTH_URL>/q/<código>`) e fica colado na parede: se ele mudar, toda etiqueta para de abrir. Pelo mesmo motivo, o domínio não pode ser abandonado enquanto houver etiqueta colada.
+
+O sistema só ajuda em parte: fora de produção as etiquetas saem marcadas como teste, e em produção sem `https` (ou em `localhost`) a impressão fica bloqueada. Ele não sabe se um endereço com `https` é o definitivo.
+
 ## Queda do Node no Windows (testes)
 
 No Windows, com Node 24.15.0, um processo às vezes morre ao abrir uma conexão TCP, com o código `3221226505` (`0xC0000409`) e sem mensagem. Acontece com um script que só usa `node:net`, sem nada do projeto; não apareceu em Linux (testado com Node 22). Nos testes ela surge como `Worker exited unexpectedly`, e a rodada termina com erro e com menos testes que o total: **rode de novo**, não é falha de teste.

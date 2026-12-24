@@ -155,6 +155,12 @@ export async function abrirNaoConformidade(
   return fazer(pedido, ncs.abrirNaoConformidade);
 }
 
+export async function avisarEtiquetaErrada(
+  pedido: De<typeof ncs.avisarEtiquetaErrada>,
+) {
+  return fazer(pedido, ncs.avisarEtiquetaErrada);
+}
+
 export async function definirResponsavel(
   pedido: De<typeof ncs.definirResponsavel>,
 ) {

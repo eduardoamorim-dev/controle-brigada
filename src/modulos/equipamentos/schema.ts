@@ -49,6 +49,11 @@ export const equipamento = pgTable(
     atributos: jsonb("atributos").$type<Atributos>().notNull(),
     // Vai na etiqueta com QR Code. Não muda quando o código muda.
     qr: text("qr").notNull(),
+    // A última impressão confirmada: quando, e o código escrito no papel.
+    etiquetaImpressaEm: timestamp("etiqueta_impressa_em", {
+      withTimezone: true,
+    }),
+    etiquetaCodigo: text("etiqueta_codigo"),
     manutencaoDesde: date("manutencao_desde"),
     manutencaoEmpresa: text("manutencao_empresa"),
     retiradoEm: date("retirado_em"),

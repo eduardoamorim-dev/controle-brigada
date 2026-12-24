@@ -169,6 +169,13 @@
       "when": 1798085501237,
       "tag": "0023_rondas_fechamento",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798088836814,
+      "tag": "0024_etiqueta_impressa",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Transacao } from "@/db/cliente";
 import { anotar } from "@/modulos/equipamentos/comum";
 import {
@@ -190,6 +190,88 @@ export function abrirNaoConformidade(
       itemId: null,
       titulo,
       gravidade,
+      observacao: observacao || null,
+      fotoIds,
+    });
+  });
+}
+
+/** Não é item de checklist: só serve para haver uma aberta por equipamento. */
+const ETIQUETA_ERRADA = "etiqueta_errada";
+
+/**
+ * Cada aviso soma um andamento e uma foto: há um teto enquanto a
+ * não-conformidade do equipamento está aberta. PROVISÓRIO.
+ */
+const AVISOS_POR_EQUIPAMENTO = 10;
+const AVISOS_POR_PESSOA = 3;
+
+async function exigirPoucosAvisos(
+  tx: Transacao,
+  ator: Ator,
+  equipamentoId: string,
+) {
+  const avisos = await tx
+    .select({ por: ncAndamento.atorUsuarioId })
+    .from(ncAndamento)
+    .innerJoin(
+      naoConformidade,
+      eq(naoConformidade.id, ncAndamento.naoConformidadeId),
+    )
+    .where(
+      and(
+        eq(naoConformidade.equipamentoId, equipamentoId),
+        eq(naoConformidade.itemId, ETIQUETA_ERRADA),
+        ne(naoConformidade.situacao, "concluida"),
+        inArray(ncAndamento.acao, ["aberta", "visto_de_novo"]),
+      ),
+    );
+  if (
+    avisos.length >= AVISOS_POR_EQUIPAMENTO ||
+    avisos.filter((a) => a.por === ator.usuarioId).length >= AVISOS_POR_PESSOA
+  ) {
+    throw new RegraDeNegocio(
+      "Este problema já foi avisado. Fale com o chefe de brigada.",
+    );
+  }
+}
+
+/**
+ * "A etiqueta está em outro equipamento": abre no equipamento da etiqueta, com
+ * título fixo e gravidade média. Se já há uma aberta, a foto entra nela.
+ */
+export function avisarEtiquetaErrada(
+  ator: Ator,
+  pedido: {
+    equipamentoId: unknown;
+    observacao?: unknown;
+    fotoIds: unknown;
+  },
+  ip: string,
+) {
+  exigirEmAlgumLugar(ator, ABRIR);
+  const equipamentoId = lerId(pedido.equipamentoId);
+  const observacao = lerTexto(pedido.observacao ?? "", {
+    max: 500,
+    recado: "A observação tem até 500 letras.",
+    campo: "observacao",
+  });
+  const fotoIds = lerListaDeFotos(pedido.fotoIds);
+  if (fotoIds.length === 0) {
+    throw new RegraDeNegocio(
+      "Tire uma foto do equipamento com a etiqueta.",
+      "fotos",
+    );
+  }
+  return naFila(ator, async (tx, atual) => {
+    const alvo = await acharEquipamento(tx, atual, equipamentoId, VER, ABRIR);
+    await exigirPoucosAvisos(tx, atual, equipamentoId);
+    return abrirOuSomar(tx, atual, ip, {
+      equipamentoId,
+      edificacaoId: alvo.edificacaoId,
+      itemId: ETIQUETA_ERRADA,
+      titulo: "Etiqueta no equipamento errado",
+      gravidade: "media",
       observacao: observacao || null,
       fotoIds,
     });

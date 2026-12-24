@@ -20,7 +20,8 @@ import { envioDeEquipamentos, equipamento, equipamentoEvento } from "./schema";
 export const VER = "equipamentos.ver" as const;
 export const EDITAR = "equipamentos.editar" as const;
 export const RETIRAR = "equipamentos.excluir" as const;
-type Permissao = typeof VER | typeof EDITAR | typeof RETIRAR;
+export const ETIQUETAS = "equipamentos.etiquetas" as const;
+type Permissao = typeof VER | typeof EDITAR | typeof RETIRAR | typeof ETIQUETAS;
 
 export const SEM_ESTE =
   "Este equipamento não está mais disponível. Recarregue a página.";

@@ -7,6 +7,10 @@ import { z } from "zod";
 import { comContexto, db, type Transacao } from "@/db/cliente";
 import { env } from "@/env";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
+import {
+  destinoDepoisDeEntrar,
+  esquecerVolta,
+} from "@/modulos/etiquetas/destino";
 import { enviarDepois } from "@/modulos/notificacoes/enviar";
 import * as convites from "@/modulos/organizacoes/convites";
 import { vinculosDe } from "@/modulos/organizacoes/equipe";
@@ -196,7 +200,7 @@ export async function entrar(
 ): Promise<EstadoDoFormulario> {
   const entrada = await autenticar(formulario);
   if ("recusa" in entrada) return entrada.recusa;
-  redirect("/painel");
+  redirect(await destinoDepoisDeEntrar(entrada.usuarioId));
 }
 
 /**
@@ -790,7 +794,7 @@ export async function trocarSenha(
   if (!(await sessaoContinua(usuarioId, token, hashNovo, aparelhos))) {
     redirect("/entrar?aviso=senha-alterada");
   }
-  redirect("/painel");
+  redirect(await destinoDepoisDeEntrar(usuarioId));
 }
 
 /** Para a tela do convite saber o que mostrar. Não gasta o link. */
@@ -959,9 +963,11 @@ export async function entrarEAceitarConvite(
 /** Como `sair`, para a tela do convite, que não pode perder o token. */
 export async function sairSemRedirecionar(): Promise<void> {
   await auth.api.signOut({ headers: await headers() });
+  await esquecerVolta();
 }
 
 export async function sair(): Promise<void> {
   await auth.api.signOut({ headers: await headers() });
+  await esquecerVolta();
   redirect("/entrar");
 }

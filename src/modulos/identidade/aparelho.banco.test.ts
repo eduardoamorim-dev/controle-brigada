@@ -257,7 +257,7 @@ describe("aparelho conhecido", () => {
       .update(user)
       .set({ trocarSenha: true })
       .where(eq(user.id, pessoa.id));
-    expect(await tentar(pessoa.cpf)).toBe("redirect:/painel");
+    expect(await tentar(pessoa.cpf)).toBe("redirect:/trocar-senha");
     expect(navegador.cookies.has(NOME)).toBe(false);
     expect(await aparelhosDe(pessoa.id)).toHaveLength(0);
   });
@@ -337,7 +337,7 @@ describe("aparelho conhecido", () => {
       .update(user)
       .set({ trocarSenha: true })
       .where(eq(user.id, pessoa.id));
-    expect(await tentar(pessoa.cpf)).toBe("redirect:/painel");
+    expect(await tentar(pessoa.cpf)).toBe("redirect:/trocar-senha");
     expect(navegador.cookies.has(NOME)).toBe(false);
     await abrirSessao(pessoa.email);
     await trocar(SENHA);

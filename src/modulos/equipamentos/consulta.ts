@@ -404,6 +404,8 @@ export type Ficha = Item & {
   retirada: { em: Data; motivo: string; observacao: string | null } | null;
   /** Para voltar ao uso, será preciso escolher outro. */
   localArquivado: boolean;
+  /** A última impressão: se o código dela difere do atual, a ficha avisa. */
+  etiqueta: { impressaEm: Date; codigo: string } | null;
 };
 
 async function linhaVisivel(tx: Transacao, ator: Ator, id: string) {
@@ -443,6 +445,10 @@ export async function fichaDoEquipamento(
             }
           : null,
       localArquivado: !(await localAberto(tx, q.localId)),
+      etiqueta:
+        q.etiquetaImpressaEm && q.etiquetaCodigo
+          ? { impressaEm: q.etiquetaImpressaEm, codigo: q.etiquetaCodigo }
+          : null,
     };
   });
 }

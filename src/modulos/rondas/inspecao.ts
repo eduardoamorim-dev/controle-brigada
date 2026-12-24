@@ -110,6 +110,8 @@ const forma = z.object({
   checklistVersao: z.number().int().positive(),
   comecouEm: z.iso.datetime(),
   aberta: z.enum(["lista", "qr"]),
+  /** O que a câmera leu. Sem bater com o do equipamento, conta como "lista". */
+  codigoLido: z.string().max(64).optional(),
   observacao: z.string().optional(),
   /** Só ao inspecionar de novo. */
   motivoDeRefazer: z.string().optional(),
@@ -356,7 +358,8 @@ export function salvarInspecao(
           Date.now(),
         ),
       ),
-      aberta: p.aberta,
+      // A palavra do navegador não basta: o código lido tem de ser o daqui.
+      aberta: p.aberta === "qr" && p.codigoLido === alvo.qr ? "qr" : "lista",
       resumo,
     });
 

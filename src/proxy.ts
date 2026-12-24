@@ -1,10 +1,12 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { type NextRequest, NextResponse } from "next/server";
+import { ehCodigoDoQr } from "@/modulos/etiquetas/endereco";
 import {
   PREFIXO_DOS_COOKIES,
   RENOVAM_O_APARELHO,
   renovarCookieDoAparelho,
 } from "@/modulos/identidade/cookie-de-sessao";
+import { cookieDeVolta } from "@/modulos/identidade/cookie-de-volta";
 
 // Telas que abrem sem estar logado.
 const PUBLICAS = [
@@ -37,7 +39,12 @@ export function proxy(requisicao: NextRequest) {
   const cookie = getSessionCookie(requisicao, {
     cookiePrefix: PREFIXO_DOS_COOKIES,
   });
-  if (!cookie) return NextResponse.redirect(new URL("/entrar", requisicao.url));
+  if (!cookie) {
+    // Etiqueta lida sem conta aberta: guarda só o código, para voltar depois.
+    // A resposta e o aviso são iguais para qualquer código.
+    if (pathname.startsWith("/q/")) return entrarPelaEtiqueta(requisicao);
+    return NextResponse.redirect(new URL("/entrar", requisicao.url));
+  }
 
   const renova = RENOVAM_O_APARELHO.some(
     (rota) => pathname === rota || pathname.startsWith(`${rota}/`),
@@ -45,6 +52,21 @@ export function proxy(requisicao: NextRequest) {
   return renova
     ? renovarCookieDoAparelho(requisicao, NextResponse.next())
     : NextResponse.next();
+}
+
+function entrarPelaEtiqueta(requisicao: NextRequest) {
+  const resposta = NextResponse.redirect(
+    new URL("/entrar?aviso=etiqueta", requisicao.url),
+  );
+  resposta.headers.set("Cache-Control", "private, no-store");
+  const codigo = requisicao.nextUrl.pathname.slice("/q/".length);
+  if (ehCodigoDoQr(codigo)) {
+    const { nome, opcoes } = cookieDeVolta(
+      process.env.NODE_ENV === "production",
+    );
+    resposta.cookies.set(nome, codigo, opcoes);
+  }
+  return resposta;
 }
 
 export const config = {
