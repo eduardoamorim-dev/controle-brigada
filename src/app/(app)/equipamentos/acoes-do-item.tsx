@@ -44,7 +44,7 @@ type Aberto = {
  * "⋯" e as janelas que eles abrem.
  */
 export function useAcoesDoItem(
-  { hoje, empresaAnterior, edificacoes }: DasJanelas,
+  { hoje, empresaAnterior }: DasJanelas,
   /** O que a tela mostra agora. */
   atuais: Item[],
 ) {
@@ -121,12 +121,7 @@ export function useAcoesDoItem(
         />
       )}
       {aberto.o === "mover" && (
-        <DialogoDeMover
-          itens={[item]}
-          edificacoes={edificacoes}
-          foco={aberto.foco}
-          aoFechar={fechar}
-        />
+        <DialogoDeMover itens={[item]} foco={aberto.foco} aoFechar={fechar} />
       )}
       {aberto.o === "manutencao" && (
         <DialogoDeManutencao

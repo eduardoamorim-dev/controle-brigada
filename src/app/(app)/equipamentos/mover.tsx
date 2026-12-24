@@ -10,8 +10,9 @@ import {
   type EdificacaoParaEscolher,
   type LocalEscolhido,
 } from "../escolher-local";
+import { BuscaDeLocal } from "./busca-de-local";
 import { DialogoDeEquipamento, useChave } from "./dialogo";
-import { locaisParaEditar, locaisParaVoltar } from "./locais";
+import { locaisParaVoltar } from "./locais";
 import { contar } from "./tipos";
 
 type Base = {
@@ -26,10 +27,12 @@ export function DialogoDeMover({
   itens,
   aoDarCerto,
   aoJaGravado,
-  edificacoes,
+  aviso,
   ...janela
-}: Base & {
+}: Omit<Base, "edificacoes"> & {
   itens: Item[];
+  /** Quem dos marcados fica de fora, e por quê. */
+  aviso?: string;
   aoDarCerto?: () => void;
   aoJaGravado?: () => void;
 }) {
@@ -76,17 +79,13 @@ export function DialogoDeMover({
         const falta = daTela ?? erros.localId;
         return (
           <>
+            {aviso && <p className="text-corpo text-atencao">{aviso}</p>}
             <div
               aria-invalid={falta ? true : undefined}
               tabIndex={-1}
               className="min-w-0"
             >
-              <ArvoreDeLocais
-                edificacoes={edificacoes}
-                carregar={locaisParaEditar}
-                valor={local}
-                aoMudar={setLocal}
-              />
+              <BuscaDeLocal valor={local} aoMudar={setLocal} />
               <AvisoDeErro
                 mensagem={falta}
                 // A da tela se repete no clique; a do servidor, quando ele responde.

@@ -23,6 +23,7 @@ import {
   equipamentosPorIds,
   listarMaisEquipamentos,
   locaisDaEdificacao,
+  marcarDoFiltro,
 } from "@/modulos/equipamentos/acoes";
 import type { Filtros, Item } from "@/modulos/equipamentos/consulta";
 import {
@@ -282,20 +283,30 @@ export function Lista({
   const titulo = useRef<HTMLDivElement>(null);
 
   const limparSelecao = () => {
+    vezDaSelecao.current += 1;
     setSelecionando(false);
     setMarcados(new Map());
+    setDoFiltroTodo(undefined);
+    setMarcando(false);
   };
+  // Também no Voltar do navegador, que troca o filtro sem passar por aqui.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: só quando o filtro muda
+  useEffect(limparSelecao, [chaveDosFiltros]);
   // A barra some com a seleção: o foco vai para o botão que a abre de novo.
   const botaoSelecionar = useRef<HTMLDivElement>(null);
+  /** O que "marcar os do filtro" deixou de fora. */
+  const [doFiltroTodo, setDoFiltroTodo] = useState<{
+    marcados: number;
+    marcaveis: number;
+    naLista: number;
+  }>();
+  const [marcando, setMarcando] = useState(false);
+  // Resposta que chega depois de a seleção mudar não vale.
+  const vezDaSelecao = useRef(0);
+  const devolverFoco = useRef(false);
   const depoisDoLote = () => {
+    devolverFoco.current = true;
     limparSelecao();
-    setTimeout(() => {
-      const botao = botaoSelecionar.current?.querySelector("button");
-      if (botao) return botao.focus();
-      const h1 = titulo.current?.querySelector("h1");
-      h1?.setAttribute("tabindex", "-1");
-      h1?.focus();
-    }, 400);
   };
   const filtrar = (novos: Filtros) => {
     limparSelecao();
@@ -306,12 +317,76 @@ export function Lista({
       router.replace(enderecoComFiltros(lista, novos), { scroll: false }),
     );
   };
-  // Retirado não muda de lugar nem recebe serviço.
-  const selecionaveis = itens.filter(
-    (i) => i.podeEditar && i.situacao !== "retirado",
+  // Retirado não entra em lote. Cada ação confere o que a pessoa pode em cada um.
+  const marcavel = (i: Item) =>
+    i.situacao !== "retirado" && (i.podeEditar || i.podeEtiquetar);
+  const temMarcavel = itens.some(marcavel);
+  // Os do filtro podem estar fora da página; os que estão nela, como estão agora.
+  const escolhidos = [...marcados.values()]
+    .map((m) => itens.find((i) => i.id === m.id) ?? m)
+    .filter(marcavel);
+  const editaveis = escolhidos.filter((i) => i.podeEditar);
+  const etiquetaveis = escolhidos.filter((i) => i.podeEtiquetar);
+  const deFora = (quantos: number, porque: string) =>
+    quantos === 0
+      ? undefined
+      : `${quantos} dos ${escolhidos.length} marcados ${quantos === 1 ? "fica" : "ficam"} de fora: ${porque}.`;
+  const semEditar = deFora(
+    escolhidos.length - editaveis.length,
+    "você não pode editá-los",
   );
-  // Só o que ainda está na lista, na versão de agora.
-  const escolhidos = selecionaveis.filter((i) => marcados.has(i.id));
+  const semEtiquetar = deFora(
+    escolhidos.length - etiquetaveis.length,
+    "você não pode imprimir a etiqueta deles",
+  );
+  const emLote = selecionando || escolhidos.length > 0;
+  // Só depois de a barra sair da tela: numa ação que grava, a limpeza aparece
+  // junto com a resposta do servidor, e o botão ainda não existiria.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `marcados` muda a cada limpeza
+  useEffect(() => {
+    if (emLote || !devolverFoco.current) return;
+    const espera = setTimeout(() => {
+      devolverFoco.current = false;
+      // O "Selecionar vários" só existe no celular: o primeiro que se vê.
+      const botao = [
+        ...(botaoSelecionar.current?.querySelectorAll("button") ?? []),
+      ].find((b) => b.offsetParent);
+      if (botao) return botao.focus();
+      const h1 = titulo.current?.querySelector("h1");
+      h1?.setAttribute("tabindex", "-1");
+      h1?.focus();
+    }, 400);
+    return () => clearTimeout(espera);
+  }, [emLote, marcados]);
+  /** "Mover 3" quando nem todos os marcados entram. */
+  const comQuantos = (rotulo: string, quantos: number) =>
+    quantos < escolhidos.length ? `${rotulo} ${quantos}` : rotulo;
+
+  async function marcarTodos() {
+    const vez = ++vezDaSelecao.current;
+    const naLista = dados.total;
+    setMarcando(true);
+    setFalha(undefined);
+    try {
+      const resposta = await marcarDoFiltro(tipo, {
+        ...filtros,
+        busca: texto,
+      });
+      if (vez !== vezDaSelecao.current) return;
+      if (resposta) {
+        setMarcados(new Map(resposta.itens.map((i) => [i.id, i])));
+        setDoFiltroTodo({
+          marcados: resposta.itens.length,
+          marcaveis: resposta.total,
+          naLista,
+        });
+      }
+    } catch {
+      if (vez === vezDaSelecao.current) setFalha(SEM_REDE);
+    }
+    if (vez === vezDaSelecao.current) setMarcando(false);
+  }
+
   const recado = useRecado();
   const doDialogo = doLote?.conferir
     ? itens.filter((i) => doLote.itens.some((d) => d.id === i.id))
@@ -325,9 +400,13 @@ export function Lista({
     recado("Os itens selecionados já não estão nesta lista.");
   }, [esvaziou, recado]);
 
-  const comServico = escolhidos.filter((i) => i.prazos.length > 0);
+  const comServico = editaveis.filter((i) => i.prazos.length > 0);
 
   function marcarUm(item: Item, sim: boolean) {
+    // Um "Marcar os N" no caminho traria de volta o que se desmarcou agora.
+    vezDaSelecao.current += 1;
+    setMarcando(false);
+    setDoFiltroTodo(undefined);
     setMarcados((antes) => {
       const depois = new Map(antes);
       if (sim && depois.size < SELECAO_POR_VEZ) depois.set(item.id, item);
@@ -379,7 +458,7 @@ export function Lista({
         }
         // Com a seleção aberta, o vermelho é o da barra de baixo.
         secundario={
-          selecionando &&
+          emLote &&
           podeAdicionar &&
           !tipoVazio && {
             rotulo: `Adicionar ${nomeCurto(tipo, 1)}`,
@@ -389,7 +468,7 @@ export function Lista({
           }
         }
         primario={
-          !selecionando &&
+          !emLote &&
           podeAdicionar &&
           !tipoVazio && {
             rotulo: `Adicionar ${nomeCurto(tipo, 1)}`,
@@ -573,26 +652,26 @@ export function Lista({
               ? `, ${quantos.manutencao} em manutenção`
               : ""}
           </output>
-          {selecionaveis.length > 0 && !selecionando && (
-            <Botao variante="secundario" onClick={() => setSelecionando(true)}>
+          {temMarcavel && !selecionando && (
+            <Botao
+              variante="secundario"
+              className="md:hidden"
+              onClick={() => setSelecionando(true)}
+            >
               Selecionar vários
             </Botao>
           )}
-          {selecionando && (
+          {temMarcavel && (
             <Botao
               variante="secundario"
-              onClick={() =>
-                setMarcados(
-                  new Map(
-                    selecionaveis
-                      .slice(0, SELECAO_POR_VEZ)
-                      .map((i) => [i.id, i]),
-                  ),
-                )
-              }
+              className={selecionando ? undefined : "max-md:hidden"}
+              carregando={marcando}
+              disabled={ocupado}
+              onClick={marcarTodos}
             >
-              Marcar os {Math.min(selecionaveis.length, SELECAO_POR_VEZ)} à
-              vista
+              {dados.total > SELECAO_POR_VEZ
+                ? `Marcar ${SELECAO_POR_VEZ} de ${dados.total}`
+                : `Marcar os ${dados.total}`}
             </Botao>
           )}
         </div>
@@ -658,8 +737,13 @@ export function Lista({
                       marcado && "bg-fundo-recuo",
                     )}
                   >
-                    {selecionando && selecionaveis.includes(item) && (
-                      <label className="flex size-toque shrink-0 items-center justify-center">
+                    {marcavel(item) ? (
+                      <label
+                        className={cn(
+                          "flex size-toque shrink-0 items-center justify-center",
+                          !selecionando && "max-md:hidden",
+                        )}
+                      >
                         <input
                           type="checkbox"
                           checked={marcado}
@@ -671,6 +755,16 @@ export function Lista({
                           className="size-6 accent-texto"
                         />
                       </label>
+                    ) : (
+                      // O lugar da caixa fica, para as colunas não andarem.
+                      temMarcavel && (
+                        <span
+                          className={cn(
+                            "size-toque shrink-0",
+                            !selecionando && "max-md:hidden",
+                          )}
+                        />
+                      )
                     )}
                     <div className="grid min-w-0 flex-1 grid-cols-1 items-start gap-2 text-corpo wrap-anywhere @4xl:grid-cols-[1.2fr_1.6fr_0.8fr_1.2fr] @4xl:gap-4">
                       <div className="min-w-0">
@@ -710,7 +804,8 @@ export function Lista({
                         )}
                       </div>
                     </div>
-                    {!selecionando && (
+                    {/* Uma ação na linha mudaria quem está marcado sem a barra saber. */}
+                    {!emLote && (
                       <MaisAcoes de={item.codigo} acoes={acoes.acoesDe(item)} />
                     )}
                   </li>
@@ -737,7 +832,7 @@ export function Lista({
       </div>
 
       <AnimatePresence>
-        {selecionando && (
+        {emLote && (
           <motion.div
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
@@ -747,12 +842,40 @@ export function Lista({
           >
             {/* Mede a barra: o ref do motion.div não devolve a limpeza. */}
             <span hidden ref={medirPai} />
-            <output className="w-full text-corpo font-medium md:w-auto">
-              {escolhidos.length === 1
-                ? "1 selecionado"
-                : `${escolhidos.length} selecionados`}
+            <output className="w-full text-corpo">
+              <span className="block font-medium">
+                {escolhidos.length === 1
+                  ? "1 marcado"
+                  : `${escolhidos.length} marcados`}
+              </span>
+              {doFiltroTodo &&
+                doFiltroTodo.marcaveis > doFiltroTodo.marcados && (
+                  <span className="block text-atencao">
+                    O filtro tem {doFiltroTodo.marcaveis}: entram no máximo{" "}
+                    {SELECAO_POR_VEZ} por vez.
+                  </span>
+                )}
+              {doFiltroTodo &&
+                doFiltroTodo.naLista > doFiltroTodo.marcaveis && (
+                  <span className="block text-atencao">
+                    Não entram {doFiltroTodo.naLista - doFiltroTodo.marcaveis}:
+                    estão retirados ou você não pode editar nem imprimir a
+                    etiqueta.
+                  </span>
+                )}
+              {!doFiltroTodo && marcados.size >= SELECAO_POR_VEZ && (
+                <span className="block text-atencao">
+                  São no máximo {SELECAO_POR_VEZ} por vez.
+                </span>
+              )}
+              {editaveis.length > 0 && semEditar && (
+                <span className="block text-atencao">{semEditar}</span>
+              )}
+              {etiquetaveis.length > 0 && semEtiquetar && (
+                <span className="block text-atencao">{semEtiquetar}</span>
+              )}
             </output>
-            {comPrazo && (
+            {comPrazo && editaveis.length > 0 && (
               <Botao
                 disabled={comServico.length === 0}
                 onClick={(e) =>
@@ -763,36 +886,36 @@ export function Lista({
                   })
                 }
               >
-                Registrar serviço
+                {comQuantos("Registrar serviço", comServico.length)}
               </Botao>
             )}
-            <Botao
-              variante="secundario"
-              disabled={escolhidos.length === 0}
-              onClick={(e) =>
-                setDoLote({
-                  o: "mover",
-                  foco: e.currentTarget,
-                  itens: escolhidos,
-                })
-              }
-            >
-              Mover
-            </Botao>
-            {podeEtiquetar && (
+            {editaveis.length > 0 && (
               <Botao
                 variante="secundario"
-                disabled={escolhidos.length === 0}
+                onClick={(e) =>
+                  setDoLote({
+                    o: "mover",
+                    foco: e.currentTarget,
+                    itens: editaveis,
+                  })
+                }
+              >
+                {comQuantos("Mover", editaveis.length)}
+              </Botao>
+            )}
+            {etiquetaveis.length > 0 && (
+              <Botao
+                variante="secundario"
                 onClick={() => {
-                  guardarEscolhidos(escolhidos.map((i) => i.id));
+                  guardarEscolhidos(etiquetaveis.map((i) => i.id));
                   router.push(ENDERECO_DOS_ESCOLHIDOS);
                 }}
               >
-                Imprimir etiquetas
+                {comQuantos("Imprimir etiquetas", etiquetaveis.length)}
               </Botao>
             )}
             <Botao variante="secundario" onClick={depoisDoLote}>
-              Cancelar
+              Desmarcar
             </Botao>
           </motion.div>
         )}
@@ -831,7 +954,7 @@ export function Lista({
         <DialogoDeMover
           itens={doDialogo}
           aoJaGravado={aoJaGravado}
-          edificacoes={janelas.edificacoes}
+          aviso={semEditar}
           foco={doLote.foco}
           aoDarCerto={depoisDoLote}
           aoFechar={() => setDoLote(undefined)}
