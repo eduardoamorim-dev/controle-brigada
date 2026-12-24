@@ -59,10 +59,13 @@ const contado = (n: number, um: string, varios: string) =>
   `${numero.format(n)} ${n === 1 ? um : varios}`;
 
 /** Com um equipamento, o código; em lote, a quantidade. */
-const lote = (c: Campos, um: string, varios: string) =>
-  (c.quantidade ?? 1) > 1
-    ? `${numero.format(c.quantidade ?? 1)} ${doTipo(c.tipo)} ${varios}`
-    : `${equipamento(c)} ${um}`;
+// O código vai no masculino ("SIN-001 cadastrado"), como o resto do histórico;
+// em lote, o particípio concorda com o nome do tipo.
+const lote = (c: Campos, um: string, varios: string) => {
+  if ((c.quantidade ?? 1) === 1) return `${equipamento(c)} ${um}`;
+  const feminino = c.tipo && DO_TIPO[c.tipo].feminino;
+  return `${numero.format(c.quantidade ?? 1)} ${doTipo(c.tipo)} ${feminino ? varios.replace(/os$/, "as") : varios}`;
+};
 
 const FRASES: Record<string, (c: Campos) => string> = {
   "empresa.criada": (c) =>

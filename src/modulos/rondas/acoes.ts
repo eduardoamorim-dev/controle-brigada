@@ -241,9 +241,10 @@ export async function esperandoVoce(rondaId: string) {
 }
 
 /**
- * A busca não vai no endereço, e "Mostrar mais" pede a página seguinte. O id do
- * responsável fica no servidor: a tela recebe o nome, para quem pode vê-lo, e
- * `temResponsavel`.
+ * A busca não vai no endereço, e "Mostrar mais" pede a página seguinte. Os
+ * itens vão sem o id do responsável: levam `temResponsavel`, e o nome para quem
+ * pode vê-lo. Os ids vão só em `opcoes.responsaveis`, que o filtro usa, e só os
+ * de quem a pessoa pode ver.
  */
 export async function listarMaisNaoConformidades(
   filtros: Parameters<typeof consulta.listarNaoConformidades>[1],

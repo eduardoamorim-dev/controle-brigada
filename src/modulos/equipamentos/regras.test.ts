@@ -140,6 +140,12 @@ describe("avisos e recados", () => {
 
   it("os recados são os da especificação", () => {
     expect(recadoDoCadastro("extintor", 12)).toBe("12 extintores adicionados.");
+    expect(recadoDoCadastro("iluminacao", 1)).toBe("1 luminária adicionada.");
+    expect(recadoDoCadastro("sinalizacao", 5)).toBe("5 placas adicionadas.");
+    expect(recadoDoCadastro("alarme", 1)).toBe(
+      "1 aparelho de alarme adicionado.",
+    );
+    expect(recadoDoCadastro("rota", 2)).toBe("2 portas e rotas adicionadas.");
     expect(
       recadoDoServico([
         { prazo: "inspecao_co2", venceEm: "2027-06-01" },

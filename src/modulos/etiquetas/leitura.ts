@@ -1,6 +1,7 @@
 import "server-only";
 import { and, eq, inArray, isNotNull, or, type SQL } from "drizzle-orm";
 import { comContexto, type Transacao } from "@/db/cliente";
+import { ehId } from "@/modulos/comum/id";
 import {
   chaveDoCodigo,
   DO_TIPO,
@@ -66,9 +67,6 @@ function anotarFalha(erro: unknown) {
   console.error(`[etiqueta] o mês não foi posto em dia (${tipo})`);
   return false;
 }
-
-const ehId = (v: unknown): v is string =>
-  typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
 
 type Achado = {
   equipamentoId: string;

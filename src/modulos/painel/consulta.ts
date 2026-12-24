@@ -5,6 +5,7 @@ import { levantar, paraATela, temAlertas } from "@/modulos/alertas/consulta";
 import { ncsAbertas, rondasAbertas } from "@/modulos/alertas/dados";
 import { faltaPorPavimento } from "@/modulos/alertas/falta";
 import { type Alerta, filtrar } from "@/modulos/alertas/regras";
+import { ehId } from "@/modulos/comum/id";
 import { enderecos } from "@/modulos/equipamentos/comum";
 import {
   diasEntre,
@@ -27,9 +28,6 @@ import {
   semRepetir,
   tipoDePainel,
 } from "./comece";
-
-const ehId = (v: unknown): v is string =>
-  typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
 
 /** Uma parte que falha não vira zero: vem null, e a tela diz que falhou. */
 async function tentar<T>(parte: string, ler: () => Promise<T>) {

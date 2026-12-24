@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { comContexto, semLacoAninhado, type Transacao } from "@/db/cliente";
+import { ehId } from "@/modulos/comum/id";
 import { local } from "@/modulos/estrutura/schema";
 import { user } from "@/modulos/identidade/schema";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
@@ -20,10 +21,10 @@ import {
 import {
   CADASTRO_POR_VEZ,
   type Data,
-  DIAS_DE_AVISO,
   diasEntre,
   type GrupoDePrazo,
   hojeEmBrasilia,
+  limiteDoAviso,
   POR_PAGINA,
   type Prazo,
   pior,
@@ -32,14 +33,10 @@ import {
   type Situacao,
   type SituacaoDePrazo,
   situacaoDoPrazo,
-  somarDias,
   TIPOS,
   type Tipo,
 } from "./regras";
 import { equipamento, equipamentoEvento, prazo } from "./schema";
-
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const ehId = (v: unknown): v is string => typeof v === "string" && UUID.test(v);
 
 export type PrazoNaTela = {
   tipo: Prazo;
@@ -79,7 +76,7 @@ export type Item = {
  * havia uma linha só e levava minutos em uma empresa grande.
  */
 function resumoDosPrazos(tx: Transacao, hoje: Data) {
-  const limite = somarDias(hoje, DIAS_DE_AVISO);
+  const limite = limiteDoAviso(hoje);
   return tx
     .select({
       temPrazo: sql<boolean>`count(*) > 0`.as("tem_prazo"),
@@ -288,24 +285,26 @@ export async function listarEquipamentos(
       sql<number>`count(*) filter (where ${COM_PRAZO[s](p)})::int`;
     const noGrupo = (g: GrupoDePrazo) =>
       sql<number>`count(*) filter (where ${grupoNoBanco(p)} = ${g} and ${comPrazo ?? sql`true`})::int`;
-    const [numeros] = await tx
-      .select({
-        total: comPrazo
-          ? sql<number>`count(*) filter (where ${comPrazo})::int`
-          : count(),
-        vencido: quantos("vencido"),
-        breve: quantos("breve"),
-        sem_data: quantos("sem_data"),
-        grupoVencido: noGrupo("vencido"),
-        grupoBreve: noGrupo("breve"),
-        grupoSemData: noGrupo("sem_data"),
-        grupoEmDia: noGrupo("em_dia"),
-        grupoSemPrazo: noGrupo("sem_prazo"),
-      })
-      .from(equipamento)
-      .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
-      .leftJoinLateral(p, sql`true`)
-      .where(onde);
+    const [numeros] = await semLacoAninhado(tx, () =>
+      tx
+        .select({
+          total: comPrazo
+            ? sql<number>`count(*) filter (where ${comPrazo})::int`
+            : count(),
+          vencido: quantos("vencido"),
+          breve: quantos("breve"),
+          sem_data: quantos("sem_data"),
+          grupoVencido: noGrupo("vencido"),
+          grupoBreve: noGrupo("breve"),
+          grupoSemData: noGrupo("sem_data"),
+          grupoEmDia: noGrupo("em_dia"),
+          grupoSemPrazo: noGrupo("sem_prazo"),
+        })
+        .from(equipamento)
+        .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
+        .leftJoinLateral(p, sql`true`)
+        .where(onde),
+    );
     const [semFiltro] = await semLacoAninhado(tx, () =>
       tx
         .select({ total: count() })
@@ -321,20 +320,22 @@ export async function listarEquipamentos(
         ),
     );
 
-    const linhas = await tx
-      .select({ q: equipamento, e: edificacao, u: unidade })
-      .from(equipamento)
-      .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
-      .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
-      .leftJoinLateral(p, sql`true`)
-      .where(and(onde, comPrazo))
-      .orderBy(
-        sql`case when ${p.vencido} then 0 when ${p.breve} then 1 when ${p.semData} then 2 else 3 end`,
-        sql`${p.proximo} asc nulls last`,
-        sql`${equipamento.codigoOrdem} collate "C"`,
-      )
-      .limit(POR_PAGINA)
-      .offset(desde);
+    const linhas = await semLacoAninhado(tx, () =>
+      tx
+        .select({ q: equipamento, e: edificacao, u: unidade })
+        .from(equipamento)
+        .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
+        .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
+        .leftJoinLateral(p, sql`true`)
+        .where(and(onde, comPrazo))
+        .orderBy(
+          sql`case when ${p.vencido} then 0 when ${p.breve} then 1 when ${p.semData} then 2 else 3 end`,
+          sql`${p.proximo} asc nulls last`,
+          sql`${equipamento.codigoOrdem} collate "C"`,
+        )
+        .limit(POR_PAGINA)
+        .offset(desde),
+    );
 
     const { total, vencido, breve, sem_data } = numeros;
     return {
@@ -407,27 +408,29 @@ export async function resumoPorTipo(
     const p = resumoDosPrazos(tx, hoje);
     const quantos = (s: SituacaoDePrazo) =>
       sql<number>`count(*) filter (where ${COM_PRAZO[s](p)})::int`;
-    return tx
-      .select({
-        tipo: equipamento.tipo,
-        emUso: sql<number>`count(*) filter (where ${equipamento.situacao} = 'em_uso')::int`,
-        manutencao: sql<number>`count(*) filter (where ${equipamento.situacao} = 'manutencao')::int`,
-        comPrazo: sql<number>`count(*) filter (where ${p.temPrazo})::int`,
-        vencido: quantos("vencido"),
-        breve: quantos("breve"),
-        sem_data: quantos("sem_data"),
-      })
-      .from(equipamento)
-      .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
-      .leftJoinLateral(p, sql`true`)
-      .where(
-        and(
-          noAlcance(ator, VER),
-          lugar(filtros),
-          ne(equipamento.situacao, "retirado"),
-        ),
-      )
-      .groupBy(equipamento.tipo);
+    return semLacoAninhado(tx, () =>
+      tx
+        .select({
+          tipo: equipamento.tipo,
+          emUso: sql<number>`count(*) filter (where ${equipamento.situacao} = 'em_uso')::int`,
+          manutencao: sql<number>`count(*) filter (where ${equipamento.situacao} = 'manutencao')::int`,
+          comPrazo: sql<number>`count(*) filter (where ${p.temPrazo})::int`,
+          vencido: quantos("vencido"),
+          breve: quantos("breve"),
+          sem_data: quantos("sem_data"),
+        })
+        .from(equipamento)
+        .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
+        .leftJoinLateral(p, sql`true`)
+        .where(
+          and(
+            noAlcance(ator, VER),
+            lugar(filtros),
+            ne(equipamento.situacao, "retirado"),
+          ),
+        )
+        .groupBy(equipamento.tipo),
+    );
   });
   return TIPOS.map(
     (tipo) =>

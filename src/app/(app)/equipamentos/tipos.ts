@@ -38,6 +38,8 @@ export type DoTipo = {
   um: string;
   varios: string;
   feminino?: boolean;
+  /** Um e vários nas telas do próprio tipo, onde o título já diz o resto. */
+  curto?: [string, string];
   campos: CampoDoTipo[];
   /** Valores com que o formulário novo começa. */
   iniciais?: Valores;
@@ -162,8 +164,9 @@ export const DA_TELA: Record<Tipo, DoTipo> = {
     ],
   },
   iluminacao: {
-    um: "item de iluminação",
-    varios: "itens de iluminação",
+    um: "luminária",
+    varios: "luminárias",
+    feminino: true,
     campos: [
       {
         nome: "tipo",
@@ -221,8 +224,9 @@ export const DA_TELA: Record<Tipo, DoTipo> = {
     ],
   },
   alarme: {
-    um: "item de alarme",
-    varios: "itens de alarme",
+    um: "aparelho de alarme",
+    varios: "aparelhos de alarme",
+    curto: ["aparelho", "aparelhos"],
     campos: [
       {
         nome: "tipo",
@@ -303,9 +307,14 @@ export const temPrazo = (tipo: Tipo) =>
 export const enderecoDe = (tipo: Tipo) =>
   `/equipamentos/${DO_TIPO[tipo].endereco}`;
 
+/** O nome do tipo como os botões e as contagens das telas dele dizem. */
+export function nomeCurto(tipo: Tipo, n: number): string {
+  const { um, varios, curto = [um, varios] } = DA_TELA[tipo];
+  return curto[n === 1 ? 0 : 1];
+}
+
 /** "1 extintor", "12 extintores". */
-export const contar = (tipo: Tipo, n: number) =>
-  `${n} ${n === 1 ? DA_TELA[tipo].um : DA_TELA[tipo].varios}`;
+export const contar = (tipo: Tipo, n: number) => `${n} ${nomeCurto(tipo, n)}`;
 
 const decimal = new Intl.NumberFormat("pt-BR");
 

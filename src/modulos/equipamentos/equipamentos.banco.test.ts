@@ -369,7 +369,7 @@ describe("os seis tipos pelo formulário", () => {
     ];
     for (const [i, [tipo, dados, prazos]] of casos.entries()) {
       const r = await enviar(tipo, `C-${i}`, dados);
-      expect(r.aviso, tipo).toMatch(/^1 .+ adicionado\.$/);
+      expect(r.aviso, tipo).toMatch(/^1 .+ adicionad[oa]\.$/);
       const ficha = await fichaDoEquipamento(e.ator, r.ids?.[0] ?? "", HOJE);
       expect(ficha?.prazos.map((p) => p.tipo).sort(), tipo).toEqual(prazos);
     }
@@ -585,6 +585,33 @@ describe("lista", () => {
 });
 
 describe("grupos da lista", () => {
+  it("no trigésimo dia ainda vence em breve, na conta e na linha", async () => {
+    const e = await empresa();
+    const com = (codigo: string, venceEm: string) =>
+      adicionar(e.ator, e.terreo, {
+        codigo,
+        prazos: {
+          recarga: { venceEm },
+          teste_hidrostatico: { venceEm: "2029-01-01" },
+        },
+      });
+    // Exatos 30 dias depois de HOJE, e 31.
+    await com("EXT-30", "2027-01-22");
+    await com("EXT-31", "2027-01-23");
+
+    const todos = await lista(e.ator);
+    expect(todos.itens.map((i) => [i.codigo, i.grupo])).toEqual([
+      ["EXT-30", "breve"],
+      ["EXT-31", "em_dia"],
+    ]);
+    expect(todos.grupos).toMatchObject({ breve: 1, em_dia: 1 });
+    expect(todos.contagens.breve).toBe(1);
+    expect((await lista(e.ator, { prazo: "breve" })).total).toBe(1);
+    expect((await lista(e.ator, { prazo: "em_dia" })).total).toBe(1);
+    const [extintor] = await resumoPorTipo(e.ator, {}, HOJE);
+    expect(extintor.breve).toBe(1);
+  });
+
   it("cada um em um grupo só, e o total sem filtro é o do alcance", async () => {
     const e = await empresa();
     const anexo = await novoPredio(e.ator, e.matriz, "Anexo");

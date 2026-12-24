@@ -20,6 +20,8 @@ export const DO_TIPO: Record<
     /** Como contar: "1 extintor", "12 extintores". */
     um: string;
     varios: string;
+    /** Para concordar: "1 luminária adicionada". */
+    feminino?: true;
   }
 > = {
   extintor: {
@@ -40,29 +42,32 @@ export const DO_TIPO: Record<
     endereco: "iluminacao",
     nome: "Iluminação de emergência",
     prefixo: "ILU",
-    um: "item de iluminação",
-    varios: "itens de iluminação",
+    um: "luminária",
+    varios: "luminárias",
+    feminino: true,
   },
   sinalizacao: {
     endereco: "sinalizacao",
     nome: "Sinalização",
     prefixo: "SIN",
-    um: "item de sinalização",
-    varios: "itens de sinalização",
+    um: "placa",
+    varios: "placas",
+    feminino: true,
   },
   alarme: {
     endereco: "alarme",
     nome: "Alarme e detecção",
     prefixo: "ALA",
-    um: "item de alarme",
-    varios: "itens de alarme",
+    um: "aparelho de alarme",
+    varios: "aparelhos de alarme",
   },
   rota: {
     endereco: "portas-e-rotas",
     nome: "Portas corta-fogo e rotas de fuga",
     prefixo: "ROT",
-    um: "item de portas e rotas",
-    varios: "itens de portas e rotas",
+    um: "porta ou rota",
+    varios: "portas e rotas",
+    feminino: true,
   },
 };
 
@@ -230,13 +235,16 @@ export const SITUACOES_DE_PRAZO = [
 ] as const;
 export type SituacaoDePrazo = (typeof SITUACOES_DE_PRAZO)[number];
 
+/** O último dia que ainda conta como "vence em 30 dias": ele entra. */
+export const limiteDoAviso = (hoje: Data) => somarDias(hoje, DIAS_DE_AVISO);
+
 export function situacaoDoPrazo(
   venceEm: Data | null,
   hoje: Data,
 ): SituacaoDePrazo {
   if (!venceEm) return "sem_data";
   if (venceEm < hoje) return "vencido";
-  return venceEm <= somarDias(hoje, DIAS_DE_AVISO) ? "breve" : "em_dia";
+  return venceEm <= limiteDoAviso(hoje) ? "breve" : "em_dia";
 }
 
 /**
@@ -337,10 +345,11 @@ export function recadoDoServico(
 
 /** "12 extintores adicionados." */
 export function recadoDoCadastro(tipo: Tipo, quantidade: number): string {
-  const { um, varios } = DO_TIPO[tipo];
+  const { um, varios, feminino } = DO_TIPO[tipo];
+  const adicionado = feminino ? "adicionada" : "adicionado";
   return quantidade === 1
-    ? `1 ${um} adicionado.`
-    : `${quantidade} ${varios} adicionados.`;
+    ? `1 ${um} ${adicionado}.`
+    : `${quantidade} ${varios} ${adicionado}s.`;
 }
 
 // ---------------------------------------------------------------- códigos

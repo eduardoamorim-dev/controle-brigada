@@ -1,13 +1,13 @@
 import "server-only";
 import { and, eq, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { semLacoAninhado, type Transacao } from "@/db/cliente";
+import { ehId } from "@/modulos/comum/id";
 import { descrever } from "@/modulos/equipamentos/atributos";
 import { noAlcance as noAlcanceDeEquipamentos } from "@/modulos/equipamentos/comum";
 import {
   type Data,
-  DIAS_DE_AVISO,
+  limiteDoAviso,
   type Prazo,
-  somarDias,
   TIPOS,
   type Tipo,
 } from "@/modulos/equipamentos/regras";
@@ -39,9 +39,6 @@ export type Lugar = {
   edificacaoId?: string;
   tipo?: Tipo;
 };
-
-const ehId = (v: unknown): v is string =>
-  typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
 
 /** Os filtros vêm do endereço: o que vier torto é ignorado. */
 function doLugar({ unidadeId, edificacaoId, tipo }: Lugar) {
@@ -85,10 +82,7 @@ export async function prazosEmAlerta(
     .where(
       and(
         eq(prazo.ativo, true),
-        or(
-          isNull(prazo.venceEm),
-          lte(prazo.venceEm, somarDias(hoje, DIAS_DE_AVISO)),
-        ),
+        or(isNull(prazo.venceEm), lte(prazo.venceEm, limiteDoAviso(hoje))),
         ne(equipamento.situacao, "retirado"),
         noAlcanceDeEquipamentos(ator, "equipamentos.ver"),
         doLugar(lugar),

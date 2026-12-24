@@ -3,6 +3,7 @@ import { and, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { comContexto } from "@/db/cliente";
 import { env } from "@/env";
+import { ehId } from "@/modulos/comum/id";
 import { descrever } from "@/modulos/equipamentos/atributos";
 import {
   anotar,
@@ -29,8 +30,6 @@ import { caminhoDaEtiqueta, situacaoDaImpressao } from "./endereco";
 import { svgDoQr } from "./qr";
 
 export const ETIQUETAS_POR_VEZ = 200;
-
-const ehId = (v: unknown): v is string => z.guid().safeParse(v).success;
 
 export type FiltrosDeEtiquetas = {
   tipo?: Tipo;

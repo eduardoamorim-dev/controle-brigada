@@ -1,6 +1,7 @@
 import "server-only";
 import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import { comContexto, type Transacao } from "@/db/cliente";
+import { ehId } from "@/modulos/comum/id";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
 import { type Ator, pode } from "@/modulos/organizacoes/pode";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
@@ -183,8 +184,6 @@ export async function estruturaDaEmpresa(
   });
 }
 
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-
 /**
  * Para a tela de uma edificação. A arquivada vem para quem pode mexer nela, para
  * abrir só para leitura: confira `unidade.arquivado` e `edificacao.arquivado`.
@@ -194,7 +193,7 @@ export async function arvoreDaEdificacao(
   edificacaoId: string,
   { arquivados = false } = {},
 ): Promise<{ unidade: NoUnidade; edificacao: NoEdificacao } | null> {
-  if (!UUID.test(edificacaoId)) return null;
+  if (!ehId(edificacaoId)) return null;
   const linhas = await comContexto(contextoDe(ator), (tx) =>
     tx
       .select({ u: unidade, e: edificacao, l: local })

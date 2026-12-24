@@ -1,6 +1,4 @@
 import "server-only";
-// O que as telas das rondas e das não-conformidades leem. Tudo cortado pelo que
-// a pessoa alcança; nome de pessoa só com "Ver as pessoas da brigada" ali.
 import {
   and,
   desc,
@@ -15,6 +13,9 @@ import {
   sql,
 } from "drizzle-orm";
 import { comContexto, semLacoAninhado, type Transacao } from "@/db/cliente";
+// O que as telas das rondas e das não-conformidades leem. Tudo cortado pelo que
+// a pessoa alcança; nome de pessoa só com "Ver as pessoas da brigada" ali.
+import { ehId } from "@/modulos/comum/id";
 import { descrever } from "@/modulos/equipamentos/atributos";
 import { enderecos } from "@/modulos/equipamentos/comum";
 import { hojeEmBrasilia, TIPOS } from "@/modulos/equipamentos/regras";
@@ -74,8 +75,6 @@ const INSPECIONAR = "rondas.inspecionar" as const;
 const NC_VER = "nao_conformidades.ver" as const;
 export const POR_PAGINA = 50;
 
-const ehId = (v: unknown): v is string =>
-  typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
 const lerPagina = (v: unknown) =>
   Number.isInteger(v) && (v as number) > 0 ? Math.min(v as number, 400) : 0;
 

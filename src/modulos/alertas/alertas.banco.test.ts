@@ -8,7 +8,10 @@ import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
 import { urlDoDono } from "@/db/teste/endereco";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { listarAlertas } from "@/modulos/alertas/consulta";
-import { listarEquipamentos } from "@/modulos/equipamentos/consulta";
+import {
+  listarEquipamentos,
+  resumoPorTipo,
+} from "@/modulos/equipamentos/consulta";
 import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
 import { criarEdificacao } from "@/modulos/estrutura/edificacoes";
 import { local } from "@/modulos/estrutura/schema";
@@ -183,32 +186,44 @@ async function empresa(n: number) {
   return ator;
 }
 
+/**
+ * Uma empresa de 10 mil equipamentos que a estatística do banco não conhece: ela
+ * é feita antes, com uma empresa pequena. `soltar` libera o `analyze`.
+ */
+async function comEstatisticaVelha(
+  tabelas: string[],
+  semear?: (ator: Ator) => Promise<void>,
+) {
+  const autovacuum = (como: string) =>
+    comoDono(tabelas.map((t) => `alter table ${t} ${como}`).join(";"));
+  await autovacuum("set (autovacuum_enabled = false)");
+  onTestFinished(() => autovacuum("reset (autovacuum_enabled)"));
+  await empresa(30);
+  await comoDono(`analyze ${tabelas.join(", ")}`);
+  // Os arquivos de teste rodam juntos, no mesmo banco: um `analyze` de outro no
+  // meio do caminho traria a empresa grande para a estatística, e o teste
+  // passaria sem testar nada. Esta trava faz o `analyze` esperar, e deixa ler e
+  // gravar.
+  const trava = new Client({ connectionString: urlDoDono() });
+  await trava.connect();
+  let travado = true;
+  const soltar = async () => {
+    if (!travado) return;
+    travado = false;
+    await trava.end();
+  };
+  onTestFinished(soltar);
+  await trava.query(
+    `begin; lock table ${tabelas.join(", ")} in share update exclusive mode`,
+  );
+  const ator = await empresa(10_000);
+  await semear?.(ator);
+  return { ator, soltar };
+}
+
 describe("alertas, painel e listas com a estatística velha", () => {
   it("não viram um laço de milhões de voltas, e devolvem o mesmo", async () => {
-    const autovacuum = (como: string) =>
-      comoDono(TABELAS.map((t) => `alter table ${t} ${como}`).join(";"));
-    await autovacuum("set (autovacuum_enabled = false)");
-    onTestFinished(() => autovacuum("reset (autovacuum_enabled)"));
-    // A estatística é feita com uma empresa pequena; a grande fica de fora.
-    await empresa(30);
-    await comoDono(`analyze ${TABELAS.join(", ")}`);
-    // Os arquivos de teste rodam juntos, no mesmo banco: um `analyze` de outro
-    // no meio do caminho traria a empresa grande para a estatística, e o teste
-    // passaria sem testar nada. Esta trava faz o `analyze` esperar, e deixa
-    // ler e gravar.
-    const trava = new Client({ connectionString: urlDoDono() });
-    await trava.connect();
-    let travado = true;
-    const soltar = async () => {
-      if (!travado) return;
-      travado = false;
-      await trava.end();
-    };
-    onTestFinished(soltar);
-    await trava.query(
-      `begin; lock table ${TABELAS.join(", ")} in share update exclusive mode`,
-    );
-    const ator = await empresa(10_000);
+    const { ator, soltar } = await comEstatisticaVelha(TABELAS);
 
     const ler = <T>(f: (tx: Transacao, ids: string[]) => Promise<T>) =>
       comContexto(contextoDe(ator), async (tx) => {
@@ -283,6 +298,67 @@ describe("alertas, painel e listas com a estatística velha", () => {
     expect(await lerTudo()).toEqual(velha);
   }, 240_000);
 
+  it("com centenas de prédios, a lista de equipamentos não entra em laço", async () => {
+    const tabelas = [...TABELAS, "edificacao"];
+    const { ator, soltar } = await comEstatisticaVelha(
+      tabelas,
+      async (ator) => {
+        const [matriz] = await estruturaDaEmpresa(ator);
+        await comContexto(contextoDe(ator), async (tx) => {
+          // A semeadura também sofre com a estatística velha: sem isto, leva mais de
+          // um minuto, com a trava do `analyze` na mão.
+          await tx.execute(sql`set local enable_nestloop = off`);
+          await tx.execute(sql`insert into edificacao (organizacao_id,
+            unidade_id, nome, ordem)
+          select ${ator.organizacaoId}, ${matriz.id}::uuid, 'P ' || i, i
+            from generate_series(1, 599) i`);
+          await tx.execute(sql`insert into local (organizacao_id, edificacao_id,
+            tipo, nome, ordem)
+          select organizacao_id, id, 'pavimento', 'Térreo', 0 from edificacao
+           where nome like 'P %'`);
+          // Os equipamentos espalhados pelos 600, cada um com a sua recarga.
+          await tx.execute(sql`with l as (
+            select id, edificacao_id, row_number() over (order by id) - 1 as n
+              from local),
+          e as (select id, row_number() over (order by id) as i
+              from equipamento)
+          update equipamento q
+             set local_id = l.id, edificacao_id = l.edificacao_id
+            from e, l where q.id = e.id and l.n = e.i % 600`);
+          await tx.execute(sql`insert into prazo (organizacao_id, equipamento_id,
+            tipo, vence_em)
+          select organizacao_id, id, 'recarga',
+            current_date + (row_number() over (order by id))::int % 90 - 30
+            from equipamento`);
+        });
+      },
+    );
+
+    const leituras = {
+      lista: async () => {
+        const r = await listarEquipamentos(ator, "extintor");
+        return [r.itens, r.total, r.totalSemFiltro, r.grupos, r.contagens];
+      },
+      cartoes: () => resumoPorTipo(ator),
+    };
+    const lerTudo = async (limite?: number) => {
+      const saidas: unknown[] = [];
+      for (const [nome, f] of Object.entries(leituras)) {
+        const antes = performance.now();
+        saidas.push(await f());
+        const ms = Math.round(performance.now() - antes);
+        console.log(`[prédios] ${nome}: ${ms} ms`);
+        // Sem o conserto em qualquer uma das consultas, passa de 1,4 s.
+        if (limite) expect(ms, nome).toBeLessThan(limite);
+      }
+      return saidas;
+    };
+    const velha = await lerTudo(900);
+    await soltar();
+    await comoDono(`analyze ${tabelas.join(", ")}`);
+    expect(await lerTudo()).toEqual(velha);
+  }, 240_000);
+
   it("cortadas por um prédio só, não param para compilar", async () => {
     const ator = await empresa(16);
     const [matriz] = await estruturaDaEmpresa(ator);
@@ -305,6 +381,7 @@ describe("alertas, painel e listas com a estatística velha", () => {
       alertas: () => listarAlertas(ator, lugar),
       lista: () => listarNaoConformidades(pessoa, { porSituacao: true }),
       equipamentos: () => listarEquipamentos(pessoa, "extintor", lugar),
+      cartoes: () => resumoPorTipo(pessoa, lugar),
     };
     for (const [nome, f] of Object.entries(leituras)) {
       // A melhor de três: a máquina carregada atrasa uma, e não as três.

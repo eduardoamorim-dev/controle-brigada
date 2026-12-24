@@ -14,6 +14,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { comContexto, type Transacao } from "@/db/cliente";
+import { ehId } from "@/modulos/comum/id";
 import { DADO, ESQUEMAS, TEXTO_LIVRE } from "@/modulos/equipamentos/atributos";
 import { enderecos } from "@/modulos/equipamentos/comum";
 import {
@@ -91,9 +92,7 @@ type Linha = {
 
 // ---- Conferência do que vem do registro ----
 
-const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const id = (v: unknown) =>
-  typeof v === "string" && GUID.test(v) ? v : undefined;
+const id = (v: unknown) => (ehId(v) ? v : undefined);
 const ids = (v: unknown) =>
   Array.isArray(v) ? v.flatMap((x) => id(x) ?? []) : [];
 const texto = (v: unknown) =>
@@ -1125,7 +1124,7 @@ function depoisDoCursor(cursor: unknown): SQL | undefined {
   if (!cursor) return undefined;
   const lido = typeof cursor === "string" ? CURSOR.exec(cursor) : null;
   // Posição que não se entende não volta ao começo: repetiria a primeira leva.
-  if (!lido || !ehData(lido[2]) || !GUID.test(lido[3])) return sql`false`;
+  if (!lido || !ehData(lido[2]) || !ehId(lido[3])) return sql`false`;
   return sql`(${auditoria.criadoEm}, ${auditoria.id}) < (${lido[1]}::timestamptz, ${lido[3]}::uuid)`;
 }
 

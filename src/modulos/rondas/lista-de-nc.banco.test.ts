@@ -6,6 +6,7 @@ import { comContexto } from "@/db/cliente";
 import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { requisicao } from "@/db/teste/requisicao";
+import { listarAlertas } from "@/modulos/alertas/consulta";
 import { adicionarEquipamentos } from "@/modulos/equipamentos/cadastro";
 import { hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
@@ -18,8 +19,9 @@ import {
   carregarContextoDaEmpresa,
   criarOrganizacao,
 } from "@/modulos/organizacoes/servico";
+import { painel } from "@/modulos/painel/consulta";
 import { listarMaisNaoConformidades } from "./acoes";
-import { listarNaoConformidades } from "./consulta";
+import { esperandoVoce, listarNaoConformidades } from "./consulta";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
@@ -254,6 +256,28 @@ describe("lista de não-conformidades agrupada", () => {
     expect(r.itens[0].concluidaEm).toEqual(new Date("2026-05-01T12:00:00Z"));
     const abertas = await listarNaoConformidades(e.ator);
     expect(abertas.itens.map((i) => i.concluidaEm)).toEqual([null]);
+  });
+
+  it("id torto no filtro é ignorado, e não vira falha do banco", async () => {
+    const e = await empresa();
+    await semear(e.ator, e.sede, [{ numero: 1 }]);
+    // 36 caracteres que o banco não lê como id.
+    const torto = "-".repeat(36);
+    const lugar = { unidadeId: torto, edificacaoId: torto };
+
+    const r = await listarNaoConformidades(e.ator, {
+      ...lugar,
+      responsavelId: torto,
+    });
+    expect(numeros(r)).toEqual([1]);
+    expect((await listarAlertas(e.ator, lugar)).total).toBeGreaterThan(0);
+    expect((await painel(e.ator, lugar)).atencao?.ncs).toMatchObject({
+      abertas: 1,
+    });
+    expect(await esperandoVoce(e.ator, torto)).toEqual({
+      justificativas: [],
+      falhas: [],
+    });
   });
 
   it("pela ação, o id do responsável não sai do servidor", async () => {
