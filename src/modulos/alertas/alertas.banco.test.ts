@@ -10,6 +10,7 @@ import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { listarAlertas } from "@/modulos/alertas/consulta";
 import {
   equipamentosParaMarcar,
+  equipamentosPorEdificacao,
   listarEquipamentos,
   procurarLocais,
   resumoPorTipo,
@@ -30,6 +31,7 @@ import {
   esperandoVoce,
   listarNaoConformidades,
   listarRondas,
+  telaDaRonda,
 } from "@/modulos/rondas/consulta";
 import { vigente } from "@/modulos/rondas/modelos";
 import { criarProgramacoes } from "@/modulos/rondas/planejamento";
@@ -250,6 +252,11 @@ describe("alertas, painel e listas com a estatística velha", () => {
         const r = await listarAlertas(ator);
         return [r.numeros, r.total, r.itens];
       },
+      // Com filtro, são duas leituras: a das abas e a da lista.
+      filtrados: async () => {
+        const r = await listarAlertas(ator, { tipo: "extintor" });
+        return [r.abas, r.grupos, r.total, r.itens];
+      },
       agrupadas: async () => {
         const r = await listarNaoConformidades(ator, { porSituacao: true });
         return [...r.itens, r.grupos, { total: r.total }];
@@ -272,7 +279,7 @@ describe("alertas, painel e listas com a estatística velha", () => {
         const lida = await f();
         // As listas com ordem têm de sair na mesma; as sem ordem, só iguais.
         saidas[nome] =
-          /naoConformidades|agrupadas|equipamentos|esperando|painel|alertas/.test(
+          /naoConformidades|agrupadas|equipamentos|esperando|painel|alertas|filtrados/.test(
             nome,
           )
             ? lida.map((x) => JSON.stringify(x))
@@ -348,6 +355,7 @@ describe("alertas, painel e listas com a estatística velha", () => {
       },
       marcar: () => equipamentosParaMarcar(ator, null),
       locais: () => procurarLocais(ator, "p 5 terreo"),
+      porPredio: () => equipamentosPorEdificacao(ator),
     };
     const lerTudo = async (limite?: number) => {
       const saidas: unknown[] = [];
@@ -366,6 +374,83 @@ describe("alertas, painel e listas com a estatística velha", () => {
     await comoDono(`analyze ${tabelas.join(", ")}`);
     expect(await lerTudo()).toEqual(velha);
   }, 240_000);
+
+  it("cada aba conta o que o filtro dela traz, e não muda com a barra", async () => {
+    const ator = await empresa(20);
+    const [matriz] = await estruturaDaEmpresa(ator);
+    const sede = matriz.edificacoes[0].id;
+    await comContexto(contextoDe(ator), (tx) =>
+      tx.execute(sql`insert into prazo (organizacao_id, equipamento_id, tipo,
+          vence_em)
+        select organizacao_id, id, 'recarga', case
+            when codigo_ordem < '00000006' then current_date - 3
+            when codigo_ordem < '00000011' then current_date + 10
+          end
+          from equipamento where codigo_ordem < '00000014'`),
+    );
+    // Duas fora do prazo: os vencidos passam de 5, e o bloco tem o que cortar.
+    await comContexto(contextoDe(ator), (tx) =>
+      tx.execute(sql`update nao_conformidade set prazo = current_date - 10
+        where numero in (select numero from nao_conformidade
+          order by numero limit 2)`),
+    );
+    for (const [nome, quem] of [
+      ["dona", ator],
+      ["de um prédio", await soDe(ator, sede)],
+    ] as const) {
+      const tudo = await listarAlertas(quem);
+      expect(tudo.abas.todos, nome).toBe(tudo.total);
+      expect(tudo.total, nome).toBeGreaterThan(0);
+      for (const quando of ["passou", "proximos", "sem_data"] as const) {
+        const aba = await listarAlertas(quem, { quando });
+        expect(tudo.abas[quando], `${nome} ${quando}`).toBe(aba.total);
+        expect(aba.grupos[quando]).toBe(aba.total);
+      }
+      const soma = Object.values(tudo.grupos).reduce((a, b) => a + b, 0);
+      expect(soma, nome).toBe(tudo.total);
+      // Filtro da barra: a lista muda, as abas não.
+      for (const filtro of [
+        { tipo: "hidrante" },
+        { unidadeId: matriz.id },
+        { edificacaoId: sede, quando: "passou" },
+      ]) {
+        const r = await listarAlertas(quem, filtro);
+        expect(r.abas, nome).toEqual(tudo.abas);
+        expect(Object.values(r.grupos).reduce((a, b) => a + b, 0)).toBe(
+          r.total,
+        );
+      }
+      expect((await listarAlertas(quem, { tipo: "hidrante" })).total).toBe(0);
+      // Id torto não filtra nada.
+      const torto = await listarAlertas(quem, { edificacaoId: "xyz" });
+      expect([torto.total, torto.abas]).toEqual([tudo.total, tudo.abas]);
+      const bloco = (await painel(quem)).vencidos;
+      const passou = await listarAlertas(quem, { quando: "passou" });
+      expect(bloco?.total, nome).toBe(passou.total);
+      expect([bloco?.total, bloco?.itens.length], nome).toEqual([7, 5]);
+      expect(bloco?.itens, nome).toEqual(passou.itens.slice(0, 5));
+    }
+  });
+
+  it("na ronda, a aba Tudo traz o que falta, o feito e a manutenção", async () => {
+    const ator = await empresa(10);
+    await comContexto(contextoDe(ator), (tx) =>
+      tx.execute(sql`update equipamento set situacao = 'manutencao',
+          manutencao_desde = current_date
+        where id = (select equipamento_id from justificativa
+          where situacao = 'recusada' order by equipamento_id limit 1)`),
+    );
+    const [ronda] = (await listarRondas(ator)).rondas;
+    const tela = async (filtro?: string) => {
+      const r = await telaDaRonda(ator, ronda.id, { filtro });
+      if (!r || !("itens" in r)) throw new Error("sem ronda");
+      return r;
+    };
+    const tudo = await tela("tudo");
+    expect(tudo.itens).toHaveLength(tudo.total + tudo.manutencao);
+    expect(tudo.manutencao).toBe(1);
+    expect((await tela()).itens.length).toBeLessThan(tudo.itens.length);
+  });
 
   it("cortadas por um prédio só, não param para compilar", async () => {
     const ator = await empresa(16);
@@ -387,6 +472,8 @@ describe("alertas, painel e listas com a estatística velha", () => {
         ler((tx, ids) => problemasSemDecisao(tx, ator, lugar, ids)),
       painel: () => painel(pessoa),
       alertas: () => listarAlertas(ator, lugar),
+      alertasFiltrados: () =>
+        listarAlertas(pessoa, { ...lugar, tipo: "extintor" }),
       lista: () => listarNaoConformidades(pessoa, { porSituacao: true }),
       equipamentos: () => listarEquipamentos(pessoa, "extintor", lugar),
       cartoes: () => resumoPorTipo(pessoa, lugar),
@@ -406,7 +493,7 @@ describe("alertas, painel e listas com a estatística velha", () => {
       // Compilando, cada junção passa de 250 ms; sem, fica na casa dos 20.
       expect
         .soft(ms, nome)
-        .toBeLessThan(nome === "painel" || nome === "alertas" ? 500 : 180);
+        .toBeLessThan(/painel|alertas/.test(nome) ? 500 : 180);
     }
 
     // O banco é posto como se quer na junção e volta ao que era.

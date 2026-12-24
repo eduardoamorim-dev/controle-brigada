@@ -174,7 +174,7 @@ export async function alcanceDaEdificacao(
         .from(edificacao)
         .where(eq(edificacao.id, edificacaoId));
       if (!linha) return null;
-      // Com `alcanceDaLinha`, os únicos lugares que produzem este tipo.
+      // Só se produz este tipo com o par lido do banco.
       return {
         unidadeId: linha.unidadeId,
         edificacaoId,

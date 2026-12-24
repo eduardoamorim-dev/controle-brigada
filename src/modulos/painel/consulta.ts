@@ -1,7 +1,12 @@
 import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { comContexto, semLacoAninhado } from "@/db/cliente";
-import { levantar, paraATela, temAlertas } from "@/modulos/alertas/consulta";
+import {
+  levantar,
+  linhasDosAlertas,
+  paraATela,
+  temAlertas,
+} from "@/modulos/alertas/consulta";
 import { ncsAbertas, rondasAbertas } from "@/modulos/alertas/dados";
 import { faltaPorPavimento } from "@/modulos/alertas/falta";
 import { type Alerta, filtrar } from "@/modulos/alertas/regras";
@@ -306,6 +311,16 @@ export async function painel(
     if (faltaram > 0) mesAnterior = { mes, faltaram };
   }
 
+  // O bloco "Vencidos": as mesmas linhas da aba de Alertas, até 5. Para ficar só
+  // com os prazos de equipamento, é juntar `assunto: "prazos"` ao filtro.
+  const passados = filtrar(lista ?? [], { quando: "passou" });
+  const blocoDeVencidos =
+    lista &&
+    (await tentar("vencidos", async () => ({
+      total: passados.length,
+      itens: await linhasDosAlertas(ator, passados.slice(0, 5)),
+    })));
+
   // PROVISÓRIO: "sem data" não enche o bloco de vencidos e a vencer.
   const destaques = (
     lista === null
@@ -373,6 +388,8 @@ export async function painel(
       },
     },
     rondas: doMes && rondas,
+    /** Null: a parte falhou. `total` é o de todos, para o "Ver todos". */
+    vencidos: blocoDeVencidos,
     mesAnterior,
     destaques:
       lista &&

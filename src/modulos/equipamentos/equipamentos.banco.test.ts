@@ -21,6 +21,7 @@ import { local } from "@/modulos/estrutura/schema";
 import { arquivarUnidade, criarUnidade } from "@/modulos/estrutura/unidades";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
 import { criarCargo, editarCargo } from "@/modulos/organizacoes/cargos";
+import { suspenderPessoa } from "@/modulos/organizacoes/pessoas";
 import { type Ator, pode } from "@/modulos/organizacoes/pode";
 import type { RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import {
@@ -45,6 +46,7 @@ import {
 import {
   edificacoesParaEquipamentos,
   equipamentosParaMarcar,
+  equipamentosPorEdificacao,
   equipamentosPorIds,
   fichaDoEquipamento,
   historicoDoEquipamento,
@@ -381,6 +383,7 @@ describe("os seis tipos pelo formulário", () => {
     }
     const corredor = await enviar("rota", "C-98", { tipo: "corredor" });
     expect(corredor.aviso).toBe("1 rota adicionada.");
+    expect([corredor.codigos, corredor.ids?.length]).toEqual([["C-98"], 1]);
     const falta = await enviar("hidrante", "C-99", { mangueiras: "1" });
     expect(falta.campos).toEqual({ "dado.tipo": "Escolha o tipo." });
   });
@@ -915,6 +918,117 @@ describe("todos os tipos, marcar e procurar local", () => {
         ip,
       ),
     );
+  });
+
+  it("conta por edificação só o que a pessoa vê, sem os retirados", async () => {
+    const e = await empresa();
+    const anexo = await novoPredio(e.ator, e.matriz, "Anexo");
+    const vazio = await novoPredio(e.ator, e.matriz, "Vazio");
+    await adicionar(e.ator, e.terreo, { quantidade: 3, codigo: "A-01" });
+    const { ids } = await adicionar(e.ator, anexo.terreo, {
+      quantidade: 2,
+      codigo: "B-01",
+    });
+    await enviarParaManutencao(e.ator, ids[0], { versao: 1 }, ip);
+    await retirarDeUso(
+      e.ator,
+      ids[1],
+      { versao: 1, motivo: "condenado" },
+      ip,
+      HOJE,
+    );
+    expect(await equipamentosPorEdificacao(e.ator)).toEqual({
+      [e.predio]: { emUso: 3, manutencao: 0 },
+      [anexo.predio]: { emUso: 0, manutencao: 1 },
+      [vazio.predio]: { emUso: 0, manutencao: 0 },
+    });
+    const zelador = await pessoaNoPredio(
+      e.ator,
+      ["equipamentos.ver"],
+      e.matriz,
+      anexo.predio,
+    );
+    expect(await equipamentosPorEdificacao(zelador)).toEqual({
+      [anexo.predio]: { emUso: 0, manutencao: 1 },
+    });
+    // Vê a estrutura do prédio, mas não os equipamentos: sem número.
+    const semVer = await pessoaNoPredio(
+      e.ator,
+      ["rondas.ver"],
+      e.matriz,
+      e.predio,
+    );
+    expect(await equipamentosPorEdificacao(semVer)).toEqual({});
+    const outra = await empresa();
+    expect(await equipamentosPorEdificacao(outra.ator)).toEqual({
+      [outra.predio]: { emUso: 0, manutencao: 0 },
+    });
+  });
+
+  it("pessoa suspensa: a permissão por item não muda de caminho", async () => {
+    const e = await empresa();
+    await adicionar(e.ator, e.terreo);
+    const pessoa = await pessoaNoPredio(
+      e.ator,
+      ["equipamentos.ver", "equipamentos.editar"],
+      e.matriz,
+      e.predio,
+    );
+    await suspenderPessoa(e.ator, pessoa.membroId, ip);
+    // Suspensa, não entra mais: o pedido seguinte nem chega a ter um ator.
+    expect(await carregarContextoDaEmpresa(pessoa.usuarioId)).toBeNull();
+    // Para um ator lido antes, os dois caminhos respondem o mesmo.
+    // PROVISÓRIO: quem já tinha o ator na mão ainda lê, até o pedido acabar.
+    const [item] = (await lista(pessoa)).itens;
+    expect([item.codigo, item.podeEditar]).toEqual(["EXT-001", true]);
+    const ali = await alcanceDaEdificacao(pessoa, item.edificacao.id);
+    if (!ali) throw new Error("sem alcance");
+    expect(item.podeEditar).toBe(pode(pessoa, "equipamentos.editar", ali));
+    expect(item.podeEtiquetar).toBe(
+      pode(pessoa, "equipamentos.etiquetas", ali),
+    );
+  });
+
+  it("suspensa numa empresa e ativa em outra: só a outra responde", async () => {
+    const a = await empresa();
+    const b = await empresa();
+    await adicionar(a.ator, a.terreo, { codigo: "DE-A" });
+    await adicionar(b.ator, b.terreo, { codigo: "DE-B" });
+    const ver = ["equipamentos.ver", "equipamentos.editar"];
+    const emA = await pessoaNoPredio(a.ator, ver, a.matriz, a.predio);
+    // A mesma conta, também na outra empresa.
+    const { id: cargoId } = await criarCargo(
+      b.ator,
+      { nome: "Visita", descricao: "", permissoes: ver },
+      ip,
+    );
+    const { organizacaoId } = b.ator;
+    await comContexto(b.ator, async (tx) => {
+      const [m] = await tx
+        .insert(membro)
+        .values({ organizacaoId, usuarioId: emA.usuarioId })
+        .returning();
+      await tx.insert(atribuicaoCargo).values({
+        organizacaoId,
+        membroId: m.id,
+        cargoId,
+        unidadeId: b.matriz,
+        edificacaoId: b.predio,
+      });
+    });
+    await suspenderPessoa(a.ator, emA.membroId, ip);
+
+    const emB = await atorDe(emA.usuarioId);
+    expect(emB.organizacaoId).toBe(organizacaoId);
+    const [item, ...resto] = (await lista(emB)).itens;
+    expect([item.codigo, resto.length]).toEqual(["DE-B", 0]);
+    expect(await alcanceDaEdificacao(emB, a.predio)).toBeNull();
+    const ali = await alcanceDaEdificacao(emB, item.edificacao.id);
+    if (!ali) throw new Error("sem alcance");
+    expect(item.podeEditar).toBe(pode(emB, "equipamentos.editar", ali));
+    expect(await equipamentosPorEdificacao(emB)).toEqual({
+      [b.predio]: { emUso: 1, manutencao: 0 },
+    });
   });
 
   it("procura local sem acento, no caminho inteiro e só no alcance", async () => {

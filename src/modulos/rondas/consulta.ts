@@ -527,6 +527,8 @@ export async function telaDaRonda(
           a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true }),
       );
     const escolhidos = aVista.filter((i) => {
+      // A aba "Tudo": o que está em manutenção aparece junto.
+      if (filtro === "tudo") return true;
       if (filtro === "manutencao") return i.manutencao;
       if (i.manutencao) return false;
       if (filtro === "feitos") return resolvido(i.estado);

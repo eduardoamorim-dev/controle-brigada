@@ -532,6 +532,40 @@ export async function resumoPorTipo(
   );
 }
 
+/**
+ * Quantos equipamentos há em cada edificação em que a pessoa os vê, para a tela
+ * de Estrutura. Prédio sem a chave: a pessoa não vê os dele, e não é zero.
+ */
+export function equipamentosPorEdificacao(
+  ator: Ator,
+): Promise<Record<string, { emUso: number; manutencao: number }>> {
+  return comContexto(contextoDe(ator), async (tx) => {
+    const predios = await edificacoesCom(tx, ator, "ver");
+    const linhas = await semLacoAninhado(tx, () =>
+      tx
+        .select({
+          edificacaoId: equipamento.edificacaoId,
+          emUso: sql<number>`count(*) filter (where ${equipamento.situacao} = 'em_uso')::int`,
+          manutencao: sql<number>`count(*) filter (where ${equipamento.situacao} = 'manutencao')::int`,
+        })
+        .from(equipamento)
+        .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
+        .where(noAlcance(ator, VER))
+        .groupBy(equipamento.edificacaoId),
+    );
+    const achados = new Map(linhas.map((l) => [l.edificacaoId, l]));
+    return Object.fromEntries(
+      predios.map((p) => [
+        p.id,
+        {
+          emUso: achados.get(p.id)?.emUso ?? 0,
+          manutencao: achados.get(p.id)?.manutencao ?? 0,
+        },
+      ]),
+    );
+  });
+}
+
 export type Ficha = Item & {
   observacao: string | null;
   manutencao: { desde: Data; empresa: string | null } | null;

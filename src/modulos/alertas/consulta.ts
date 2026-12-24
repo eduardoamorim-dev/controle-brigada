@@ -1,5 +1,6 @@
 import "server-only";
-import { comContexto } from "@/db/cliente";
+import { comContexto, type Transacao } from "@/db/cliente";
+import { ehId } from "@/modulos/comum/id";
 import { enderecos } from "@/modulos/equipamentos/comum";
 import {
   type Data,
@@ -32,6 +33,8 @@ import {
   type Assunto,
   alertas,
   filtrar,
+  GRUPOS,
+  type Grupo,
   numerosDosAlertas,
   QUANDOS,
   type Quando,
@@ -166,6 +169,99 @@ export function temAlertas(ator: Ator) {
   ).some((p) => pode(ator, p));
 }
 
+/** Quantos há em cada aba: a mesma conta do filtro "Quando" sozinho. */
+function contarAbas(lista: Alerta[]) {
+  const com = (q: Quando) => lista.filter((a) => a.quando.includes(q)).length;
+  return {
+    todos: lista.length,
+    passou: com("passou"),
+    proximos: com("proximos"),
+    sem_data: com("sem_data"),
+  };
+}
+
+function contarGrupos(lista: Alerta[]) {
+  const grupos = Object.fromEntries(GRUPOS.map((g) => [g, 0])) as Record<
+    Grupo,
+    number
+  >;
+  for (const a of lista) grupos[a.grupo] += 1;
+  return grupos;
+}
+
+/** O que a pessoa pode em cada prédio, e de onde pode mostrar o endereço. */
+async function quemVe(tx: Transacao, ator: Ator) {
+  const alcances = await alcancesDasEdificacoes(ator, tx);
+  const posso = (id: string, ...permissoes: Permissao[]) => {
+    const alcance = alcances.get(id);
+    return Boolean(alcance && permissoes.some((p) => pode(ator, p, alcance)));
+  };
+  // Justificativa e problema são do prédio onde aconteceram. O endereço é o
+  // de hoje: só para quem vê equipamentos ou rondas onde ele está agora.
+  const localDe = (a: Alerta) => {
+    if (!("localId" in a)) return null;
+    if (
+      "edificacaoAtualId" in a &&
+      !posso(a.edificacaoAtualId, "equipamentos.ver", "rondas.ver")
+    ) {
+      return null;
+    }
+    return a.localId;
+  };
+  return { posso, localDe };
+}
+
+/** Os alertas já escolhidos viram as linhas da tela. */
+async function emLinhas(
+  tx: Transacao,
+  alertasDaTela: Alerta[],
+  posso: Awaited<ReturnType<typeof quemVe>>["posso"],
+  enderecoDe: (a: Alerta) => LinhaDeAlerta["endereco"],
+): Promise<LinhaDeAlerta[]> {
+  const usuarioDoMembro = new Map(
+    (
+      await tx.select({ id: membro.id, usuario: membro.usuarioId }).from(membro)
+    ).map((m) => [m.id, m.usuario]),
+  );
+  const quem = (a: Alerta) =>
+    a.linha === "nc"
+      ? usuarioDoMembro.get(a.responsavelId ?? "")
+      : a.linha === "justificativa"
+        ? a.porUsuarioId
+        : undefined;
+  const nomes = await nomesDosUsuarios(
+    tx,
+    alertasDaTela.flatMap((a) => quem(a) ?? []),
+  );
+  return alertasDaTela.map(
+    (a): LinhaDeAlerta => ({
+      ...paraATela(a),
+      endereco: enderecoDe(a),
+      pessoa:
+        "edificacaoId" in a && posso(a.edificacaoId, "brigada.ver")
+          ? (nomes.get(quem(a) ?? "") ?? null)
+          : null,
+    }),
+  );
+}
+
+/** Linhas como as da lista, para quem já levantou os alertas (o Painel). */
+export function linhasDosAlertas(ator: Ator, escolhidos: Alerta[]) {
+  return comContexto(contextoDe(ator), async (tx) => {
+    const { posso, localDe } = await quemVe(tx, ator);
+    const lugares = await enderecos(
+      tx,
+      escolhidos.flatMap((a) => localDe(a) ?? []),
+    );
+    return emLinhas(
+      tx,
+      escolhidos,
+      posso,
+      (a) => lugares.get(localDe(a) ?? "") ?? null,
+    );
+  });
+}
+
 export async function listarAlertas(
   ator: Ator,
   filtros: FiltrosDeAlertas = {},
@@ -177,12 +273,33 @@ export async function listarAlertas(
   const quando = QUANDOS.find((q) => q === filtros.quando) as
     | Quando
     | undefined;
+  // Id torto é ignorado aqui, de uma vez: cada fonte o trataria de um jeito.
   const lugar = {
-    unidadeId: filtros.unidadeId,
-    edificacaoId: filtros.edificacaoId,
+    unidadeId: ehId(filtros.unidadeId) ? filtros.unidadeId : undefined,
+    edificacaoId: ehId(filtros.edificacaoId) ? filtros.edificacaoId : undefined,
     tipo: TIPOS.find((t) => t === filtros.tipo),
   };
-  const tudo = await levantar(ator, lugar);
+  const hoje = hojeEmBrasilia();
+  // As abas contam sem os filtros da barra. Só com filtro há uma segunda
+  // leitura, e as rondas, que são a parte cara, são lidas uma vez para as duas.
+  let tudo: Alerta[];
+  let semFiltro: Alerta[];
+  const { unidadeId } = lugar;
+  if (unidadeId || lugar.edificacaoId || lugar.tipo) {
+    const rondas = pode(ator, "rondas.ver")
+      ? (await listarRondas(ator)).rondas
+      : [];
+    semFiltro = await levantar(ator, {}, hoje, rondas);
+    tudo = await levantar(
+      ator,
+      lugar,
+      hoje,
+      rondas.filter((r) => !unidadeId || r.unidadeId === unidadeId),
+    );
+  } else {
+    tudo = await levantar(ator, lugar, hoje);
+    semFiltro = tudo;
+  }
   const resposta = (["justificativa", "problema"] as const).find(
     (r) => r === filtros.resposta,
   );
@@ -200,23 +317,7 @@ export async function listarAlertas(
   const desde = pagina * ALERTAS_POR_PAGINA;
 
   return comContexto(contextoDe(ator), async (tx) => {
-    const alcances = await alcancesDasEdificacoes(ator, tx);
-    const posso = (id: string, ...permissoes: Permissao[]) => {
-      const alcance = alcances.get(id);
-      return Boolean(alcance && permissoes.some((p) => pode(ator, p, alcance)));
-    };
-    // Justificativa e problema são do prédio onde aconteceram. O endereço é o
-    // de hoje: só para quem vê equipamentos ou rondas onde ele está agora.
-    const localDe = (a: Alerta) => {
-      if (!("localId" in a)) return null;
-      if (
-        "edificacaoAtualId" in a &&
-        !posso(a.edificacaoAtualId, "equipamentos.ver", "rondas.ver")
-      ) {
-        return null;
-      }
-      return a.localId;
-    };
+    const { posso, localDe } = await quemVe(tx, ator);
     // Buscar por lugar pede o endereço de tudo; sem busca, só o da página.
     const comLugar = busca
       ? lista
@@ -243,23 +344,7 @@ export async function listarAlertas(
     }
     const daPagina = lista.slice(desde, desde + ALERTAS_POR_PAGINA);
 
-    const usuarioDoMembro = new Map(
-      (
-        await tx
-          .select({ id: membro.id, usuario: membro.usuarioId })
-          .from(membro)
-      ).map((m) => [m.id, m.usuario]),
-    );
-    const quem = (a: Alerta) =>
-      a.linha === "nc"
-        ? usuarioDoMembro.get(a.responsavelId ?? "")
-        : a.linha === "justificativa"
-          ? a.porUsuarioId
-          : undefined;
-    const nomes = await nomesDosUsuarios(
-      tx,
-      daPagina.flatMap((a) => quem(a) ?? []),
-    );
+    const itens = await emLinhas(tx, daPagina, posso, enderecoDe);
     const predios = await tx.select().from(edificacao);
     const alcancados = predios.filter((p) =>
       posso(p.id, "equipamentos.ver", "rondas.ver"),
@@ -268,18 +353,13 @@ export async function listarAlertas(
     const comPredio = new Set(alcancados.map((p) => p.unidadeId));
     return {
       numeros: numerosDosAlertas(tudo),
+      /** Sem os filtros da barra: não muda enquanto a pessoa filtra. */
+      abas: contarAbas(semFiltro),
+      /** Do total filtrado, e não só da página. */
+      grupos: contarGrupos(lista),
       total: lista.length,
       temMais: desde + daPagina.length < lista.length,
-      itens: daPagina.map(
-        (a): LinhaDeAlerta => ({
-          ...paraATela(a),
-          endereco: enderecoDe(a),
-          pessoa:
-            "edificacaoId" in a && posso(a.edificacaoId, "brigada.ver")
-              ? (nomes.get(quem(a) ?? "") ?? null)
-              : null,
-        }),
-      ),
+      itens,
       opcoes: {
         unidades: unidades
           .filter((u) => comPredio.has(u.id))

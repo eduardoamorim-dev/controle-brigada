@@ -4,8 +4,8 @@ declare const lidoDoBanco: unique symbol;
 
 /**
  * Uma edificação com a unidade em que ela está de verdade. É um tipo opaco: só
- * `alcanceDaEdificacao()` e `alcanceDaLinha()` o produzem, do que está no banco. Assim ninguém monta o par
- * com dois ids vindos do navegador, o compilador não deixa.
+ * o produz quem acabou de ler o par no banco. Assim ninguém monta o par com
+ * dois ids vindos do navegador, o compilador não deixa.
  */
 export type AlcanceDaEdificacao = {
   readonly unidadeId: string;

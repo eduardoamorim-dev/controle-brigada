@@ -30,6 +30,8 @@ export type EstadoDeEquipamentos = EstadoDoFormulario & {
   jaGravado?: true;
   /** Do que acabou de ser criado, para acender na lista. */
   ids?: string[];
+  /** Os códigos criados, na mesma ordem dos ids, para o recado. */
+  codigos?: string[];
 };
 
 const PAGINA = "/equipamentos";
@@ -115,6 +117,7 @@ export async function adicionar(_a: EstadoDeEquipamentos, f: FormData) {
     return {
       aviso: tipo && recadoDoCadastro(tipo, codigos.length, escolhido),
       ids,
+      codigos,
     };
   }, valores);
 }
