@@ -98,24 +98,28 @@ function Formulario({
   const { senha } = acesso.estado;
   if (senha) {
     return (
-      <div className="grid max-w-formulario grid-cols-1 gap-6">
+      <>
         <CabecalhoDaPagina
           titulo={`O acesso de ${nome.trim().split(/\s+/)[0]} está pronto`}
-          texto="Entregue esta senha à própria pessoa, em particular."
         />
-        <SenhaProvisoria senha={senha} />
-        <div className="grid grid-cols-1 gap-3 md:flex">
-          <Link
-            href="/pessoas"
-            className={classesDoBotao({ tamanho: "grande" })}
-          >
-            Já anotei a senha
-          </Link>
-          <Botao variante="secundario" tamanho="grande" onClick={outra}>
-            Adicionar outra pessoa
-          </Botao>
+        <div className="mt-6 grid max-w-formulario grid-cols-1 gap-6">
+          <p className="text-corpo">
+            Entregue esta senha à própria pessoa, em particular.
+          </p>
+          <SenhaProvisoria senha={senha} />
+          <div className="grid grid-cols-1 gap-3 md:flex">
+            <Link
+              href="/pessoas"
+              className={classesDoBotao({ tamanho: "grande" })}
+            >
+              Já anotei a senha
+            </Link>
+            <Botao variante="secundario" tamanho="grande" onClick={outra}>
+              Adicionar outra pessoa
+            </Botao>
+          </div>
         </div>
-      </div>
+      </>
     );
   }
 
@@ -123,8 +127,7 @@ function Formulario({
     <>
       <CabecalhoDaPagina
         titulo="Adicionar pessoa"
-        texto="Escolha como ela vai entrar no sistema."
-        voltar={{ ...VOLTAR, aoNavegar: sair.segurar }}
+        caminho={[{ ...VOLTAR, aoNavegar: sair.segurar }]}
       />
       <form
         ref={formulario}

@@ -24,7 +24,6 @@ import {
   reordenarUnidades,
 } from "@/modulos/estrutura/acoes";
 import type { NoEdificacao, NoUnidade } from "@/modulos/estrutura/consulta";
-import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { Campo } from "@/ui/campo";
 import { classesDoBotao } from "@/ui/classes-botao";
@@ -196,34 +195,26 @@ export function ListaDaEstrutura({
     ),
   ];
 
-  const botoes = (
-    <>
-      {!semNenhuma && edita && (
-        <Link href={NOVA} className={classesDoBotao({ tamanho: "grande" })}>
-          <Plus className="size-5 shrink-0" aria-hidden="true" />
-          Adicionar edificação
-        </Link>
-      )}
-      {daEmpresa && (
-        <Botao
-          variante="secundario"
-          tamanho="grande"
-          onClick={(e) =>
-            setAberto({ o: "nova-unidade", foco: e.currentTarget })
-          }
-        >
-          Adicionar unidade
-        </Botao>
-      )}
-    </>
-  );
-
   return (
     <>
       <CabecalhoDaPagina
         titulo="Estrutura"
-        texto="Unidades, edificações e os locais onde ficam os equipamentos."
-        acoes={edita || daEmpresa ? botoes : undefined}
+        primario={
+          !semNenhuma &&
+          edita && {
+            rotulo: "Adicionar edificação",
+            icone: <Plus aria-hidden="true" />,
+            cria: true,
+            href: NOVA,
+          }
+        }
+        secundario={
+          daEmpresa && {
+            rotulo: "Adicionar unidade",
+            icone: <Building2 aria-hidden="true" />,
+            fazer: (foco) => setAberto({ o: "nova-unidade", foco }),
+          }
+        }
       />
 
       <div className="mt-secao grid grid-cols-1 gap-secao">

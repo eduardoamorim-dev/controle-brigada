@@ -11,6 +11,7 @@ import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { EscolherFoto, ListaDeFotos } from "@/ui/foto";
+import { useUmPorVez } from "@/ui/um-por-vez";
 import { semCair } from "../../../../../(acesso)/sem-rede";
 import { useFotos } from "../../../use-fotos";
 
@@ -72,6 +73,7 @@ function Formulario({
   // O mês virou no meio: vai para a ronda nova.
   const destino = resposta.rondaNova?.id ?? rondaId;
   const [enviando, setEnviando] = useState(false);
+  const umPorVez = useUmPorVez();
   const fotos = useFotos(equipamentoId);
 
   const subindo = fotos.fotos.some((f) => f.situacao === "enviando");
@@ -89,7 +91,7 @@ function Formulario({
         : undefined,
   };
 
-  const enviar = async () => {
+  const enviar = umPorVez(async () => {
     setTentou((t) => t + 1);
     if (!motivo || (motivo === "outro" && observacao.trim().length < 3)) return;
     if (enviadas.length === 0 || subindo || perdida) return;
@@ -107,7 +109,7 @@ function Formulario({
     setEnviando(false);
     if ("feito" in r && r.feito) aoEnviar();
     else setResposta(r);
-  };
+  });
 
   return (
     <>

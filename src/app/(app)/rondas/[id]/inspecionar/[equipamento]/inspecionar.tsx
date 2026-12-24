@@ -28,6 +28,7 @@ import { Caixa } from "@/ui/caixa";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { EscolherFoto, ImagemDaFoto, ListaDeFotos } from "@/ui/foto";
 import { useRecado } from "@/ui/recado";
+import { useUmPorVez } from "@/ui/um-por-vez";
 import { semCair } from "../../../../../(acesso)/sem-rede";
 import { MaisAcoes } from "../../../../empresa/estrutura/mais-acoes";
 import { dataPorExtenso } from "../../../../equipamentos/textos";
@@ -157,6 +158,7 @@ export function Inspecionar({
   const [faltaMotivo, setFaltaMotivo] = useState(0);
   const [falha, setFalha] = useState<{ mensagem: string; vez: number }>();
   const [salvando, setSalvando] = useState(false);
+  const umPorVez = useUmPorVez();
   // Por que a tela voltou a um item sozinha.
   const [mudou, setMudou] = useState(false);
   /** O rascunho veio da ronda de um mês que já fechou. */
@@ -389,7 +391,7 @@ export function Inspecionar({
     irConferir(novo);
   };
 
-  const salvar = async (destino = rondaId) => {
+  const salvar = umPorVez(async (destino: string = rondaId) => {
     if (!atual) return;
     const pendente = primeiroPendente(atual);
     if (pendente < atual.itens.length) {
@@ -473,7 +475,7 @@ export function Inspecionar({
     const mensagem =
       resposta.erro ?? Object.values(resposta.campos ?? {})[0] ?? "";
     setFalha((f) => ({ mensagem, vez: (f?.vez ?? 0) + 1 }));
-  };
+  });
 
   const moldura = (p: {
     passo?: string;

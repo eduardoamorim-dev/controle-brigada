@@ -13,6 +13,7 @@ import {
   Trash2,
   UserCheck,
   Users,
+  UsersRound,
 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -597,10 +598,26 @@ export function ListaDePessoas({
     <>
       <CabecalhoDaPagina
         titulo="Pessoas"
-        texto="Quem usa o sistema na sua empresa e o cargo de cada um."
         // Só você na lista: o estado vazio já traz os mesmos botões.
-        acoes={
-          !soEu && podeAdicionar ? <Adicionar poderes={poderes} /> : undefined
+        primario={
+          !soEu &&
+          (poderes.cadastrar || poderes.convidar) && {
+            rotulo: "Adicionar pessoa",
+            icone: <Plus aria-hidden="true" />,
+            cria: true,
+            href: "/pessoas/adicionar",
+          }
+        }
+        mais={
+          !soEu && (poderes.cadastrar || poderes.convidar)
+            ? [
+                {
+                  rotulo: "Adicionar várias",
+                  icone: <UsersRound aria-hidden="true" />,
+                  href: "/pessoas/adicionar-varias",
+                },
+              ]
+            : []
         }
       />
 

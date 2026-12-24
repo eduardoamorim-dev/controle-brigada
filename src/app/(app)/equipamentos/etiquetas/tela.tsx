@@ -15,6 +15,7 @@ import { Botao } from "@/ui/botao";
 import { Caixa } from "@/ui/caixa";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { Selecao } from "@/ui/selecao";
+import { useUmPorVez } from "@/ui/um-por-vez";
 import { semCair } from "../../../(acesso)/sem-rede";
 import {
   Folhas,
@@ -63,6 +64,7 @@ export function TelaDeImpressao({
   });
   const [erro, setErro] = useState<{ texto: string; vez: number }>();
   const [gravando, setGravando] = useState(false);
+  const umPorVez = useUmPorVez();
   const [largura, setLargura] = useState(0);
   const caixa = useRef<HTMLDivElement>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
@@ -119,7 +121,7 @@ export function TelaDeImpressao({
     if (fase !== "escolher") titulo.current?.focus();
   }, [fase]);
 
-  const sim = async () => {
+  const sim = umPorVez(async () => {
     setGravando(true);
     setErro(undefined);
     const r = await semCair(() =>
@@ -137,7 +139,7 @@ export function TelaDeImpressao({
     });
     setVez(0);
     setFase("colar");
-  };
+  });
 
   const avisoDeRetirados = (codigos: string[]) =>
     codigos.length > 0 && (
@@ -193,7 +195,7 @@ export function TelaDeImpressao({
   }
 
   return (
-    <div className="flex flex-col gap-secao corpo-de-formulario">
+    <>
       {avisoDeRetirados(retirados)}
       <div className="grid grid-cols-1 gap-3">
         <output className="block text-subtitulo">
@@ -399,6 +401,6 @@ export function TelaDeImpressao({
           </div>,
           document.body,
         )}
-    </div>
+    </>
   );
 }

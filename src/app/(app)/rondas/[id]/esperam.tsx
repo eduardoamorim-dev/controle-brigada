@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   abrirDaInspecao,
   dispensarFalha,
@@ -71,16 +71,30 @@ const CARTAO =
 function useResposta() {
   const [enviando, setEnviando] = useState<string>();
   const [falha, setFalha] = useState<{ texto: string; vez: number }>();
+  const ocupado = useRef(false);
+  // O sucesso do envio no ar não apaga a recusa de quem chegou no meio.
+  const recusouNoMeio = useRef(false);
+  const recusar = (texto: string) =>
+    setFalha((f) => ({ texto, vez: (f?.vez ?? 0) + 1 }));
   const enviar = async (
     qual: string,
     acao: () => Promise<{ erro?: string; campos?: Record<string, string> }>,
   ) => {
+    if (ocupado.current) {
+      recusouNoMeio.current = true;
+      recusar("A ação anterior ainda está sendo gravada. Tente de novo.");
+      return false;
+    }
+    ocupado.current = true;
+    recusouNoMeio.current = false;
     setEnviando(qual);
-    const r = await semCair(acao);
+    const r = await semCair(acao).finally(() => {
+      ocupado.current = false;
+    });
     setEnviando(undefined);
     const texto = r.erro ?? Object.values(r.campos ?? {})[0];
-    if (texto) setFalha((f) => ({ texto, vez: (f?.vez ?? 0) + 1 }));
-    else setFalha(undefined);
+    if (texto) recusar(texto);
+    else if (!recusouNoMeio.current) setFalha(undefined);
     return !texto;
   };
   return { enviando, falha, enviar, limpar: () => setFalha(undefined) };
@@ -96,11 +110,13 @@ function Justificada({ j }: { j: Justificativa }) {
     limpar();
   };
   const responder = async (aceitar: boolean) => {
+    const enviada = janela;
     const deu = await enviar(aceitar ? "aceitar" : "recusar", () =>
       responderJustificativa({ id: j.id, aceitar, recado: texto }),
     );
     if (!deu) return;
-    setJanela(undefined);
+    // Só fecha a janela que enviou.
+    setJanela((atual) => (atual === enviada ? undefined : atual));
     recado(
       aceitar
         ? `Justificativa de ${j.codigo} aceita.`

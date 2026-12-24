@@ -222,8 +222,7 @@ export function Auditoria({
     <>
       <CabecalhoDaPagina
         titulo="Auditoria"
-        texto="Quem fez o quê, e quando. Estes registros não podem ser alterados nem apagados."
-        acoes={
+        secundario={
           podeExportar && (
             <Exportar
               filtros={{
@@ -466,6 +465,9 @@ export function Auditoria({
         abre={abre}
         aoFechar={() => setAberto(undefined)}
       />
+      <p className="mt-6 text-corpo text-texto-suave">
+        Os registros não podem ser alterados nem apagados.
+      </p>
     </>
   );
 }

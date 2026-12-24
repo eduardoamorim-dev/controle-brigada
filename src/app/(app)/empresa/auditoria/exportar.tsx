@@ -8,6 +8,7 @@ import type { FiltrosDeAuditoria } from "@/modulos/auditoria/catalogo";
 import { montarCsv } from "@/modulos/auditoria/csv";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
+import { NO_CABECALHO, SO_ICONE_NO_CELULAR } from "@/ui/classes-botao";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
 import { linhasDoCsv, porExtenso } from "./textos";
@@ -80,14 +81,15 @@ export function Exportar({
     <>
       <Botao
         variante="secundario"
-        tamanho="grande"
+        aria-label="Exportar"
+        className={`${NO_CABECALHO} ${SO_ICONE_NO_CELULAR}`}
         onClick={() => {
           setErro(undefined);
           setAberto(true);
         }}
       >
         <Download className="size-5 shrink-0" aria-hidden="true" />
-        Exportar
+        <span className="max-md:sr-only">Exportar</span>
       </Botao>
       <Dialogo
         aberto={aberto}

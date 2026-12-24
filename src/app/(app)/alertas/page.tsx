@@ -144,7 +144,7 @@ async function Conteudo({ busca }: { busca: Busca }) {
     ? `${conta(dados.total, "alerta", "alertas")} com estes filtros.`
     : resumo.length > 0
       ? `${resumo.join(", ")}.`
-      : "O que venceu, atrasou ou está perto.";
+      : undefined;
   // Sem nada e sem filtro: pode ser que nem haja equipamento ainda.
   const semEquipamento =
     dados.total === 0 &&
@@ -153,7 +153,12 @@ async function Conteudo({ busca }: { busca: Busca }) {
 
   return (
     <EntradaSuave>
-      <CabecalhoDaPagina titulo="Alertas" texto={texto} />
+      <CabecalhoDaPagina titulo="Alertas" />
+      {texto && (
+        <p className="mt-6 text-corpo text-texto-suave wrap-anywhere">
+          {texto}
+        </p>
+      )}
       <div className="mt-secao flex flex-col gap-4">
         {pedido.resposta && (
           <div className="flex flex-wrap items-center gap-x-3">

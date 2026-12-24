@@ -47,7 +47,7 @@ const SUMIU = "Este cargo não existe mais.";
 
 export type DadosDoFormulario = {
   titulo: string;
-  texto: string;
+  texto?: string;
   /** Presente só ao editar. */
   cargo?: { id: string; versao: string };
   nome: string;
@@ -162,13 +162,19 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
     <>
       <CabecalhoDaPagina
         titulo={props.titulo}
-        texto={props.texto}
-        voltar={{
-          href: LISTA,
-          rotulo: "Cargos e permissões",
-          aoNavegar: segurarSaida,
-        }}
+        caminho={[
+          {
+            href: LISTA,
+            rotulo: "Cargos e permissões",
+            aoNavegar: segurarSaida,
+          },
+        ]}
       />
+      {props.texto && (
+        <p className="mt-6 text-corpo text-texto-suave wrap-anywhere">
+          {props.texto}
+        </p>
+      )}
 
       <form
         ref={formulario}
@@ -347,6 +353,7 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
                         <Botao
                           type="button"
                           variante="discreto"
+                          className="-ml-4 self-start"
                           onClick={() => mudar(possiveis, !tudo)}
                         >
                           {tudo ? "Desmarcar tudo" : "Marcar tudo"}

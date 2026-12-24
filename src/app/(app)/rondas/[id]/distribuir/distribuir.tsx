@@ -14,6 +14,7 @@ import { classesDoBotao } from "@/ui/classes-botao";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
+import { useUmPorVez } from "@/ui/um-por-vez";
 import { semCair } from "../../../../(acesso)/sem-rede";
 
 type Tela = NonNullable<Awaited<ReturnType<typeof telaDeDistribuicao>>>;
@@ -43,6 +44,7 @@ export function Distribuir({ tela }: { tela: Tela }) {
   const [marcadas, setMarcadas] = useState<string[]>([]);
   const [busca, setBusca] = useState("");
   const [enviando, setEnviando] = useState(false);
+  const umPorVez = useUmPorVez();
   const [falha, setFalha] = useState<{ texto: string; vez: number }>();
   const volta = `/rondas/${tela.id}`;
 
@@ -62,7 +64,7 @@ export function Distribuir({ tela }: { tela: Tela }) {
     setEscolhendo(undefined);
   };
 
-  const salvar = async () => {
+  const salvar = umPorVez(async () => {
     const pavimentos = Object.entries(membros)
       .filter(([id]) => mexidos.has(id))
       .map(([pavimentoId, membroIds]) => ({ pavimentoId, membroIds }));
@@ -105,7 +107,7 @@ export function Distribuir({ tela }: { tela: Tela }) {
     }
     recado("Distribuição salva.");
     router.push(volta);
-  };
+  });
 
   const nomeDe = (predio: Predio, id: string) =>
     predio.pessoas.find((p) => p.id === id)?.nome ?? "Pessoa sem nome";
@@ -132,6 +134,7 @@ export function Distribuir({ tela }: { tela: Tela }) {
             {predio.pavimentos.length > 1 && (
               <Botao
                 variante="discreto"
+                className="max-md:-ml-4 max-md:self-start"
                 tamanho="grande"
                 onClick={(e) =>
                   escolher(

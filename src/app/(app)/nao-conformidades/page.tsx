@@ -150,10 +150,7 @@ async function Conteudo({ busca }: { busca: Busca }) {
 
   return (
     <>
-      <CabecalhoDaPagina
-        titulo="Não-conformidades"
-        texto={`${numeros.abertas} ${numeros.abertas === 1 ? "aberta" : "abertas"}, ${numeros.emAtendimento} em atendimento.`}
-      />
+      <CabecalhoDaPagina titulo="Não-conformidades" />
       <div className="mt-secao grid grid-cols-1 gap-secao">
         {links.length > 0 && (
           <ul className="flex flex-wrap gap-3">
@@ -207,44 +204,49 @@ async function Conteudo({ busca }: { busca: Busca }) {
             />
           )
         ) : (
-          <ul className="border-t border-linha">
-            {itens.map((n) => (
-              <li
-                key={n.id}
-                className="grid grid-cols-1 gap-1 border-b border-linha py-3 wrap-anywhere"
-              >
-                <Link
-                  href={`/nao-conformidades/${n.id}`}
-                  className="flex min-h-controle items-center text-subtitulo underline-offset-4 hover:underline"
+          <div className="grid gap-3">
+            <p className="text-corpo text-texto-suave wrap-anywhere">
+              {`${numeros.abertas} ${numeros.abertas === 1 ? "aberta" : "abertas"}, ${numeros.emAtendimento} em atendimento.`}
+            </p>
+            <ul className="border-t border-linha">
+              {itens.map((n) => (
+                <li
+                  key={n.id}
+                  className="grid grid-cols-1 gap-1 border-b border-linha py-3 wrap-anywhere"
                 >
-                  {n.titulo}
-                </Link>
-                <p className="text-corpo text-texto-suave">
-                  Nº {n.numero} · {n.codigo} · {DO_TIPO[n.tipo as Tipo].um}
-                  {n.endereco
-                    ? ` · ${[n.endereco.edificacao, ...n.endereco.caminho].join(" › ")}`
-                    : ""}
-                </p>
-                <p className="text-corpo">
-                  {[
-                    SITUACAO_NA_TELA[n.situacao as SituacaoDaNc],
-                    n.responsavel,
-                    n.prazo && `até ${dataPorExtenso(n.prazo)}`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <EtiquetaDaGravidade gravidade={n.gravidade as Gravidade} />
-                  {n.atrasada && (
-                    <span className="text-corpo font-semibold text-critico">
-                      Prazo vencido
-                    </span>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
+                  <Link
+                    href={`/nao-conformidades/${n.id}`}
+                    className="flex min-h-controle items-center text-subtitulo underline-offset-4 hover:underline"
+                  >
+                    {n.titulo}
+                  </Link>
+                  <p className="text-corpo text-texto-suave">
+                    Nº {n.numero} · {n.codigo} · {DO_TIPO[n.tipo as Tipo].um}
+                    {n.endereco
+                      ? ` · ${[n.endereco.edificacao, ...n.endereco.caminho].join(" › ")}`
+                      : ""}
+                  </p>
+                  <p className="text-corpo">
+                    {[
+                      SITUACAO_NA_TELA[n.situacao as SituacaoDaNc],
+                      n.responsavel,
+                      n.prazo && `até ${dataPorExtenso(n.prazo)}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <EtiquetaDaGravidade gravidade={n.gravidade as Gravidade} />
+                    {n.atrasada && (
+                      <span className="text-corpo font-semibold text-critico">
+                        Prazo vencido
+                      </span>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
         {(pagina > 0 || temMais) && (
           <nav aria-label="Páginas" className="flex flex-wrap gap-3">

@@ -1,4 +1,4 @@
-import { ClipboardCheck } from "lucide-react";
+import { ClipboardCheck, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -69,8 +69,17 @@ async function Conteudo() {
     <>
       <CabecalhoDaPagina
         titulo="Programação"
-        texto="O que se repete, em cada unidade."
-        voltar={{ href: "/rondas", rotulo: "Rondas" }}
+        caminho={[{ href: "/rondas", rotulo: "Rondas" }]}
+        // Lista vazia: o botão fica só no estado vazio.
+        primario={
+          planeja &&
+          linhas.length > 0 && {
+            rotulo: "Planejar rondas",
+            icone: <Plus aria-hidden="true" />,
+            cria: true,
+            href: "/rondas/planejar",
+          }
+        }
       />
       <div className="mt-secao">
         {linhas.length === 0 ? (

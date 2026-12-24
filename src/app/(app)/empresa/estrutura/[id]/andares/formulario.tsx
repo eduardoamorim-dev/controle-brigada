@@ -61,13 +61,18 @@ export function FormularioDeAndares({
     <>
       <CabecalhoDaPagina
         titulo="Criar vários andares"
-        texto={`Em ${edificacao.nome}. O que já existe não é criado de novo.`}
-        voltar={{
-          href: voltar,
-          rotulo: edificacao.nome,
-          aoNavegar: sair.segurar,
-        }}
+        caminho={[
+          {
+            href: "/empresa/estrutura",
+            rotulo: "Estrutura",
+            aoNavegar: sair.segurar,
+          },
+          { href: voltar, rotulo: edificacao.nome, aoNavegar: sair.segurar },
+        ]}
       />
+      <p className="mt-6 text-corpo text-texto-suave wrap-anywhere">
+        O que já existe não é criado de novo.
+      </p>
 
       <form
         ref={formulario}

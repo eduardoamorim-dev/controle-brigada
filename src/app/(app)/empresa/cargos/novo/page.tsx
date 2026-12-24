@@ -29,7 +29,7 @@ async function Conteudo({ busca }: { busca: Busca }) {
         texto={
           origem
             ? `Começamos com as permissões de "${origem.nome}". Mude o que precisar.`
-            : "Dê um nome e marque o que a pessoa vai poder fazer."
+            : undefined
         }
         nome={origem ? `${origem.nome.slice(0, 52)} (cópia)` : ""}
         descricao={origem?.descricao ?? ""}

@@ -15,12 +15,27 @@ export function useEnvio<E extends EstadoDoFormulario = EstadoDaEquipe>(
 ) {
   const [estado, setEstado] = useState<E>({} as E);
   const [enviando, iniciar] = useTransition();
+  // O botão desabilitado só vale depois que a tela redesenha. A trava é por
+  // item: numa lista, um envio serve várias linhas, e o do segundo item não
+  // pode ser descartado. Só o `id` vira chave; CPF e senha ficam fora.
+  const emVoo = useRef(new Set<string>());
+  // Com dois envios juntos, o sucesso de um não apaga a recusa do outro.
+  const recusada = useRef<E | undefined>(undefined);
 
   function enviar(dados: FormData) {
+    const chave = String(dados.get("id") ?? "");
+    if (emVoo.current.has(chave)) return;
+    if (emVoo.current.size === 0) recusada.current = undefined;
+    emVoo.current.add(chave);
     iniciar(async () => {
-      const resposta = await semCair<E>(() => acao({} as E, dados));
+      const resposta = await semCair<E>(() => acao({} as E, dados)).finally(
+        () => {
+          emVoo.current.delete(chave);
+        },
+      );
+      if (resposta.erro || resposta.campos) recusada.current = resposta;
       iniciar(() => {
-        setEstado(resposta);
+        setEstado(recusada.current ?? resposta);
         if (!resposta.erro && !resposta.campos) aoDarCerto?.(resposta);
       });
     });

@@ -1,3 +1,4 @@
+import { Printer } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -39,22 +40,17 @@ async function Conteudo({ busca }: { busca: Busca }) {
     <>
       <CabecalhoDaPagina
         titulo="Equipamentos"
-        texto="Escolha um tipo para ver, cadastrar e acompanhar os prazos."
-        acoes={
-          <>
-            <BotaoLerQr />
-            {pode(ator, "equipamentos.etiquetas") && (
-              <Link
-                href="/equipamentos/etiquetas"
-                className={classesDoBotao({
-                  variante: "secundario",
-                  tamanho: "grande",
-                })}
-              >
-                Imprimir etiquetas
-              </Link>
-            )}
-          </>
+        secundario={<BotaoLerQr noCabecalho />}
+        mais={
+          pode(ator, "equipamentos.etiquetas")
+            ? [
+                {
+                  rotulo: "Imprimir etiquetas",
+                  icone: <Printer aria-hidden="true" />,
+                  href: "/equipamentos/etiquetas",
+                },
+              ]
+            : []
         }
       />
       <div className="mt-secao grid grid-cols-1 gap-secao">

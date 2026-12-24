@@ -2,7 +2,7 @@
 
 import { Pencil, Square } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { pararProgramacao } from "@/modulos/rondas/acoes";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
@@ -25,25 +25,54 @@ export function ListaDaProgramacao({ linhas }: { linhas: Linha[] }) {
   const recado = useRecado();
   const [parando, setParando] = useState<Linha>();
   const [origem, setOrigem] = useState<HTMLElement | null>(null);
-  const [enviando, setEnviando] = useState(false);
-  const [falha, setFalha] = useState<string>();
+  /** O id da parada que está sendo gravada. */
+  const [enviando, setEnviando] = useState<string>();
+  const [falha, setFalha] = useState<{ id: string; texto: string }>();
+  // A de uma janela que já foi fechada aparece acima da lista.
+  const [falhaNaLista, setFalhaNaLista] = useState<string>();
+  const ocupado = useRef(false);
+  const aberta = useRef<string>(undefined);
 
   const fechar = () => {
+    aberta.current = undefined;
     setParando(undefined);
     setFalha(undefined);
   };
   const parar = async () => {
     if (!parando) return;
-    setEnviando(true);
-    const r = await semCair(() => pararProgramacao({ id: parando.id }));
-    setEnviando(false);
-    if (r.erro) return setFalha(r.erro);
-    fechar();
-    recado("Programação parada.");
+    const alvo = parando;
+    if (ocupado.current) {
+      setFalha({
+        id: alvo.id,
+        texto: "A parada anterior ainda está sendo gravada. Tente de novo.",
+      });
+      return;
+    }
+    ocupado.current = true;
+    setEnviando(alvo.id);
+    setFalhaNaLista(undefined);
+    const r = await semCair(() => pararProgramacao({ id: alvo.id })).finally(
+      () => {
+        ocupado.current = false;
+      },
+    );
+    setEnviando(undefined);
+    // Só a janela que enviou recebe a resposta; outra, aberta no meio, fica.
+    const nela = aberta.current === alvo.id;
+    if (r.erro) {
+      if (nela) setFalha({ id: alvo.id, texto: r.erro });
+      else setFalhaNaLista(`${alvo.titulo}: ${r.erro}`);
+      return;
+    }
+    if (nela) fechar();
+    recado(
+      nela ? "Programação parada." : `${alvo.titulo}: programação parada.`,
+    );
   };
 
   return (
     <>
+      <AvisoDeErro mensagem={falhaNaLista} />
       <ul className="border-t border-linha">
         {linhas.map((l) => (
           <li
@@ -69,6 +98,8 @@ export function ListaDaProgramacao({ linhas }: { linhas: Linha[] }) {
                     perigo: true,
                     fazer: (botao) => {
                       setOrigem(botao);
+                      setFalha(undefined);
+                      aberta.current = l.id;
                       setParando(l);
                     },
                   },
@@ -86,12 +117,14 @@ export function ListaDaProgramacao({ linhas }: { linhas: Linha[] }) {
         texto={parando?.parar.texto}
         devolverFocoA={origem}
       >
-        <AvisoDeErro mensagem={falha} />
+        <AvisoDeErro
+          mensagem={falha?.id === parando?.id ? falha?.texto : undefined}
+        />
         <BotoesDoDialogo>
           <Botao
             variante="perigo"
             tamanho="grande"
-            carregando={enviando}
+            carregando={enviando !== undefined && enviando === parando?.id}
             onClick={parar}
           >
             Parar de repetir

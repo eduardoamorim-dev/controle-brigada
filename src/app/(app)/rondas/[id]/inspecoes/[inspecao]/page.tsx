@@ -41,15 +41,20 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
     <>
       <CabecalhoDaPagina
         titulo={`Inspeção de ${equipamento.codigo}`}
-        texto={[
+        caminho={[
+          { href: "/rondas", rotulo: "Rondas" },
+          { href: `/rondas/${id}`, rotulo: "Ronda" },
+        ]}
+      />
+      <p className="mt-6 text-corpo text-texto-suave wrap-anywhere">
+        {[
           quando(salva.em),
           salva.autor,
           `Checklist versão ${salva.checklistVersao}`,
         ]
           .filter(Boolean)
           .join(" · ")}
-        voltar={{ href: `/rondas/${id}`, rotulo: "Ronda" }}
-      />
+      </p>
       <div className="mt-secao grid grid-cols-1 gap-4 md:max-w-[35rem]">
         {salva.substituidaEm && (
           <p className="rounded-controle bg-atencao-suave px-3 py-3 text-corpo text-atencao">

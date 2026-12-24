@@ -7,7 +7,6 @@ import { CATALOGO, type Permissao } from "@/modulos/organizacoes/permissoes";
 import { exigir, pode } from "@/modulos/organizacoes/pode";
 import { listarCargos } from "@/modulos/organizacoes/servico";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
-import { classesDoBotao } from "@/ui/classes-botao";
 import { EntradaSuave } from "@/ui/entrada-suave";
 import { ItemNovo } from "@/ui/item-novo";
 import Carregando from "../../loading";
@@ -45,16 +44,12 @@ async function Conteudo() {
     <EntradaSuave>
       <CabecalhoDaPagina
         titulo="Cargos e permissões"
-        texto="O cargo define o que cada pessoa pode fazer no sistema."
-        acoes={
-          <Link
-            href="/empresa/cargos/novo"
-            className={classesDoBotao({ tamanho: "grande" })}
-          >
-            <Plus className="size-5 shrink-0" aria-hidden="true" />
-            Criar cargo
-          </Link>
-        }
+        primario={{
+          rotulo: "Criar cargo",
+          icone: <Plus aria-hidden="true" />,
+          cria: true,
+          href: "/empresa/cargos/novo",
+        }}
       />
 
       <ul className="mt-secao grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-grade">
@@ -119,7 +114,7 @@ async function Conteudo() {
       </ul>
 
       {cargos.length === 1 && (
-        <p className="mt-4 text-corpo text-texto-suave">
+        <p className="mt-6 text-corpo text-texto-suave">
           Crie um cargo para dizer o que os outros podem fazer.
         </p>
       )}

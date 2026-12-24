@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Tipo } from "@/modulos/equipamentos/regras";
 import {
   descartarRascunhoDoChecklist,
@@ -25,6 +25,7 @@ import { AvisoDeErro } from "@/ui/aviso";
 import { BarraDeAcoes } from "@/ui/barra-de-acoes";
 import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
+import { cn } from "@/ui/cn";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
 import { semCair } from "../../../../(acesso)/sem-rede";
@@ -92,20 +93,40 @@ export function Checklist({
   };
 
   /** Grava no rascunho da empresa e devolve a recusa, se houver. */
+  const ocupado = useRef(false);
+  // A janela do envio no ar: só o botão dela gira.
+  const [noAr, setNoAr] = useState<Janela>();
+  // O sucesso do envio no ar não apaga a recusa de quem chegou no meio.
+  const recusouNoMeio = useRef(false);
   const mandar = async (
     acao: () => Promise<{ erro?: string; campos?: Record<string, string> }>,
     deuCerto?: string,
   ) => {
-    setEnviando(true);
-    const r = await semCair(acao);
-    setEnviando(false);
-    const texto = r.erro ?? Object.values(r.campos ?? {})[0];
-    if (texto) {
+    const recusar = (texto: string) => {
       setFalha((f) => ({ texto, vez: (f?.vez ?? 0) + 1 }));
       return texto;
+    };
+    // Recusa, nunca silêncio: a janela lê "sem recusa" como gravado.
+    if (ocupado.current) {
+      recusouNoMeio.current = true;
+      return recusar(
+        "A mudança anterior ainda está sendo gravada. Tente de novo.",
+      );
     }
-    setFalha(undefined);
-    fechar();
+    ocupado.current = true;
+    // A janela que enviou. Outra, aberta durante o envio, fica aberta.
+    const enviada = janela;
+    recusouNoMeio.current = false;
+    setNoAr(enviada);
+    setEnviando(true);
+    const r = await semCair(acao).finally(() => {
+      ocupado.current = false;
+    });
+    setEnviando(false);
+    const texto = r.erro ?? Object.values(r.campos ?? {})[0];
+    if (texto) return recusar(texto);
+    if (!recusouNoMeio.current) setFalha(undefined);
+    setJanela((atual) => (atual === enviada ? undefined : atual));
     if (deuCerto) recado(deuCerto);
     router.refresh();
   };
@@ -145,24 +166,76 @@ export function Checklist({
       : []),
   ];
 
+  const cheio = itens.length >= ITENS_POR_CHECKLIST;
+  // O item novo entra no fim, longe do botão: quando a lista volta do
+  // servidor, a tela rola até ele, a linha acende e recebe o foco.
+  const [esperaNovo, setEsperaNovo] = useState<number>();
+  const [aceso, setAceso] = useState<string>();
+  const ultimo = useRef<HTMLLIElement>(null);
+  const ultimoId = itens.at(-1)?.id;
+  useEffect(() => {
+    if (esperaNovo === undefined || itens.length <= esperaNovo) return;
+    // Depois de a janela fechar e devolver o foco ao botão.
+    const espera = setTimeout(() => {
+      setEsperaNovo(undefined);
+      setAceso(ultimoId);
+      ultimo.current?.scrollIntoView({ block: "center" });
+      ultimo.current?.focus({ preventScroll: true });
+    }, 300);
+    return () => clearTimeout(espera);
+  }, [esperaNovo, itens.length, ultimoId]);
+  const adicionar = (botao: HTMLElement | null) =>
+    abrir(
+      {
+        qual: "item",
+        novo: true,
+        item: {
+          // O servidor troca por um id dele.
+          id: `novo-${Date.now()}`,
+          pergunta: "",
+          comoVerificar: "",
+          problema: "",
+          critico: false,
+          vale: [],
+        },
+      },
+      botao,
+    );
+
   return (
     <>
       <CabecalhoDaPagina
         titulo={`Checklist de ${nome.toLocaleLowerCase("pt-BR")}`}
-        texto={`Versão ${antiga?.versao ?? lista.versao} · ${itens.length} ${itens.length === 1 ? "item" : "itens"}`}
-        voltar={
+        caminho={[
+          { href: "/rondas", rotulo: "Rondas" },
           antiga
             ? { href: endereco, rotulo: "Versão em vigor" }
-            : { href: "/rondas/checklists", rotulo: "Checklists" }
-        }
-        acoes={
-          doCabecalho.length > 0 && (
-            <div className="self-end md:self-auto">
-              <MaisAcoes rotulo="Mais ações do checklist" acoes={doCabecalho} />
-            </div>
-          )
+            : { href: "/rondas/checklists", rotulo: "Checklists" },
+        ]}
+        nomeDoMenu="Mais ações do checklist"
+        mais={doCabecalho.map(({ icone: Icone, ...a }) => ({
+          ...a,
+          icone: <Icone aria-hidden="true" />,
+        }))}
+        secundario={
+          edita && {
+            rotulo: "Adicionar item",
+            icone: <Plus aria-hidden="true" />,
+            soIcone: true,
+            desabilitada: cheio || enviando,
+            fazer: adicionar,
+          }
         }
       />
+      <p className="mt-6 text-corpo text-texto-suave wrap-anywhere">
+        Versão {antiga?.versao ?? lista.versao} · {itens.length}{" "}
+        {itens.length === 1 ? "item" : "itens"}
+      </p>
+      {edita && cheio && (
+        <p className="mt-2 text-corpo">
+          O checklist vai até {ITENS_POR_CHECKLIST} itens.
+        </p>
+      )}
       <div className="mt-secao grid grid-cols-1 gap-4 corpo-de-formulario">
         <p className={atencao}>
           {antiga
@@ -186,7 +259,12 @@ export function Checklist({
           {itens.map((item, i) => (
             <li
               key={item.id}
-              className="flex items-start gap-3 border-b border-linha py-3"
+              ref={i === itens.length - 1 ? ultimo : undefined}
+              tabIndex={-1}
+              className={cn(
+                "flex items-start gap-3 border-b border-linha py-3",
+                aceso === item.id && "animate-acender",
+              )}
             >
               <span className="text-corpo text-texto-suave">{i + 1}.</span>
               <div className="grid min-w-0 flex-1 grid-cols-1 gap-1 wrap-anywhere">
@@ -244,35 +322,6 @@ export function Checklist({
             </li>
           ))}
         </ol>
-        {edita && itens.length < ITENS_POR_CHECKLIST && (
-          <Botao
-            variante="secundario"
-            tamanho="grande"
-            disabled={enviando}
-            onClick={(e) => {
-              const botao = e.currentTarget;
-              abrir(
-                {
-                  qual: "item",
-                  novo: true,
-                  item: {
-                    // O servidor troca por um id dele.
-                    id: `novo-${Date.now()}`,
-                    pergunta: "",
-                    comoVerificar: "",
-                    problema: "",
-                    critico: false,
-                    vale: [],
-                  },
-                },
-                botao,
-              );
-            }}
-          >
-            <Plus className="size-5 shrink-0" aria-hidden="true" />
-            Adicionar item
-          </Botao>
-        )}
         {temRascunho && (
           <BarraDeAcoes
             aviso={
@@ -309,13 +358,16 @@ export function Checklist({
           novo={janela.novo}
           devolverFocoA={origem}
           aoFechar={fechar}
-          aoSalvar={(item) =>
-            guardar(
+          aoSalvar={async (item) => {
+            const antes = itens.length;
+            const recusa = await guardar(
               janela.novo
                 ? [...itens, item]
                 : itens.map((i) => (i.id === item.id ? item : i)),
-            )
-          }
+            );
+            if (!recusa && janela.novo) setEsperaNovo(antes);
+            return recusa;
+          }}
         />
       )}
       {janela && janela.qual !== "item" && (
@@ -397,7 +449,7 @@ export function Checklist({
             {janela.qual === "publicar" && (
               <Botao
                 tamanho="grande"
-                carregando={enviando}
+                carregando={enviando && noAr === janela}
                 onClick={() =>
                   mandar(
                     () => publicarChecklist(pedido),
@@ -412,7 +464,7 @@ export function Checklist({
               <Botao
                 variante="perigo"
                 tamanho="grande"
-                carregando={enviando}
+                carregando={enviando && noAr === janela}
                 onClick={() =>
                   guardar(itens.filter((i) => i.id !== janela.item.id))
                 }
@@ -424,7 +476,7 @@ export function Checklist({
               <Botao
                 variante="perigo"
                 tamanho="grande"
-                carregando={enviando}
+                carregando={enviando && noAr === janela}
                 onClick={() =>
                   mandar(
                     () => descartarRascunhoDoChecklist(pedido),
@@ -438,7 +490,7 @@ export function Checklist({
             {janela.qual === "padrao" && (
               <Botao
                 tamanho="grande"
-                carregando={enviando}
+                carregando={enviando && noAr === janela}
                 onClick={() => mandar(() => voltarAoPadraoDoChecklist(pedido))}
               >
                 Voltar ao padrão

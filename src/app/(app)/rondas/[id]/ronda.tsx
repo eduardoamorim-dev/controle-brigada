@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, CircleCheck } from "lucide-react";
+import { ChevronRight, CircleCheck, UsersRound } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -111,30 +111,26 @@ export function Ronda({
     <>
       <CabecalhoDaPagina
         titulo={nome}
-        texto={[
+        caminho={[{ href: "/rondas", rotulo: "Rondas" }]}
+        secundario={
+          podeDistribuir &&
+          tela.aberta && {
+            rotulo: "Distribuir",
+            icone: <UsersRound aria-hidden="true" />,
+            href: `/rondas/${tela.id}/distribuir`,
+          }
+        }
+      />
+      <p className="mt-6 text-corpo text-texto-suave wrap-anywhere">
+        {[
           mesPorExtenso(tela.mes),
           `Fazer até ${diaEMes(tela.fazerAte)}`,
           tela.unidade,
         ]
           .filter(Boolean)
           .join(" · ")}
-        voltar={{ href: "/rondas", rotulo: "Rondas" }}
-        acoes={
-          podeDistribuir &&
-          tela.aberta && (
-            <Link
-              href={`/rondas/${tela.id}/distribuir`}
-              className={classesDoBotao({
-                variante: "secundario",
-                tamanho: "grande",
-              })}
-            >
-              Distribuir
-            </Link>
-          )
-        }
-      />
-      <div className="mt-secao grid grid-cols-1 gap-secao">
+      </p>
+      <div className="mt-3 grid grid-cols-1 gap-secao">
         <div className="grid grid-cols-1 gap-2 md:max-w-[35rem]">
           <BarraDeProgresso
             feito={tela.resolvidos}

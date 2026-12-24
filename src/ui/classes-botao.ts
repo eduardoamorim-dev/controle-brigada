@@ -37,6 +37,14 @@ export type EstiloDoBotao = {
   className?: string;
 };
 
+/** Botão no cabeçalho da página: no celular fica só o ícone, de 48 px. */
+export const NO_CABECALHO =
+  "shrink-0 whitespace-nowrap max-md:size-toque max-md:px-0";
+
+/** Secundário que no celular é só o ícone: sem borda nem fundo, como o "⋯". */
+export const SO_ICONE_NO_CELULAR =
+  "max-md:border-0 max-md:bg-transparent max-md:hover:bg-fundo-recuo";
+
 export function classesDoBotao({
   variante = "primario",
   tamanho = "medio",

@@ -3,12 +3,13 @@
 import {
   Archive,
   ClipboardCheck,
+  Pencil,
   Printer,
+  ScanSearch,
   TriangleAlert,
   Undo2,
   Wrench,
 } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { voltarAoUso } from "@/modulos/equipamentos/acoes";
@@ -19,13 +20,11 @@ import type {
 import { DO_PRAZO, DO_TIPO, type Prazo } from "@/modulos/equipamentos/regras";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
-import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
-import { classesDoBotao } from "@/ui/classes-botao";
+import { AcoesNoPe, CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { Etiqueta } from "@/ui/etiqueta";
 import { LinkIsolado } from "@/ui/link-isolado";
 import { useRecado } from "@/ui/recado";
 import { useFocoSalvo } from "../../../empresa/estrutura/foco";
-import { MaisAcoes } from "../../../empresa/estrutura/mais-acoes";
 import { useEnvio, useRecusa } from "../../../use-envio";
 import { type DasJanelas, useAcoesDoItem } from "../../acoes-do-item";
 import { dadosDe } from "../../dialogo";
@@ -115,20 +114,33 @@ export function Ficha({
   ];
   // Vindo da etiqueta, é o botão principal, e o serviço passa a secundário.
   const primeiroInspecionar = Boolean(etiquetaLida && inspecionarNa);
-  const inspecionar = inspecionarNa && (
-    <Link
-      href={`/rondas/${inspecionarNa}/inspecionar/${ficha.id}${
-        etiquetaLida ? `?qr=${etiquetaLida}` : ""
-      }`}
-      className={classesDoBotao({
-        variante: etiquetaLida ? "primario" : "secundario",
-        tamanho: etiquetaLida ? "ronda" : "grande",
-      })}
-    >
-      Inspecionar agora
-    </Link>
-  );
+  const inspecionar = inspecionarNa && {
+    rotulo: "Inspecionar agora",
+    icone: <ScanSearch aria-hidden="true" />,
+    noPe: true,
+    href: `/rondas/${inspecionarNa}/inspecionar/${ficha.id}${
+      etiquetaLida ? `?qr=${etiquetaLida}` : ""
+    }`,
+  };
+  const registrar = edita &&
+    temServico && {
+      rotulo: "Registrar serviço",
+      icone: <ClipboardCheck aria-hidden="true" />,
+      noPe: true,
+      fazer: (foco: HTMLElement | null) => acoes.abrir("servico", ficha, foco),
+    };
   const lista = enderecoDe(ficha.tipo);
+  const editar = edita && {
+    rotulo: "Editar",
+    icone: <Pencil aria-hidden="true" />,
+    href: `${lista}/${ficha.id}/editar`,
+  };
+  // Vindo da etiqueta, inspecionar é o principal; sem ela, registrar.
+  const [primario, secundario] = primeiroInspecionar
+    ? [inspecionar, registrar]
+    : registrar
+      ? [registrar, inspecionar || editar]
+      : [false as const, inspecionar || editar];
   const dados: [string, string][] = [
     [
       "Local",
@@ -149,52 +161,25 @@ export function Ficha({
     <>
       <CabecalhoDaPagina
         titulo={ficha.codigo}
-        texto={`${descrever(ficha.tipo, ficha.atributos)} · ${SITUACOES_NA_TELA[ficha.situacao]}`}
-        voltar={{ href: lista, rotulo: DO_TIPO[ficha.tipo].nome }}
-        acoes={
-          edita ? (
-            <>
-              {primeiroInspecionar && inspecionar}
-              {temServico && (
-                <Botao
-                  variante={primeiroInspecionar ? "secundario" : "primario"}
-                  tamanho={primeiroInspecionar ? "grande" : "ronda"}
-                  onClick={(e) =>
-                    acoes.abrir("servico", ficha, e.currentTarget)
-                  }
-                >
-                  <ClipboardCheck
-                    className="size-5 shrink-0"
-                    aria-hidden="true"
-                  />
-                  Registrar serviço
-                </Botao>
-              )}
-              {!primeiroInspecionar && inspecionar}
-              <div className="flex items-center gap-2">
-                <Link
-                  href={`${lista}/${ficha.id}/editar`}
-                  className={classesDoBotao({
-                    variante: "secundario",
-                    tamanho: "grande",
-                    className: "flex-1",
-                  })}
-                >
-                  Editar
-                </Link>
-                <MaisAcoes de={ficha.codigo} acoes={resto} />
-              </div>
-            </>
-          ) : inspecionar || resto.length > 0 ? (
-            <>
-              {inspecionar}
-              <div className="self-end md:self-auto">
-                <MaisAcoes de={ficha.codigo} acoes={resto} />
-              </div>
-            </>
-          ) : undefined
-        }
+        caminho={[
+          { href: "/equipamentos", rotulo: "Equipamentos" },
+          { href: lista, rotulo: DO_TIPO[ficha.tipo].nome },
+        ]}
+        nomeDoMenu={`Mais ações de ${ficha.codigo}`}
+        mais={[
+          ...(editar && secundario !== editar ? [editar] : []),
+          ...resto.map(({ icone: Icone, ...a }) => ({
+            ...a,
+            icone: <Icone aria-hidden="true" />,
+          })),
+        ]}
+        primario={primario}
+        secundario={secundario}
       />
+      <p className="mt-6 text-corpo text-texto-suave wrap-anywhere">
+        {descrever(ficha.tipo, ficha.atributos)} ·{" "}
+        {SITUACOES_NA_TELA[ficha.situacao]}
+      </p>
 
       <div className="mt-secao grid grid-cols-1 gap-secao">
         {jaNoMes && (
@@ -305,6 +290,11 @@ export function Ficha({
                     {edita && (
                       <Botao
                         variante={p.venceEm ? "discreto" : "secundario"}
+                        className={
+                          p.venceEm
+                            ? "max-md:-ml-4 max-md:self-start"
+                            : undefined
+                        }
                         aria-label={`${p.venceEm || p.feitoEm ? "Corrigir data" : "Informar data"}: ${DO_PRAZO[p.tipo].nome}`}
                         onClick={(e) =>
                           setData({ prazo: p.tipo, foco: e.currentTarget })
@@ -375,6 +365,10 @@ export function Ficha({
           aoFechar={() => setEscolher(undefined)}
         />
       )}
+      <AcoesNoPe
+        semPrimario={!primario}
+        acoes={[secundario !== editar && secundario, primario]}
+      />
     </>
   );
 }

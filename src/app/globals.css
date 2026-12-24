@@ -196,6 +196,25 @@
     /* Com o rodapé de ações preso, o que recebe o foco rola para cima dele.
        A medida vem de src/ui/barra-de-acoes.tsx. */
     scroll-padding-bottom: calc(var(--barra-de-acoes, 0px) + 0.5rem);
+    /* E para baixo do que fica preso no alto: no celular, a barra da empresa. */
+    scroll-padding-top: calc(
+      var(--spacing-barra) +
+      env(safe-area-inset-top) +
+      0.5rem
+    );
+  }
+
+  @media (width >= 64rem) {
+    html {
+      scroll-padding-top: 0.5rem;
+    }
+  }
+
+  /* O cabeçalho da página prende: 56 px. */
+  @media (width >= 64rem) and (height >= 34rem) {
+    html {
+      scroll-padding-top: 4rem;
+    }
   }
 
   body {
@@ -296,7 +315,7 @@
 /* O corpo de formulário para nos 720 px, mas a linha da barra de ações vai de
    ponta a ponta: quem limita são os filhos, menos a barra e o que a contém. */
 @utility corpo-de-formulario {
-  & > :not([data-barra], :has([data-barra])) {
+  & > :not([data-barra], :has([data-barra]), [data-cabecalho]) {
     max-width: var(--container-formulario);
   }
 }

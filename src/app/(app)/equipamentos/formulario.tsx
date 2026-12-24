@@ -469,17 +469,33 @@ export function FormularioDeEquipamento({
     <>
       <CabecalhoDaPagina
         titulo={titulo}
-        texto={
-          editando
-            ? "Os prazos mudam pelo serviço ou pela correção de data."
-            : "Um só, ou vários iguais no mesmo local."
-        }
-        voltar={{
-          href: voltarPara,
-          rotulo: ficha ? ficha.codigo : DO_TIPO[tipo].nome,
-          aoNavegar: segurarSaida,
-        }}
+        caminho={[
+          {
+            href: "/equipamentos",
+            rotulo: "Equipamentos",
+            aoNavegar: segurarSaida,
+          },
+          ...(ficha
+            ? [
+                {
+                  href: enderecoDe(tipo),
+                  rotulo: DO_TIPO[tipo].nome,
+                  aoNavegar: segurarSaida,
+                },
+              ]
+            : []),
+          {
+            href: voltarPara,
+            rotulo: ficha ? ficha.codigo : DO_TIPO[tipo].nome,
+            aoNavegar: segurarSaida,
+          },
+        ]}
       />
+      {editando && (
+        <p className="mt-6 text-corpo text-texto-suave">
+          Os prazos mudam pelo serviço ou pela correção de data.
+        </p>
+      )}
 
       <form
         ref={formulario}

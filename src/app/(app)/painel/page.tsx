@@ -36,11 +36,8 @@ export const metadata: Metadata = { title: "Painel" };
 type Busca = PageProps<"/painel">["searchParams"];
 
 async function Conteudo({ busca }: { busca: Busca }) {
-  const { ator, usuario, organizacao } = await exigirContexto();
-  const titulo = `Olá, ${usuario.nome.split(/\s+/)[0]}`;
-  const cabecalho = (
-    <CabecalhoDaPagina titulo={titulo} texto={organizacao.nome} />
-  );
+  const { ator } = await exigirContexto();
+  const cabecalho = <CabecalhoDaPagina titulo="Painel" />;
   const tipo = tipoDePainel(ator);
   if (tipo === "sem_cargo") {
     return (
@@ -93,9 +90,8 @@ async function Conteudo({ busca }: { busca: Busca }) {
     <EntradaSuave>
       {faz && !semRonda && pode(ator, "rondas.inspecionar") ? (
         <CabecalhoDaPagina
-          titulo={titulo}
-          texto={organizacao.nome}
-          acoes={<BotaoLerQr />}
+          titulo="Painel"
+          secundario={<BotaoLerQr noCabecalho />}
         />
       ) : (
         cabecalho

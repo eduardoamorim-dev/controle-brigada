@@ -311,31 +311,28 @@ export function Edificacao({
     <>
       <CabecalhoDaPagina
         titulo={edificacao.nome}
-        texto={`${unidade.nome} · ${resumo(edificacao.totais)}`}
-        voltar={{ href: "/empresa/estrutura", rotulo: "Estrutura" }}
-        acoes={
-          edita && raiz.length > 0 ? (
-            <>
-              <Botao
-                tamanho="grande"
-                onClick={(e) => adicionar(e.currentTarget)}
-              >
-                <Plus className="size-5 shrink-0" aria-hidden="true" />
-                Adicionar locais
-              </Botao>
-              <Link
-                href={andares}
-                className={classesDoBotao({
-                  variante: "secundario",
-                  tamanho: "grande",
-                })}
-              >
-                Criar vários andares
-              </Link>
-            </>
-          ) : undefined
+        caminho={[{ href: "/empresa/estrutura", rotulo: "Estrutura" }]}
+        primario={
+          edita &&
+          raiz.length > 0 && {
+            rotulo: "Adicionar locais",
+            icone: <Plus aria-hidden="true" />,
+            cria: true,
+            fazer: (foco) => foco && adicionar(foco),
+          }
+        }
+        secundario={
+          edita &&
+          raiz.length > 0 && {
+            rotulo: "Criar vários andares",
+            icone: <Layers aria-hidden="true" />,
+            href: andares,
+          }
         }
       />
+      <p className="mt-6 text-corpo text-texto-suave wrap-anywhere">
+        {unidade.nome} · {resumo(edificacao.totais)}
+      </p>
 
       {foraDoAr && (
         <div className="mt-secao grid grid-cols-1 justify-items-start gap-3">
@@ -398,7 +395,7 @@ export function Edificacao({
           </EstadoVazio>
         ) : (
           <>
-            <div className="mb-3 flex flex-wrap gap-3">
+            <div className="mb-3 -ml-4 flex flex-wrap gap-3">
               <Botao
                 variante="discreto"
                 onClick={() => setAbertos(new Set(raiz.map((l) => l.id)))}

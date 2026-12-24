@@ -100,12 +100,13 @@ export function FormularioDaEdificacao({
     <>
       <CabecalhoDaPagina
         titulo="Adicionar edificação"
-        texto="Um prédio, um galpão ou uma portaria. Os andares podem ser criados junto."
-        voltar={{
-          href: "/empresa/estrutura",
-          rotulo: "Estrutura",
-          aoNavegar: sair.segurar,
-        }}
+        caminho={[
+          {
+            href: "/empresa/estrutura",
+            rotulo: "Estrutura",
+            aoNavegar: sair.segurar,
+          },
+        ]}
       />
 
       <form

@@ -10,6 +10,7 @@ import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { EscolherFoto, ListaDeFotos } from "@/ui/foto";
+import { useUmPorVez } from "@/ui/um-por-vez";
 import { semCair } from "../../../../../(acesso)/sem-rede";
 import { useFotos } from "../../../use-fotos";
 
@@ -42,6 +43,7 @@ export function EtiquetaErrada(p: Props) {
   const [passo, setPasso] = useState<Passo>("opcoes");
   const [observacao, setObservacao] = useState("");
   const [enviando, setEnviando] = useState(false);
+  const umPorVez = useUmPorVez();
   const [falha, setFalha] = useState<{ texto: string; vez: number }>();
   const fotos = useFotos(p.equipamentoId);
   const subindo = fotos.fotos.some((f) => f.situacao === "enviando");
@@ -51,7 +53,7 @@ export function EtiquetaErrada(p: Props) {
   const recusar = (texto: string) =>
     setFalha((f) => ({ texto, vez: (f?.vez ?? 0) + 1 }));
 
-  const enviar = async () => {
+  const enviar = umPorVez(async () => {
     if (enviadas.length === 0) {
       recusar("Tire uma foto do equipamento com a etiqueta.");
       return;
@@ -68,7 +70,7 @@ export function EtiquetaErrada(p: Props) {
     setEnviando(false);
     if ("feito" in r && r.feito) setPasso("avisado");
     else recusar(r.erro ?? Object.values(r.campos ?? {})[0] ?? "");
-  };
+  });
 
   const verLista = (
     <Botao tamanho="grande" onClick={() => router.push(p.lista)}>

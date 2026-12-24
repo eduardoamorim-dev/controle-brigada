@@ -5,6 +5,7 @@ import {
   FireExtinguisher,
   ListFilter,
   Plus,
+  Printer,
   SearchX,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -346,40 +347,59 @@ export function Lista({
   const tipoVazio =
     quantos.emUso + quantos.manutencao + quantos.retirados === 0;
 
-  const resumo = [
-    `${quantos.emUso} em uso`,
-    quantos.manutencao > 0 && `${quantos.manutencao} em manutenção`,
-  ]
-    .filter(Boolean)
-    .join(", ");
-
   const cabecalho = (
-    <CabecalhoDaPagina
-      titulo={nome}
-      texto={tipoVazio ? "Nada cadastrado ainda." : `${resumo}.`}
-      voltar={{
-        href: enderecoComFiltros("/equipamentos", {
-          unidadeId: filtros.unidadeId,
-          edificacaoId: filtros.edificacaoId,
-        }),
-        rotulo: "Equipamentos",
-      }}
-      acoes={
-        podeAdicionar && !tipoVazio ? (
-          <Link
-            href={`${lista}/novo`}
-            className={classesDoBotao({
-              // Com a seleção aberta, o vermelho é o da barra de baixo.
-              variante: selecionando ? "secundario" : "primario",
-              tamanho: "grande",
-            })}
-          >
-            <Plus className="size-5 shrink-0" aria-hidden="true" />
-            Adicionar {nomeCurto(tipo, 1)}
-          </Link>
-        ) : undefined
-      }
-    />
+    <>
+      <CabecalhoDaPagina
+        titulo={nome}
+        caminho={[
+          {
+            href: enderecoComFiltros("/equipamentos", {
+              unidadeId: filtros.unidadeId,
+              edificacaoId: filtros.edificacaoId,
+            }),
+            rotulo: "Equipamentos",
+          },
+        ]}
+        mais={
+          podeEtiquetar && !tipoVazio
+            ? [
+                {
+                  rotulo: "Imprimir etiquetas",
+                  icone: <Printer aria-hidden="true" />,
+                  href: `/equipamentos/etiquetas?${new URLSearchParams({
+                    tipo,
+                    ...(filtros.unidadeId && { unidade: filtros.unidadeId }),
+                    ...(filtros.edificacaoId && {
+                      edificacao: filtros.edificacaoId,
+                    }),
+                  })}`,
+                },
+              ]
+            : []
+        }
+        // Com a seleção aberta, o vermelho é o da barra de baixo.
+        secundario={
+          selecionando &&
+          podeAdicionar &&
+          !tipoVazio && {
+            rotulo: `Adicionar ${nomeCurto(tipo, 1)}`,
+            icone: <Plus aria-hidden="true" />,
+            cria: true,
+            href: `${lista}/novo`,
+          }
+        }
+        primario={
+          !selecionando &&
+          podeAdicionar &&
+          !tipoVazio && {
+            rotulo: `Adicionar ${nomeCurto(tipo, 1)}`,
+            icone: <Plus aria-hidden="true" />,
+            cria: true,
+            href: `${lista}/novo`,
+          }
+        }
+      />
+    </>
   );
 
   if (tipoVazio) {
@@ -492,7 +512,10 @@ export function Lista({
 
   return (
     <>
-      <div ref={titulo}>{cabecalho}</div>
+      {/* "contents": um invólucro com caixa soltaria o cabeçalho preso. */}
+      <div ref={titulo} className="contents">
+        {cabecalho}
+      </div>
 
       <div className="mt-secao grid grid-cols-1 gap-4">
         {comPrazo && atalhos.length > 0 && (
@@ -546,6 +569,9 @@ export function Lista({
         >
           <output className="text-corpo text-texto-suave">
             {ocupado ? "Procurando…" : contar(tipo, dados.total)}
+            {!ocupado && !comFiltro && quantos.manutencao > 0
+              ? `, ${quantos.manutencao} em manutenção`
+              : ""}
           </output>
           {selecionaveis.length > 0 && !selecionando && (
             <Botao variante="secundario" onClick={() => setSelecionando(true)}>

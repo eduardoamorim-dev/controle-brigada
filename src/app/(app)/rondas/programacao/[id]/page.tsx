@@ -26,9 +26,14 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
     <>
       <CabecalhoDaPagina
         titulo="Mudar programação"
-        texto={`${DO_TIPO[achada.tipo as Tipo].nome} · ${achada.unidade}`}
-        voltar={{ href: "/rondas/programacao", rotulo: "Programação" }}
+        caminho={[
+          { href: "/rondas", rotulo: "Rondas" },
+          { href: "/rondas/programacao", rotulo: "Programação" },
+        ]}
       />
+      <p className="mt-6 text-corpo text-texto-suave wrap-anywhere">
+        {DO_TIPO[achada.tipo as Tipo].nome} · {achada.unidade}
+      </p>
       <LimparAoSair key={`${id}:${achada.versao}`}>
         <FormularioDeRonda
           unidades={unidades}

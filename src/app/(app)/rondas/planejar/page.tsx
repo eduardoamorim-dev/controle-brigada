@@ -26,8 +26,7 @@ async function Conteudo() {
     <>
       <CabecalhoDaPagina
         titulo="Planejar rondas"
-        texto="Escolha o que inspecionar. A ronda de cada mês é criada sozinha."
-        voltar={{ href: "/rondas", rotulo: "Rondas" }}
+        caminho={[{ href: "/rondas", rotulo: "Rondas" }]}
       />
       <LimparAoSair>
         <FormularioDeRonda

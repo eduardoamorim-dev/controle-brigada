@@ -9,6 +9,7 @@ import { Botao } from "@/ui/botao";
 import { Caixa } from "@/ui/caixa";
 import { Campo } from "@/ui/campo";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { useUmPorVez } from "@/ui/um-por-vez";
 import { marcadosDe, NOME_DO_CAMPO, nomeDoValor } from "../nomes";
 
 /** Editar ou adicionar uma pergunta. */
@@ -39,10 +40,11 @@ export function DialogoDoItem({
   );
   const [falha, setFalha] = useState<{ texto: string; vez: number }>();
   const [enviando, setEnviando] = useState(false);
+  const umPorVez = useUmPorVez();
   const recusar = (texto: string) =>
     setFalha((f) => ({ texto, vez: (f?.vez ?? 0) + 1 }));
 
-  const salvar = async () => {
+  const salvar = umPorVez(async () => {
     const vale = todos
       ? []
       : campos.flatMap((campo) => {
@@ -68,7 +70,7 @@ export function DialogoDoItem({
     });
     setEnviando(false);
     if (recusa) recusar(recusa);
-  };
+  });
 
   return (
     <Dialogo

@@ -1,4 +1,4 @@
-import { ClipboardCheck } from "lucide-react";
+import { CalendarClock, ClipboardCheck, ListChecks, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -9,7 +9,7 @@ import { pode } from "@/modulos/organizacoes/pode";
 import { listarRondas } from "@/modulos/rondas/consulta";
 import { hojeDasRondas, mesDe, somarAoMes } from "@/modulos/rondas/regras";
 import { BarraDeProgresso } from "@/ui/barra-de-progresso";
-import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
+import { AcoesNoPe, CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { EstadoVazio } from "@/ui/estado-vazio";
 import { BotaoLerQr } from "../../_ler-qr/botao-ler-qr";
@@ -55,7 +55,6 @@ async function Conteudo({ busca }: { busca: Busca }) {
     .sort((a, b) => Number(b.seus.length > 0) - Number(a.seus.length > 0));
   const faz = (r: (typeof rondas)[number]) =>
     r.aberta && r.possoInspecionar && r.total > r.resolvidos;
-  const principal = aVista.find(faz)?.id;
   const esperando = aVista.filter((r) => r.justificativasEsperando > 0);
   const total = esperando.reduce((n, r) => n + r.justificativasEsperando, 0);
 
@@ -66,9 +65,39 @@ async function Conteudo({ busca }: { busca: Busca }) {
     <>
       <CabecalhoDaPagina
         titulo="Rondas"
-        texto={mesPorExtenso(mes)}
-        acoes={<BotaoLerQr />}
+        // Quem só executa tem o leitor como ação principal. Com a lista
+        // vazia, o botão de planejar fica só no estado vazio.
+        primario={
+          planeja ? (
+            aVista.length > 0 && {
+              rotulo: "Planejar rondas",
+              icone: <Plus aria-hidden="true" />,
+              cria: true,
+              href: "/rondas/planejar",
+            }
+          ) : (
+            <BotaoLerQr noCabecalho primario className="max-md:hidden" />
+          )
+        }
+        secundario={planeja && <BotaoLerQr noCabecalho />}
+        mais={[
+          ...(planeja
+            ? [
+                {
+                  rotulo: "Programação",
+                  icone: <CalendarClock aria-hidden="true" />,
+                  href: "/rondas/programacao",
+                },
+              ]
+            : []),
+          {
+            rotulo: "Checklists",
+            icone: <ListChecks aria-hidden="true" />,
+            href: "/rondas/checklists",
+          },
+        ]}
       />
+      <p className="mt-6 text-corpo text-texto-suave">{mesPorExtenso(mes)}</p>
       {/* No celular ficam embaixo, para a ronda ser a primeira coisa. */}
       <div className="mt-secao flex flex-col gap-secao">
         <FiltrosNoEndereco
@@ -133,7 +162,16 @@ async function Conteudo({ busca }: { busca: Busca }) {
                   ? "Escolha o que inspecionar e o sistema cria a lista todo mês."
                   : "Quando o chefe de brigada planejar, ela aparece aqui."
             }
-          />
+          >
+            {planeja && (
+              <Link
+                href="/rondas/planejar"
+                className={classesDoBotao({ tamanho: "grande" })}
+              >
+                Planejar rondas
+              </Link>
+            )}
+          </EstadoVazio>
         ) : (
           <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-grade">
             {aVista.map((r) => {
@@ -172,7 +210,8 @@ async function Conteudo({ busca }: { busca: Busca }) {
                   <Link
                     href={`/rondas/${r.id}`}
                     className={classesDoBotao({
-                      variante: r.id === principal ? "primario" : "secundario",
+                      // O vermelho da tela é o do cabeçalho ou o da barra do pé.
+                      variante: "secundario",
                       tamanho: "grande",
                       className: "mt-auto w-full",
                     })}
@@ -188,41 +227,8 @@ async function Conteudo({ busca }: { busca: Busca }) {
             })}
           </ul>
         )}
-        <div className="flex flex-col gap-3 md:flex-row">
-          {planeja && (
-            <>
-              <Link
-                href="/rondas/planejar"
-                className={classesDoBotao({
-                  // Sem nenhuma ronda, planejar é o que há para fazer.
-                  variante: principal ? "secundario" : "primario",
-                  tamanho: "grande",
-                })}
-              >
-                Planejar rondas
-              </Link>
-              <Link
-                href="/rondas/programacao"
-                className={classesDoBotao({
-                  variante: "secundario",
-                  tamanho: "grande",
-                })}
-              >
-                Programação
-              </Link>
-            </>
-          )}
-          <Link
-            href="/rondas/checklists"
-            className={classesDoBotao({
-              variante: "secundario",
-              tamanho: "grande",
-            })}
-          >
-            Checklists
-          </Link>
-        </div>
       </div>
+      {!planeja && <AcoesNoPe acoes={[<BotaoLerQr key="qr" primario />]} />}
     </>
   );
 }

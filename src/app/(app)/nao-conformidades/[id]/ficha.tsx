@@ -7,6 +7,7 @@ import {
   Gauge,
   type LucideIcon,
   NotebookPen,
+  RotateCcw,
   UserRound,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -29,14 +30,16 @@ import {
   type SituacaoDaNc,
 } from "@/modulos/rondas/regras";
 import { AreaDeTexto } from "@/ui/area-de-texto";
-import { Botao } from "@/ui/botao";
-import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
+import {
+  type AcaoDoCabecalho,
+  AcoesNoPe,
+  CabecalhoDaPagina,
+} from "@/ui/cabecalho-da-pagina";
 import { Campo } from "@/ui/campo";
 import { ImagemDaFoto } from "@/ui/foto";
 import { MarcaDesenhada } from "@/ui/marca-desenhada";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
-import { MaisAcoes } from "../../empresa/estrutura/mais-acoes";
 import { dataPorExtenso } from "../../equipamentos/textos";
 import { enderecoDe } from "../../equipamentos/tipos";
 import { urlDaFoto } from "../../rondas/use-fotos";
@@ -172,40 +175,44 @@ export function Ficha({ ficha, hoje }: { ficha: Dados; hoje: string }) {
     descricaoDaFoto: `Foto de ${equipamento.codigo}: ${ficha.titulo.toLowerCase()}`,
   };
 
+  const pe: AcaoDoCabecalho | false = !!principal && {
+    rotulo: principal.rotulo,
+    icone:
+      principal.qual === "concluir" ? (
+        <CircleCheck aria-hidden="true" />
+      ) : principal.qual === "responsavel" ? (
+        <UserRound aria-hidden="true" />
+      ) : (
+        <NotebookPen aria-hidden="true" />
+      ),
+    fazer: (foco) => abrir(principal.qual, foco),
+  };
+
   return (
     <>
       <CabecalhoDaPagina
-        titulo={ficha.titulo}
-        texto={`Nº ${ficha.numero} · ${equipamento.codigo}${abertura ? ` · Aberta em ${quando(abertura.em).slice(0, 10)}` : ""}`}
-        voltar={{ href: "/nao-conformidades", rotulo: "Não-conformidades" }}
-        acoes={
-          <>
-            {principal && (
-              <Botao
-                tamanho="ronda"
-                onClick={(e) => abrir(principal.qual, e.currentTarget)}
-              >
-                {principal.rotulo}
-              </Botao>
-            )}
-            {concluida && ficha.podeReabrir && (
-              <Botao
-                variante="secundario"
-                tamanho="grande"
-                onClick={(e) => abrir("reabrir", e.currentTarget)}
-              >
-                Reabrir
-              </Botao>
-            )}
-            <div className="self-end md:self-auto">
-              <MaisAcoes
-                rotulo={`Mais ações da não-conformidade ${ficha.numero}`}
-                acoes={acoes}
-              />
-            </div>
-          </>
+        titulo={`Nº ${ficha.numero}`}
+        caminho={[{ href: "/nao-conformidades", rotulo: "Não-conformidades" }]}
+        nomeDoMenu={`Mais ações da não-conformidade ${ficha.numero}`}
+        mais={acoes.map(({ icone: Icone, ...a }) => ({
+          ...a,
+          icone: <Icone aria-hidden="true" />,
+        }))}
+        primario={pe}
+        secundario={
+          concluida &&
+          ficha.podeReabrir && {
+            rotulo: "Reabrir",
+            icone: <RotateCcw aria-hidden="true" />,
+            fazer: (foco) => abrir("reabrir", foco),
+          }
         }
       />
+      <h2 className="mt-6 text-subtitulo wrap-anywhere">{ficha.titulo}</h2>
+      <p className="text-corpo text-texto-suave wrap-anywhere">
+        {equipamento.codigo}
+        {abertura ? ` · Aberta em ${quando(abertura.em).slice(0, 10)}` : ""}
+      </p>
 
       <div className="mt-secao grid grid-cols-1 gap-secao md:max-w-[48rem]">
         {equipamento.retirado && (
@@ -338,6 +345,7 @@ export function Ficha({ ficha, hoje }: { ficha: Dados; hoje: string }) {
       {janela === "reabrir" && (
         <Reabrir ficha={ficha} hoje={hoje} base={janelaDe} fim={deuCerto} />
       )}
+      <AcoesNoPe acoes={[pe]} />
     </>
   );
 }

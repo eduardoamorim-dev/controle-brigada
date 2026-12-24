@@ -28,9 +28,14 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
     <>
       <CabecalhoDaPagina
         titulo="Distribuir a ronda"
-        texto={`${nome}, ${mesPorExtenso(tela.mes).toLocaleLowerCase("pt-BR")}`}
-        voltar={{ href: `/rondas/${id}`, rotulo: nome }}
+        caminho={[
+          { href: "/rondas", rotulo: "Rondas" },
+          { href: `/rondas/${id}`, rotulo: nome },
+        ]}
       />
+      <p className="mt-6 text-corpo text-texto-suave wrap-anywhere">
+        {mesPorExtenso(tela.mes)}
+      </p>
       <LimparAoSair key={id}>
         <Distribuir tela={tela} />
       </LimparAoSair>

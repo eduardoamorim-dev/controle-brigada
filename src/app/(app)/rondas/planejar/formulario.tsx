@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DO_TIPO, TIPOS, type Tipo } from "@/modulos/equipamentos/regras";
 import {
   criarProgramacoes,
@@ -23,6 +23,7 @@ import { classesDoBotao } from "@/ui/classes-botao";
 import { Escolha } from "@/ui/escolha";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
+import { useUmPorVez } from "@/ui/um-por-vez";
 import { semCair } from "../../../(acesso)/sem-rede";
 import { mesPorExtenso, nomeDoMes, repeticaoNaTela } from "../textos";
 import type { UnidadeParaPlanejar } from "./lugares";
@@ -76,11 +77,29 @@ export function FormularioDeRonda({
     mudando?.definirPorPavimento ? "definir" : "livre",
   );
   const [enviando, setEnviando] = useState(false);
+  const umPorVez = useUmPorVez();
   const [recusa, setRecusa] = useState<{
     campo?: string;
     texto: string;
     vez: number;
   }>();
+
+  const tiposNaTela = useRef<HTMLFieldSetElement>(null);
+  const lugarNaTela = useRef<HTMLFieldSetElement>(null);
+  // A recusa nasce no grupo, que pode estar fora da vista ou atrás da barra.
+  useEffect(() => {
+    const grupo =
+      recusa?.campo === "tipos"
+        ? tiposNaTela.current
+        : recusa?.campo === "edificacaoIds"
+          ? lugarNaTela.current
+          : null;
+    const caixa = grupo?.querySelector<HTMLElement>(
+      "[role=checkbox]:not(:disabled), input:not(:disabled)",
+    );
+    (caixa ?? grupo)?.focus({ preventScroll: true });
+    grupo?.scrollIntoView({ block: "nearest" });
+  }, [recusa]);
 
   const mesAtual = hoje.slice(0, 7);
   const passou = fazerAte(mesAtual, dia) < hoje;
@@ -95,7 +114,7 @@ export function FormularioDeRonda({
   const recusar = (campo: string | undefined, texto: string) =>
     setRecusa((r) => ({ campo, texto, vez: (r?.vez ?? 0) + 1 }));
 
-  const enviar = async () => {
+  const enviar = umPorVez(async () => {
     if (escolhidos.length === 0) {
       return recusar("tipos", "Escolha pelo menos um tipo.");
     }
@@ -150,12 +169,12 @@ export function FormularioDeRonda({
         ? `/rondas?distribuir=${unidadeId}&tipos=${escolhidos.join()}`
         : "/rondas",
     );
-  };
+  });
 
   return (
     <div className="mt-secao grid grid-cols-1 gap-secao corpo-de-formulario">
       {!mudando && (
-        <fieldset>
+        <fieldset ref={tiposNaTela} tabIndex={-1}>
           <legend className="text-corpo font-medium">O que inspecionar?</legend>
           {TIPOS.map((t) => {
             const n = unidade?.total[t] ?? 0;
@@ -203,7 +222,7 @@ export function FormularioDeRonda({
         </Selecao>
       )}
 
-      <fieldset>
+      <fieldset ref={lugarNaTela}>
         <legend className="text-corpo font-medium">Onde?</legend>
         <Caixa
           rotulo="Todas as edificações"

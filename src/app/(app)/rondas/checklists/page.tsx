@@ -28,8 +28,7 @@ async function Conteudo() {
     <>
       <CabecalhoDaPagina
         titulo="Checklists"
-        texto="As perguntas feitas em cada inspeção."
-        voltar={{ href: "/rondas", rotulo: "Rondas" }}
+        caminho={[{ href: "/rondas", rotulo: "Rondas" }]}
       />
       <ul className="mt-secao grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-grade">
         {cartoes.map((c) => (

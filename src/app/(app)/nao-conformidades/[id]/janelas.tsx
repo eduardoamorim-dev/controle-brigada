@@ -5,6 +5,7 @@ import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { EscolherFoto, ListaDeFotos } from "@/ui/foto";
+import { useUmPorVez } from "@/ui/um-por-vez";
 import { semCair } from "../../../(acesso)/sem-rede";
 import { useFotos } from "../../rondas/use-fotos";
 
@@ -41,6 +42,7 @@ export function Janela({
 }) {
   const [recusa, setRecusa] = useState<Recusa & { vez: number }>({ vez: 0 });
   const [enviando, setEnviando] = useState(false);
+  const umPorVez = useUmPorVez();
   const fotos = useFotos(equipamentoId);
   const subindo = fotos.fotos.some((f) => f.situacao === "enviando");
   // Sem o campo de foto ("aberta por engano"), a que falhou não importa.
@@ -48,7 +50,7 @@ export function Janela({
     ? fotos.fotos.filter((f) => f.situacao === "falhou")
     : [];
 
-  const mandar = async () => {
+  const mandar = umPorVez(async () => {
     setEnviando(true);
     const r = await semCair(() =>
       enviar(fotos.fotos.flatMap((f) => (f.id ? [f.id] : []))),
@@ -57,7 +59,7 @@ export function Janela({
     if (r.erro || r.campos) {
       setRecusa((a) => ({ erro: r.erro, campos: r.campos, vez: a.vez + 1 }));
     } else aoDarCerto();
-  };
+  });
   const campos = recusa.campos ?? {};
 
   return (

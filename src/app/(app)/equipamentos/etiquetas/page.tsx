@@ -39,9 +39,8 @@ async function Conteudo({ busca }: { busca: Busca }) {
   };
   const cabecalho = (
     <CabecalhoDaPagina
-      voltar={{ href: "/equipamentos", rotulo: "Equipamentos" }}
       titulo="Imprimir etiquetas"
-      texto="Uma etiqueta com QR Code para cada equipamento."
+      caminho={[{ href: "/equipamentos", rotulo: "Equipamentos" }]}
     />
   );
   if (um("escolhidos")) {
@@ -119,7 +118,7 @@ async function Conteudo({ busca }: { busca: Busca }) {
   return (
     <EntradaSuave>
       {cabecalho}
-      <div className="mt-secao flex flex-col gap-secao">
+      <div className="mt-secao flex flex-col gap-secao corpo-de-formulario">
         {semNenhum ? (
           <EstadoVazio
             icone={FireExtinguisher}
@@ -137,7 +136,10 @@ async function Conteudo({ busca }: { busca: Busca }) {
           </EstadoVazio>
         ) : (
           <>
-            <FiltrosNoEndereco filtros={filtros} largura="max-w-formulario" />
+            <FiltrosNoEndereco
+              filtros={filtros}
+              largura="max-w-formulario md:grid-cols-2"
+            />
             {dados.itens.length > 0 ? (
               // Outro filtro é outra folha: as marcações recomeçam.
               <TelaDeImpressao

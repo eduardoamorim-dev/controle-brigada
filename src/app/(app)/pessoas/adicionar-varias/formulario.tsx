@@ -73,6 +73,7 @@ export function FormularioDeVarias({
   const [guardou, setGuardou] = useState(false);
   const [enviando, iniciar] = useTransition();
   const aCaminhoDaLista = useRef(false);
+  const ocupado = useRef(false);
 
   const lista = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -184,6 +185,9 @@ export function FormularioDeVarias({
   }
 
   function enviar() {
+    // Um segundo envio traria "já está na lista" e apagaria as senhas geradas.
+    if (ocupado.current) return;
+    ocupado.current = true;
     const lote = prontos;
     iniciar(async () => {
       const resposta = await semCair<{
@@ -199,6 +203,7 @@ export function FormularioDeVarias({
           ),
         }),
       );
+      ocupado.current = false;
       iniciar(() => {
         const { resultados } = resposta;
         if (!resultados) {
@@ -249,90 +254,94 @@ export function FormularioDeVarias({
     );
     const convites = entraram.length - senhas.length;
     return (
-      <div className="grid grid-cols-1 gap-6">
-        <motion.span
-          initial={{ scale: 0.6, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ duration: 0.25 }}
-          className="flex size-12 items-center justify-center rounded-full bg-ok-suave text-ok"
-        >
-          <Check className="size-6" aria-hidden="true" />
-        </motion.span>
+      <>
         <CabecalhoDaPagina
           titulo={
             naoEntraram.length > 0
               ? `${total}, ${plural(naoEntraram.length, "não entrou", "não entraram")}`
               : total
           }
-          texto={`${plural(convites, "convite criado", "convites criados")} e ${plural(senhas.length, "acesso", "acessos")} com senha provisória.`}
         />
-        {senhas.length > 0 && (
-          <>
-            <p className="flex items-start gap-2 text-corpo text-atencao">
-              <TriangleAlert
-                className="mt-0.5 size-5 shrink-0"
-                aria-hidden="true"
-              />
-              As senhas só aparecem agora. Imprima antes de sair.
-            </p>
-            <div className={PAINEL}>
-              <table className="w-full table-fixed text-left text-corpo">
-                <thead>
-                  <tr className="border-b border-linha">
-                    <th className="py-2 pr-4 font-medium">Nome</th>
-                    <th className="py-2 font-medium">Senha provisória</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {senhas.map((s) => (
-                    <tr
-                      key={s.senha}
-                      className="border-b border-linha last:border-b-0"
-                    >
-                      <td className="py-3 pr-4 wrap-anywhere">{s.nome}</td>
-                      <td
-                        data-senha
-                        className="select-all py-3 font-mono wrap-anywhere"
-                      >
-                        {s.senha}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <FolhaDeSenhas senhas={senhas} />
-          </>
-        )}
-        {naoEntraram.length > 0 && (
-          <ul className="grid grid-cols-1 gap-1 text-corpo wrap-anywhere">
-            {naoEntraram.map((i) => (
-              <li key={i.id}>
-                <span className="font-semibold">{i.nome}:</span> {i.recusa}
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="grid grid-cols-1 gap-3 md:flex">
-          {senhas.length > 0 && (
-            <Botao tamanho="grande" onClick={() => window.print()}>
-              <Printer className="size-5 shrink-0" aria-hidden="true" />
-              Imprimir senhas
-            </Botao>
-          )}
-          <Botao
-            variante={senhas.length > 0 ? "secundario" : "primario"}
-            tamanho="grande"
-            onClick={concluir}
+        <div className="mt-6 grid grid-cols-1 gap-6">
+          <motion.span
+            initial={{ scale: 0.6, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ duration: 0.25 }}
+            className="flex size-12 items-center justify-center rounded-full bg-ok-suave text-ok"
           >
-            {senhas.length > 0
-              ? "Já guardei as senhas"
-              : naoEntraram.length > 0
-                ? "Corrigir quem não entrou"
-                : "Ver pessoas"}
-          </Botao>
+            <Check className="size-6" aria-hidden="true" />
+          </motion.span>
+          <p className="text-corpo text-texto-suave wrap-anywhere">
+            {`${plural(convites, "convite criado", "convites criados")} e ${plural(senhas.length, "acesso", "acessos")} com senha provisória.`}
+          </p>
+          {senhas.length > 0 && (
+            <>
+              <p className="flex items-start gap-2 text-corpo text-atencao">
+                <TriangleAlert
+                  className="mt-0.5 size-5 shrink-0"
+                  aria-hidden="true"
+                />
+                As senhas só aparecem agora. Imprima antes de sair.
+              </p>
+              <div className={PAINEL}>
+                <table className="w-full table-fixed text-left text-corpo">
+                  <thead>
+                    <tr className="border-b border-linha">
+                      <th className="py-2 pr-4 font-medium">Nome</th>
+                      <th className="py-2 font-medium">Senha provisória</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {senhas.map((s) => (
+                      <tr
+                        key={s.senha}
+                        className="border-b border-linha last:border-b-0"
+                      >
+                        <td className="py-3 pr-4 wrap-anywhere">{s.nome}</td>
+                        <td
+                          data-senha
+                          className="select-all py-3 font-mono wrap-anywhere"
+                        >
+                          {s.senha}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <FolhaDeSenhas senhas={senhas} />
+            </>
+          )}
+          {naoEntraram.length > 0 && (
+            <ul className="grid grid-cols-1 gap-1 text-corpo wrap-anywhere">
+              {naoEntraram.map((i) => (
+                <li key={i.id}>
+                  <span className="font-semibold">{i.nome}:</span> {i.recusa}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="grid grid-cols-1 gap-3 md:flex">
+            {senhas.length > 0 && (
+              <Botao tamanho="grande" onClick={() => window.print()}>
+                <Printer className="size-5 shrink-0" aria-hidden="true" />
+                Imprimir senhas
+              </Botao>
+            )}
+            <Botao
+              variante={senhas.length > 0 ? "secundario" : "primario"}
+              tamanho="grande"
+              onClick={concluir}
+            >
+              {senhas.length > 0
+                ? "Já guardei as senhas"
+                : naoEntraram.length > 0
+                  ? "Corrigir quem não entrou"
+                  : "Ver pessoas"}
+            </Botao>
+          </div>
         </div>
-      </div>
+      </>
     );
   }
 
@@ -346,17 +355,15 @@ export function FormularioDeVarias({
     <div className="grid grid-cols-1 gap-6 corpo-de-formulario">
       <CabecalhoDaPagina
         titulo="Adicionar várias pessoas"
-        texto={
-          etapa === "colar"
-            ? "Cole a lista de uma planilha ou escreva uma pessoa por linha: nome e, depois, CPF ou e-mail."
-            : `${plural(prontos.length, "pronta", "prontas")}, ${itens.length - prontos.length} com problema.`
-        }
-        voltar={{
-          href: "/pessoas",
-          rotulo: "Pessoas",
-          aoNavegar: sair.segurar,
-        }}
+        caminho={[
+          { href: "/pessoas", rotulo: "Pessoas", aoNavegar: sair.segurar },
+        ]}
       />
+      {etapa !== "colar" && (
+        <p className="mt-6 text-corpo text-texto-suave">
+          {`${plural(prontos.length, "pronta", "prontas")}, ${itens.length - prontos.length} com problema.`}
+        </p>
+      )}
 
       {etapa === "colar" ? (
         <form
@@ -371,7 +378,7 @@ export function FormularioDeVarias({
           <div className="grid max-w-formulario grid-cols-1 gap-5">
             <AreaDeTexto
               rotulo="Lista de pessoas"
-              ajuda="Exemplo: Carlos Nogueira; carlos@exemplo.com"
+              ajuda="Uma pessoa por linha: nome e, depois, CPF ou e-mail. Exemplo: Carlos Nogueira; carlos@exemplo.com"
               value={texto}
               onChange={(e) => setTexto(e.target.value)}
               erro={erros.lista}
