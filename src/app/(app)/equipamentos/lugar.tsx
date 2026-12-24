@@ -81,7 +81,7 @@ export function FiltrosDosCartoes({
 }) {
   const router = useRouter();
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-[repeat(2,minmax(0,var(--container-formulario)))]">
+    <div className="grid grid-cols-1 gap-4 max-w-formulario md:grid-cols-2">
       <FiltrosDeLugar
         edificacoes={edificacoes}
         filtros={filtros}

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { criarCargo, editarCargo } from "@/modulos/organizacoes/acoes";
 import { CATALOGO, type Permissao } from "@/modulos/organizacoes/permissoes";
 import { AvisoDeErro } from "@/ui/aviso";
+import { BarraDeAcoes } from "@/ui/barra-de-acoes";
 import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { Caixa } from "@/ui/caixa";
@@ -84,6 +85,7 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
   const [abertos, setAbertos] = useState(() => new Set([areas[0].id]));
   const [dialogo, setDialogo] = useState<"perder" | "sair" | "excluir">();
   const [erroDeNome, setErroDeNome] = useState<string>();
+  const [tentativa, setTentativa] = useState(0);
   const minhas = new Set(props.minhas);
 
   const { estado, enviando, enviar } = useEnvio(
@@ -97,13 +99,14 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
   );
 
   // Com erro, o foco vai ao primeiro campo com problema, ou ao aviso.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a mesma recusa de novo leva o foco de volta
   useEffect(() => {
     if (!estado.erro && !estado.campos && !erroDeNome) return;
     const alvo =
       formulario.current?.querySelector<HTMLElement>("[aria-invalid=true]") ??
       formulario.current?.querySelector<HTMLElement>("[data-aviso]");
     alvo?.focus();
-  }, [estado, erroDeNome]);
+  }, [estado, erroDeNome, tentativa]);
 
   const mudou =
     nome !== props.nome ||
@@ -132,6 +135,8 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
   function salvar(confirmado = false) {
     if (nome.trim().length < 2) {
       setErroDeNome("Informe o nome do cargo.");
+      // A mesma recusa de novo não muda o texto, e o foco tem de voltar.
+      setTentativa((v) => v + 1);
       return;
     }
     setErroDeNome(undefined);
@@ -202,7 +207,7 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
 
         <fieldset
           disabled={travado || enviando}
-          className="grid min-w-0 grid-cols-1 gap-5 md:grid-cols-[repeat(2,minmax(0,var(--container-formulario)))]"
+          className="grid min-w-0 grid-cols-1 gap-5 max-w-formulario md:grid-cols-2"
         >
           <Campo
             rotulo="Nome do cargo"
@@ -369,15 +374,12 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
         )}
 
         {!travado && (
-          <div className="sticky bottom-0 z-10 -mx-pagina flex flex-wrap items-center gap-3 border-t border-linha bg-fundo px-pagina pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-            <Botao
-              type="submit"
-              tamanho="grande"
-              carregando={enviando}
-              className="max-md:flex-1"
-            >
-              {cargo ? "Salvar cargo" : "Criar cargo"}
-            </Botao>
+          <BarraDeAcoes largura="">
+            <p className="mr-auto self-center text-corpo tabular-nums text-texto-suave max-md:hidden">
+              {marcadas.size === 1
+                ? "1 permissão marcada"
+                : `${marcadas.size} permissões marcadas`}
+            </p>
             <Link
               href={LISTA}
               onNavigate={segurarSaida}
@@ -388,12 +390,10 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
             >
               Cancelar
             </Link>
-            <p className="ml-auto text-corpo tabular-nums text-texto-suave max-md:hidden">
-              {marcadas.size === 1
-                ? "1 permissão marcada"
-                : `${marcadas.size} permissões marcadas`}
-            </p>
-          </div>
+            <Botao type="submit" tamanho="grande" carregando={enviando}>
+              {cargo ? "Salvar cargo" : "Criar cargo"}
+            </Botao>
+          </BarraDeAcoes>
         )}
       </form>
 

@@ -137,7 +137,7 @@ async function Conteudo({ busca }: { busca: Busca }) {
           </EstadoVazio>
         ) : (
           <>
-            <FiltrosNoEndereco filtros={filtros} />
+            <FiltrosNoEndereco filtros={filtros} largura="max-w-formulario" />
             {dados.itens.length > 0 ? (
               // Outro filtro é outra folha: as marcações recomeçam.
               <TelaDeImpressao

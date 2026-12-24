@@ -10,12 +10,14 @@ import {
   criarAcessoPorCpf,
 } from "@/modulos/organizacoes/acoes";
 import { AvisoDeErro } from "@/ui/aviso";
+import { BarraDeAcoes } from "@/ui/barra-de-acoes";
 import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { Campo } from "@/ui/campo";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { Escolha } from "@/ui/escolha";
 import { marcarNovo } from "@/ui/item-novo";
+import { usePerguntaAoSair } from "@/ui/pergunta-ao-sair";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
 import { useEnvio } from "../../use-envio";
@@ -54,6 +56,11 @@ function Formulario({
   const [cpf, setCpf] = useState("");
   const [cargoId, setCargoId] = useState("");
   const [erros, setErros] = useState<Record<string, string>>({});
+
+  const sair = usePerguntaAoSair(
+    [nome, email, cpf, cargoId].some(Boolean),
+    VOLTAR.href,
+  );
 
   const convite = useEnvio(convidarPessoa, (r) => {
     recado(r.aviso ?? "Convite criado.");
@@ -117,7 +124,7 @@ function Formulario({
       <CabecalhoDaPagina
         titulo="Adicionar pessoa"
         texto="Escolha como ela vai entrar no sistema."
-        voltar={VOLTAR}
+        voltar={{ ...VOLTAR, aoNavegar: sair.segurar }}
       />
       <form
         ref={formulario}
@@ -161,8 +168,7 @@ function Formulario({
             transition={{ duration: 0.18 }}
             className="grid grid-cols-1 gap-6"
           >
-            <AvisoDeErro mensagem={envio.estado.erro} resposta={envio.estado} />
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-[repeat(2,minmax(0,var(--container-formulario)))]">
+            <div className="grid grid-cols-1 gap-5 max-w-formulario md:grid-cols-2">
               <Campo
                 rotulo="Nome completo"
                 name="nome"
@@ -217,12 +223,17 @@ function Formulario({
                 </Selecao>
               )}
             </div>
-            <div className="grid grid-cols-1 gap-3 md:flex">
-              <Botao type="submit" tamanho="grande" carregando={envio.enviando}>
-                {caminho === "email" ? "Enviar convite" : "Criar acesso"}
-              </Botao>
+            <BarraDeAcoes
+              aviso={
+                <AvisoDeErro
+                  mensagem={envio.estado.erro}
+                  resposta={envio.estado}
+                />
+              }
+            >
               <Link
                 href="/pessoas"
+                onNavigate={sair.segurar}
                 className={classesDoBotao({
                   variante: "secundario",
                   tamanho: "grande",
@@ -230,10 +241,14 @@ function Formulario({
               >
                 Cancelar
               </Link>
-            </div>
+              <Botao type="submit" tamanho="grande" carregando={envio.enviando}>
+                {caminho === "email" ? "Enviar convite" : "Criar acesso"}
+              </Botao>
+            </BarraDeAcoes>
           </motion.div>
         )}
       </form>
+      {sair.pergunta}
     </>
   );
 }

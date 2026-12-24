@@ -5,14 +5,15 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { criarLocais, type EstadoDaEstrutura } from "@/modulos/estrutura/acoes";
 import { AvisoDeErro } from "@/ui/aviso";
+import { BarraDeAcoes } from "@/ui/barra-de-acoes";
 import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { marcarNovo } from "@/ui/item-novo";
+import { usePerguntaAoSair } from "@/ui/pergunta-ao-sair";
 import { useRecado } from "@/ui/recado";
 import { useEnvio } from "../../../../use-envio";
 import { plural } from "../../arvore";
-import { BARRA } from "../../barra";
 import { CriadorDeAndares, useAndares } from "../../criador-de-andares";
 import { dadosDe } from "../../dialogos";
 
@@ -27,6 +28,7 @@ export function FormularioDeAndares({
   const recado = useRecado();
   const formulario = useRef<HTMLFormElement>(null);
   const andares = useAndares(existentes);
+  const inicio = useRef(Object.values(andares.campos).join());
   const [tentou, setTentou] = useState(0);
   const voltar = `/empresa/estrutura/${edificacao.id}`;
   const { estado, enviando, enviar } = useEnvio<EstadoDaEstrutura>(
@@ -38,6 +40,10 @@ export function FormularioDeAndares({
     },
   );
 
+  const sair = usePerguntaAoSair(
+    Object.values(andares.campos).join() !== inicio.current,
+    voltar,
+  );
   const quantos = andares.escolhidos.length;
   const tudoExiste =
     andares.itens.length > 0 && andares.itens.every((a) => a.existe);
@@ -56,7 +62,11 @@ export function FormularioDeAndares({
       <CabecalhoDaPagina
         titulo="Criar vários andares"
         texto={`Em ${edificacao.nome}. O que já existe não é criado de novo.`}
-        voltar={{ href: voltar, rotulo: edificacao.nome }}
+        voltar={{
+          href: voltar,
+          rotulo: edificacao.nome,
+          aoNavegar: sair.segurar,
+        }}
       />
 
       <form
@@ -81,11 +91,6 @@ export function FormularioDeAndares({
           );
         }}
       >
-        {estado.erro && (
-          <div data-aviso tabIndex={-1} className="max-w-formulario">
-            <AvisoDeErro mensagem={estado.erro} resposta={estado} />
-          </div>
-        )}
         <fieldset disabled={enviando} className="min-w-0">
           <CriadorDeAndares
             andares={andares}
@@ -99,25 +104,25 @@ export function FormularioDeAndares({
           />
         </fieldset>
 
-        <div className={BARRA}>
-          {tudoExiste ? (
-            <output className="w-full text-corpo">
-              Todos estes pavimentos já existem.
-            </output>
-          ) : (
-            <Botao
-              type="submit"
-              tamanho="grande"
-              carregando={enviando}
-              className="max-md:flex-1"
-            >
-              {quantos > 0
-                ? `Criar ${plural(quantos, "pavimento", "pavimentos")}`
-                : "Criar pavimentos"}
-            </Botao>
-          )}
+        <BarraDeAcoes
+          aviso={
+            <>
+              {estado.erro && (
+                <div data-aviso tabIndex={-1}>
+                  <AvisoDeErro mensagem={estado.erro} resposta={estado} />
+                </div>
+              )}
+              {tudoExiste && (
+                <output className="block text-corpo">
+                  Todos estes pavimentos já existem.
+                </output>
+              )}
+            </>
+          }
+        >
           <Link
             href={voltar}
+            onNavigate={sair.segurar}
             className={classesDoBotao({
               variante: "secundario",
               tamanho: "grande",
@@ -125,8 +130,16 @@ export function FormularioDeAndares({
           >
             Cancelar
           </Link>
-        </div>
+          {!tudoExiste && (
+            <Botao type="submit" tamanho="grande" carregando={enviando}>
+              {quantos > 0
+                ? `Criar ${plural(quantos, "pavimento", "pavimentos")}`
+                : "Criar pavimentos"}
+            </Botao>
+          )}
+        </BarraDeAcoes>
       </form>
+      {sair.pergunta}
     </>
   );
 }

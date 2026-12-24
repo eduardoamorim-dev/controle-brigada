@@ -3,6 +3,7 @@
 import { X } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useLayoutEffect } from "react";
+import { medirBarra } from "@/ui/barra-de-acoes";
 import { cn } from "@/ui/cn";
 import { useFecharRecado } from "@/ui/recado";
 
@@ -60,6 +61,7 @@ export function Moldura({
       <div className="min-w-0 flex-1 py-4">{children}</div>
       {/* Em tela baixa ou com letra muito grande o pé rola junto. */}
       <div
+        ref={medirBarra}
         className={cn(
           "sticky bottom-0 z-10 grid grid-cols-1 gap-3 border-t border-linha bg-fundo pt-3",
           "pb-[calc(0.75rem+env(safe-area-inset-bottom))] [@media(max-height:34rem)]:static",

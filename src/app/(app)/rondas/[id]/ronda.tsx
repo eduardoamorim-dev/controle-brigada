@@ -19,6 +19,7 @@ import {
 } from "@/modulos/rondas/acoes";
 import type { esperandoVoce, telaDaRonda } from "@/modulos/rondas/consulta";
 import { AvisoDeErro } from "@/ui/aviso";
+import { BarraDeAcoes } from "@/ui/barra-de-acoes";
 import { BarraDeProgresso } from "@/ui/barra-de-progresso";
 import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
@@ -29,7 +30,6 @@ import { MarcaDesenhada } from "@/ui/marca-desenhada";
 import { useRecado } from "@/ui/recado";
 import { BotaoLerQr } from "../../../_ler-qr/botao-ler-qr";
 import { semCair } from "../../../(acesso)/sem-rede";
-import { BARRA } from "../../empresa/estrutura/barra";
 import { FiltrosNoEndereco } from "../filtros";
 import {
   apagarRascunho,
@@ -572,21 +572,21 @@ function RondaAberta({
       />
 
       {posso && proximo && (
-        <div className={BARRA}>
-          {proximo.onde && (
-            <p className="w-full text-corpo wrap-anywhere md:hidden">
-              Próximo: {proximo.onde}
-            </p>
+        <BarraDeAcoes
+          empilhada
+          largura=""
+          aviso={
+            proximo.onde && (
+              <p className="text-corpo wrap-anywhere md:hidden">
+                Próximo: {proximo.onde}
+              </p>
+            )
+          }
+        >
+          {!(temEtiqueta && !concluida) && (
+            <BotaoLerQr rondaId={tela.id} tipoDaRonda={tela.tipo} />
           )}
-          {/* O principal vem primeiro, na tela e no teclado. */}
-          {temEtiqueta && !concluida && (
-            <BotaoLerQr
-              rondaId={tela.id}
-              tipoDaRonda={tela.tipo}
-              primario
-              className="w-full md:w-auto"
-            />
-          )}
+          {/* O principal vem por último, na tela e no teclado. */}
           <Link
             href={enderecoDe(proximo.id)}
             onClick={(e) => itemProximo && abrir(e, itemProximo)}
@@ -595,19 +595,14 @@ function RondaAberta({
               // etiqueta colada, é "Ler QR Code".
               tamanho: concluida || temEtiqueta ? "grande" : "ronda",
               variante: concluida || temEtiqueta ? "secundario" : "primario",
-              className: "w-full md:w-auto",
             })}
           >
             Inspecionar {proximo.codigo}
           </Link>
-          {!(temEtiqueta && !concluida) && (
-            <BotaoLerQr
-              rondaId={tela.id}
-              tipoDaRonda={tela.tipo}
-              className="w-full md:w-auto"
-            />
+          {temEtiqueta && !concluida && (
+            <BotaoLerQr rondaId={tela.id} tipoDaRonda={tela.tipo} primario />
           )}
-        </div>
+        </BarraDeAcoes>
       )}
 
       <Dialogo

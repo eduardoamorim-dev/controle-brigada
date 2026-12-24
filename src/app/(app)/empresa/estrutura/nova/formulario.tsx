@@ -8,17 +8,18 @@ import {
   type EstadoDaEstrutura,
 } from "@/modulos/estrutura/acoes";
 import { AvisoDeErro } from "@/ui/aviso";
+import { BarraDeAcoes } from "@/ui/barra-de-acoes";
 import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { Campo } from "@/ui/campo";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { Escolha } from "@/ui/escolha";
 import { marcarNovo } from "@/ui/item-novo";
+import { usePerguntaAoSair } from "@/ui/pergunta-ao-sair";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
 import { useEnvio } from "../../../use-envio";
 import { plural } from "../arvore";
-import { BARRA } from "../barra";
 import { CriadorDeAndares, useAndares } from "../criador-de-andares";
 import { dadosDe } from "../dialogos";
 
@@ -51,6 +52,10 @@ export function FormularioDaEdificacao({
     },
   );
 
+  const sair = usePerguntaAoSair(
+    nome !== "" || tipo !== null || andares.campos.setores !== "",
+    "/empresa/estrutura",
+  );
   const mais = tipo === "mais";
   const faltas = {
     // A mesma regra do servidor, para apontar tudo de uma vez.
@@ -96,7 +101,11 @@ export function FormularioDaEdificacao({
       <CabecalhoDaPagina
         titulo="Adicionar edificação"
         texto="Um prédio, um galpão ou uma portaria. Os andares podem ser criados junto."
-        voltar={{ href: "/empresa/estrutura", rotulo: "Estrutura" }}
+        voltar={{
+          href: "/empresa/estrutura",
+          rotulo: "Estrutura",
+          aoNavegar: sair.segurar,
+        }}
       />
 
       <form
@@ -108,16 +117,11 @@ export function FormularioDaEdificacao({
           salvar();
         }}
       >
-        {estado.erro && (
-          <div data-aviso tabIndex={-1} className="max-w-formulario">
-            <AvisoDeErro mensagem={estado.erro} resposta={estado} />
-          </div>
-        )}
         <fieldset
           disabled={enviando}
           className="grid min-w-0 grid-cols-1 gap-5"
         >
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-[repeat(2,minmax(0,var(--container-formulario)))]">
+          <div className="grid grid-cols-1 gap-5 max-w-formulario md:grid-cols-2">
             <Campo
               rotulo="Nome da edificação"
               name="nome"
@@ -189,19 +193,18 @@ export function FormularioDaEdificacao({
           )}
         </fieldset>
 
-        <div className={BARRA}>
-          <Botao
-            type="submit"
-            tamanho="grande"
-            carregando={enviando}
-            className="max-md:flex-1"
-          >
-            {mais && quantos > 0
-              ? `Criar com ${plural(quantos, "pavimento", "pavimentos")}`
-              : "Criar edificação"}
-          </Botao>
+        <BarraDeAcoes
+          aviso={
+            estado.erro && (
+              <div data-aviso tabIndex={-1}>
+                <AvisoDeErro mensagem={estado.erro} resposta={estado} />
+              </div>
+            )
+          }
+        >
           <Link
             href="/empresa/estrutura"
+            onNavigate={sair.segurar}
             className={classesDoBotao({
               variante: "secundario",
               tamanho: "grande",
@@ -209,8 +212,14 @@ export function FormularioDaEdificacao({
           >
             Cancelar
           </Link>
-        </div>
+          <Botao type="submit" tamanho="grande" carregando={enviando}>
+            {mais && quantos > 0
+              ? `Criar com ${plural(quantos, "pavimento", "pavimentos")}`
+              : "Criar edificação"}
+          </Botao>
+        </BarraDeAcoes>
       </form>
+      {sair.pergunta}
     </>
   );
 }

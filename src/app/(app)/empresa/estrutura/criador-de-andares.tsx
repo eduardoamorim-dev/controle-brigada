@@ -107,7 +107,7 @@ export function CriadorDeAndares({
 
   return (
     <div className="grid grid-cols-1 gap-5">
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-[repeat(2,minmax(0,var(--container-formulario)))]">
+      <div className="grid grid-cols-1 gap-5 max-w-formulario md:grid-cols-2">
         <Campo
           rotulo="Andares acima do térreo"
           name="acima"

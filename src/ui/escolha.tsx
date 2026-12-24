@@ -25,7 +25,7 @@ export function Escolha<V extends string>({
         aria-labelledby={id}
         value={valor ?? ""}
         onValueChange={(v) => aoMudar(v as V)}
-        className="grid grid-cols-1 gap-3 md:grid-cols-[repeat(2,minmax(0,var(--container-formulario)))]"
+        className="grid grid-cols-1 gap-3 max-w-formulario md:grid-cols-2"
       >
         {opcoes.map((o) => (
           <RadioGroup.Item

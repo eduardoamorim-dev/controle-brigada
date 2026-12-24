@@ -152,7 +152,7 @@ function LateralCarregando() {
 
 export default function LayoutDoApp({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[var(--spacing-lateral)_minmax(0,1fr)]">
+    <div className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[var(--spacing-lateral)_minmax(0,1fr)]">
       <header
         data-moldura="topo"
         className="sticky top-0 z-20 border-b border-linha bg-fundo-recuo px-pagina pt-[env(safe-area-inset-top)] max-[20rem]:static lg:hidden"
@@ -170,7 +170,7 @@ export default function LayoutDoApp({ children }: { children: ReactNode }) {
 
       <main
         data-moldura="conteudo"
-        className="min-w-0 px-pagina pt-topo pb-[calc(var(--margem-topo)+env(safe-area-inset-bottom))]"
+        className="min-w-0 flex-1 px-pagina pt-topo pb-[calc(var(--margem-topo)+env(safe-area-inset-bottom))]"
       >
         <ProvedorDeRecado>{children}</ProvedorDeRecado>
       </main>

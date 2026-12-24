@@ -119,7 +119,7 @@
   --spacing-lateral: 16.5rem;
 
   --container-acesso: 25rem;
-  --container-formulario: 35rem;
+  --container-formulario: 45rem;
   --container-leitura: 36rem;
   --container-janela: 40rem;
   --container-painel: 30rem;
@@ -193,6 +193,9 @@
     background: var(--fundo);
     color: var(--texto);
     -webkit-text-size-adjust: 100%;
+    /* Com o rodapé de ações preso, o que recebe o foco rola para cima dele.
+       A medida vem de src/ui/barra-de-acoes.tsx. */
+    scroll-padding-bottom: calc(var(--barra-de-acoes, 0px) + 0.5rem);
   }
 
   body {
@@ -290,6 +293,14 @@
   Link tem de parecer link sem o mouse em cima (docs/design/sistema.md, seção
   10): sublinhado fino e discreto, que escurece no hover. Nunca vermelho.
 */
+/* O corpo de formulário para nos 720 px, mas a linha da barra de ações vai de
+   ponta a ponta: quem limita são os filhos, menos a barra e o que a contém. */
+@utility corpo-de-formulario {
+  & > :not([data-barra], :has([data-barra])) {
+    max-width: var(--container-formulario);
+  }
+}
+
 @utility link-sublinhado {
   text-decoration-line: underline;
   text-decoration-thickness: 1px;
@@ -338,6 +349,24 @@
     background: transparent;
     margin: 0;
     padding: 0;
+  }
+}
+
+/* A barra de ações fica no pé também em página curta: o que está em volta
+ dela cresce. Fora de @layer para vencer o grid das páginas. */
+@media screen {
+  [data-com-barra] {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 auto;
+  }
+
+  main[data-com-barra] {
+    padding-bottom: 0;
+  }
+
+  [data-com-barra] > .justify-self-start {
+    align-self: flex-start;
   }
 }
 

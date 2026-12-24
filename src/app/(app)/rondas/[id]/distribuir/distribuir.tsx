@@ -6,6 +6,7 @@ import { useState } from "react";
 import { distribuir } from "@/modulos/rondas/acoes";
 import type { telaDeDistribuicao } from "@/modulos/rondas/consulta";
 import { AvisoDeErro } from "@/ui/aviso";
+import { BarraDeAcoes } from "@/ui/barra-de-acoes";
 import { Botao } from "@/ui/botao";
 import { Caixa } from "@/ui/caixa";
 import { Campo } from "@/ui/campo";
@@ -14,7 +15,6 @@ import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
 import { semCair } from "../../../../(acesso)/sem-rede";
-import { BARRA } from "../../../empresa/estrutura/barra";
 
 type Tela = NonNullable<Awaited<ReturnType<typeof telaDeDistribuicao>>>;
 type Predio = Tela["edificacoes"][number];
@@ -225,15 +225,7 @@ export function Distribuir({ tela }: { tela: Tela }) {
       )}
 
       <AvisoDeErro mensagem={falha?.texto} resposta={falha?.vez} />
-      <div className={BARRA}>
-        <Botao
-          tamanho="grande"
-          carregando={enviando}
-          onClick={salvar}
-          className="flex-1 md:flex-none"
-        >
-          Salvar distribuição
-        </Botao>
+      <BarraDeAcoes largura="">
         <Link
           href={volta}
           className={classesDoBotao({
@@ -243,7 +235,10 @@ export function Distribuir({ tela }: { tela: Tela }) {
         >
           Cancelar
         </Link>
-      </div>
+        <Botao tamanho="grande" carregando={enviando} onClick={salvar}>
+          Salvar distribuição
+        </Botao>
+      </BarraDeAcoes>
 
       <Dialogo
         aberto={Boolean(escolhendo)}

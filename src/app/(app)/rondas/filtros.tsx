@@ -12,14 +12,21 @@ export type Filtro = {
 };
 
 /** Os filtros ficam no endereço: voltar e recarregar os mantêm. */
-export function FiltrosNoEndereco({ filtros }: { filtros: Filtro[] }) {
+export function FiltrosNoEndereco({
+  filtros,
+  largura = "md:max-w-[35rem]",
+}: {
+  filtros: Filtro[];
+  /** Nas etiquetas, os filtros acompanham o corpo de formulário. */
+  largura?: string;
+}) {
   const router = useRouter();
   const [mudando, iniciar] = useTransition();
 
   return (
     <div
       aria-busy={mudando || undefined}
-      className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 md:max-w-[35rem]"
+      className={`grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3 ${largura}`}
     >
       {filtros.map((f) => (
         <Selecao

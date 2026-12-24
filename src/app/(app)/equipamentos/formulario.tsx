@@ -25,11 +25,13 @@ import {
   faixaDeCodigos,
   type Prazo,
   prazosDe,
+  recadoDoCadastro,
   sugerirVencimento,
   type Tipo,
 } from "@/modulos/equipamentos/regras";
 import { AreaDeTexto } from "@/ui/area-de-texto";
 import { AvisoDeErro } from "@/ui/aviso";
+import { BarraDeAcoes } from "@/ui/barra-de-acoes";
 import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { Campo } from "@/ui/campo";
@@ -37,7 +39,6 @@ import { classesDoBotao } from "@/ui/classes-botao";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
-import { BARRA } from "../empresa/estrutura/barra";
 import {
   type EdificacaoParaEscolher,
   EscolherLocal,
@@ -60,9 +61,9 @@ import {
 } from "./memoria";
 import {
   type CampoDoTipo,
-  contar,
   DA_TELA,
   enderecoDe,
+  nomeCurto,
   type Valores,
 } from "./tipos";
 
@@ -161,8 +162,18 @@ function Grupo({ titulo, children }: { titulo: string; children: ReactNode }) {
   );
 }
 
-const GRADE =
-  "grid grid-cols-1 gap-5 md:grid-cols-[repeat(2,minmax(0,var(--container-formulario)))]";
+/** "extintor", "5 luminárias"; escolhido o tipo, "porta" ou "rota". */
+function nomeNoBotao(tipo: Tipo, quantos: number, escolhido?: string) {
+  // Corredor, escada, rampa e saída são todos rota; só a porta é porta.
+  const doEscolhido = escolhido === "porta" ? "porta" : "rota";
+  const nome =
+    tipo === "rota" && escolhido
+      ? `${doEscolhido}${quantos === 1 ? "" : "s"}`
+      : nomeCurto(tipo, quantos);
+  return quantos === 1 ? nome : `${quantos} ${nome}`;
+}
+
+const GRADE = "grid grid-cols-1 gap-5 max-w-formulario md:grid-cols-2";
 
 export function FormularioDeEquipamento({
   tipo,
@@ -249,44 +260,33 @@ export function FormularioDeEquipamento({
           // Só o que define o modelo: o selo é de um só.
           valores,
         };
-        recado(
-          `${contar(tipo, ids.length)} ${
-            doTipo.feminino
-              ? ids.length === 1
-                ? "adicionada"
-                : "adicionadas"
-              : ids.length === 1
-                ? "adicionado"
-                : "adicionados"
-          }.`,
-          [
-            ...(repetir
-              ? [
-                  {
-                    rotulo: "Adicionar outros",
-                    fazer: () => {
-                      guardarRepeticao(repetir);
-                      router.push(`${lista}/novo`);
-                    },
+        recado(recadoDoCadastro(tipo, ids.length, valores.tipo), [
+          ...(repetir
+            ? [
+                {
+                  rotulo: "Adicionar outros",
+                  fazer: () => {
+                    guardarRepeticao(repetir);
+                    router.push(`${lista}/novo`);
                   },
-                ]
-              : []),
-            ...(podeEtiquetar && ids.length > 0
-              ? [
-                  {
-                    rotulo:
-                      ids.length === 1
-                        ? "Imprimir etiqueta"
-                        : "Imprimir etiquetas",
-                    fazer: () => {
-                      guardarEscolhidos(ids);
-                      router.push(ENDERECO_DOS_ESCOLHIDOS);
-                    },
+                },
+              ]
+            : []),
+          ...(podeEtiquetar && ids.length > 0
+            ? [
+                {
+                  rotulo:
+                    ids.length === 1
+                      ? "Imprimir etiqueta"
+                      : "Imprimir etiquetas",
+                  fazer: () => {
+                    guardarEscolhidos(ids);
+                    router.push(ENDERECO_DOS_ESCOLHIDOS);
                   },
-                ]
-              : []),
-          ],
-        );
+                },
+              ]
+            : []),
+        ]);
       }
       router.push(voltarPara);
     },
@@ -463,7 +463,7 @@ export function FormularioDeEquipamento({
     : `Adicionar ${doTipo.varios}`;
   const botao = editando
     ? "Salvar"
-    : `Adicionar ${varios ? contar(tipo, quantosValem) : doTipo.um}`;
+    : `Adicionar ${nomeNoBotao(tipo, varios ? quantosValem : 1, valores.tipo)}`;
 
   return (
     <>
@@ -484,7 +484,7 @@ export function FormularioDeEquipamento({
       <form
         ref={formulario}
         noValidate
-        className="mt-secao grid grid-cols-1 gap-secao"
+        className="mt-secao grid grid-cols-1 gap-secao corpo-de-formulario"
         onChange={() => setMudou(true)}
         onSubmit={(e) => {
           e.preventDefault();
@@ -502,7 +502,7 @@ export function FormularioDeEquipamento({
                   className: "mt-3",
                 })}
               >
-                Ver {doTipo.varios}
+                Ver {nomeCurto(tipo, 2)}
               </Link>
             )}
           </div>
@@ -731,15 +731,7 @@ export function FormularioDeEquipamento({
           )}
         </fieldset>
 
-        <div className={BARRA}>
-          <Botao
-            type="submit"
-            tamanho="grande"
-            carregando={enviando}
-            className="max-md:flex-1"
-          >
-            {botao}
-          </Botao>
+        <BarraDeAcoes>
           <Link
             href={voltarPara}
             onNavigate={segurarSaida}
@@ -750,7 +742,10 @@ export function FormularioDeEquipamento({
           >
             Cancelar
           </Link>
-        </div>
+          <Botao type="submit" tamanho="grande" carregando={enviando}>
+            {botao}
+          </Botao>
+        </BarraDeAcoes>
       </form>
 
       {escolhendo && (

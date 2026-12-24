@@ -33,6 +33,7 @@ import {
 } from "@/modulos/equipamentos/regras";
 import type { NoLocal } from "@/modulos/estrutura/consulta";
 import { AvisoDeErro } from "@/ui/aviso";
+import { medirBarra } from "@/ui/barra-de-acoes";
 import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { Campo } from "@/ui/campo";
@@ -57,7 +58,14 @@ import { type EdificacaoDoFiltro, FiltrosDeLugar } from "../lugar";
 import { esquecerNovos, lerNovos } from "../memoria";
 import { DialogoDeMover } from "../mover";
 import { contagemDePrazo, SITUACOES_NA_TELA, textoDoPrazo } from "../textos";
-import { contar, DA_TELA, descrever, enderecoDe, temPrazo } from "../tipos";
+import {
+  contar,
+  DA_TELA,
+  descrever,
+  enderecoDe,
+  nomeCurto,
+  temPrazo,
+} from "../tipos";
 
 type Pagina = {
   itens: Item[];
@@ -126,6 +134,9 @@ function FiltroDeLocal({
     </Selecao>
   );
 }
+
+const medirPai = (marca: HTMLElement | null) =>
+  medirBarra(marca?.parentElement ?? null);
 
 export function Lista({
   tipo,
@@ -364,7 +375,7 @@ export function Lista({
             })}
           >
             <Plus className="size-5 shrink-0" aria-hidden="true" />
-            Adicionar {doTipo.varios}
+            Adicionar {nomeCurto(tipo, 1)}
           </Link>
         ) : undefined
       }
@@ -410,7 +421,7 @@ export function Lista({
                   href={`${lista}/novo`}
                   className={classesDoBotao({ tamanho: "grande" })}
                 >
-                  Adicionar {doTipo.varios}
+                  Adicionar {nomeCurto(tipo, 1)}
                 </Link>
               )}
             </EstadoVazio>
@@ -631,7 +642,7 @@ export function Lista({
                           }
                           onChange={(e) => marcarUm(item, e.target.checked)}
                           aria-label={`Selecionar ${item.codigo}`}
-                          className="size-6 accent-(--acao)"
+                          className="size-6 accent-texto"
                         />
                       </label>
                     )}
@@ -708,6 +719,8 @@ export function Lista({
             transition={{ duration: 0.22 }}
             className="sticky bottom-0 z-10 -mx-pagina mt-4 flex flex-wrap items-center gap-3 border-t border-linha bg-fundo px-pagina pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
           >
+            {/* Mede a barra: o ref do motion.div não devolve a limpeza. */}
+            <span hidden ref={medirPai} />
             <output className="w-full text-corpo font-medium md:w-auto">
               {escolhidos.length === 1
                 ? "1 selecionado"

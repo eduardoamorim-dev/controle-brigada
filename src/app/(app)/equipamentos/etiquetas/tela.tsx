@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 import { marcarImpressas } from "@/modulos/etiquetas/acoes";
 import type { Etiqueta } from "@/modulos/etiquetas/impressao";
 import { AvisoDeErro } from "@/ui/aviso";
+import { BarraDeAcoes } from "@/ui/barra-de-acoes";
 import { Botao } from "@/ui/botao";
 import { Caixa } from "@/ui/caixa";
 import { classesDoBotao } from "@/ui/classes-botao";
@@ -192,7 +193,7 @@ export function TelaDeImpressao({
   }
 
   return (
-    <div className="flex flex-col gap-secao">
+    <div className="flex flex-col gap-secao corpo-de-formulario">
       {avisoDeRetirados(retirados)}
       <div className="grid grid-cols-1 gap-3">
         <output className="block text-subtitulo">
@@ -235,7 +236,7 @@ export function TelaDeImpressao({
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:max-w-[35rem]">
+      <div className="grid max-w-formulario grid-cols-1 gap-4">
         <div>
           <Selecao
             rotulo="Papel"
@@ -317,23 +318,14 @@ export function TelaDeImpressao({
           ar.
         </p>
       ) : fase === "perguntar" ? (
-        <div className="grid grid-cols-1 gap-3">
-          <h2 ref={titulo} tabIndex={-1} className="text-secao">
-            As etiquetas saíram certas?
-          </h2>
-          <AvisoDeErro mensagem={erro?.texto} resposta={erro?.vez} />
-          <div className="flex flex-col gap-3 md:flex-row">
-            <Botao tamanho="grande" carregando={gravando} onClick={sim}>
-              Sim, saíram
-            </Botao>
-            <Botao
-              variante="secundario"
-              tamanho="grande"
-              disabled={gravando}
-              onClick={() => setVez((v) => v + 1)}
-            >
-              Imprimir de novo
-            </Botao>
+        <>
+          <div className="grid grid-cols-1 gap-3">
+            <h2 ref={titulo} tabIndex={-1} className="text-secao">
+              As etiquetas saíram certas?
+            </h2>
+            <AvisoDeErro mensagem={erro?.texto} resposta={erro?.vez} />
+          </div>
+          <BarraDeAcoes>
             <Botao
               variante="secundario"
               tamanho="grande"
@@ -346,26 +338,32 @@ export function TelaDeImpressao({
             >
               Não imprimi
             </Botao>
-          </div>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-3">
-          <p className="max-w-leitura text-corpo">
-            Na janela de impressão, escolha tamanho real (100%) e tire cabeçalho
-            e rodapé. Imprima primeiro uma folha em papel comum e compare com a
-            adesiva.
-          </p>
-          <p className="text-corpo text-texto-suave md:hidden">
-            A folha sai melhor pelo computador.
-          </p>
-          <div className="flex flex-col gap-3 md:flex-row">
             <Botao
+              variante="secundario"
               tamanho="grande"
-              disabled={saem.length === 0}
+              disabled={gravando}
               onClick={() => setVez((v) => v + 1)}
             >
-              Imprimir {etiquetas(saem.length)}
+              Imprimir de novo
             </Botao>
+            <Botao tamanho="grande" carregando={gravando} onClick={sim}>
+              Sim, saíram
+            </Botao>
+          </BarraDeAcoes>
+        </>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 gap-3">
+            <p className="max-w-leitura text-corpo">
+              Na janela de impressão, escolha tamanho real (100%) e tire
+              cabeçalho e rodapé. Imprima primeiro uma folha em papel comum e
+              compare com a adesiva.
+            </p>
+            <p className="text-corpo text-texto-suave md:hidden">
+              A folha sai melhor pelo computador.
+            </p>
+          </div>
+          <BarraDeAcoes>
             <Link
               href="/equipamentos"
               className={classesDoBotao({
@@ -375,8 +373,15 @@ export function TelaDeImpressao({
             >
               Cancelar
             </Link>
-          </div>
-        </div>
+            <Botao
+              tamanho="grande"
+              disabled={saem.length === 0}
+              onClick={() => setVez((v) => v + 1)}
+            >
+              Imprimir {etiquetas(saem.length)}
+            </Botao>
+          </BarraDeAcoes>
+        </>
       )}
 
       {vez > 0 &&

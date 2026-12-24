@@ -61,7 +61,7 @@ export function ProvedorDeRecado({ children }: { children: ReactNode }) {
   return (
     <Contexto.Provider value={mostrar}>
       <Fechar.Provider value={fechar}>{children}</Fechar.Provider>
-      <output className="pointer-events-none fixed inset-x-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 flex justify-center lg:right-auto lg:left-[calc(var(--spacing-lateral)+var(--margem-pagina))]">
+      <output className="pointer-events-none fixed inset-x-4 bottom-[max(calc(5.5rem+env(safe-area-inset-bottom)),calc(var(--barra-de-acoes,0px)+0.5rem))] z-30 flex justify-center lg:right-auto lg:left-[calc(var(--spacing-lateral)+var(--margem-pagina))]">
         <AnimatePresence>
           {recado && (
             <motion.div

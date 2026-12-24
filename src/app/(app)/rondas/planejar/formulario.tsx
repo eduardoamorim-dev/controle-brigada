@@ -16,6 +16,7 @@ import {
   somarAoMes,
 } from "@/modulos/rondas/regras";
 import { AvisoDeErro } from "@/ui/aviso";
+import { BarraDeAcoes } from "@/ui/barra-de-acoes";
 import { Botao } from "@/ui/botao";
 import { Caixa } from "@/ui/caixa";
 import { classesDoBotao } from "@/ui/classes-botao";
@@ -23,7 +24,6 @@ import { Escolha } from "@/ui/escolha";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
 import { semCair } from "../../../(acesso)/sem-rede";
-import { BARRA } from "../../empresa/estrutura/barra";
 import { mesPorExtenso, nomeDoMes, repeticaoNaTela } from "../textos";
 import type { UnidadeParaPlanejar } from "./lugares";
 
@@ -153,7 +153,7 @@ export function FormularioDeRonda({
   };
 
   return (
-    <div className="mt-secao grid grid-cols-1 gap-secao md:max-w-[35rem]">
+    <div className="mt-secao grid grid-cols-1 gap-secao corpo-de-formulario">
       {!mudando && (
         <fieldset>
           <legend className="text-corpo font-medium">O que inspecionar?</legend>
@@ -319,23 +319,14 @@ export function FormularioDeRonda({
         ]}
       />
 
-      <AvisoDeErro
-        mensagem={recusa && !recusa.campo ? recusa.texto : undefined}
-        resposta={recusa?.vez}
-      />
-      <div className={BARRA}>
-        <Botao
-          tamanho="grande"
-          carregando={enviando}
-          onClick={enviar}
-          className="flex-1 md:flex-none"
-        >
-          {mudando
-            ? "Salvar"
-            : escolhidos.length > 1
-              ? `Criar ${escolhidos.length} rondas`
-              : "Criar ronda"}
-        </Botao>
+      <BarraDeAcoes
+        aviso={
+          <AvisoDeErro
+            mensagem={recusa && !recusa.campo ? recusa.texto : undefined}
+            resposta={recusa?.vez}
+          />
+        }
+      >
         <Link
           href={mudando ? "/rondas/programacao" : "/rondas"}
           className={classesDoBotao({
@@ -345,7 +336,14 @@ export function FormularioDeRonda({
         >
           Cancelar
         </Link>
-      </div>
+        <Botao tamanho="grande" carregando={enviando} onClick={enviar}>
+          {mudando
+            ? "Salvar"
+            : escolhidos.length > 1
+              ? `Criar ${escolhidos.length} rondas`
+              : "Criar ronda"}
+        </Botao>
+      </BarraDeAcoes>
     </div>
   );
 }

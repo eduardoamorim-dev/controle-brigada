@@ -22,12 +22,12 @@ import {
 import { ITENS_POR_CHECKLIST, type Item } from "@/modulos/rondas/checklists";
 import type { checklistDaEmpresa } from "@/modulos/rondas/consulta";
 import { AvisoDeErro } from "@/ui/aviso";
+import { BarraDeAcoes } from "@/ui/barra-de-acoes";
 import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
 import { semCair } from "../../../../(acesso)/sem-rede";
-import { BARRA } from "../../../empresa/estrutura/barra";
 import { MaisAcoes } from "../../../empresa/estrutura/mais-acoes";
 import { apelidoDe, mudancas, valeParaNaTela } from "../nomes";
 import { DialogoDoItem } from "./item";
@@ -163,7 +163,7 @@ export function Checklist({
           )
         }
       />
-      <div className="mt-secao grid grid-cols-1 gap-4 md:max-w-[48rem]">
+      <div className="mt-secao grid grid-cols-1 gap-4 corpo-de-formulario">
         <p className={atencao}>
           {antiga
             ? `Versão antiga${antiga.em ? `, de ${dia(antiga.em)}` : ""}. Só para consulta.`
@@ -274,21 +274,15 @@ export function Checklist({
           </Botao>
         )}
         {temRascunho && (
-          <div className={BARRA}>
-            <output className="block w-full text-corpo">
-              {mudou.length === 0
-                ? "Rascunho igual à versão em vigor"
-                : `${mudou.length} ${mudou.length === 1 ? "mudança" : "mudanças"} sem publicar`}
-            </output>
-            {mudou.length > 0 && (
-              <Botao
-                tamanho="grande"
-                className="flex-1 md:flex-none"
-                onClick={(e) => abrir({ qual: "publicar" }, e.currentTarget)}
-              >
-                Publicar mudanças
-              </Botao>
-            )}
+          <BarraDeAcoes
+            aviso={
+              <output className="block text-corpo">
+                {mudou.length === 0
+                  ? "Rascunho igual à versão em vigor"
+                  : `${mudou.length} ${mudou.length === 1 ? "mudança" : "mudanças"} sem publicar`}
+              </output>
+            }
+          >
             <Botao
               variante="secundario"
               tamanho="grande"
@@ -296,7 +290,15 @@ export function Checklist({
             >
               Descartar
             </Botao>
-          </div>
+            {mudou.length > 0 && (
+              <Botao
+                tamanho="grande"
+                onClick={(e) => abrir({ qual: "publicar" }, e.currentTarget)}
+              >
+                Publicar mudanças
+              </Botao>
+            )}
+          </BarraDeAcoes>
         )}
       </div>
 

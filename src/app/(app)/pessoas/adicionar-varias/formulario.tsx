@@ -10,10 +10,12 @@ import { adicionarVarias } from "@/modulos/organizacoes/acoes";
 import type { ResultadoDaLinha } from "@/modulos/organizacoes/pessoas";
 import { AreaDeTexto } from "@/ui/area-de-texto";
 import { AvisoDeErro } from "@/ui/aviso";
+import { BarraDeAcoes } from "@/ui/barra-de-acoes";
 import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { Campo } from "@/ui/campo";
 import { classesDoBotao } from "@/ui/classes-botao";
+import { usePerguntaAoSair } from "@/ui/pergunta-ao-sair";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
 import { semCair } from "../../../(acesso)/sem-rede";
@@ -72,6 +74,12 @@ export function FormularioDeVarias({
   const [enviando, iniciar] = useTransition();
   const aCaminhoDaLista = useRef(false);
 
+  const lista = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (!erros.lista && !erros.cargo) return;
+    lista.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
+  }, [erros]);
+
   const contexto = { porEmail, porCpf, naEmpresa: new Set(emails) };
   const achados = problemas(itens, contexto);
   const erroDe = (i: number) => itens[i].recusa ?? achados[i];
@@ -83,6 +91,11 @@ export function FormularioDeVarias({
   // Enquanto envia, as senhas já podem estar sendo criadas no servidor.
   const segurando =
     naTela || (enviando && prontos.some((i) => !pareceEmail(i.contato)));
+
+  const sair = usePerguntaAoSair(
+    !segurando && (etapa === "colar" ? texto.trim() !== "" : itens.length > 0),
+    "/pessoas",
+  );
 
   // Sair agora perderia as senhas: o navegador pergunta antes.
   useEffect(() => {
@@ -330,7 +343,7 @@ export function FormularioDeVarias({
   );
 
   return (
-    <div className="grid grid-cols-1 gap-6">
+    <div className="grid grid-cols-1 gap-6 corpo-de-formulario">
       <CabecalhoDaPagina
         titulo="Adicionar várias pessoas"
         texto={
@@ -338,55 +351,69 @@ export function FormularioDeVarias({
             ? "Cole a lista de uma planilha ou escreva uma pessoa por linha: nome e, depois, CPF ou e-mail."
             : `${plural(prontos.length, "pronta", "prontas")}, ${itens.length - prontos.length} com problema.`
         }
-        voltar={{ href: "/pessoas", rotulo: "Pessoas" }}
+        voltar={{
+          href: "/pessoas",
+          rotulo: "Pessoas",
+          aoNavegar: sair.segurar,
+        }}
       />
 
       {etapa === "colar" ? (
         <form
+          ref={lista}
           noValidate
-          className="grid max-w-formulario grid-cols-1 gap-5"
+          className="grid grid-cols-1 gap-5"
           onSubmit={(e) => {
             e.preventDefault();
             conferir();
           }}
         >
-          <AreaDeTexto
-            rotulo="Lista de pessoas"
-            ajuda="Exemplo: Carlos Nogueira; carlos@exemplo.com"
-            value={texto}
-            onChange={(e) => setTexto(e.target.value)}
-            erro={erros.lista}
-            spellCheck={false}
-          />
-          {cargos.length > 0 && (
-            <Selecao
-              rotulo="Cargo de todas"
-              value={cargoId}
-              onChange={(e) => setCargoId(e.target.value)}
-              erro={erros.cargo}
-            >
-              <option value="" disabled>
-                Escolha um cargo
-              </option>
-              {cargos.map((c) => (
-                <option key={c.id} value={c.id} disabled={!c.posso}>
-                  {c.nome}
-                  {!c.posso && " (tem permissões que você não tem)"}
+          <div className="grid max-w-formulario grid-cols-1 gap-5">
+            <AreaDeTexto
+              rotulo="Lista de pessoas"
+              ajuda="Exemplo: Carlos Nogueira; carlos@exemplo.com"
+              value={texto}
+              onChange={(e) => setTexto(e.target.value)}
+              erro={erros.lista}
+              spellCheck={false}
+            />
+            {cargos.length > 0 && (
+              <Selecao
+                rotulo="Cargo de todas"
+                value={cargoId}
+                onChange={(e) => setCargoId(e.target.value)}
+                erro={erros.cargo}
+              >
+                <option value="" disabled>
+                  Escolha um cargo
                 </option>
-              ))}
-            </Selecao>
-          )}
-          <Botao
-            type="submit"
-            tamanho="grande"
-            className="md:justify-self-start"
-          >
-            Conferir lista
-          </Botao>
+                {cargos.map((c) => (
+                  <option key={c.id} value={c.id} disabled={!c.posso}>
+                    {c.nome}
+                    {!c.posso && " (tem permissões que você não tem)"}
+                  </option>
+                ))}
+              </Selecao>
+            )}
+          </div>
+          <BarraDeAcoes>
+            <Link
+              href="/pessoas"
+              onNavigate={sair.segurar}
+              className={classesDoBotao({
+                variante: "secundario",
+                tamanho: "grande",
+              })}
+            >
+              Cancelar
+            </Link>
+            <Botao type="submit" tamanho="grande">
+              Conferir lista
+            </Botao>
+          </BarraDeAcoes>
         </form>
       ) : (
         <>
-          <AvisoDeErro mensagem={falha} />
           {ruins.length > 0 && (
             <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-grade">
               {ruins.map((item) => {
@@ -440,29 +467,29 @@ export function FormularioDeVarias({
           )}
           {boas.length > 0 && (
             <div className="@container rounded-cartao border border-linha bg-painel shadow-cartao">
-              <table className="w-full table-fixed text-left text-corpo @max-3xl:block">
-                <thead className="@max-3xl:sr-only">
+              <table className="w-full table-fixed text-left text-corpo @max-2xl:block">
+                <thead className="@max-2xl:sr-only">
                   <tr className="border-b border-linha">
                     <th className="px-4 py-3 font-medium">Nome</th>
                     <th className="px-4 py-3 font-medium">CPF ou e-mail</th>
                     <th className="px-4 py-3 font-medium">Como entra</th>
                   </tr>
                 </thead>
-                <tbody className="@max-3xl:block">
+                <tbody className="@max-2xl:block">
                   {boas.map((item) => (
                     <tr
                       key={item.id}
-                      className="border-b border-linha last:border-b-0 @max-3xl:block @max-3xl:p-cartao"
+                      className="border-b border-linha last:border-b-0 @max-2xl:block @max-2xl:p-cartao"
                     >
-                      <td className="font-semibold wrap-anywhere @max-3xl:block @3xl:px-4 @3xl:py-3">
+                      <td className="font-semibold wrap-anywhere @max-2xl:block @2xl:px-4 @2xl:py-3">
                         {item.nome}
                       </td>
-                      <td className="tabular-nums wrap-anywhere @max-3xl:block @3xl:px-4 @3xl:py-3">
+                      <td className="tabular-nums wrap-anywhere @max-2xl:block @2xl:px-4 @2xl:py-3">
                         {pareceEmail(item.contato)
                           ? item.contato
                           : mascararCpf(item.contato)}
                       </td>
-                      <td className="text-texto-suave @max-3xl:block @3xl:px-4 @3xl:py-3">
+                      <td className="text-texto-suave @max-2xl:block @2xl:px-4 @2xl:py-3">
                         {pareceEmail(item.contato)
                           ? "Vai receber convite"
                           : "Vai ter senha provisória"}
@@ -474,12 +501,17 @@ export function FormularioDeVarias({
               </table>
             </div>
           )}
-          <div className="grid grid-cols-1 gap-3 md:flex">
-            {prontos.length > 0 && (
-              <Botao tamanho="grande" carregando={enviando} onClick={enviar}>
-                Adicionar {plural(prontos.length, "pessoa", "pessoas")}
-              </Botao>
-            )}
+          <BarraDeAcoes aviso={<AvisoDeErro mensagem={falha} />}>
+            <Link
+              href="/pessoas"
+              onNavigate={sair.segurar}
+              className={classesDoBotao({
+                variante: "secundario",
+                tamanho: "grande",
+              })}
+            >
+              Cancelar
+            </Link>
             <Botao
               variante="secundario"
               tamanho="grande"
@@ -493,20 +525,15 @@ export function FormularioDeVarias({
             >
               Voltar
             </Botao>
-            {prontos.length === 0 && (
-              <Link
-                href="/pessoas"
-                className={classesDoBotao({
-                  variante: "discreto",
-                  tamanho: "grande",
-                })}
-              >
-                Cancelar
-              </Link>
+            {prontos.length > 0 && (
+              <Botao tamanho="grande" carregando={enviando} onClick={enviar}>
+                Adicionar {plural(prontos.length, "pessoa", "pessoas")}
+              </Botao>
             )}
-          </div>
+          </BarraDeAcoes>
         </>
       )}
+      {sair.pergunta}
     </div>
   );
 }
