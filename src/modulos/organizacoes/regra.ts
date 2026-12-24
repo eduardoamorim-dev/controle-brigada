@@ -15,6 +15,9 @@ export class RegraDeNegocio extends Error {
 
 // Regras que o cadastro por CPF e o convite por e-mail têm em comum.
 export const JA_ESTA_NA_EMPRESA = "Esta pessoa já está na lista da empresa.";
+/** Conta de CPF não tem como recuperar a senha: não pode ser dona de empresa. */
+export const SO_COM_EMAIL =
+  "Para criar uma empresa, crie uma conta com o seu e-mail.";
 /** Pessoa sem cargo não acessa nada: escolher um faz parte de adicionar. */
 export const SEM_CARGO = "Escolha o cargo.";
 

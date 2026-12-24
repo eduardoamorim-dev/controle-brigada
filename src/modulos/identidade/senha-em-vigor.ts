@@ -1,7 +1,6 @@
 import "server-only";
 import { and, eq } from "drizzle-orm";
 import { db, type Transacao } from "@/db/cliente";
-import { acessoSuspenso } from "@/modulos/organizacoes/acesso-suspenso";
 import { lembrarAparelho } from "./aparelho";
 import { account, session, user } from "./schema";
 import { travarConta } from "./trava-da-conta";
@@ -59,13 +58,7 @@ export async function manterSessao(
   return db.transaction(async (tx) => {
     await travarConta(tx, usuarioId);
     const atual = await hashDaConta(tx, usuarioId);
-    // Suspenso responde como senha errada, e a conferência vem sob a trava da
-    // conta, a mesma que a suspensão segura.
-    if (
-      atual === null ||
-      atual !== hashConferido ||
-      (await acessoSuspenso(usuarioId, tx))
-    ) {
+    if (atual === null || atual !== hashConferido) {
       await tx.delete(session).where(eq(session.token, token));
       return { continua: false, aparelho: null };
     }

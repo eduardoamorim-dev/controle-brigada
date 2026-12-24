@@ -1,5 +1,5 @@
 import "@/db/teste/ambiente";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { comContexto, db } from "@/db/cliente";
 import {
@@ -12,6 +12,7 @@ import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { requisicao } from "@/db/teste/requisicao";
 import { auditoria } from "@/modulos/auditoria/schema";
 import {
+  criarEmpresa,
   entrar,
   entrarEAceitarConvite,
   trocarSenha,
@@ -51,7 +52,6 @@ vi.mock("next/navigation", async () => {
 });
 
 const SENHA = "uma-senha-bem-longa";
-const RECUSA = /^E-mail, CPF ou senha incorretos/;
 const usuarios: string[] = [];
 let ip = "";
 
@@ -154,7 +154,7 @@ async function convidadoPor(
 }
 
 describe("suspender e reativar", () => {
-  it("corta sessão, aparelho, entrada e os convites da pessoa", async () => {
+  it("corta sessão, aparelho, acesso à empresa e os convites da pessoa", async () => {
     const e = await empresa();
     const chefe = await pessoa(e, e.cargo("Master"));
     expect(await logar(chefe.email)).toBe("redirect:/painel");
@@ -186,11 +186,10 @@ describe("suspender e reativar", () => {
       podeReativar: true,
       cargos: [{ nome: "Master" }],
     });
+    // Ela ainda entra no sistema, mas não há empresa para mostrar.
     requisicao.cookie = "";
-    expect(await logar(chefe.email)).toMatchObject({
-      erro: expect.stringMatching(RECUSA),
-    });
-    expect(await sessoesDe(chefe.id)).toHaveLength(0);
+    expect(await logar(chefe.email)).toBe("redirect:/painel");
+    expect(await carregarContextoDaEmpresa(chefe.id)).toBeNull();
     requisicao.cookie = e.cookie;
     expect(
       await reativarPessoa({}, form({ membroId: chefe.membroId })),
@@ -210,20 +209,19 @@ describe("suspender e reativar", () => {
     );
   });
 
-  it("sessão que sobrou de um suspenso não vale, e sai do banco", async () => {
+  it("a sessão de quem está suspenso vale, sem abrir a empresa", async () => {
     const e = await empresa();
     const alvo = await pessoa(e, e.cargo("Brigadista"));
     requisicao.cookie = alvo.cookie;
     expect(await obterSessao()).not.toBeNull();
-    // Só a situação muda, como se a sessão tivesse nascido depois do corte.
     await comContexto(e.ator, (tx) =>
       tx
         .update(membro)
         .set({ situacao: "suspenso" })
         .where(eq(membro.id, alvo.membroId)),
     );
-    expect(await obterSessao()).toBeNull();
-    expect(await sessoesDe(alvo.id)).toHaveLength(0);
+    expect(await obterSessao()).not.toBeNull();
+    expect(await carregarContextoDaEmpresa(alvo.id)).toBeNull();
   });
 
   it("a empresa não suspende a conta da plataforma", async () => {
@@ -314,7 +312,7 @@ describe("suspender e reativar", () => {
     }
   });
 
-  it("quem nunca entrou volta como convidado, e não entra enquanto isso", async () => {
+  it("quem nunca entrou volta como convidado", async () => {
     const e = await empresa();
     const cpf = cpfAleatorio();
     const { membroId, senha } = await criarAcessoPorCpf(
@@ -325,9 +323,6 @@ describe("suspender e reativar", () => {
     const [conta] = await db.select().from(user).where(eq(user.username, cpf));
     usuarios.push(conta.id);
     await suspender(e.ator, membroId, ip);
-    expect(await logar(cpf, senha)).toMatchObject({
-      erro: expect.stringMatching(RECUSA),
-    });
     expect(await resposta(() => gerarNovaSenha(e.ator, membroId, ip))).toMatch(
       "Não dá para gerar",
     );
@@ -341,6 +336,104 @@ describe("suspender e reativar", () => {
       trocarSenha({}, form({ atual: senha, nova: "minha-senha-nova" })),
     );
     expect((await linha(e, membroId))?.situacao).toBe("ativo");
+  });
+
+  it("criou a senha durante a suspensão: volta como ativa", async () => {
+    const e = await empresa();
+    const cpf = cpfAleatorio();
+    const { membroId, senha } = await criarAcessoPorCpf(
+      e.ator,
+      { nome: "Novo", cpf, cargoId: e.cargo("Brigadista") },
+      ip,
+    );
+    const [conta] = await db.select().from(user).where(eq(user.username, cpf));
+    usuarios.push(conta.id);
+    await suspender(e.ator, membroId, ip);
+    expect(await logar(cpf, senha)).toBe("redirect:/painel");
+    const nome = "brigada.session_token";
+    requisicao.cookie = `${nome}=${requisicao.gravados.get(nome)}`;
+    await resposta(() =>
+      trocarSenha({}, form({ atual: senha, nova: "minha-senha-nova" })),
+    );
+    expect((await linha(e, membroId))?.situacao).toBe("suspenso");
+
+    // Sem empresa ativa, mas conta de CPF não abre uma.
+    requisicao.cookie = `${nome}=${requisicao.gravados.get(nome)}`;
+    const recusa = "Para criar uma empresa, crie uma conta com o seu e-mail.";
+    expect(
+      await criarEmpresa({}, form({ empresa: "Própria", unidade: "Matriz" })),
+    ).toMatchObject({ erro: recusa, motivo: "so-com-email" });
+    await expect(
+      criarOrganizacao({
+        usuarioId: conta.id,
+        nomeDaEmpresa: "Própria",
+        nomeDaUnidade: "Matriz",
+        ip,
+      }),
+    ).rejects.toThrow(recusa);
+    expect(await carregarContextoDaEmpresa(conta.id)).toBeNull();
+
+    await reativar(e.ator, membroId, ip);
+    expect((await linha(e, membroId))?.situacao).toBe("ativo");
+  });
+
+  it("suspensa em uma, aceita o convite de outra, e a primeira não a puxa de volta", async () => {
+    const a = await empresa();
+    const b = await empresa();
+    const alvo = await pessoa(a, a.cargo("Brigadista"));
+    await suspender(a.ator, alvo.membroId, ip);
+    const token = await convidadoPor(b.ator, b.cargo("Brigadista"), alvo.email);
+    expect(
+      await aceitarConvite({ token, logadoComo: alvo.id, ip }),
+    ).toMatchObject({ resultado: "aceito" });
+    expect((await atorDe(alvo.id)).organizacaoId).toBe(b.ator.organizacaoId);
+    expect(await resposta(() => reativar(a.ator, alvo.membroId, ip))).toMatch(
+      "Não dá para reativar o acesso desta pessoa agora",
+    );
+    expect((await linha(a, alvo.membroId))?.situacao).toBe("suspenso");
+  });
+
+  it("suspensa cria a própria empresa e a antiga não a reativa", async () => {
+    const a = await empresa();
+    const alvo = await pessoa(a, a.cargo("Brigadista"));
+    await suspender(a.ator, alvo.membroId, ip);
+    const criada = await criarOrganizacao({
+      usuarioId: alvo.id,
+      nomeDaEmpresa: "Própria",
+      nomeDaUnidade: "Matriz",
+      ip,
+    });
+    expect(criada).not.toBeNull();
+    expect((await atorDe(alvo.id)).organizacaoId).toBe(criada?.organizacaoId);
+    expect(await resposta(() => reativar(a.ator, alvo.membroId, ip))).toMatch(
+      "Não dá para reativar o acesso desta pessoa agora",
+    );
+  });
+
+  it("suspensa pode criar empresa; reativar ao mesmo tempo deixa um vínculo só", async () => {
+    for (let vez = 0; vez < 3; vez++) {
+      const a = await empresa();
+      const alvo = await pessoa(a, a.cargo("Brigadista"));
+      await suspender(a.ator, alvo.membroId, ip);
+      await Promise.all([
+        resposta(() => reativar(a.ator, alvo.membroId, ip)),
+        criarOrganizacao({
+          usuarioId: alvo.id,
+          nomeDaEmpresa: "Própria",
+          nomeDaUnidade: "Matriz",
+          ip,
+        }),
+      ]);
+      const ativos = await comContexto({ usuarioId: alvo.id }, (tx) =>
+        tx
+          .select()
+          .from(membro)
+          .where(
+            and(eq(membro.usuarioId, alvo.id), eq(membro.situacao, "ativo")),
+          ),
+      );
+      expect(ativos).toHaveLength(1);
+    }
   });
 
   it("CPF de quem foi suspenso antes de entrar fica livre ao vencer", async () => {
@@ -384,6 +477,22 @@ describe("suspender e reativar", () => {
     expect((await linha(e, alvo.membroId))?.situacao).toBe("ativo");
   });
 
+  it("conta apagada no mesmo instante: pessoa não encontrada", async () => {
+    const e = await empresa();
+    const real = trava.travarConta;
+    for (const operacao of [suspender, reativar]) {
+      const alvo = await pessoa(e, e.cargo("Brigadista"));
+      if (operacao === reativar) await suspender(e.ator, alvo.membroId, ip);
+      vi.spyOn(trava, "travarConta").mockImplementationOnce(async (tx, id) => {
+        await db.delete(user).where(eq(user.id, id));
+        return real(tx, id);
+      });
+      expect(await resposta(() => operacao(e.ator, alvo.membroId, ip))).toBe(
+        "Pessoa não encontrada.",
+      );
+    }
+  });
+
   it("o banco só aceita 'convidado' ou 'ativo' como situação anterior", async () => {
     const e = await empresa();
     const alvo = await pessoa(e, e.cargo("Brigadista"));
@@ -396,17 +505,23 @@ describe("suspender e reativar", () => {
     ).rejects.toThrow();
   });
 
-  it("suspenso não aceita convite", async () => {
+  it("suspenso não aceita convite novo da mesma empresa", async () => {
     const a = await empresa();
-    const b = await empresa();
     const alvo = await pessoa(a, a.cargo("Brigadista"));
-    const token = await convidadoPor(b.ator, b.cargo("Brigadista"), alvo.email);
     await suspender(a.ator, alvo.membroId, ip);
+    const token = await convidadoPor(a.ator, a.cargo("Brigadista"));
+    // O convite a quem já é membro é recusado; este é plantado direto.
+    await comContexto(a.ator, (tx) =>
+      tx
+        .update(convite)
+        .set({ email: alvo.email })
+        .where(eq(convite.organizacaoId, a.ator.organizacaoId)),
+    );
     expect(
       await resposta(() =>
         entrarEAceitarConvite({}, form({ token, senha: SENHA })),
       ),
-    ).toEqual({ erro: expect.stringMatching(RECUSA) });
+    ).toMatchObject({ motivo: "link-invalido" });
     expect(await aceitarConvite({ token, logadoComo: alvo.id, ip })).toBeNull();
   });
 

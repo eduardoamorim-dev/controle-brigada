@@ -4,7 +4,7 @@ import { Check, Printer, TriangleAlert } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { mascararCpf, pareceEmail } from "@/modulos/identidade/cpf";
 import { adicionarVarias } from "@/modulos/organizacoes/acoes";
 import type { ResultadoDaLinha } from "@/modulos/organizacoes/pessoas";
@@ -70,6 +70,7 @@ export function FormularioDeVarias({
   const [naoEntraram, setNaoEntraram] = useState<Item[]>([]);
   const [guardou, setGuardou] = useState(false);
   const [enviando, iniciar] = useTransition();
+  const aCaminhoDaLista = useRef(false);
 
   const contexto = { porEmail, porCpf, naEmpresa: new Set(emails) };
   const achados = problemas(itens, contexto);
@@ -86,6 +87,7 @@ export function FormularioDeVarias({
   // Sair agora perderia as senhas: o navegador pergunta antes.
   useEffect(() => {
     if (!segurando) return;
+    aCaminhoDaLista.current = false;
     const aoSair = (e: BeforeUnloadEvent) => e.preventDefault();
     const aoClicar = (e: MouseEvent) => {
       if (!(e.target as Element).closest("a[href]")) return;
@@ -97,11 +99,17 @@ export function FormularioDeVarias({
     };
     // O Voltar do navegador não dispara beforeunload: uma entrada a mais no
     // histórico, no mesmo endereço, segura a pessoa na tela para perguntar.
-    const segurar = () =>
+    // Anotado aqui, e não em history.state, que o Next reescreve.
+    let temEntrada = false;
+    const tela = window.location.pathname;
+    const segurar = () => {
       window.history.pushState(null, "", window.location.href);
+      temEntrada = true;
+    };
     const aoVoltar = () => {
       if (window.confirm("As senhas só aparecem agora. Sair sem imprimir?")) {
         window.removeEventListener("popstate", aoVoltar);
+        temEntrada = false;
         window.history.back();
         return;
       }
@@ -115,6 +123,16 @@ export function FormularioDeVarias({
       window.removeEventListener("popstate", aoVoltar);
       window.removeEventListener("beforeunload", aoSair);
       document.removeEventListener("click", aoClicar, true);
+      // Já não há o que segurar: a entrada a mais sai, senão o primeiro Voltar
+      // não faz nada. Se a pessoa já foi a outra página, ela não está no topo.
+      // Na ida para a lista, o replace já toma o lugar dela.
+      if (
+        temEntrada &&
+        !aCaminhoDaLista.current &&
+        window.location.pathname === tela
+      ) {
+        window.history.back();
+      }
     };
   }, [segurando]);
 
@@ -206,7 +224,7 @@ export function FormularioDeVarias({
       return;
     }
     recado(plural(entraram.length, "pessoa adicionada", "pessoas adicionadas"));
-    // replace: toma o lugar da entrada que segurava o Voltar.
+    aCaminhoDaLista.current = true;
     router.replace("/pessoas");
   }
 

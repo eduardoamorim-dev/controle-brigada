@@ -36,6 +36,18 @@ pnpm superadmin:senha
 
 O comando pergunta o e-mail e a senha nova (sem mostrá-la; não aceita argumento), pede o e-mail de novo para confirmar, encerra as sessões, apaga os aparelhos da conta e grava auditoria. Só vale para quem já é super admin. Precisa de um terminal interativo, das variáveis de ambiente da aplicação e das dependências de desenvolvimento instaladas (usa o `tsx`).
 
+### Liberar um CPF travado
+
+A conta de CPF é uma só no sistema inteiro. Quando ela prende o número (por exemplo, alguém cadastrou o CPF de outra pessoa), só o super admin libera, enquanto não houver a área dele, por comando no servidor:
+
+```bash
+pnpm superadmin:liberar-cpf
+```
+
+O comando pergunta o CPF (sem mostrá-lo; não aceita argumento), mostra o nome mascarado e as empresas, e pede a palavra `LIBERAR`. Então encerra sessões e aparelhos e apaga a conta, com os vínculos e os convites que ela fez; cada empresa fica com o registro na auditoria, sem o CPF. **Não tem volta.** Nunca apaga conta de e-mail nem de super admin. Se a conta for o único Master ativo de uma empresa com mais gente, o comando avisa qual é e quantas pessoas tem, e pede também `SEM MASTER`: a empresa fica sem Master, e a auditoria da plataforma registra isso. Se uma empresa vai ficar sem ninguém, o comando avisa que os dados dela continuam guardados, sem acesso. Precisa do mesmo que o comando da senha, acima.
+
+### Links em desenvolvimento
+
 Sem `RESEND_API_KEY` no `.env.local`, nada é enviado (o terminal mostra só o destinatário mascarado e o assunto). Para pegar o link em desenvolvimento:
 
 ```bash
@@ -70,6 +82,7 @@ Com a chave preenchida, o `pnpm dev` envia e-mails de verdade.
 | `pnpm link:senha <e-mail>` | Só em desenvolvimento: imprime o link de criar uma senha nova |
 | `pnpm link:convite <e-mail>` | Só em desenvolvimento: imprime um link novo de um convite pendente |
 | `pnpm superadmin:senha` | Redefine a senha do super admin, no servidor |
+| `pnpm superadmin:liberar-cpf` | Apaga uma conta de CPF travada, no servidor |
 
 ## Queda do Node no Windows (testes)
 

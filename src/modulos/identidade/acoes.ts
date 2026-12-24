@@ -10,6 +10,7 @@ import { registrarAuditoria } from "@/modulos/auditoria/registrar";
 import { enviarDepois } from "@/modulos/notificacoes/enviar";
 import * as convites from "@/modulos/organizacoes/convites";
 import { vinculosDe } from "@/modulos/organizacoes/equipe";
+import { RegraDeNegocio, SO_COM_EMAIL } from "@/modulos/organizacoes/regra";
 import { membro } from "@/modulos/organizacoes/schema";
 import { criarOrganizacao } from "@/modulos/organizacoes/servico";
 import {
@@ -78,6 +79,8 @@ export type EstadoDoFormulario = {
     | "link-invalido"
     | "muitas-tentativas"
     | "criar-senha"
+    // Só em criar empresa: a conta é de CPF.
+    | "so-com-email"
     // Só no convite.
     | "entrar"
     | "outra-conta"
@@ -611,12 +614,19 @@ export async function criarEmpresa(
 
   // Quem já está em uma empresa não cria outra: criarOrganizacao confere
   // dentro da própria transação.
-  await criarOrganizacao({
-    usuarioId: usuario.id,
-    nomeDaEmpresa: lido.data.empresa,
-    nomeDaUnidade: lido.data.unidade,
-    ip: await ipDaRequisicao(),
-  });
+  try {
+    await criarOrganizacao({
+      usuarioId: usuario.id,
+      nomeDaEmpresa: lido.data.empresa,
+      nomeDaUnidade: lido.data.unidade,
+      ip: await ipDaRequisicao(),
+    });
+  } catch (erro) {
+    if (!(erro instanceof RegraDeNegocio) || erro.message !== SO_COM_EMAIL) {
+      throw erro;
+    }
+    return { erro: erro.message, motivo: "so-com-email", valores };
+  }
 
   redirect("/painel");
 }

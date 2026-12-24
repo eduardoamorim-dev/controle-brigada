@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { db } from "@/db/cliente";
 import { env } from "@/env";
-import { acessoSuspenso } from "@/modulos/organizacoes/acesso-suspenso";
 import {
   type ContextoDaEmpresa,
   carregarContextoDaEmpresa,
@@ -44,13 +43,6 @@ export const obterSessao = cache(async () => {
   // Prazo máximo, mesmo com uso: a sessão sai do banco.
   const { createdAt, id } = sessao.session;
   if (passouDoPrazo(createdAt, Boolean(sessao.user.superAdmin))) {
-    await db.delete(session).where(eq(session.id, id));
-    return null;
-  }
-
-  // A suspensão já apaga as sessões. Isto cobre a que tiver sido aberta por
-  // outro caminho (link de confirmação, convite).
-  if (await acessoSuspenso(sessao.user.id)) {
     await db.delete(session).where(eq(session.id, id));
     return null;
   }

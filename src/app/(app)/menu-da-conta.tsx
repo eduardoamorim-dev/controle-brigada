@@ -2,10 +2,14 @@
 
 import { ChevronsUpDown, LogOut, SunMoon } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { sairSemRedirecionar } from "@/modulos/identidade/acoes";
 import { alternarTema } from "@/ui/alternar-tema";
+import { AvisoDeErro } from "@/ui/aviso";
+import { Botao } from "@/ui/botao";
+import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { ItemDoMenu, Menu } from "@/ui/menu";
+import { semCair } from "../(acesso)/sem-rede";
 
 export type Conta = { nome: string; cargos: string; empresa: string };
 
@@ -38,12 +42,18 @@ export function MenuDaConta({
   compacto = false,
 }: Conta & { compacto?: boolean }) {
   const [saindo, iniciar] = useTransition();
+  const [falha, setFalha] = useState<string>();
   // Recarrega a página inteira: navegando por dentro, o Next guardaria
   // escondidas as telas da empresa, com nomes e contatos, depois do logout.
   const encerrar = () =>
     iniciar(async () => {
-      await sairSemRedirecionar();
-      window.location.assign("/entrar");
+      // Sem resposta, a sessão pode continuar aberta: a pessoa precisa saber.
+      const { erro } = await semCair<{ erro?: string }>(async () => {
+        await sairSemRedirecionar();
+        return {};
+      });
+      if (erro) setFalha(erro);
+      else window.location.assign("/entrar");
     });
 
   const gatilho = compacto ? (
@@ -76,7 +86,7 @@ export function MenuDaConta({
     </button>
   );
 
-  return (
+  const menu = (
     <Menu gatilho={gatilho}>
       <DropdownMenu.Label className="px-3 py-2 wrap-anywhere">
         <p className="text-corpo font-semibold">{nome}</p>
@@ -94,5 +104,32 @@ export function MenuDaConta({
         Sair
       </ItemDoMenu>
     </Menu>
+  );
+
+  return (
+    <>
+      {menu}
+      <Dialogo
+        alerta
+        aberto={falha !== undefined}
+        aoFechar={() => setFalha(undefined)}
+        titulo="Você ainda não saiu"
+        texto="A sua conta pode continuar aberta neste aparelho. Tente sair de novo antes de deixá-lo."
+      >
+        <AvisoDeErro mensagem={falha} />
+        <BotoesDoDialogo>
+          <Botao tamanho="grande" carregando={saindo} onClick={encerrar}>
+            Tentar sair de novo
+          </Botao>
+          <Botao
+            variante="secundario"
+            tamanho="grande"
+            onClick={() => setFalha(undefined)}
+          >
+            Continuar no sistema
+          </Botao>
+        </BotoesDoDialogo>
+      </Dialogo>
+    </>
   );
 }

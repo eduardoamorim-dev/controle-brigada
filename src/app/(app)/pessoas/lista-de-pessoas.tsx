@@ -392,7 +392,7 @@ function NovaSenha({
   );
 }
 
-/** Suspender tira a pessoa do sistema na hora; reativar devolve. */
+/** Suspender tira a pessoa desta empresa na hora; reativar devolve. */
 function Acesso({
   aberto,
   aoFechar,
@@ -425,8 +425,8 @@ function Acesso({
       }
       texto={
         suspende
-          ? "A pessoa sai de todos os aparelhos e não entra mais nesta empresa até ser reativada. O histórico dela continua."
-          : "A pessoa volta a entrar com a mesma senha e os mesmos cargos."
+          ? "A pessoa sai de todos os aparelhos e não entra mais nesta empresa até ser reativada. O histórico dela continua. Os convites que ela enviou e ainda não foram aceitos deixam de valer."
+          : "A pessoa volta a entrar nesta empresa com a mesma senha e os mesmos cargos."
       }
     >
       <AvisoDeErro mensagem={recusa} />

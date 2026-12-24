@@ -26,7 +26,7 @@ const AVISOS: Partial<Record<Permissao, string>> = {
   "empresa.atribuir":
     "Quem tem esta permissão decide o acesso das outras pessoas, dentro do que ela mesma pode fazer.",
   "empresa.remover":
-    "Quem tem esta permissão pode tirar o acesso de outras pessoas ao sistema.",
+    "Quem tem esta permissão pode tirar o acesso de outras pessoas a esta empresa.",
   "empresa.dados":
     "Quem tem esta permissão pode mudar o nome e os dados da empresa.",
 };
@@ -310,7 +310,13 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
                                     className="mt-0.5 size-5 shrink-0"
                                     aria-hidden="true"
                                   />
-                                  {AVISOS[codigo]}
+                                  <span>
+                                    {AVISOS[codigo]}
+                                    {codigo === "empresa.remover" &&
+                                      !travado &&
+                                      marcadas.has(codigo) &&
+                                      " Só alcança quem não tem permissão além das de quem suspende."}
+                                  </span>
                                 </p>
                               )
                             }

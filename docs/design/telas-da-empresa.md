@@ -14,7 +14,7 @@ O dono reprovou o visual por três motivos: muito texto pequeno, falta de botão
 | Painel | Os passos viram cartões; o que tem tela pronta ganha botão |
 | Aceitar convite | Tela de acesso `/convite`, na seção 11 (T-014) |
 
-**Decisões que faltam** estão na seção 8. Três delas travam partes da tela Pessoas.
+**Decisões:** a seção 8 traz as já tomadas e a que ainda falta.
 
 ## 1. Letra
 
@@ -247,16 +247,18 @@ Fora do contexto, "Ver" repetido oito vezes não diz nada. Trocar os rótulos em
 | `empresa.estrutura` | Cuidar de unidades, edificações e locais |
 | `empresa.convidar` | Convidar pessoas por e-mail |
 | `empresa.atribuir` | Dar e tirar cargos |
+| `empresa.remover` | Suspender e reativar pessoas |
 | `empresa.cargos` | Criar e editar cargos |
 | `empresa.auditoria` | Ver a auditoria |
 | `empresa.dados` | Editar os dados da empresa |
 
-Três têm aviso, sempre visível embaixo do rótulo, com ícone de atenção e `text-atencao` (trava 6 da nota Autorização):
+Quatro têm aviso, sempre visível embaixo do rótulo, com ícone de atenção e `text-atencao` (trava 6 da nota Autorização):
 
 | Código | Aviso |
 | --- | --- |
 | `equipamentos.excluir` | Quem tem esta permissão pode apagar equipamentos da empresa. |
 | `empresa.atribuir` | Quem tem esta permissão decide o acesso das outras pessoas, dentro do que ela mesma pode fazer. |
+| `empresa.remover` | Quem tem esta permissão pode tirar o acesso de outras pessoas a esta empresa. |
 | `empresa.dados` | Quem tem esta permissão pode mudar o nome e os dados da empresa. |
 
 ### 4.4 Excluir
@@ -293,8 +295,9 @@ O Mapa de telas separa "Brigada" e "Configurações: pessoas e convites". Aqui �
 | `brigada.cadastrar` | Criar acesso com CPF e gerar senha provisória |
 | `empresa.convidar` | Convidar, reenviar e cancelar convite |
 | `empresa.atribuir` | Mudar cargo |
+| `empresa.remover` | Suspender e reativar. Sozinha, abre a lista sem contatos e sem convites |
 
-CPF mascarado e e-mail só aparecem para quem tem uma das três últimas. O cargo Brigadista tem `brigada.ver`, e um colega não precisa do contato do outro.
+CPF mascarado e e-mail só aparecem para quem tem `brigada.cadastrar`, `empresa.convidar` ou `empresa.atribuir`. O cargo Brigadista tem `brigada.ver`, e um colega não precisa do contato do outro.
 
 ### 5.1 Lista
 
@@ -322,9 +325,10 @@ Usar `<table>` de verdade a partir de 56 rem, ou `role` equivalente, para o leit
 | Falta o primeiro acesso | Etiqueta de atenção, relógio | Mudar cargo |
 | Convite enviado | Etiqueta neutra (`bg-fundo-recuo`), envelope | Mudar cargo |
 | Convite vencido | Etiqueta de atenção, relógio | Reenviar convite |
+| Suspenso | Etiqueta neutra, alerta | Mudar cargo |
 | Sem cargo | Etiqueta de atenção na coluna Cargo, alerta | Dar cargo |
 
-Vencido vale mais que sem cargo na escolha do botão; o outro vai para o "⋯". O "⋯" traz o que a situação permite: "Mudar cargo", "Gerar nova senha provisória" (só acesso por CPF), "Reenviar convite", "Cancelar convite". Sem nenhum item, ele não aparece.
+Vencido vale mais que sem cargo na escolha do botão; o outro vai para o "⋯". O "⋯" traz o que a situação permite: "Mudar cargo", "Gerar nova senha provisória" (só acesso por CPF), "Reativar acesso", "Suspender acesso", "Reenviar convite", "Cancelar convite". Sem nenhum item, ele não aparece.
 
 ### 5.2 Adicionar pessoa
 
@@ -426,7 +430,7 @@ Diálogo "Cargos de Carlos Nogueira" · "Marque um ou mais. A mudança vale na h
 | --- | --- |
 | Último Master | "A empresa precisa de pelo menos um Master. Dê o cargo a outra pessoa antes." A caixa fica presa |
 | Dar o Master | Aviso ao marcar: "O Master pode tudo na empresa, inclusive tirar o seu acesso." |
-| Tirar todos | Aviso: "Sem cargo, a pessoa entra mas não consegue fazer nada." Pode salvar |
+| Tirar todos | Aviso: "Toda pessoa precisa de pelo menos um cargo. Escolha um." **Salvar cargos** fica desabilitado, e o servidor também recusa |
 | Tirar o próprio "Dar e tirar cargos" | A mesma confirmação da seção 4.2 |
 
 ### 5.5 Outras ações
@@ -436,6 +440,15 @@ Diálogo "Cargos de Carlos Nogueira" · "Marque um ou mais. A mudança vale na h
 | Gerar nova senha provisória | "Gerar nova senha para Carlos?" · "A senha atual para de funcionar e a pessoa sai de todos os aparelhos." · **Gerar senha** · Cancelar. Depois, a senha aparece no próprio diálogo, igual à 5.2 |
 | Reenviar convite | Sem diálogo. O link anterior deixa de valer. Recado: "Convite reenviado para João Pires." |
 | Cancelar convite | "Cancelar o convite de João?" · "O link enviado deixa de funcionar e a pessoa sai da lista." · **Cancelar convite** (`perigo`) · Voltar |
+| Suspender acesso | "Suspender o acesso de Carlos?" · "A pessoa sai de todos os aparelhos e não entra mais nesta empresa até ser reativada. O histórico dela continua. Os convites que ela enviou e ainda não foram aceitos deixam de valer." · **Suspender acesso** (`perigo`) · Cancelar. Recado: "Acesso suspenso." |
+| Reativar acesso | "Reativar o acesso de Carlos?" · "A pessoa volta a entrar nesta empresa com a mesma senha e os mesmos cargos." · **Reativar acesso** (primário) · Cancelar. Recado: "Acesso reativado." |
+
+**Suspender e reativar:**
+- Ficam no "⋯", e só um dos dois aparece por vez. "Suspender acesso" vai em `text-critico`.
+- Pedem `empresa.remover` e ter tudo o que a outra pessoa pode fazer. Só Master suspende Master. Ninguém suspende a si mesmo. Em quem não dá para mexer, o item não aparece.
+- A pessoa suspensa continua na lista, com a etiqueta "Suspenso" e os cargos guardados. "Gerar nova senha provisória" some até reativar.
+- Suspender também cancela os convites pendentes que a pessoa enviou. O diálogo avisa disso.
+- A suspensão vale só nesta empresa (ADR-010). Reativar é recusado se a pessoa já está ativa em outra; a recusa aparece dentro do diálogo, em texto neutro, sem citar a outra empresa: "Não dá para reativar o acesso desta pessoa agora. Fale com ela."
 
 ### 5.6 Estados da lista
 
@@ -505,16 +518,16 @@ Hoje: "Adicionar pessoas" é o botão vermelho e leva a `/pessoas/adicionar`; es
 | Item removido | Sai com opacidade; os outros sobem em 220 ms |
 | Cadastro concluído (um ou vários) | O ✓ se desenha uma vez, em 250 ms. É o único momento expressivo |
 
-## 8. Decisões que faltam
+## 8. Decisões
 
-| # | Pergunta | Sugestão | Trava |
+| # | Pergunta | Resposta | Vale para |
 | --- | --- | --- | --- |
-| 1 | O Chefe de brigada de fábrica cadastra brigadista, mas não tem `empresa.atribuir`. A pessoa nasce sem cargo? | Quem cadastra ou convida pode dar, **só ao criar**, cargos cujas permissões ele mesmo tem no mesmo alcance (`podeConceder`). Mudar depois continua pedindo `empresa.atribuir`. Atenção: assim um chefe pode criar outro chefe. Até decidir, mostrar o campo Cargo só a quem tem `empresa.atribuir` | Campo Cargo em 5.2 e 5.3 |
-| 2 | CPF que já tem conta, por outra empresa | O chefe **nunca** gera senha para essa conta: tomaria o acesso dela na outra empresa. O texto proposto não diz o motivo, mas a recusa ainda deixa supor que o CPF existe. Sentinela avalia o texto e um limite de tentativas. A mesma regra vale em "Gerar nova senha" para quem está em mais de uma empresa ou tem e-mail confirmado | Caminho por CPF |
+| 1 | O Chefe de brigada de fábrica cadastra brigadista, mas não tem `empresa.atribuir`. A pessoa nasce sem cargo? | **Decidido em 23/12/2026 (ADR-009):** não. Quem cadastra ou convida dá o cargo **ao criar**, só entre os que ele pode conceder (`podeConceder`). Mudar depois pede `empresa.atribuir`. Um chefe pode criar outro chefe; só Master dá o Master | Campo Cargo em 5.2 e 5.3 |
+| 2 | CPF que já tem conta, por outra empresa | **Decidido em 23/12/2026 (ADR-010):** a conta de CPF é uma só no sistema inteiro. O chefe **nunca** gera senha para conta de outra empresa, nem em "Gerar nova senha" para quem está em mais de uma. CPF travado é liberado só pelo super admin, com auditoria: por comando no servidor até existir a área dele. A recusa ainda deixa supor que o CPF existe; os limites diários seguram o volume | Caminho por CPF |
 | 3 | Conta só com CPF precisa da coluna de tipo de conta, já listada como pendência em 23/12/2026 | Mangote faz antes | Caminho por CPF |
 | 4 | Validade do convite e da senha provisória | **Decidido em 23/12/2026:** 7 dias para os dois. Vencida, a pessoa pede outra ao chefe | Textos do e-mail |
-| 5 | Suspender ou remover uma pessoa | **Decidido em 23/12/2026:** fora desta entrega. Precisa existir, mas falta permissão no catálogo. Sugestão: `empresa.remover`, "Suspender e remover pessoas". | Nada agora |
-| 6 | Quem tem `brigada.ver` só em uma unidade vê quem? | Quem tem cargo nela ou na empresa inteira | Consulta da lista |
+| 5 | Suspender uma pessoa | **Decidido em 23/12/2026 (ADR-010):** entrou, com a permissão `empresa.remover`, "Suspender e reativar pessoas" (5.5). Vale só na empresa que suspendeu: a pessoa ainda entra no sistema. Com conta de e-mail, pode criar empresa e aceitar convite de outra. Com conta de CPF, não cria empresa: `/comecar` mostra a explicação e o botão Sair, no lugar do formulário e do aviso de 11.3. Remover de vez continua fora | Lista e ações em 5.1 e 5.5 |
+| 6 | Quem tem `brigada.ver` só em uma unidade vê quem? | **Falta decidir.** Sugestão: quem tem cargo nela ou na empresa inteira | Consulta da lista |
 
 O caminho por e-mail também depende da tela **Aceitar convite**, da área de acesso, especificada na seção 11.
 
@@ -667,7 +680,7 @@ O campo "Nome da empresa" perde o `autoFocus`: no celular, o teclado abriria por
 | --- | --- | --- |
 | 1 | `/comecar` deve reconhecer sozinho que existe convite para o e-mail confirmado da pessoa? | Agora não: basta o aviso de 11.3. Seria mais seguro contra engano, mas pede uma consulta que cruza empresas, e a Sentinela teria de avaliar |
 | 2 | Quem tem conta com CPF e recebe convite por e-mail acaba com duas contas, até na mesma empresa | Aceitar por enquanto e avisar em Adicionar pessoa (5.2). Juntar as contas fica para depois |
-| 3 | Quem criou uma empresa por engano não consegue sair dela para aceitar o convite | Depende da remoção de pessoa ou de empresa, fora desta entrega (seção 8, item 5). O aviso de 11.3 reduz os casos |
+| 3 | Quem criou uma empresa por engano não consegue sair dela para aceitar o convite | Depende da remoção de pessoa ou de empresa, fora desta entrega. Suspender não resolve: ninguém suspende a si mesmo (5.5). O aviso de 11.3 reduz os casos |
 
 ### 11.8 O que foi conferido
 

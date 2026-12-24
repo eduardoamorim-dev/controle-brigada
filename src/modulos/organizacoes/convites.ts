@@ -417,14 +417,10 @@ export function aceitarConvite(dados: {
     const usuarioId = conta?.id ?? randomUUID();
     const contexto = { usuarioId, organizacaoId: c.organizacaoId };
     const vinculos = await vinculosDe(tx, usuarioId, contexto);
-    // Suspenso não aceita convite: responde como link que não vale.
+    // Suspenso nesta empresa não aceita convite dela: responde como link que
+    // não vale. O convite de outra empresa ele aceita normalmente.
     const daqui = vinculos.find((v) => v.organizacaoId === c.organizacaoId);
-    if (
-      daqui?.situacao === "suspenso" ||
-      (vinculos.length > 0 && vinculos.every((v) => v.situacao === "suspenso"))
-    ) {
-      return null;
-    }
+    if (daqui?.situacao === "suspenso") return null;
     if (algumAtivoFora(vinculos, c.organizacaoId)) {
       return { resultado: "outra-empresa" };
     }

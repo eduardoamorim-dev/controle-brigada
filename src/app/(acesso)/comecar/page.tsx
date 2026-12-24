@@ -7,21 +7,35 @@ import { carregarContextoDaEmpresa } from "@/modulos/organizacoes/servico";
 import { EntradaSuave } from "@/ui/entrada-suave";
 import { Cabecalho } from "../cabecalho";
 import { FormularioDaEmpresa } from "./formulario";
+import { BotaoSair } from "./sair";
 
 export const metadata: Metadata = { title: "Sua empresa" };
 
-async function Guarda() {
+/** O que aparece depende da conta: por isso tudo lê a sessão antes. */
+async function Conteudo() {
   const usuario = await exigirUsuario();
   if (await carregarContextoDaEmpresa(usuario.id)) redirect("/painel");
-  return null;
-}
 
-export default function Pagina() {
+  // Conta de CPF vem sem e-mail da sessão, e o servidor não a deixa criar
+  // empresa: mostrar o formulário só levaria à recusa.
+  if (!usuario.email) {
+    return (
+      <>
+        <Cabecalho
+          titulo="Sua conta não está em uma empresa"
+          texto="O seu acesso com CPF depende da empresa que cadastrou você. Fale com quem cuida da brigada lá."
+        />
+        <div className="mb-6 rounded-cartao border border-linha bg-fundo-recuo p-4 text-corpo text-pretty">
+          <p className="font-semibold">Quer criar uma empresa?</p>
+          <p>Saia e crie uma conta com o seu e-mail.</p>
+        </div>
+        <BotaoSair />
+      </>
+    );
+  }
+
   return (
-    <EntradaSuave>
-      <Suspense>
-        <Guarda />
-      </Suspense>
+    <>
       <Cabecalho
         titulo="Sua empresa"
         texto="Crie a empresa que você vai administrar. Você será o Master: decide o que cada pessoa pode fazer."
@@ -35,6 +49,22 @@ export default function Pagina() {
         </p>
       </div>
       <FormularioDaEmpresa />
+    </>
+  );
+}
+
+export default function Pagina() {
+  return (
+    <EntradaSuave>
+      <Suspense
+        fallback={
+          <div aria-busy="true">
+            <Cabecalho titulo="Sua empresa" texto="Um instante." />
+          </div>
+        }
+      >
+        <Conteudo />
+      </Suspense>
     </EntradaSuave>
   );
 }

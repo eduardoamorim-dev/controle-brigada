@@ -45,6 +45,19 @@ async function comoDono(operacao: (c: PoolClient) => Promise<void>) {
   }
 }
 
+/** Os dados das linhas sem empresa: a aplicação grava e não consegue ler. */
+export async function registroDaPlataforma(alvoId: string): Promise<unknown[]> {
+  let dados: unknown[] = [];
+  await comoDono(async (c) => {
+    const { rows } = await c.query(
+      "select dados from auditoria where organizacao_id is null and alvo_id = $1",
+      [alvoId],
+    );
+    dados = rows.map((r) => r.dados);
+  });
+  return dados;
+}
+
 /** Apaga as contas de teste e as empresas em que elas estão. */
 export async function apagarUsuarios(ids: string[]): Promise<void> {
   await comoDono(async (c) => {

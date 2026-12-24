@@ -4,6 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { comContexto, type Transacao } from "@/db/cliente";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
+import { travarConta } from "@/modulos/identidade/trava-da-conta";
 import {
   CARGOS_DE_FABRICA,
   ehPermissao,
@@ -16,6 +17,7 @@ import {
   type Concessao,
   exigir,
 } from "./pode";
+import { RegraDeNegocio, SO_COM_EMAIL } from "./regra";
 import {
   atribuicaoCargo,
   cargo,
@@ -35,7 +37,8 @@ export const NOME_DO_CARGO_MASTER = "Master";
  * unidade, os cargos de fábrica, e a própria pessoa como master.
  * Tudo em uma transação: ou a empresa nasce inteira, ou não nasce.
  *
- * Devolve null se a pessoa já está em uma empresa.
+ * Devolve null se a pessoa já está em uma empresa. Recusa (RegraDeNegocio)
+ * conta de CPF: empresa só se cria com conta de e-mail (ADR-010).
  */
 export async function criarOrganizacao(dados: {
   usuarioId: string;
@@ -51,6 +54,10 @@ export async function criarOrganizacao(dados: {
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${`criar-empresa:${dados.usuarioId}`}, 0))`,
     );
+    // Reativar em outra empresa também mexe nos vínculos desta pessoa: as duas
+    // coisas fazem fila na conta, senão ela terminaria ativa em duas.
+    const conta = await travarConta(tx, dados.usuarioId);
+    if (conta?.tipoConta === "cpf") throw new RegraDeNegocio(SO_COM_EMAIL);
     // Antes de escolher a empresa: é o único momento em que o banco mostra
     // os vínculos da própria pessoa.
     const [vinculo] = await tx

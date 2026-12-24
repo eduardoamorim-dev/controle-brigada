@@ -62,6 +62,10 @@ import {
 export const CPF_SEM_SENHA =
   "Não dá para criar uma senha para este CPF. Convide a pessoa por e-mail.";
 export const LINHAS_POR_VEZ = 100;
+// Não diz o motivo: onde mais a pessoa está não é da conta desta empresa.
+export const SEM_REATIVAR =
+  "Não dá para reativar o acesso desta pessoa agora. Fale com ela.";
+const PESSOA_SUMIU = "Pessoa não encontrada.";
 
 function lerId(valor: string, mensagem: string): string {
   if (!z.guid().safeParse(valor).success) throw new RegraDeNegocio(mensagem);
@@ -788,10 +792,12 @@ export async function suspenderPessoa(
 
   await naEquipe(ator, "empresa.remover", async (tx, souMaster, ator) => {
     const alvo = await alvoDaSuspensao(tx, ator, souMaster, membroId);
-    // Uma entrada em andamento espera aqui e depois vê a suspensão.
+    // Trava a conta: o primeiro acesso em andamento espera ou termina antes.
     const conta = await travarConta(tx, alvo.usuarioId);
+    // Apagada no mesmo instante (CPF liberado): os vínculos foram junto.
+    if (!conta) throw new RegraDeNegocio(PESSOA_SUMIU);
     // A conta da plataforma não fica na mão de uma empresa.
-    if (conta?.superAdmin) {
+    if (conta.superAdmin) {
       throw new RegraDeNegocio("Não dá para suspender esta pessoa.");
     }
     // Lida de novo, já com a conta travada: o primeiro acesso pode ter
@@ -847,10 +853,26 @@ export async function reativarPessoa(
     if (alvo.situacao !== "suspenso") {
       throw new RegraDeNegocio("Esta pessoa não está suspensa.");
     }
+    const conta = await travarConta(tx, alvo.usuarioId);
+    if (!conta) throw new RegraDeNegocio(PESSOA_SUMIU);
+    // O sistema mostra uma empresa só por conta, a do vínculo mais antigo:
+    // reativar aqui tiraria a pessoa da empresa em que ela está agora.
+    const vinculos = await vinculosDe(tx, alvo.usuarioId, contextoDe(ator));
+    if (
+      vinculos.some(
+        (v) => v.organizacaoId !== organizacaoId && v.situacao === "ativo",
+      )
+    ) {
+      throw new RegraDeNegocio(SEM_REATIVAR);
+    }
+    // Suspensa antes de entrar, ela pode ter criado a senha nesse meio-tempo;
+    // aí voltar a "convidado" a deixaria sem acesso para sempre.
+    const semPrimeiroAcesso =
+      alvo.situacaoAnterior === "convidado" && conta.trocarSenha;
     await tx
       .update(membro)
       .set({
-        situacao: alvo.situacaoAnterior ?? "ativo",
+        situacao: semPrimeiroAcesso ? "convidado" : "ativo",
         situacaoAnterior: null,
       })
       .where(eq(membro.id, membroId));
