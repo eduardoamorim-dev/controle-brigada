@@ -17,6 +17,7 @@ import {
   PENDENTES_NA_LISTA,
   RETIFICACOES_POR_ATA,
   type SituacaoDaAta,
+  veABrigadaNa,
   vejoAAta,
 } from "./regras";
 import {
@@ -222,7 +223,9 @@ export async function fichaDaAta(
       ).map((s) => [s.membroId as string, s]),
     );
     // De quem teve a conta apagada: fica o nome guardado na hora. Só quem
-    // cuida vê quem assinou.
+    // cuida vê quem assinou, e o nome só vai para quem vê a brigada no lugar
+    // da ata: em vida, quem cuida sem isso recebia só a contagem.
+    const veNomes = cuido && veABrigadaNa(ator, a);
     const semConta = cuido
       ? (
           await tx
@@ -306,9 +309,11 @@ export async function fichaDaAta(
         : null,
       /**
        * Quem assinou e não tem mais conta na empresa, com o nome da época.
-       * Vazio para quem não cuida. Já não está em `participantes`.
+       * Só para quem cuida e vê a brigada no lugar da ata; os outros que
+       * cuidam têm essas assinaturas só na contagem de `assinaturas`. Já não
+       * estão em `participantes`.
        */
-      assinaturasSemConta: semConta,
+      assinaturasSemConta: veNomes ? semConta : [],
       deliberacoes: deliberacoes.map((d) => {
         const p = pessoas.get(d.responsavelId ?? "");
         const meu = d.responsavelId === ator.membroId;

@@ -84,6 +84,10 @@ const alcanca = (
   lugar: Lugar,
 ) => concessoesPara(ator, permissao).some((c) => contem(c, lugar));
 
+/** Vê as pessoas da brigada no lugar da ata: é o que libera nome de gente. */
+export const veABrigadaNa = (ator: Ator, lugar: Lugar): boolean =>
+  alcanca(ator, "brigada.ver", lugar);
+
 /** Cria, edita, publica, retifica e cancela as atas deste lugar. */
 export const cuidaDasAtas = (ator: Ator, lugar: Lugar) =>
   alcanca(ator, "brigada.atas", lugar);

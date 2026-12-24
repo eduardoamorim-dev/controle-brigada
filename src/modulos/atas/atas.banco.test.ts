@@ -1599,6 +1599,20 @@ describe("depois da revisão de segurança", () => {
     expect(f?.deliberacoes[0].responsavelId).toBeNull();
     // Só quem cuida vê quem assinou, também de quem já saiu.
     expect((await ficha(fica, id))?.assinaturasSemConta).toEqual([]);
+    // Quem cuida sem ver a brigada ali tem a contagem, sem o nome.
+    for (const semVer of [
+      await pessoa(e, ["brigada.atas"]),
+      {
+        ...(await pessoa(e, ["brigada.atas"])),
+        concessoes: [
+          ...(await pessoa(e, ["brigada.atas"])).concessoes,
+          ...(await pessoa(e, ["brigada.ver"], e.filial)).concessoes,
+        ],
+      },
+    ]) {
+      const dela = await ficha(semVer, id);
+      expect([dela?.assinaturas, dela?.assinaturasSemConta]).toEqual([2, []]);
+    }
     // Quem ficou e assinou continua sem poder sair da lista, no banco também.
     await expect(
       em(e.ator, (tx) =>
