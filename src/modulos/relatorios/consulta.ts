@@ -63,12 +63,22 @@ import {
   type SituacaoDaNc,
 } from "@/modulos/rondas/regras";
 import { inspecao, naoConformidade, ronda } from "@/modulos/rondas/schema";
+import { pessoasDaEmpresa } from "@/modulos/treinamentos/comum";
+import { certificados as certificadosDaEmpresa } from "@/modulos/treinamentos/consulta";
+import type { SituacaoDoCertificado } from "@/modulos/treinamentos/regras";
+import {
+  participacao,
+  tipoDeTreinamento,
+  treinamento,
+} from "@/modulos/treinamentos/schema";
 import {
   type ArquivoDoRelatorio,
   type FiltrosDoRelatorio,
   RELATORIOS,
   type Relatorio,
   SITUACOES_DA_ATA_NO_RELATORIO,
+  SITUACOES_DA_TURMA_NO_RELATORIO,
+  SITUACOES_DO_CERTIFICADO_NO_RELATORIO,
 } from "./tipos";
 
 // Os relatórios em CSV. Cada linha sai só se a pessoa, naquele lugar, vê o dado
@@ -86,7 +96,7 @@ export const LINHAS_POR_ARQUIVO = 10_000;
 const ARQUIVOS_POR_HORA = 20;
 
 /** Os que saem de um prédio, com uma permissão de ver só. */
-type DePredio = Exclude<Relatorio, "atas">;
+type DePredio = Exclude<Relatorio, "atas" | "turmas" | "certificados">;
 
 /** O que se precisa ver para o relatório de cada um. */
 const VER: Record<DePredio, Permissao> = {
@@ -105,6 +115,12 @@ const noLugarDe = (qual: DePredio): Permissao[] => [
 /** A ata se vê com uma ou com outra, como na lista de atas. */
 const VE_ATAS = ["brigada.ver", "brigada.atas"] as const;
 
+/** A turma, do mesmo jeito, como na lista de treinamentos. */
+const VE_TURMAS = ["brigada.ver", "brigada.treinamentos"] as const;
+
+/** O certificado é de uma pessoa: sai para quem a vê e gera relatório nela. */
+const DO_CERTIFICADO = ["brigada.ver", "relatorios.gerar"] as const;
+
 /** Esta se pergunta na empresa inteira. */
 const EXPORTAR = "relatorios.exportar" as const;
 
@@ -114,6 +130,13 @@ function faltaPara(ator: Ator, qual: Relatorio): Permissao | undefined {
   if (qual === "atas") {
     if (!VE_ATAS.some((p) => pode(ator, p))) return "brigada.ver";
     return pode(ator, "relatorios.gerar") ? undefined : "relatorios.gerar";
+  }
+  if (qual === "turmas") {
+    if (!VE_TURMAS.some((p) => pode(ator, p))) return "brigada.ver";
+    return pode(ator, "relatorios.gerar") ? undefined : "relatorios.gerar";
+  }
+  if (qual === "certificados") {
+    return DO_CERTIFICADO.find((p) => !pode(ator, p));
   }
   return noLugarDe(qual).find((p) => !pode(ator, p));
 }
@@ -164,12 +187,16 @@ const USA: Record<Relatorio, readonly (keyof FiltrosDoRelatorio)[]> = {
   ],
   pessoas: ["unidadeId", "edificacaoId"],
   atas: ["de", "ate", "situacao", "unidadeId", "edificacaoId"],
+  turmas: ["de", "ate", "situacao", "unidadeId", "edificacaoId"],
+  certificados: ["situacao", "unidadeId", "edificacaoId"],
 };
 
 const SITUACOES_DE: Partial<Record<Relatorio, readonly string[]>> = {
   equipamentos: SITUACOES,
   "nao-conformidades": SITUACOES_DA_NC,
   atas: SITUACOES_DA_ATA_NO_RELATORIO,
+  turmas: SITUACOES_DA_TURMA_NO_RELATORIO,
+  certificados: SITUACOES_DO_CERTIFICADO_NO_RELATORIO,
 };
 
 /**
@@ -760,12 +787,188 @@ async function atas(
   };
 }
 
+const DA_TURMA = {
+  aberto: "Aberto",
+  fechado: "Fechado",
+  cancelado: "Cancelado",
+} as const;
+
+/**
+ * PROVISÓRIO: a turma sai para quem a vê pelo lugar (brigada.ver ou
+ * brigada.treinamentos) e gera relatório nele. Estar na lista ou ser o
+ * instrutor, sozinho, não a põe no arquivo. Da lista de presença só saem as
+ * contagens. O instrutor da empresa sai com o nome só para quem já o vê em
+ * Pessoas; o de fora, como foi escrito na turma.
+ */
+async function turmas(
+  tx: Transacao,
+  ator: Ator,
+  f: FiltrosDoRelatorio,
+  teto: number,
+): Promise<Tabela> {
+  const situacao = SITUACOES_DA_TURMA_NO_RELATORIO.find(
+    (s) => s === f.situacao,
+  );
+  // A turma tem o apelido `a`: é o que `alcancaNoBanco` espera.
+  const de = sql`
+    from ${treinamento} a
+    where ${situacao ? sql`a.situacao = ${situacao}` : sql`true`}
+      and (${alcancaNoBanco(ator, "brigada.ver")}
+        or ${alcancaNoBanco(ator, "brigada.treinamentos")})
+      and ${alcancaNoBanco(ator, "relatorios.gerar")}
+      and ${f.unidadeId ? sql`a.unidade_id = ${f.unidadeId}` : sql`true`}
+      and ${f.edificacaoId ? sql`a.edificacao_id = ${f.edificacaoId}` : sql`true`}
+      and ${f.de ? sql`a.data >= ${f.de}::date` : sql`true`}
+      and ${f.ate ? sql`a.data <= ${f.ate}::date` : sql`true`}`;
+  const [{ total }] = (
+    await tx.execute(sql`select count(*)::int as total ${de}`)
+  ).rows as { total: number }[];
+  // A mais nova primeiro: passando do teto, ficam de fora as antigas.
+  const { rows } = await tx.execute(sql`
+    select a.data::text as data, a.situacao,
+           a.unidade_id as "unidadeId", a.edificacao_id as "edificacaoId",
+           a.instrutor_id as "instrutorId", a.instrutor_nome as "instrutorNome",
+           (select t.nome from ${tipoDeTreinamento} t
+             where t.id = a.tipo_id) as tipo,
+           (select count(*)::int from ${participacao} p
+             where p.treinamento_id = a.id) as inscritos,
+           (select count(*)::int from ${participacao} p
+             where p.treinamento_id = a.id
+               and p.presenca = 'presente') as presentes
+    ${de}
+    order by a.data desc, a.id
+    limit ${teto}`);
+  const lidas = rows as {
+    data: string;
+    situacao: keyof typeof DA_TURMA;
+    unidadeId: string | null;
+    edificacaoId: string | null;
+    instrutorId: string | null;
+    instrutorNome: string | null;
+    tipo: string;
+    inscritos: number;
+    presentes: number;
+  }[];
+  const gente = await pessoasDaEmpresa(tx, ator);
+  const unidades = new Map(
+    (await tx.select({ id: unidade.id, nome: unidade.nome }).from(unidade)).map(
+      (u) => [u.id, u.nome],
+    ),
+  );
+  const predios = new Map(
+    (
+      await tx
+        .select({ id: edificacao.id, nome: edificacao.nome })
+        .from(edificacao)
+    ).map((p) => [p.id, p.nome]),
+  );
+  return {
+    colunas: [
+      "Data",
+      "Tipo",
+      "Lugar",
+      "Instrutor",
+      "Situação",
+      "Inscritos",
+      "Presentes",
+    ],
+    linhas: lidas.map((l) => {
+      const daEmpresa = gente.get(l.instrutorId ?? "");
+      return [
+        data(l.data),
+        l.tipo,
+        l.unidadeId
+          ? [unidades.get(l.unidadeId), predios.get(l.edificacaoId ?? "")]
+              .filter(Boolean)
+              .join(" > ")
+          : "Empresa inteira",
+        l.instrutorNome ?? (daEmpresa?.vejo ? daEmpresa.nome : ""),
+        DA_TURMA[l.situacao],
+        String(l.inscritos),
+        String(l.presentes),
+      ];
+    }),
+    total,
+  };
+}
+
+const DO_CERTIFICADO_NA_LINHA: Record<SituacaoDoCertificado, string> = {
+  em_dia: "Em dia",
+  breve: "Vence em 30 dias",
+  vencido: "Vencido",
+};
+
+/**
+ * A mesma conta dos alertas (`oQueVence`): a presença mais recente de cada
+ * pessoa em cada tipo, em turma fechada; sem tipo arquivado e sem pessoa
+ * suspensa. Aqui sai também o que está em dia.
+ *
+ * PROVISÓRIO: a pessoa entra por um cargo dado num lugar em que quem pede vê a
+ * brigada E gera relatório, como no relatório de pessoas; o cargo que vem de
+ * cima não a põe no arquivo de quem gera só num prédio, nem a própria pessoa
+ * entra sem isso. O filtro de lugar olha esse mesmo cargo. Quem não tem cargo
+ * nenhum sai só para quem vê e gera na empresa inteira.
+ */
+async function certificados(
+  tx: Transacao,
+  ator: Ator,
+  f: FiltrosDoRelatorio,
+  teto: number,
+): Promise<Tabela> {
+  const situacao = SITUACOES_DO_CERTIFICADO_NO_RELATORIO.find(
+    (s) => s === f.situacao,
+  );
+  const gente = await pessoasDaEmpresa(tx, ator);
+  const entra = (lugar: Lugar) =>
+    DO_CERTIFICADO.every((p) => podeAli(ator, p, lugar)) &&
+    (!f.unidadeId || lugar.unidadeId === f.unidadeId) &&
+    (!f.edificacaoId || lugar.edificacaoId === f.edificacaoId);
+  const tudo = DO_CERTIFICADO.every((p) =>
+    podeAli(ator, p, { unidadeId: null, edificacaoId: null }),
+  );
+  const pedido = Boolean(f.unidadeId || f.edificacaoId);
+  const linhas = (await certificadosDaEmpresa(tx, ator, hojeEmBrasilia()))
+    .flatMap((c) => {
+      const p = gente.get(c.membroId);
+      if (!p || p.suspensa || c.tipoArquivado) return [];
+      // Ver a brigada no lugar do cargo é ver a pessoa: não há outra conta.
+      // Quem ficou sem cargo nenhum só sai para quem vê e gera na empresa
+      // inteira, e sem filtro de lugar, como no relatório de pessoas.
+      const semCargo = p.lugares.length === 0 && tudo && !pedido;
+      if (!semCargo && !p.lugares.some(entra)) return [];
+      if (situacao && c.situacao !== situacao) return [];
+      return [{ ...c, nome: p.nome }];
+    })
+    .sort(
+      (a, b) =>
+        a.nome.localeCompare(b.nome, "pt-BR") ||
+        a.membroId.localeCompare(b.membroId) ||
+        a.tipo.localeCompare(b.tipo, "pt-BR") ||
+        a.tipoId.localeCompare(b.tipoId),
+    );
+  return {
+    colunas: ["Pessoa", "Curso", "Concluído em", "Vence em", "Situação"],
+    linhas: linhas
+      .slice(0, teto)
+      .map((c) => [
+        c.nome,
+        c.tipo,
+        data(c.data),
+        data(c.venceEm),
+        DO_CERTIFICADO_NA_LINHA[c.situacao],
+      ]),
+    total: linhas.length,
+  };
+}
+
 const LEITURAS = {
   equipamentos,
   inspecoes,
   "nao-conformidades": naoConformidades,
   pessoas,
   atas,
+  turmas,
+  certificados,
 } satisfies Record<Relatorio, typeof equipamentos>;
 
 const numero = new Intl.NumberFormat("pt-BR");

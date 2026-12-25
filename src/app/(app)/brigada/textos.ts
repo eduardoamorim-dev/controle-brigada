@@ -1,5 +1,13 @@
 import type { NoDaBrigada } from "@/modulos/organograma/consulta";
 
+// PROVISÓRIO, até o dono confirmar: quanto da árvore cabe numa página. Com a
+// árvore no teto do servidor (2.000 linhas de lugar e cargo), mostrar tudo de
+// uma vez dava uma página de dois mil links.
+/** Lugares que a árvore mostra de cada vez; "Ver mais lugares" traz outros. */
+export const LUGARES_POR_VEZ = 50;
+/** Cargos listados em cada lugar; o resto se vê nas pessoas do lugar. */
+export const CARGOS_POR_LUGAR = 8;
+
 /** "1 pessoa", "3 pessoas". */
 export const quantas = (n: number, uma: string, varias = `${uma}s`) =>
   `${n} ${n === 1 ? uma : varias}`;

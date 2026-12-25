@@ -315,8 +315,11 @@ export type Certificado = {
   situacao: SituacaoDoCertificado;
 };
 
-/** A participação mais recente de cada pessoa em cada tipo. */
-async function certificados(
+/**
+ * A participação mais recente de cada pessoa em cada tipo. Traz a empresa
+ * inteira: quem chama corta pelo que a pessoa vê (o relatório em CSV também).
+ */
+export async function certificados(
   tx: Transacao,
   ator: Ator,
   hoje: Data,

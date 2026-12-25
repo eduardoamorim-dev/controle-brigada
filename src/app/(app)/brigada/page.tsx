@@ -9,7 +9,13 @@ import { classesDoBotao } from "@/ui/classes-botao";
 import { EstadoVazio } from "@/ui/estado-vazio";
 import { Etiqueta } from "@/ui/etiqueta";
 import Carregando from "../loading";
-import { enderecoDoLugar, nomeDoLugar, quantas } from "./textos";
+import {
+  CARGOS_POR_LUGAR,
+  enderecoDoLugar,
+  LUGARES_POR_VEZ,
+  nomeDoLugar,
+  quantas,
+} from "./textos";
 
 export const metadata: Metadata = { title: "Brigada por lugar" };
 
@@ -17,11 +23,25 @@ export const metadata: Metadata = { title: "Brigada por lugar" };
 // funciona no celular, onde um desenho de caixas e linhas não caberia.
 const RECUO = ["", "pl-6", "pl-12"] as const;
 
-async function Conteudo() {
+type Busca = PageProps<"/brigada">["searchParams"];
+
+async function Conteudo({ busca }: { busca: Busca }) {
   // Sem permissão também entra: cada pessoa vê ao menos os próprios cargos. O
   // servidor só devolve os lugares e os números do que ela pode ver.
   const { ator } = await exigirContexto();
   const { nos, cortado, veOutrasPessoas } = await brigadaPorLugar(ator);
+  // Quantos lugares mostrar: cresce de LUGARES_POR_VEZ em LUGARES_POR_VEZ pelo
+  // endereço ("Ver mais lugares"). Número torto ou pequeno vira o primeiro lote.
+  const pedido = (await busca).mostrar;
+  const mostrar = Math.min(
+    nos.length,
+    Math.max(
+      LUGARES_POR_VEZ,
+      Math.trunc(Number(typeof pedido === "string" ? pedido : "")) || 0,
+    ),
+  );
+  const naTela = nos.slice(0, mostrar);
+  const faltam = nos.length - naTela.length;
 
   return (
     <>
@@ -53,8 +73,9 @@ async function Conteudo() {
             aria-label={quantas(nos.length, "lugar", "lugares")}
             className="-mx-pagina border-t border-linha"
           >
-            {nos.map((no) => {
+            {naTela.map((no) => {
               const nome = nomeDoLugar(no);
+              const outrosCargos = no.cargos.length - CARGOS_POR_LUGAR;
               return (
                 <li
                   key={`${no.unidadeId ?? ""}/${no.edificacaoId ?? ""}`}
@@ -77,7 +98,7 @@ async function Conteudo() {
                       )}
                       {/* Cada cargo abre a lista já filtrada por ele. */}
                       <ul className="mt-2 grid gap-1">
-                        {no.cargos.map((c) => (
+                        {no.cargos.slice(0, CARGOS_POR_LUGAR).map((c) => (
                           <li key={c.id}>
                             <Link
                               href={enderecoDoLugar(no, { cargo: c.id })}
@@ -92,6 +113,21 @@ async function Conteudo() {
                           </li>
                         ))}
                       </ul>
+                      {outrosCargos > 0 && (
+                        <p className="mt-2">
+                          <Link
+                            href={enderecoDoLugar(no)}
+                            className="link-sublinhado"
+                            aria-label={`Mais ${quantas(outrosCargos, "cargo")}: ver as pessoas de ${nome}`}
+                          >
+                            Mais {quantas(outrosCargos, "cargo")}
+                          </Link>
+                          <span className="text-texto-suave">
+                            {" · "}
+                            nas pessoas do lugar
+                          </span>
+                        </p>
+                      )}
                       {/* Só acontece com a árvore cortada: a contagem do lugar
                           continua certa, a lista de cargos é que parou. */}
                       {no.cargosIncompletos && (
@@ -117,15 +153,33 @@ async function Conteudo() {
             })}
           </ul>
         )}
+        {faltam > 0 && (
+          <nav aria-label="Mais lugares" className="grid gap-3">
+            <p className="text-texto-suave">
+              Mostrando {naTela.length} de{" "}
+              {quantas(nos.length, "lugar", "lugares")}.
+            </p>
+            <div>
+              {/* Sem rolar para o alto: a lista cresce onde a pessoa está. */}
+              <Link
+                href={`/brigada?mostrar=${mostrar + LUGARES_POR_VEZ}`}
+                scroll={false}
+                className={classesDoBotao({ variante: "secundario" })}
+              >
+                Ver mais lugares
+              </Link>
+            </div>
+          </nav>
+        )}
       </div>
     </>
   );
 }
 
-export default function Pagina() {
+export default function Pagina(props: PageProps<"/brigada">) {
   return (
     <Suspense fallback={<Carregando />}>
-      <Conteudo />
+      <Conteudo busca={props.searchParams} />
     </Suspense>
   );
 }
