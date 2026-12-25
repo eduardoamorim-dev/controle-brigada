@@ -32,15 +32,16 @@ import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { Etiqueta } from "@/ui/etiqueta";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
-import { semCair } from "../../(acesso)/sem-rede";
 import { dataPorExtenso } from "../equipamentos/textos";
 import { useEnvio } from "../use-envio";
+import { usePaginas } from "./paginas";
 
 type Lista = Awaited<ReturnType<typeof listarProcessos>>;
 
 type Janela = { foco: HTMLElement } & (
   | { o: "abrir" }
-  | { o: "atualizar" | "arquivar"; id: string }
+  // Como estava quando a pessoa pediu: a janela não some com a linha.
+  | { o: "atualizar" | "arquivar"; processo: ProcessoNaLista }
 );
 
 const SITUACOES = Object.keys(SITUACOES_DO_PROCESSO) as SituacaoDoProcesso[];
@@ -322,10 +323,13 @@ function JanelaDoProcesso({
 
 function ConfirmarArquivo({
   processo,
+  sumiu,
   foco,
   aoFechar,
 }: {
   processo: ProcessoNaLista;
+  /** Saiu da lista ou foi arquivado com a janela aberta. */
+  sumiu: boolean;
   foco: HTMLElement | null;
   aoFechar: () => void;
 }) {
@@ -355,9 +359,11 @@ function ConfirmarArquivo({
     >
       <AvisoDeErro
         mensagem={
-          estado.recusa === "versao"
-            ? "O processo mudou enquanto a janela estava aberta. Já lemos de novo: confira e confirme outra vez."
-            : estado.erro
+          sumiu
+            ? "Este processo não está mais na lista, e nada foi feito agora. Volte e confira."
+            : estado.recusa === "versao"
+              ? "O processo mudou enquanto a janela estava aberta. Já lemos de novo: confira e confirme outra vez."
+              : estado.erro
         }
         resposta={estado}
       />
@@ -366,6 +372,7 @@ function ConfirmarArquivo({
           variante="perigo"
           tamanho="grande"
           carregando={enviando}
+          disabled={sumiu}
           onClick={() => {
             const dados = new FormData();
             dados.set("id", processo.id);
@@ -429,20 +436,15 @@ export function Processos({
   aoAgir: () => void;
 }) {
   const [janela, setJanela] = useState<Janela>();
-  // As páginas seguintes. A lista veio de novo do servidor: recomeça.
-  const [mais, setMais] = useState({
-    de: itens,
-    itens: [] as ProcessoNaLista[],
-    temMais,
-    pagina: 0,
-  });
-  if (mais.de !== itens) {
-    setMais({ de: itens, itens: [], temMais, pagina: 0 });
-  }
-  const [buscando, setBuscando] = useState(false);
-  const buscandoMais = useRef(false);
-  const [falhaDeMais, setFalhaDeMais] = useState<string>();
-  const todos = [...itens, ...mais.itens];
+  const {
+    todos,
+    temMais: haMais,
+    buscando,
+    falha,
+    mostrarMais,
+  } = usePaginas(itens, temMais, filtros, (pagina) =>
+    listarMaisProcessos({ ...filtros, pagina }),
+  );
 
   const predio = (p: ProcessoNaLista) =>
     [variasUnidades && p.unidade, p.edificacao].filter(Boolean).join(" › ");
@@ -450,9 +452,10 @@ export function Processos({
     aoAgir();
     setJanela(j);
   };
+  // O da lista de agora; sem ele, o processo saiu dela.
   const escolhido =
     janela && janela.o !== "abrir"
-      ? todos.find((p) => p.id === janela.id)
+      ? todos.find((p) => p.id === janela.processo.id)
       : undefined;
   // O botão da linha pode ter saído junto com ela.
   const foco = () =>
@@ -519,7 +522,7 @@ export function Processos({
                         onClick={(e) =>
                           pedir({
                             o: "atualizar",
-                            id: p.id,
+                            processo: p,
                             foco: e.currentTarget,
                           })
                         }
@@ -532,7 +535,7 @@ export function Processos({
                         onClick={(e) =>
                           pedir({
                             o: "arquivar",
-                            id: p.id,
+                            processo: p,
                             foco: e.currentTarget,
                           })
                         }
@@ -546,45 +549,13 @@ export function Processos({
             })}
           </ul>
         )}
-        {mais.temMais && (
+        <AvisoDeErro mensagem={falha} />
+        {haMais && (
           <div className="grid justify-items-start gap-2">
-            <AvisoDeErro mensagem={falhaDeMais} />
             <Botao
               variante="secundario"
               carregando={buscando}
-              onClick={async () => {
-                if (buscandoMais.current) return;
-                buscandoMais.current = true;
-                setBuscando(true);
-                setFalhaDeMais(undefined);
-                const pagina = mais.pagina + 1;
-                const r = await semCair<Partial<Lista> & { erro?: string }>(
-                  () => listarMaisProcessos({ ...filtros, pagina }),
-                ).finally(() => {
-                  buscandoMais.current = false;
-                });
-                setBuscando(false);
-                const vieram = r.itens;
-                if (!vieram) {
-                  return setFalhaDeMais(
-                    r.erro ?? "Não foi possível mostrar mais.",
-                  );
-                }
-                setMais((m) => {
-                  const vistos = new Set(
-                    [...m.de, ...m.itens].map((p) => p.id),
-                  );
-                  return {
-                    de: m.de,
-                    itens: [
-                      ...m.itens,
-                      ...vieram.filter((p) => !vistos.has(p.id)),
-                    ],
-                    temMais: Boolean(r.temMais),
-                    pagina: Math.max(m.pagina, pagina),
-                  };
-                });
-              }}
+              onClick={mostrarMais}
             >
               Mostrar mais processos
             </Botao>
@@ -605,9 +576,10 @@ export function Processos({
           aoFechar={fechar}
         />
       )}
-      {janela?.o === "arquivar" && escolhido && (
+      {janela?.o === "arquivar" && (
         <ConfirmarArquivo
-          processo={escolhido}
+          processo={escolhido ?? janela.processo}
+          sumiu={!escolhido || escolhido.arquivado}
           foco={foco()}
           aoFechar={fechar}
         />
