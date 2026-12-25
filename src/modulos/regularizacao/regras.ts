@@ -24,6 +24,12 @@ export const CHAVES_DOS_TIPOS = Object.keys(
  */
 export const UM_EM_VIGOR: readonly TipoDeDocumento[] = ["avcb", "clcb"];
 
+/**
+ * Os que dizem que o prédio está regular perante os bombeiros: com um deles em
+ * vigor não falta nada, e registrar um tira a dispensa do prédio.
+ */
+export const DE_REGULARIDADE: readonly TipoDeDocumento[] = ["avcb", "clcb"];
+
 // PROVISÓRIOS.
 export const DOCUMENTOS_POR_EDIFICACAO = 100;
 export const DOCUMENTOS_POR_EMPRESA = 5_000;

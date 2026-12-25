@@ -1,5 +1,14 @@
 import "server-only";
-import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  sql,
+} from "drizzle-orm";
 import type { Transacao } from "@/db/cliente";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
 import { auditoria } from "@/modulos/auditoria/schema";
@@ -14,6 +23,7 @@ import { GERIR, gereEm, MUDOU, SEM_ESTE, SEM_ESTE_PREDIO, veEm } from "./comum";
 import {
   type CamposDoDocumento,
   CHAVES_DOS_TIPOS,
+  DE_REGULARIDADE,
   DOCUMENTOS_POR_EDIFICACAO,
   DOCUMENTOS_POR_EMPRESA,
   DOCUMENTOS_POR_PESSOA_POR_DIA,
@@ -122,6 +132,41 @@ const emVigor = (edificacaoId: string, tipo: string) =>
     isNull(documento.substituidoPor),
   );
 
+/**
+ * Quem registra ou reativa um AVCB ou CLCB mostrou que o prédio precisa: a
+ * dispensa sai junto, na mesma transação. Senão, arquivado o documento, o
+ * prédio voltaria a "dispensado" sem ninguém ver. Diz se havia o que tirar.
+ */
+async function tirarDispensa(
+  tx: Transacao,
+  ator: Ator,
+  tipo: TipoDeDocumento,
+  edificacaoId: string,
+  ip: string,
+): Promise<boolean> {
+  if (!DE_REGULARIDADE.includes(tipo)) return false;
+  const voltou = await tx
+    .update(edificacao)
+    .set({ avcbDispensadoEm: null, avcbDispensadoPor: null })
+    .where(
+      and(
+        eq(edificacao.id, edificacaoId),
+        isNotNull(edificacao.avcbDispensadoEm),
+      ),
+    )
+    .returning({ id: edificacao.id });
+  if (voltou.length === 0) return false;
+  await registrarAuditoria(tx, {
+    organizacaoId: ator.organizacaoId,
+    atorUsuarioId: ator.usuarioId,
+    acao: "edificacao.avcb_exigido",
+    alvoTipo: "edificacao",
+    alvoId: voltou[0].id,
+    ip,
+  });
+  return true;
+}
+
 const DE_HOJE = sql`${auditoria.criadoEm} >= date_trunc('day', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo'`;
 
 export type NovoDocumento = Partial<
@@ -141,7 +186,7 @@ export async function registrarDocumento(
   dados: NovoDocumento,
   ip: string,
   hoje: Data = hojeEmBrasilia(),
-): Promise<{ id: string }> {
+): Promise<{ id: string; dispensaSaiu?: true }> {
   exigirEmAlgumLugar(ator);
   if (!ehId(dados.chave)) {
     throw new RegraDeNegocio("Recarregue a página e tente de novo.");
@@ -291,6 +336,9 @@ export async function registrarDocumento(
       },
       ip,
     });
+    if (await tirarDispensa(tx, ator, tipo, edificacaoId, ip)) {
+      return { id, dispensaSaiu: true };
+    }
     return { id };
   });
 }
@@ -422,7 +470,7 @@ export async function reativarDocumento(
   id: string,
   dados: { versao: number },
   ip: string,
-): Promise<void> {
+): Promise<{ dispensaSaiu?: true }> {
   exigirEmAlgumLugar(ator);
   if (!ehId(id)) throw new RegraDeNegocio(SEM_ESTE);
   return naFila(ator, async (tx, ator) => {
@@ -458,5 +506,70 @@ export async function reativarDocumento(
       dados: { tipo: atual.tipo, edificacaoId: atual.edificacaoId },
       ip,
     });
+    const saiu = await tirarDispensa(tx, ator, tipo, atual.edificacaoId, ip);
+    return saiu ? { dispensaSaiu: true } : {};
   });
 }
+
+/**
+ * Diz que o prédio não precisa de AVCB nem CLCB, ou volta a exigir. Quem cuida
+ * dos documentos daquele prédio decide. Pedir o que já está não grava nem
+ * audita de novo.
+ */
+async function mudarDispensa(
+  ator: Ator,
+  edificacaoId: string,
+  dispensar: boolean,
+  ip: string,
+): Promise<{ mudou: boolean }> {
+  exigirEmAlgumLugar(ator);
+  if (!ehId(edificacaoId)) throw new RegraDeNegocio(SEM_ESTE_PREDIO);
+  const id = edificacaoId.toLowerCase();
+  return naFila(ator, async (tx, ator) => {
+    exigirEmAlgumLugar(ator);
+    const achado = await predio(tx, id);
+    const lugar = achado && {
+      unidadeId: achado.unidadeId,
+      edificacaoId: achado.id,
+    };
+    // Quem não vê o prédio ouve o mesmo que ouviria de um que não existe.
+    if (!lugar || !veEm(ator, lugar)) {
+      throw new RegraDeNegocio(SEM_ESTE_PREDIO);
+    }
+    if (!gereEm(ator, lugar)) throw new AcessoNegado(GERIR);
+    if (achado.arquivado) throw new RegraDeNegocio(SEM_ESTE_PREDIO);
+    const gravadas = await tx
+      .update(edificacao)
+      .set({
+        avcbDispensadoEm: dispensar ? new Date() : null,
+        avcbDispensadoPor: dispensar ? ator.usuarioId : null,
+      })
+      .where(
+        and(
+          eq(edificacao.id, id),
+          dispensar
+            ? isNull(edificacao.avcbDispensadoEm)
+            : isNotNull(edificacao.avcbDispensadoEm),
+        ),
+      )
+      .returning({ id: edificacao.id });
+    if (gravadas.length === 0) return { mudou: false };
+    await registrarAuditoria(tx, {
+      organizacaoId: ator.organizacaoId,
+      atorUsuarioId: ator.usuarioId,
+      acao: dispensar
+        ? "edificacao.avcb_dispensado"
+        : "edificacao.avcb_exigido",
+      alvoTipo: "edificacao",
+      alvoId: id,
+      ip,
+    });
+    return { mudou: true };
+  });
+}
+
+export const dispensarAvcb = (ator: Ator, edificacaoId: string, ip: string) =>
+  mudarDispensa(ator, edificacaoId, true, ip);
+
+export const exigirAvcb = (ator: Ator, edificacaoId: string, ip: string) =>
+  mudarDispensa(ator, edificacaoId, false, ip);

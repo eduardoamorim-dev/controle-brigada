@@ -20,13 +20,14 @@ import {
   arquivarEdificacao,
   criarEdificacao,
 } from "@/modulos/estrutura/edificacoes";
-import { criarUnidade } from "@/modulos/estrutura/unidades";
+import { arquivarUnidade, criarUnidade } from "@/modulos/estrutura/unidades";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
 import { criarCargo } from "@/modulos/organizacoes/cargos";
 import type { Ator } from "@/modulos/organizacoes/pode";
 import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import {
   atribuicaoCargo,
+  edificacao,
   membro,
   unidade,
 } from "@/modulos/organizacoes/schema";
@@ -1016,6 +1017,9 @@ describe("documentos de regularização", () => {
       );
       const fora = await reg(a.galpao, "2020-01-01");
       await op.arquivarDocumento(a.ator, fora, { versao: 1 }, ip);
+      // O Anexo só tem laudo: dispensado, para estes testes olharem só o
+      // vencimento. A falta de AVCB tem os testes dela.
+      await op.dispensarAvcb(a.ator, a.anexo, ip);
     }, 120_000);
 
     const documentos = (ator: Ator, lugar = {}) =>
@@ -1045,7 +1049,11 @@ describe("documentos de regularização", () => {
 
     it("o Painel conta os vencidos e os que vão vencer, e mostra o vencido", async () => {
       const p = await painel(a.ator);
-      expect(p.atencao?.documentos).toEqual({ vencidos: 1, vencendo: 1 });
+      expect(p.atencao?.documentos).toEqual({
+        vencidos: 1,
+        vencendo: 1,
+        sem: 0,
+      });
       // Com documento vencido não se diz "nada vencido"; na filial, sim.
       expect(p.comece.nada).toBe(false);
       expect(
@@ -1063,6 +1071,7 @@ describe("documentos de regularização", () => {
       expect(daFilial.atencao?.documentos).toEqual({
         vencidos: 0,
         vencendo: 0,
+        sem: 0,
       });
       // Sem a área, nem o número.
       const semArea = await pessoa(a, ["equipamentos.ver"]);
@@ -1279,5 +1288,234 @@ describe("documentos de regularização", () => {
       ),
     ).rejects.toMatchObject({ code: "42501" });
     expect((await ler(e.ator, id)).numero).toBe("12/2026");
+  });
+});
+
+describe("prédio sem AVCB ou CLCB", () => {
+  const faltam = (ator: Ator, lugar = {}) =>
+    consulta
+      .prediosSemAvcb(ator, lugar)
+      .then((l) => l.map((p) => p.edificacao));
+  const estado = async (ator: Ator) =>
+    Object.fromEntries(
+      (await consulta.listarDocumentos(ator)).edificacoes.map((p) => [
+        p.nome,
+        p.avcb,
+      ]),
+    );
+  const avcb = (predio: string, mais: Partial<op.NovoDocumento> = {}) =>
+    novo(predio, { tipo: "avcb", ...mais });
+
+  it("todo prédio falta até ter AVCB ou CLCB; vencido conta, laudo e arquivado não", async () => {
+    const a = await empresa();
+    expect(await faltam(a.ator)).toEqual(["Galpão", "Anexo", "Sede"]);
+    await op.registrarDocumento(a.ator, novo(a.sede), ip);
+    expect(await faltam(a.ator)).toContain("Sede");
+    // Vencido: o alerta é o do vencimento, e não um segundo.
+    const { id } = await op.registrarDocumento(
+      a.ator,
+      avcb(a.sede, { venceEm: somarDias(hoje, -30) }),
+      ip,
+    );
+    await op.registrarDocumento(a.ator, novo(a.anexo, { tipo: "clcb" }), ip);
+    expect(await faltam(a.ator)).toEqual(["Galpão"]);
+    expect(await estado(a.ator)).toEqual({
+      Sede: "tem",
+      Anexo: "tem",
+      Galpão: "falta",
+    });
+    const daSede = (await listarAlertas(a.ator, { edificacaoId: a.sede }))
+      .itens;
+    expect(daSede.map((i) => i.linha)).toEqual(["documento"]);
+    await op.arquivarDocumento(a.ator, id, { versao: 1 }, ip);
+    expect(await faltam(a.ator)).toEqual(["Galpão", "Sede"]);
+  });
+
+  it("dispensar e voltar a exigir: só ids na auditoria, e pedir de novo não grava", async () => {
+    const a = await empresa();
+    expect(await op.dispensarAvcb(a.ator, a.sede, ip)).toEqual({ mudou: true });
+    expect(await op.dispensarAvcb(a.ator, a.sede, ip)).toEqual({
+      mudou: false,
+    });
+    expect(await faltam(a.ator)).toEqual(["Galpão", "Anexo"]);
+    expect((await estado(a.ator)).Sede).toBe("dispensado");
+    const [gravado] = await comContexto(a.ator, (tx) =>
+      tx.select().from(edificacao).where(eq(edificacao.id, a.sede)),
+    );
+    expect(gravado.avcbDispensadoPor).toBe(a.ator.usuarioId);
+    expect(await op.exigirAvcb(a.ator, a.sede.toUpperCase(), ip)).toEqual({
+      mudou: true,
+    });
+    expect(await op.exigirAvcb(a.ator, a.sede, ip)).toEqual({ mudou: false });
+    expect(await faltam(a.ator)).toContain("Sede");
+    const feitos = (await registros(a.ator, a.sede)).filter((r) =>
+      r.acao.startsWith("edificacao.avcb"),
+    );
+    expect(feitos).toEqual([
+      { acao: "edificacao.avcb_dispensado", dados: null },
+      { acao: "edificacao.avcb_exigido", dados: null },
+    ]);
+    const { itens } = await listarAuditoria(a.ator, { area: "regularizacao" });
+    expect(itens[0]).toMatchObject({
+      acao: "edificacao.avcb_exigido",
+      campos: { alvo: "Sede" },
+    });
+    // Juntas: uma grava, uma linha de auditoria.
+    const juntas = await Promise.all(
+      Array.from({ length: 5 }, () => op.dispensarAvcb(a.ator, a.anexo, ip)),
+    );
+    expect(juntas.filter((r) => r.mudou)).toHaveLength(1);
+    expect(
+      (await registros(a.ator, a.anexo)).filter((r) =>
+        r.acao.startsWith("edificacao.avcb"),
+      ),
+    ).toEqual([{ acao: "edificacao.avcb_dispensado", dados: null }]);
+  });
+
+  it("quem pode: cuidar naquele prédio; de fora ouve que não existe", async () => {
+    const a = await empresa();
+    const outra = await empresa();
+    const soVe = await pessoa(a, ["regularizacao.ver"]);
+    const daSede = await pessoa(a, ["regularizacao.gerir"], {
+      edificacaoId: a.sede,
+    });
+    await expect(op.dispensarAvcb(soVe, a.sede, ip)).rejects.toMatchObject({
+      name: "AcessoNegado",
+    });
+    // Vê a empresa toda e cuida só da Sede: no Anexo, não pode.
+    const veTudo = await pessoa(a, ["regularizacao.ver"], {}, [
+      ["regularizacao.gerir"],
+      { edificacaoId: a.sede },
+    ]);
+    await expect(op.dispensarAvcb(veTudo, a.anexo, ip)).rejects.toMatchObject({
+      name: "AcessoNegado",
+    });
+    for (const [quem, predio] of [
+      [daSede, a.anexo],
+      [daSede, outra.sede],
+      [a.ator, randomUUID()],
+      [a.ator, "nao-e-id"],
+      [outra.ator, a.sede],
+    ] as const) {
+      expect(await recusa(() => op.dispensarAvcb(quem, predio, ip))).toBe(
+        SEM_ESTE_PREDIO,
+      );
+    }
+    expect(await op.dispensarAvcb(daSede, a.sede, ip)).toEqual({ mudou: true });
+    // Nada mudou na outra empresa.
+    expect(await faltam(outra.ator)).toEqual(["Galpão", "Anexo", "Sede"]);
+    // Prédio arquivado não é cobrado nem se dispensa.
+    await arquivarEdificacao(a.ator, a.anexo, true, ip);
+    expect(await faltam(a.ator)).toEqual(["Galpão"]);
+    expect(await recusa(() => op.dispensarAvcb(a.ator, a.anexo, ip))).toBe(
+      SEM_ESTE_PREDIO,
+    );
+    // Unidade arquivada leva junto os prédios dela: o Galpão sai da lista.
+    await arquivarUnidade(a.ator, a.filialId, true, ip);
+    expect(await faltam(a.ator)).toEqual([]);
+    expect(await recusa(() => op.dispensarAvcb(a.ator, a.galpao, ip))).toBe(
+      SEM_ESTE_PREDIO,
+    );
+  });
+
+  it("nos Alertas e no Painel: só os prédios que a pessoa vê", async () => {
+    const a = await empresa();
+    const doAnexo = await pessoa(a, ["regularizacao.ver"], {
+      edificacaoId: a.anexo,
+    });
+    const tela = await listarAlertas(doAnexo);
+    expect(tela.itens).toEqual([
+      expect.objectContaining({
+        linha: "sem_documento",
+        chave: `sem_avcb:${a.anexo}`,
+        assunto: "regularizacao",
+        grupo: "passou",
+        endereco: { unidade: "Matriz", edificacao: "Anexo", caminho: [] },
+        pessoa: null,
+      }),
+    ]);
+    expect(tela.numeros).toEqual({ vencidos: 0, atrasados: 1, proximos: 0 });
+    expect(await faltam(doAnexo, { edificacaoId: a.sede })).toEqual([]);
+    expect((await listarAlertas(a.ator, { busca: "sem avcb" })).total).toBe(3);
+    expect((await listarAlertas(a.ator, { unidadeId: a.filialId })).total).toBe(
+      1,
+    );
+    expect((await listarAlertas(a.ator, { tipo: "extintor" })).total).toBe(0);
+    const p = await painel(a.ator);
+    expect(p.atencao?.documentos).toEqual({
+      vencidos: 0,
+      vencendo: 0,
+      sem: 3,
+    });
+    // Com prédio sem AVCB não se diz que não há nada.
+    expect(p.comece.nada).toBe(false);
+    const semArea = await pessoa(a, ["equipamentos.ver"]);
+    expect(await faltam(semArea)).toEqual([]);
+    expect((await painel(semArea)).atencao?.documentos).toBeNull();
+  });
+
+  it("registrar AVCB ou CLCB tira a dispensa; laudo não mexe", async () => {
+    const a = await empresa();
+    for (const tipo of ["avcb", "clcb"]) {
+      const predio = tipo === "avcb" ? a.sede : a.anexo;
+      const nome = tipo === "avcb" ? "Sede" : "Anexo";
+      await op.dispensarAvcb(a.ator, predio, ip);
+      expect(
+        await op.registrarDocumento(a.ator, novo(predio), ip),
+      ).not.toHaveProperty("dispensaSaiu");
+      expect((await estado(a.ator))[nome]).toBe("dispensado");
+      const pedido = novo(predio, { tipo });
+      const feito = await op.registrarDocumento(a.ator, pedido, ip);
+      expect(feito.dispensaSaiu).toBe(true);
+      // O mesmo envio de novo não grava outra linha.
+      await op.registrarDocumento(a.ator, pedido, ip);
+      expect(
+        (await registros(a.ator, predio)).filter(
+          (r) => r.acao === "edificacao.avcb_exigido",
+        ),
+      ).toEqual([{ acao: "edificacao.avcb_exigido", dados: null }]);
+      // Arquivado o documento, o prédio falta: não volta a "dispensado".
+      await op.arquivarDocumento(a.ator, feito.id, { versao: 1 }, ip);
+      expect((await estado(a.ator))[nome]).toBe("falta");
+    }
+  });
+
+  it("registrar num prédio sem dispensa não diz nem audita nada", async () => {
+    const a = await empresa();
+    expect(
+      await op.registrarDocumento(a.ator, avcb(a.sede), ip),
+    ).not.toHaveProperty("dispensaSaiu");
+    expect(
+      (await registros(a.ator, a.sede)).filter((r) =>
+        r.acao.startsWith("edificacao.avcb"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("reativar AVCB ou CLCB também tira a dispensa; laudo não", async () => {
+    const a = await empresa();
+    for (const [tipo, predio, nome, sai] of [
+      ["avcb", a.sede, "Sede", true],
+      ["clcb", a.anexo, "Anexo", true],
+      ["laudo", a.galpao, "Galpão", false],
+    ] as const) {
+      const { id } = await op.registrarDocumento(
+        a.ator,
+        novo(predio, { tipo }),
+        ip,
+      );
+      await op.arquivarDocumento(a.ator, id, { versao: 1 }, ip);
+      await op.dispensarAvcb(a.ator, predio, ip);
+      expect(await op.reativarDocumento(a.ator, id, { versao: 2 }, ip)).toEqual(
+        sai ? { dispensaSaiu: true } : {},
+      );
+      expect(
+        (await registros(a.ator, predio)).filter(
+          (r) => r.acao === "edificacao.avcb_exigido",
+        ),
+      ).toEqual(sai ? [{ acao: "edificacao.avcb_exigido", dados: null }] : []);
+      await op.arquivarDocumento(a.ator, id, { versao: 3 }, ip);
+      expect((await estado(a.ator))[nome]).toBe(sai ? "falta" : "dispensado");
+    }
   });
 });

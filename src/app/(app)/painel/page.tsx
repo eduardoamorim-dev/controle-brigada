@@ -180,11 +180,12 @@ async function Conteudo({ busca }: { busca: Busca }) {
           <>
             {cartao && <ComecePorAqui cartao={cartao} />}
             {!comecando && d.comece.falhou && <ParteComFalha />}
-            {/* O verde fala de vencido: com documento vencido, não se afirma. */}
+            {/* O verde fala de vencido: com documento vencido ou em falta, não. */}
             {!comecando &&
               !faz &&
               d.comece.nada &&
-              !d.atencao?.documentos?.vencidos && (
+              !d.atencao?.documentos?.vencidos &&
+              !d.atencao?.documentos?.sem && (
                 <Suspense>
                   <SeNadaDeTreinamentoVenceu vencendo={vencendo}>
                     <NadaVencido />

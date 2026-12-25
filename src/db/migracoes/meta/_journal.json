@@ -267,6 +267,13 @@
       "when": 1798230678535,
       "tag": "0037_leitura_da_trilha_com_ate",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798233016955,
+      "tag": "0038_dispensa_de_avcb",
+      "breakpoints": true
     }
   ]
 }

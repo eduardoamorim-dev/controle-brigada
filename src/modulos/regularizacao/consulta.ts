@@ -6,10 +6,12 @@ import {
   eq,
   gt,
   gte,
+  inArray,
   isNotNull,
   isNull,
   lt,
   lte,
+  notExists,
   or,
   type SQL,
   sql,
@@ -25,6 +27,7 @@ import { gereEm, prediosQueVejo, temRegularizacao, VER } from "./comum";
 import {
   avisaAte,
   CHAVES_DOS_TIPOS,
+  DE_REGULARIDADE,
   DOCUMENTOS_POR_PAGINA,
   nomeDoDocumento,
   SITUACOES,
@@ -40,6 +43,23 @@ const emVigor = and(
   isNull(documento.arquivadoEm),
   isNull(documento.substituidoPor),
 );
+
+/**
+ * O prédio tem AVCB ou CLCB em vigor. Vencido conta como "tem": o vencimento
+ * já é o alerta dele, e um prédio não aparece duas vezes. Pede a tabela
+ * `edificacao` na consulta de fora.
+ */
+const comAvcb = (tx: Transacao) =>
+  tx
+    .select({ um: sql`1` })
+    .from(documento)
+    .where(
+      and(
+        eq(documento.edificacaoId, edificacao.id),
+        inArray(documento.tipo, [...DE_REGULARIDADE]),
+        emVigor,
+      ),
+    );
 
 /**
  * "Já é aviso" no banco, com o prazo de cada tipo: a mesma conta de
@@ -79,6 +99,9 @@ function daSituacao(
       );
   }
 }
+
+/** Como o prédio está quanto ao AVCB ou CLCB. */
+export type SituacaoDoAvcb = "tem" | "falta" | "dispensado";
 
 export type FiltrosDeDocumentos = {
   unidadeId?: string;
@@ -231,15 +254,67 @@ async function prediosDaPessoa(tx: Transacao, ator: Ator) {
       unidadeId: unidade.id,
       unidade: unidade.nome,
       arquivada: sql<boolean>`${edificacao.arquivadoEm} is not null or ${unidade.arquivadoEm} is not null`,
+      dispensado: sql<boolean>`${edificacao.avcbDispensadoEm} is not null`,
+      temAvcb: sql<boolean>`exists (${comAvcb(tx)})`,
     })
     .from(edificacao)
     .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
     .where(prediosQueVejo(ator))
     .orderBy(unidade.ordem, unidade.nome, edificacao.ordem, edificacao.nome);
-  return predios.map((p) => ({
+  return predios.map(({ dispensado, temAvcb, ...p }) => ({
     ...p,
+    // Com o documento registrado, a dispensa não interessa a ninguém.
+    avcb: (temAvcb
+      ? "tem"
+      : dispensado
+        ? "dispensado"
+        : "falta") as SituacaoDoAvcb,
     gerir: gereEm(ator, { unidadeId: p.unidadeId, edificacaoId: p.id }),
   }));
+}
+
+export type PredioSemAvcb = {
+  unidadeId: string;
+  unidade: string;
+  edificacaoId: string;
+  edificacao: string;
+};
+
+/**
+ * Os prédios que a pessoa vê, ativos, sem AVCB nem CLCB em vigor e sem
+ * dispensa. Para os Alertas e o Painel.
+ */
+export async function prediosSemAvcb(
+  ator: Ator,
+  lugar: { unidadeId?: string; edificacaoId?: string } = {},
+  executor?: Transacao,
+): Promise<PredioSemAvcb[]> {
+  if (!temRegularizacao(ator)) return [];
+  const ler = (tx: Transacao) =>
+    tx
+      .select({
+        unidadeId: unidade.id,
+        unidade: unidade.nome,
+        edificacaoId: edificacao.id,
+        edificacao: edificacao.nome,
+      })
+      .from(edificacao)
+      .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
+      .where(
+        and(
+          prediosQueVejo(ator),
+          isNull(edificacao.arquivadoEm),
+          isNull(unidade.arquivadoEm),
+          isNull(edificacao.avcbDispensadoEm),
+          notExists(comAvcb(tx)),
+          lugar.unidadeId ? eq(unidade.id, lugar.unidadeId) : undefined,
+          lugar.edificacaoId
+            ? eq(edificacao.id, lugar.edificacaoId)
+            : undefined,
+        ),
+      )
+      .orderBy(unidade.nome, edificacao.nome, edificacao.id);
+  return executor ? ler(executor) : comContexto(contextoDe(ator), ler);
 }
 
 export type DocumentoQueVence = {

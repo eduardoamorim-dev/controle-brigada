@@ -28,6 +28,9 @@ export type EstadoDaRegularizacao = EstadoDoFormulario & {
 
 const PAGINA = "/regularizacao";
 
+const A_DISPENSA_SAIU =
+  "A dispensa do prédio saiu: ele voltou a ser cobrado por AVCB ou CLCB.";
+
 const RECUSAS: Record<string, EstadoDaRegularizacao["recusa"]> = {
   [MUDOU]: "versao",
   [SEM_ESTE]: "indisponivel",
@@ -95,7 +98,7 @@ export async function registrarDocumento(
   f: FormData,
 ) {
   return fazer(f, async (ator, ip) => {
-    const { id } = await operacoes.registrarDocumento(
+    const { id, dispensaSaiu } = await operacoes.registrarDocumento(
       ator,
       {
         ...camposDe(f),
@@ -107,7 +110,12 @@ export async function registrarDocumento(
       },
       ip,
     );
-    return { aviso: "Documento registrado.", id };
+    return {
+      aviso: dispensaSaiu
+        ? `Documento registrado. ${A_DISPENSA_SAIU}`
+        : "Documento registrado.",
+      id,
+    };
   });
 }
 
@@ -146,13 +154,17 @@ export async function reativarDocumento(
   f: FormData,
 ) {
   return fazer(f, async (ator, ip) => {
-    await operacoes.reativarDocumento(
+    const { dispensaSaiu } = await operacoes.reativarDocumento(
       ator,
       texto(f, "id"),
       { versao: inteiro(f, "versao") },
       ip,
     );
-    return { aviso: "Documento reativado." };
+    return {
+      aviso: dispensaSaiu
+        ? `Documento reativado. ${A_DISPENSA_SAIU}`
+        : "Documento reativado.",
+    };
   });
 }
 
@@ -166,4 +178,26 @@ export async function listarMaisDocumentos(
     typeof filtros === "object" && filtros !== null ? filtros : {},
   );
   return { itens, total, temMais };
+}
+
+/** Campo: `edificacaoId`. O prédio deixa de ser cobrado por AVCB ou CLCB. */
+export async function dispensarAvcb(
+  _: EstadoDaRegularizacao,
+  f: FormData,
+): Promise<EstadoDaRegularizacao> {
+  return fazer(f, async (ator, ip) => {
+    await operacoes.dispensarAvcb(ator, texto(f, "edificacaoId"), ip);
+    return { aviso: "Este prédio deixou de ser cobrado por AVCB ou CLCB." };
+  });
+}
+
+/** Campo: `edificacaoId`. Volta a cobrar o AVCB ou CLCB do prédio. */
+export async function exigirAvcb(
+  _: EstadoDaRegularizacao,
+  f: FormData,
+): Promise<EstadoDaRegularizacao> {
+  return fazer(f, async (ator, ip) => {
+    await operacoes.exigirAvcb(ator, texto(f, "edificacaoId"), ip);
+    return { aviso: "Este prédio voltou a ser cobrado por AVCB ou CLCB." };
+  });
 }

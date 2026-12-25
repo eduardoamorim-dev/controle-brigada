@@ -271,6 +271,15 @@ export function PedeAtencao({
               documentos.vencendo === 1 ? "vence em breve" : "vencem em breve",
             href: u("/alertas?assunto=regularizacao&quando=proximos"),
           },
+          {
+            n: documentos.sem,
+            texto:
+              documentos.sem === 1
+                ? "prédio sem AVCB ou CLCB"
+                : "prédios sem AVCB ou CLCB",
+            href: u("/alertas?assunto=regularizacao&quando=passou"),
+            critica: true,
+          },
         ],
       });
     }

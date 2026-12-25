@@ -661,6 +661,10 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
     case "aviso.lido":
       ondeVale();
       break;
+    case "edificacao.avcb_dispensado":
+    case "edificacao.avcb_exigido":
+      campos.alvo = nomeDaEdificacao(alvo) ?? null;
+      break;
     case "documento.registrado":
     case "documento.editado":
     case "documento.arquivado":

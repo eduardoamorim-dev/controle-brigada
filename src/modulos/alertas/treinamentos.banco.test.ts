@@ -16,6 +16,7 @@ import { criarCargo } from "@/modulos/organizacoes/cargos";
 import type { Ator } from "@/modulos/organizacoes/pode";
 import {
   atribuicaoCargo,
+  edificacao,
   membro,
   unidade,
 } from "@/modulos/organizacoes/schema";
@@ -159,6 +160,10 @@ beforeAll(async () => {
   await feito(somarDias(haUmAno, 10), [bia], { edificacaoId: sede });
   // Em dia e sem validade não são alerta.
   await feito(hoje, [ana], { tipoId: cursos[1].id });
+  // Sem cobrar AVCB: aqui se testam os certificados.
+  await comContexto(dono, (tx) =>
+    tx.update(edificacao).set({ avcbDispensadoEm: new Date() }),
+  );
 }, 120_000);
 
 describe("treinamento nos alertas", () => {

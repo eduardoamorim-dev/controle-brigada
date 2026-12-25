@@ -68,6 +68,12 @@ export const edificacao = pgTable(
     ordem,
     arquivadoEm,
     criadoEm,
+    // O prédio precisa de AVCB ou CLCB até alguém dispensar (vazio: precisa).
+    // Quem e quando; o histórico fica na auditoria.
+    avcbDispensadoEm: timestamp("avcb_dispensado_em", { withTimezone: true }),
+    avcbDispensadoPor: text("avcb_dispensado_por").references(() => user.id, {
+      onDelete: "set null",
+    }),
   },
   (t) => [
     index("edificacao_unidade_idx").on(t.unidadeId),

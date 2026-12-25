@@ -106,6 +106,10 @@ const FRASES: Record<string, (c: Campos) => string> = {
   },
   "edificacao.arquivada": (c) => `${edificacao(c.alvo)} arquivada`,
   "edificacao.reativada": (c) => `${edificacao(c.alvo)} reativada`,
+  "edificacao.avcb_dispensado": (c) =>
+    `${edificacao(c.alvo)} dispensada de AVCB e CLCB`,
+  "edificacao.avcb_exigido": (c) =>
+    `${edificacao(c.alvo)} voltou a ser cobrada por AVCB ou CLCB`,
   "edificacao.reordenadas": (c) =>
     `Ordem das edificações da unidade ${lugar(c.alvo)} mudou`,
   "local.criados": (c) =>

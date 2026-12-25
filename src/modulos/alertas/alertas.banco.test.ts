@@ -409,6 +409,10 @@ describe("alertas, painel e listas com a estatística velha", () => {
         where numero in (select numero from nao_conformidade
           order by numero limit 2)`),
     );
+    // Sem cobrar AVCB: aqui se conta o que vence e o que atrasa.
+    await comContexto(contextoDe(ator), (tx) =>
+      tx.execute(sql`update edificacao set avcb_dispensado_em = now()`),
+    );
     for (const [nome, quem] of [
       ["dona", ator],
       ["de um prédio", await soDe(ator, sede)],
