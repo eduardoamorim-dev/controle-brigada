@@ -922,6 +922,32 @@ describe("a abertura fica na auditoria", () => {
     expect(await aberturas(a)).toHaveLength(3);
   });
 
+  it("aberturas ao mesmo tempo gravam uma linha só", async () => {
+    const a = await empresa();
+    const ana = await pessoa(a, "Ana", ["equipamentos.ver"], a.sede.id);
+    const bia = await pessoa(a, "Bia", ["equipamentos.ver"], a.sede.id);
+    const chefe = await pessoa(a, "Chefe", ["brigada.ver"], a.sede.id);
+    // A mesma visita lida várias vezes, e dois olhadores e duas pessoas juntos.
+    const fichas = await Promise.all([
+      ...Array.from({ length: 20 }, () => abrir(a.ator, ana.membroId)),
+      ...Array.from({ length: 4 }, () => abrir(chefe, ana.membroId)),
+      ...Array.from({ length: 4 }, () => abrir(a.ator, bia.membroId)),
+    ]);
+    expect(fichas.map((f) => f?.pessoa.nome).sort()).toEqual([
+      ...Array(24).fill("Ana"),
+      ...Array(4).fill("Bia"),
+    ]);
+    expect(
+      (await aberturas(a)).map((l) => `${l.atorUsuarioId} ${l.alvoId}`).sort(),
+    ).toEqual(
+      [
+        `${a.ator.usuarioId} ${ana.membroId}`,
+        `${chefe.usuarioId} ${ana.membroId}`,
+        `${a.ator.usuarioId} ${bia.membroId}`,
+      ].sort(),
+    );
+  });
+
   it("o cargo diz se o lugar dele está arquivado", async () => {
     const a = await empresa();
     // Um prédio sem equipamento: o que tem, a empresa não deixa arquivar.
