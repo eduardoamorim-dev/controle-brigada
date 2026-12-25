@@ -31,3 +31,10 @@ export const esquemaDoNome = z
   .min(2)
   .max(120)
   .refine((v) => !temControle(v));
+
+/** Para onde vai quem é de uma empresa suspensa. A tela ainda não existe. */
+export const ROTA_DA_SUSPENSA = "/empresa-suspensa";
+
+/** A recusa de quem envia algo de um aparelho com a empresa suspensa. */
+export const EMPRESA_SUSPENSA =
+  "A empresa está suspensa. O que está guardado neste aparelho não é enviado enquanto isso.";

@@ -8,7 +8,8 @@ import { cookieDeVolta } from "@/modulos/identidade/cookie-de-volta";
 import { user } from "@/modulos/identidade/schema";
 import { obterSessao } from "@/modulos/identidade/sessao";
 import type { Ator } from "@/modulos/organizacoes/pode";
-import { carregarContextoDaEmpresa } from "@/modulos/organizacoes/servico";
+import { ROTA_DA_SUSPENSA } from "@/modulos/organizacoes/regra";
+import { acessoAEmpresa } from "@/modulos/organizacoes/servico";
 import { ehCodigoDoQr } from "./endereco";
 import { destinoDoEquipamento, porEmDiaSemPrender } from "./leitura";
 
@@ -53,8 +54,11 @@ export async function destinoDepoisDeEntrar(usuarioId: string) {
   // Vale uma vez. Vazio com os mesmos atributos: o prefixo __Host- os exige.
   jar.set(nome, "", { ...opcoes, maxAge: 0 });
   if (!ehCodigoDoQr(codigo)) return "/painel";
-  const contexto = await carregarContextoDaEmpresa(usuarioId);
-  return contexto ? paginaDaEtiqueta(contexto.ator, codigo) : "/painel";
+  const acesso = await acessoAEmpresa(usuarioId);
+  if (acesso.situacao === "suspensa") return ROTA_DA_SUSPENSA;
+  return acesso.situacao === "ativa"
+    ? paginaDaEtiqueta(acesso.contexto.ator, codigo)
+    : "/painel";
 }
 
 /** Ao sair, o que estava guardado não pode valer para a próxima pessoa. */
@@ -73,10 +77,14 @@ export async function responderEtiqueta(codigo: string) {
   if (!sessao) return ir("/entrar?aviso=etiqueta", guardar(codigo));
   // Senha provisória: troca primeiro e depois volta.
   if (sessao.user.trocarSenha) return ir("/trocar-senha", guardar(codigo));
-  const contexto = await carregarContextoDaEmpresa(sessao.user.id);
-  const para = contexto
-    ? await paginaDaEtiqueta(contexto.ator, codigo)
-    : ETIQUETA_NAO_ENCONTRADA;
+  const acesso = await acessoAEmpresa(sessao.user.id);
+  // Suspensa: a mesma tela para todo código, sem procurar equipamento nenhum.
+  const para =
+    acesso.situacao === "suspensa"
+      ? ROTA_DA_SUSPENSA
+      : acesso.situacao === "ativa"
+        ? await paginaDaEtiqueta(acesso.contexto.ator, codigo)
+        : ETIQUETA_NAO_ENCONTRADA;
   return ir(para, { apagar: true });
 }
 

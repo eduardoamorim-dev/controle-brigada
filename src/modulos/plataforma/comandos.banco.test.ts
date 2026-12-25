@@ -1020,12 +1020,24 @@ describe("auditoria:plataforma", () => {
       "2026-12-24T25:00:00.000000Z/00000000-0000-0000-0000-000000000000",
       "2026-02-30T10:00:00.000000Z/00000000-0000-0000-0000-000000000000",
       "2026-12-24'; drop",
+      // Os anos das pontas, que quebravam no banco.
+      "0000-01-01",
+      "9999-12-31",
+      "0000-01-01T10:00:00.000000Z/00000000-0000-0000-0000-000000000000",
+      "9999-12-31T10:00:00.000000Z/00000000-0000-0000-0000-000000000000",
     ]) {
       const { t, ditos } = terminal(["", ruim]);
       expect(await lerAuditoriaDaPlataforma(t, dono), ruim).toBe(false);
       expect(ditos.at(-1), ruim).toBe(ATE_INVALIDO);
       // Duas perguntas e a recusa: nenhuma lista.
       expect(ditos, ruim).toHaveLength(3);
+    }
+  });
+
+  it("os anos vizinhos das pontas são lidos pelo banco sem quebrar, e a pergunta diz que o dia é UTC", async () => {
+    for (const bom of ["0001-01-01", "9998-12-31"]) {
+      const { ditos } = await lida("9999", bom);
+      expect(ditos[1], bom).toContain("(UTC)");
     }
   });
 

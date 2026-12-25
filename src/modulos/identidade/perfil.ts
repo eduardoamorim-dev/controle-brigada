@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { comContexto, db } from "@/db/cliente";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
 import { membro } from "@/modulos/organizacoes/schema";
-import { carregarContextoDaEmpresa } from "@/modulos/organizacoes/servico";
+import { acessoAEmpresa } from "@/modulos/organizacoes/servico";
 import { limparCpf } from "./cpf";
 import { user } from "./schema";
 import { exigirUsuario } from "./sessao";
@@ -28,7 +28,10 @@ export async function perfilDe(usuarioId: string) {
     .from(user)
     .where(eq(user.id, usuarioId));
   if (!conta) return null;
-  const contexto = await carregarContextoDaEmpresa(usuarioId);
+  const acesso = await acessoAEmpresa(usuarioId);
+  // "Meu perfil" abre para quem é de empresa suspensa, sem nada dela: a conta
+  // é da pessoa; o nome e a matrícula na empresa são dado da empresa.
+  const contexto = acesso.situacao === "ativa" ? acesso.contexto : null;
   const [naEmpresa] = contexto
     ? await comContexto(contextoDe(contexto.ator), (tx) =>
         tx

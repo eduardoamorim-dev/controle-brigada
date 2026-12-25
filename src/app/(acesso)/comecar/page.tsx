@@ -3,8 +3,9 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { exigirUsuario } from "@/modulos/identidade/sessao";
+import { ROTA_DA_SUSPENSA } from "@/modulos/organizacoes/regra";
 import {
-  carregarContextoDaEmpresa,
+  acessoAEmpresa,
   contaDaPlataforma,
 } from "@/modulos/organizacoes/servico";
 import { EntradaSuave } from "@/ui/entrada-suave";
@@ -18,7 +19,9 @@ export const metadata: Metadata = { title: "Sua empresa" };
 /** O que aparece depende da conta: por isso tudo lê a sessão antes. */
 async function Conteudo() {
   const usuario = await exigirUsuario();
-  if (await carregarContextoDaEmpresa(usuario.id)) redirect("/painel");
+  const { situacao } = await acessoAEmpresa(usuario.id);
+  if (situacao === "suspensa") redirect(ROTA_DA_SUSPENSA);
+  if (situacao === "ativa") redirect("/painel");
 
   const mostrar = oQueMostrar({
     daPlataforma: await contaDaPlataforma(usuario.id),

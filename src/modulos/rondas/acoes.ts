@@ -9,8 +9,8 @@ import { ipDaRequisicao } from "@/modulos/identidade/ip";
 import { exigirContexto, obterSessao } from "@/modulos/identidade/sessao";
 import { agir } from "@/modulos/organizacoes/agir";
 import type { Ator } from "@/modulos/organizacoes/pode";
-import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
-import { carregarContextoDaEmpresa } from "@/modulos/organizacoes/servico";
+import { EMPRESA_SUSPENSA, RegraDeNegocio } from "@/modulos/organizacoes/regra";
+import { acessoAEmpresa } from "@/modulos/organizacoes/servico";
 import * as consulta from "./consulta";
 import * as distribuicao from "./distribuicao";
 import { enviarFoto as enviar } from "./fotos";
@@ -147,12 +147,19 @@ async function semRedirecionar<T>(
       erro: "Entre de novo para continuar. O que está guardado neste aparelho não se perde.",
     };
   }
-  const contexto = await carregarContextoDaEmpresa(sessao.user.id);
-  if (!contexto) {
+  const acesso = await acessoAEmpresa(sessao.user.id);
+  // Código próprio: não é recusa da inspeção, que continua boa. A fila tem de
+  // PARAR, e não marcar o item como recusado.
+  if (acesso.situacao === "suspensa") {
+    return { recusa: "empresa_suspensa", erro: EMPRESA_SUSPENSA };
+  }
+  if (acesso.situacao === "sem_empresa") {
     return { recusa: "sem_permissao", erro: "Você não tem acesso a isto." };
   }
   try {
-    return { feito: await operacao(contexto.ator, await ipDaRequisicao()) };
+    return {
+      feito: await operacao(acesso.contexto.ator, await ipDaRequisicao()),
+    };
   } catch (erro) {
     const recusada = recusaDaFila(erro);
     if (!recusada) throw erro;
