@@ -7,6 +7,7 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -46,6 +47,10 @@ export const user = pgTable(
       .defaultNow(),
   },
   (t) => [
+    // Alvo da chave de `membro` (organizacoes/schema.ts): é ela que impede
+    // conta da plataforma de ter vínculo com empresa. O `id` já é único
+    // sozinho; este par existe só para a chave poder apontar para ele.
+    unique("user_id_super_admin_uq").on(t.id, t.superAdmin),
     check("user_tipo_conta_ck", sql`${t.tipoConta} IN ('email', 'cpf')`),
     // Conta de CPF nunca tem e-mail confirmado: é o que a mantém fora de todo
     // envio e de toda recuperação por e-mail.

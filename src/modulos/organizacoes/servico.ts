@@ -4,6 +4,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { comContexto, db, type Transacao } from "@/db/cliente";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
+import { user } from "@/modulos/identidade/schema";
 import { travarConta } from "@/modulos/identidade/trava-da-conta";
 import { TIPOS_INICIAIS } from "@/modulos/treinamentos/regras";
 import { tipoDeTreinamento } from "@/modulos/treinamentos/schema";
@@ -39,7 +40,8 @@ export const NOME_DO_CARGO_MASTER = "Master";
  * unidade, os cargos de fábrica, e a própria pessoa como master.
  * Tudo em uma transação: ou a empresa nasce inteira, ou não nasce.
  *
- * Devolve null se a pessoa já está em uma empresa. Recusa (RegraDeNegocio)
+ * Devolve null se a pessoa já está em uma empresa, ou se a conta é a da
+ * plataforma. Recusa (RegraDeNegocio)
  * conta de CPF: empresa só se cria com conta de e-mail (ADR-010).
  */
 export async function criarOrganizacao(dados: {
@@ -60,6 +62,10 @@ export async function criarOrganizacao(dados: {
     // coisas fazem fila na conta, senão ela terminaria ativa em duas.
     const conta = await travarConta(tx, dados.usuarioId);
     if (conta?.tipoConta === "cpf") throw new RegraDeNegocio(SO_COM_EMAIL);
+    // A conta da plataforma não entra em empresa nenhuma. Responde como quem
+    // já tem empresa: nada é criado, e a resposta não diz por quê. Lida do
+    // banco, com a conta travada, e não da sessão.
+    if (conta?.superAdmin) return null;
     // Antes de escolher a empresa: é o único momento em que o banco mostra
     // os vínculos da própria pessoa.
     const [vinculo] = await tx
@@ -225,6 +231,22 @@ export type ContextoDaEmpresa = {
 };
 
 /**
+ * A conta da plataforma (super admin) não usa o sistema pelas telas das
+ * empresas: não cria empresa, não aceita convite e não recebe contexto. A
+ * página de quem está sem empresa pergunta aqui para não mostrar a ela um
+ * formulário que o servidor recusa. É só conforto de tela: quem impede é
+ * `criarOrganizacao`, `aceitarConvite`, `carregarContextoDaEmpresa` e o banco.
+ * Lida do banco, não da sessão.
+ */
+export async function contaDaPlataforma(usuarioId: string): Promise<boolean> {
+  const [conta] = await db
+    .select({ superAdmin: user.superAdmin })
+    .from(user)
+    .where(eq(user.id, usuarioId));
+  return Boolean(conta?.superAdmin);
+}
+
+/**
  * Descobre em qual empresa a pessoa está e o que ela pode fazer lá.
  * Devolve null para quem ainda não pertence a nenhuma empresa.
  *
@@ -235,6 +257,12 @@ export async function carregarContextoDaEmpresa(
   usuarioId: string,
 ): Promise<ContextoDaEmpresa | null> {
   // Primeiro, só com a identidade da pessoa: em quais empresas ela está?
+  //
+  // A conta da plataforma (super admin) NUNCA recebe contexto de empresa,
+  // tenha vínculo ou não. Este é o ponto único por onde toda página e toda
+  // ação passam, e a marca é lida do banco aqui, não da sessão. O banco já
+  // impede o vínculo (migração 0033); isto segura o que tiver sobrado de
+  // antes e o que alguém fizer à mão.
   const vinculo = await comContexto({ usuarioId }, async (tx) => {
     const [linha] = await tx
       .select({
@@ -244,7 +272,14 @@ export async function carregarContextoDaEmpresa(
       })
       .from(membro)
       .innerJoin(organizacao, eq(organizacao.id, membro.organizacaoId))
-      .where(and(eq(membro.usuarioId, usuarioId), eq(membro.situacao, "ativo")))
+      .innerJoin(user, eq(user.id, membro.usuarioId))
+      .where(
+        and(
+          eq(membro.usuarioId, usuarioId),
+          eq(membro.situacao, "ativo"),
+          eq(user.superAdmin, false),
+        ),
+      )
       .orderBy(membro.criadoEm)
       .limit(1);
     return linha;

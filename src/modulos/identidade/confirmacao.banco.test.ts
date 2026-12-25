@@ -2,7 +2,7 @@ import "@/db/teste/ambiente";
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { db } from "@/db/cliente";
-import { cpfAleatorio } from "@/db/teste/dados";
+import { cpfAleatorio, marcarPlataforma } from "@/db/teste/dados";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { requisicao } from "@/db/teste/requisicao";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
@@ -86,10 +86,7 @@ describe("link de confirmação", () => {
   it("super admin nunca entra direto", async () => {
     const email = novoEmail();
     await cadastrar(email);
-    await db
-      .update(user)
-      .set({ superAdmin: true })
-      .where(eq(user.email, email));
+    await marcarPlataforma({ email });
     expect(await confirmar(ultimoToken())).toBe(CONFIRMADO);
     expect(await sessoesDe(email)).toHaveLength(0);
   });
@@ -212,13 +209,16 @@ describe("quem não aceita novo cadastro", () => {
     ["já confirmada", { emailVerified: true }],
     ["com CPF", { username: cpfAleatorio() }],
     ["com senha provisória", { trocarSenha: true }],
-    ["de super admin", { superAdmin: true }],
+    ["de super admin", "plataforma" as const],
     ["com empresa", null],
   ])("conta %s recebe só o aviso", async (_caso, mudanca) => {
     const email = novoEmail();
     await cadastrar(email);
     const [conta] = await contaDe(email);
-    if (mudanca) {
+    if (mudanca === "plataforma") {
+      // Só o dono do banco põe a marca.
+      await marcarPlataforma({ id: conta.id });
+    } else if (mudanca) {
       await db.update(user).set(mudanca).where(eq(user.id, conta.id));
     } else {
       const empresa = await criarOrganizacao({

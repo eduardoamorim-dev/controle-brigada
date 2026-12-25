@@ -458,6 +458,11 @@ export function aceitarConvite(dados: {
       if (!hashDaSenha) return { resultado: "sem-senha" };
     }
 
+    // A conta da plataforma não entra em empresa nenhuma: responde como link
+    // que não vale, igual a qualquer outra recusa. Só chega aqui logada como
+    // ela mesma; sem login, a resposta acima é a de toda conta confirmada.
+    if (conta?.superAdmin) return null;
+
     const usuarioId = conta?.id ?? randomUUID();
     const contexto = { usuarioId, organizacaoId: c.organizacaoId };
     const vinculos = await vinculosDe(tx, usuarioId, contexto);

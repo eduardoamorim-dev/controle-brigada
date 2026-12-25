@@ -232,6 +232,13 @@
       "when": 1798185282378,
       "tag": "0032_hora_da_inspecao",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798189698918,
+      "tag": "0033_conta_da_plataforma_sem_vinculo",
+      "breakpoints": true
     }
   ]
 }

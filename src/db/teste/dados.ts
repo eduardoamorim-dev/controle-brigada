@@ -50,6 +50,89 @@ async function comoDono(operacao: (c: PoolClient) => Promise<void>) {
   }
 }
 
+/**
+ * Põe (ou tira) a marca de conta da plataforma. Só o dono do banco consegue:
+ * o papel da aplicação é recusado (migração 0033).
+ */
+export async function marcarPlataforma(
+  alvo: { id: string } | { email: string },
+  valor = true,
+) {
+  await comoDono(async (c) => {
+    const { rowCount } = await ("id" in alvo
+      ? c.query(`update "user" set super_admin = $2 where id = $1`, [
+          alvo.id,
+          valor,
+        ])
+      : c.query(`update "user" set super_admin = $2 where email = $1`, [
+          alvo.email,
+          valor,
+        ]));
+    if (rowCount !== 1) throw new Error("conta não encontrada");
+  });
+}
+
+/**
+ * Marca como conta da plataforma uma conta que JÁ tem vínculo: o estado que
+ * existia antes da migração 0033 e que o banco hoje recusa. Só o dono do
+ * banco consegue, desligando a conferência das chaves nesta transação dele.
+ * Serve para provar que o código segura esse resto sozinho.
+ */
+export async function marcarPlataformaComoAntes(usuarioId: string) {
+  await comoDono(async (c) => {
+    await c.query("begin");
+    try {
+      await c.query("set local session_replication_role = replica");
+      await c.query(`update "user" set super_admin = true where id = $1`, [
+        usuarioId,
+      ]);
+      await c.query("commit");
+    } catch (erro) {
+      await c.query("rollback");
+      throw erro;
+    }
+  });
+}
+
+/**
+ * Tenta marcar a conta COMO A APLICAÇÃO, sem contexto nenhum, com o gatilho
+ * da marca desligado: sobra só a chave de `membro` para recusar. É a prova de
+ * que a chave não depende do isolamento por empresa (sem contexto, a
+ * aplicação não enxerga vínculo nenhum). Tudo numa transação do dono, que é
+ * desfeita: o gatilho nunca fica desligado para mais ninguém.
+ * Devolve "codigo:restrição" do erro, ou "passou".
+ */
+export async function marcarSoComAChave(usuarioId: string): Promise<string> {
+  let saida = "passou";
+  await comoDono(async (c) => {
+    await c.query("begin");
+    try {
+      await c.query(
+        `alter table "user" disable trigger user_marca_so_pelo_dono`,
+      );
+      await c.query("set local role brigada_app");
+      await c.query(`update "user" set super_admin = true where id = $1`, [
+        usuarioId,
+      ]);
+    } catch (erro) {
+      const e = erro as { code?: string; constraint?: string };
+      saida = `${e.code}:${e.constraint}`;
+    } finally {
+      await c.query("rollback");
+    }
+  });
+  return saida;
+}
+
+/** Uma leitura com o dono do banco, que enxerga todas as empresas. */
+export async function lerComoDono<T>(sql: string, valores: unknown[] = []) {
+  let linhas: T[] = [];
+  await comoDono(async (c) => {
+    linhas = (await c.query(sql, valores)).rows as T[];
+  });
+  return linhas;
+}
+
 /** Os dados das linhas sem empresa: a aplicação grava e não consegue ler. */
 export async function registroDaPlataforma(alvoId: string): Promise<unknown[]> {
   let dados: unknown[] = [];

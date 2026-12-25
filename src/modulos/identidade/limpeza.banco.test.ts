@@ -7,6 +7,7 @@ import {
   apagarUsuarios,
   cpfAleatorio,
   emailAleatorio,
+  marcarPlataforma,
 } from "@/db/teste/dados";
 import { criarOrganizacao } from "@/modulos/organizacoes/servico";
 import { apagarContasNaoConfirmadas, apagarLinksVencidos } from "./limpeza";
@@ -66,7 +67,8 @@ describe("limpeza de contas nunca confirmadas", () => {
     const confirmada = await conta(8, { emailVerified: true });
     const comCpf = await conta(8, { username: cpfAleatorio() });
     const provisoria = await conta(8, { trocarSenha: true });
-    const superAdmin = await conta(8, { superAdmin: true });
+    const superAdmin = await conta(8);
+    await marcarPlataforma({ id: superAdmin });
     const comLink = await conta(8);
     await link(comLink, 1);
     const dona = await conta(8);

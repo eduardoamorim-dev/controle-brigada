@@ -8,6 +8,7 @@ import {
   cpfAleatorio,
   emailAleatorio,
   ipAleatorio,
+  marcarPlataforma,
 } from "@/db/teste/dados";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { entrar, trocarSenha } from "./acoes";
@@ -432,10 +433,7 @@ describe("aparelho conhecido", () => {
 
   it("super admin: 12 horas", async () => {
     const pessoa = await criarPessoa();
-    await db
-      .update(user)
-      .set({ superAdmin: true })
-      .where(eq(user.id, pessoa.id));
+    await marcarPlataforma({ id: pessoa.id });
     const id = await abrirSessao(pessoa.email);
     await db.execute(sql`update session
       set created_at = now() - interval '13 hours' where id = ${id}`);

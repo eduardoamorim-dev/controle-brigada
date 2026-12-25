@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { Client } from "pg";
 import { describe, expect, it, vi } from "vitest";
 import { db } from "@/db/cliente";
-import { cpfAleatorio } from "@/db/teste/dados";
+import { cpfAleatorio, marcarPlataforma } from "@/db/teste/dados";
 import { urlDoDono } from "@/db/teste/endereco";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { requisicao } from "@/db/teste/requisicao";
@@ -88,8 +88,8 @@ async function redefinir(email: string) {
   ).not.toBeNull();
 }
 
-const virarSuperAdmin = async (email: string) =>
-  db.update(user).set({ superAdmin: true }).where(eq(user.email, email));
+// Só o dono do banco põe a marca.
+const virarSuperAdmin = (email: string) => marcarPlataforma({ email });
 
 describe("senha trocada no meio", () => {
   it("entrada: a sessão de quem usou a senha antiga não sobra", async () => {

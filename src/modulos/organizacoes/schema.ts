@@ -109,9 +109,27 @@ export const membro = pgTable(
     }),
     // Nome digitado pela empresa. Sem ele, vale o nome da conta.
     nome: text("nome"),
+    // Sempre falso, e ninguém grava: existe só para a chave abaixo. Ver
+    // `membro_nunca_da_plataforma_fk`.
+    contaDaPlataforma: boolean("conta_da_plataforma").notNull().default(false),
     criadoEm,
   },
   (t) => [
+    // A conta da plataforma (super admin) nunca tem vínculo com empresa. O
+    // par (conta, falso) tem de existir em `user`: vínculo novo de conta
+    // marcada não acha o par, e marcar uma conta que tem vínculo deixaria o
+    // vínculo sem par. O banco recusa os dois.
+    //
+    // É chave, e não gatilho, de propósito: um gatilho leria `membro` sob o
+    // isolamento por empresa e, sem a empresa certa no contexto, não acharia
+    // o vínculo e deixaria passar. A conferência de chave não passa pelo
+    // isolamento.
+    check("membro_nunca_da_plataforma_ck", sql`${t.contaDaPlataforma} = false`),
+    foreignKey({
+      name: "membro_nunca_da_plataforma_fk",
+      columns: [t.usuarioId, t.contaDaPlataforma],
+      foreignColumns: [user.id, user.superAdmin],
+    }).onDelete("cascade"),
     uniqueIndex("membro_org_usuario_uq").on(t.organizacaoId, t.usuarioId),
     index("membro_usuario_idx").on(t.usuarioId),
     unique("membro_org_id_uq").on(t.organizacaoId, t.id),

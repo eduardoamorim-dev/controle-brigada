@@ -7,6 +7,10 @@ import {
   cpfAleatorio,
   emailAleatorio,
   ipAleatorio,
+  lerComoDono,
+  marcarPlataforma,
+  marcarPlataformaComoAntes,
+  marcarSoComAChave,
 } from "@/db/teste/dados";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { requisicao } from "@/db/teste/requisicao";
@@ -36,6 +40,7 @@ import {
 import { atribuicaoCargo, convite, membro } from "./schema";
 import {
   carregarContextoDaEmpresa,
+  contaDaPlataforma,
   criarOrganizacao,
   listarCargos,
 } from "./servico";
@@ -229,14 +234,24 @@ describe("suspender e reativar", () => {
     expect(await carregarContextoDaEmpresa(alvo.id)).toBeNull();
   });
 
-  it("a empresa não suspende a conta da plataforma", async () => {
+  it("a conta da plataforma que sobrou com vínculo é suspensa como qualquer pessoa", async () => {
     const e = await empresa();
     const alvo = await pessoa(e, e.cargo("Brigadista"));
-    await db.update(user).set({ superAdmin: true }).where(eq(user.id, alvo.id));
-    expect((await linha(e, alvo.membroId))?.podeSuspender).toBe(false);
-    expect(await resposta(() => suspender(e.ator, alvo.membroId, ip))).toBe(
-      "Não dá para suspender esta pessoa.",
+    const comum = await pessoa(e, e.cargo("Brigadista"));
+    await marcarPlataformaComoAntes(alvo.id);
+    // A lista e a suspensão não a distinguem de ninguém: uma recusa só para
+    // ela contaria à empresa quem é a conta da plataforma.
+    expect((await linha(e, alvo.membroId))?.podeSuspender).toBe(
+      (await linha(e, comum.membroId))?.podeSuspender,
     );
+    expect((await linha(e, alvo.membroId))?.podeSuspender).toBe(true);
+    await suspender(e.ator, alvo.membroId, ip);
+    expect((await linha(e, alvo.membroId))?.situacao).toBe("suspenso");
+    // E não volta: a mesma frase de quem está ativo em outra empresa.
+    expect(await resposta(() => reativar(e.ator, alvo.membroId, ip))).toMatch(
+      "Não dá para reativar o acesso desta pessoa agora",
+    );
+    expect((await linha(e, alvo.membroId))?.situacao).toBe("suspenso");
   });
 
   it("nunca a si mesmo, nem quem tem mais que você, nem sem permissão", async () => {
@@ -627,5 +642,362 @@ describe("sempre um Master que entra com e-mail", () => {
     expect(await tirar(ator, e, um.membroId)).toBe(RECUSA);
     await definirCargos(ator, comEmail.membroId, [e.cargo("Master")], ip);
     expect(await tirar(ator, e, um.membroId)).toBeUndefined();
+  });
+});
+
+describe("a conta da plataforma não entra em empresa", () => {
+  const codigoDe = async (acao: () => Promise<unknown>) => {
+    try {
+      await acao();
+      return "passou";
+    } catch (erro) {
+      const e = erro as { code?: string; constraint?: string; cause?: unknown };
+      const c = (e.cause ?? e) as { code?: string; constraint?: string };
+      return `${c.code}:${c.constraint}`;
+    }
+  };
+  const vinculosDe = (usuarioId: string) =>
+    lerComoDono<{ id: string }>("select id from membro where usuario_id = $1", [
+      usuarioId,
+    ]);
+  const marcada = async (usuarioId: string) =>
+    (
+      await db
+        .select({ superAdmin: user.superAdmin })
+        .from(user)
+        .where(eq(user.id, usuarioId))
+    )[0]?.superAdmin;
+  async function daPlataforma() {
+    const email = emailAleatorio();
+    const conta = await criarContaConfirmada(email, SENHA);
+    usuarios.push(conta.id);
+    // Só o dono do banco põe a marca.
+    await marcarPlataforma({ id: conta.id });
+    return { ...conta, email };
+  }
+
+  describe("no banco", () => {
+    it("nem o dono do banco marca uma conta que tem vínculo, em qualquer situação", async () => {
+      const e = await empresa();
+      for (const situacao of ["ativo", "suspenso", "convidado"] as const) {
+        const alvo = await pessoa(e, e.cargo("Brigadista"));
+        await comContexto(e.ator, (tx) =>
+          tx
+            .update(membro)
+            .set({ situacao })
+            .where(eq(membro.id, alvo.membroId)),
+        );
+        // O dono passa pelo gatilho da marca; quem recusa é a chave.
+        expect(await codigoDe(() => marcarPlataforma({ id: alvo.id }))).toBe(
+          "23503:membro_nunca_da_plataforma_fk",
+        );
+        expect(await marcada(alvo.id)).toBe(false);
+      }
+    });
+
+    it("a chave recusa sozinha, pela aplicação e sem contexto, onde o vínculo não se enxerga", async () => {
+      const e = await empresa();
+      const comVinculo = await pessoa(e, e.cargo("Brigadista"));
+      const semVinculo = await criarContaConfirmada(emailAleatorio(), SENHA);
+      usuarios.push(semVinculo.id);
+      // Sem contexto, a aplicação não vê o vínculo: uma conferência por
+      // leitura deixaria passar. A chave não lê pelo isolamento.
+      expect(
+        await db
+          .select()
+          .from(membro)
+          .where(eq(membro.id, comVinculo.membroId)),
+      ).toHaveLength(0);
+      expect(await marcarSoComAChave(comVinculo.id)).toBe(
+        "23503:membro_nunca_da_plataforma_fk",
+      );
+      // O controle: sem vínculo, com o gatilho desligado, a marca entraria.
+      expect(await marcarSoComAChave(semVinculo.id)).toBe("passou");
+      // Tudo foi desfeito, e o gatilho continua ligado para a aplicação.
+      expect(await marcada(comVinculo.id)).toBe(false);
+      expect(await marcada(semVinculo.id)).toBe(false);
+      expect(
+        await codigoDe(() =>
+          db
+            .update(user)
+            .set({ superAdmin: true })
+            .where(eq(user.id, semVinculo.id)),
+        ),
+      ).toBe("42501:undefined");
+    });
+
+    it("a aplicação não põe nem tira a marca, com vínculo ou sem, com contexto ou sem", async () => {
+      const e = await empresa();
+      const comVinculo = await pessoa(e, e.cargo("Brigadista"));
+      const semVinculo = await criarContaConfirmada(emailAleatorio(), SENHA);
+      usuarios.push(semVinculo.id);
+      const marcar = (id: string, valor: boolean) =>
+        [
+          () =>
+            db.update(user).set({ superAdmin: valor }).where(eq(user.id, id)),
+          () =>
+            comContexto(e.ator, (tx) =>
+              tx.update(user).set({ superAdmin: valor }).where(eq(user.id, id)),
+            ),
+          () =>
+            comContexto({ usuarioId: id }, (tx) =>
+              tx.update(user).set({ superAdmin: valor }).where(eq(user.id, id)),
+            ),
+        ] as const;
+      for (const id of [comVinculo.id, semVinculo.id]) {
+        for (const tentativa of marcar(id, true)) {
+          expect(await codigoDe(tentativa)).toBe("42501:undefined");
+        }
+        expect(await marcada(id)).toBe(false);
+      }
+      // Conta que já nasce marcada: também não.
+      const nasce = `plataforma-${crypto.randomUUID()}`;
+      expect(
+        await codigoDe(() =>
+          db.insert(user).values({
+            id: nasce,
+            name: "Teste",
+            email: emailAleatorio(),
+            superAdmin: true,
+          }),
+        ),
+      ).toBe("42501:undefined");
+      expect(await marcada(nasce)).toBeUndefined();
+      // Tirar a marca também é só do dono.
+      const conta = await daPlataforma();
+      for (const tentativa of marcar(conta.id, false)) {
+        expect(await codigoDe(tentativa)).toBe("42501:undefined");
+      }
+      expect(await marcada(conta.id)).toBe(true);
+      // Gravar o MESMO valor não é mudar a marca: a biblioteca de login e as
+      // telas mexem na conta sem tocar nela.
+      await db
+        .update(user)
+        .set({ superAdmin: false, name: "Outro nome" })
+        .where(eq(user.id, semVinculo.id));
+      await db
+        .update(user)
+        .set({ superAdmin: true, name: "Outro nome" })
+        .where(eq(user.id, conta.id));
+    });
+
+    it("recusa vínculo novo de conta marcada, e a coluna de apoio só aceita falso", async () => {
+      const e = await empresa();
+      const { organizacaoId } = e.ator;
+      const conta = await daPlataforma();
+      expect(
+        await codigoDe(() =>
+          comContexto(e.ator, (tx) =>
+            tx.insert(membro).values({ organizacaoId, usuarioId: conta.id }),
+          ),
+        ),
+      ).toBe("23503:membro_nunca_da_plataforma_fk");
+      // Dizer "é da plataforma" no próprio vínculo não contorna.
+      expect(
+        await codigoDe(() =>
+          comContexto(e.ator, (tx) =>
+            tx.insert(membro).values({
+              organizacaoId,
+              usuarioId: conta.id,
+              contaDaPlataforma: true,
+            }),
+          ),
+        ),
+      ).toBe("23514:membro_nunca_da_plataforma_ck");
+      const comum = await pessoa(e, e.cargo("Brigadista"));
+      expect(
+        await codigoDe(() =>
+          comContexto(e.ator, (tx) =>
+            tx
+              .update(membro)
+              .set({ contaDaPlataforma: true })
+              .where(eq(membro.id, comum.membroId)),
+          ),
+        ),
+      ).toBe("23514:membro_nunca_da_plataforma_ck");
+      // Trocar o vínculo de uma pessoa comum para a conta marcada também não.
+      expect(
+        await codigoDe(() =>
+          comContexto(e.ator, (tx) =>
+            tx
+              .update(membro)
+              .set({ usuarioId: conta.id })
+              .where(eq(membro.id, comum.membroId)),
+          ),
+        ),
+      ).toBe("23503:membro_nunca_da_plataforma_fk");
+      expect(await vinculosDe(conta.id)).toHaveLength(0);
+    });
+
+    it("marcar e vincular ao mesmo tempo: nunca os dois", async () => {
+      const e = await empresa();
+      const { organizacaoId } = e.ator;
+      for (let volta = 0; volta < 6; volta++) {
+        const conta = await criarContaConfirmada(emailAleatorio(), SENHA);
+        usuarios.push(conta.id);
+        const feitos = await Promise.all([
+          codigoDe(() => marcarPlataforma({ id: conta.id })),
+          codigoDe(() =>
+            comContexto(e.ator, (tx) =>
+              tx.insert(membro).values({ organizacaoId, usuarioId: conta.id }),
+            ),
+          ),
+        ]);
+        expect(feitos.filter((f) => f === "passou")).toHaveLength(1);
+        const tem = (await vinculosDe(conta.id)).length > 0;
+        expect(tem).toBe(!(await marcada(conta.id)));
+      }
+    });
+
+    it("tirar a marca e apagar a conta continuam funcionando", async () => {
+      const e = await empresa();
+      const conta = await daPlataforma();
+      await marcarPlataforma({ id: conta.id }, false);
+      const { organizacaoId } = e.ator;
+      await comContexto(e.ator, (tx) =>
+        tx.insert(membro).values({ organizacaoId, usuarioId: conta.id }),
+      );
+      expect(await vinculosDe(conta.id)).toHaveLength(1);
+      // Apagar a conta leva o vínculo junto, como antes.
+      await db.delete(user).where(eq(user.id, conta.id));
+      expect(await vinculosDe(conta.id)).toHaveLength(0);
+    });
+  });
+
+  describe("nas funções do servidor", () => {
+    it("não cria empresa: responde como quem já tem uma, e nada é gravado", async () => {
+      const conta = await daPlataforma();
+      const empresasAntes = await lerComoDono<{ n: string }>(
+        "select count(*) as n from organizacao",
+      );
+      expect(
+        await criarOrganizacao({
+          usuarioId: conta.id,
+          nomeDaEmpresa: "Da plataforma",
+          nomeDaUnidade: "Matriz",
+          ip,
+        }),
+      ).toBeNull();
+      expect(await vinculosDe(conta.id)).toHaveLength(0);
+      expect(
+        await lerComoDono(
+          "select 1 from organizacao where nome = 'Da plataforma'",
+        ),
+      ).toHaveLength(0);
+      expect(empresasAntes[0].n).toBeDefined();
+      expect(await carregarContextoDaEmpresa(conta.id)).toBeNull();
+      // O que a página de quem está sem empresa pergunta.
+      expect(await contaDaPlataforma(conta.id)).toBe(true);
+      expect(await contaDaPlataforma((await empresa()).ator.usuarioId)).toBe(
+        false,
+      );
+      expect(await contaDaPlataforma("nao-existe")).toBe(false);
+
+      // Pela ação, com a sessão dela: a mesma saída de quem já tem empresa
+      // (vai para o painel, que a devolve para cá), sem frase própria.
+      requisicao.cookie = conta.cookie;
+      const comEmpresa = await empresa();
+      requisicao.cookie = comEmpresa.cookie;
+      const deQuemJaTem = await resposta(() =>
+        criarEmpresa({}, form({ empresa: "Outra", unidade: "Matriz" })),
+      );
+      requisicao.cookie = conta.cookie;
+      expect(
+        await resposta(() =>
+          criarEmpresa({}, form({ empresa: "Outra", unidade: "Matriz" })),
+        ),
+      ).toEqual(deQuemJaTem);
+      expect(await vinculosDe(conta.id)).toHaveLength(0);
+    });
+
+    it("não aceita convite: logada, o link não vale; sem login, a resposta de toda conta confirmada", async () => {
+      const e = await empresa();
+      const conta = await daPlataforma();
+      const comum = await criarContaConfirmada(emailAleatorio(), SENHA);
+      usuarios.push(comum.id);
+      const comumEmail = (
+        await db.select().from(user).where(eq(user.id, comum.id))
+      )[0].email;
+
+      const token = await convidadoPor(
+        e.ator,
+        e.cargo("Brigadista"),
+        conta.email,
+      );
+      const doComum = await convidadoPor(
+        e.ator,
+        e.cargo("Brigadista"),
+        comumEmail,
+      );
+      // Sem login: quem convidou e quem abre o link veem o mesmo que veriam
+      // para qualquer conta que já existe.
+      expect(await lerConvite(token)).toMatchObject({
+        temConta: (await lerConvite(doComum))?.temConta,
+      });
+      expect(await aceitarConvite({ token, ip })).toEqual(
+        await aceitarConvite({ token: doComum, ip }),
+      );
+      expect(
+        await aceitarConvite({ token, hashDaSenha: "x".repeat(60), ip }),
+      ).toEqual({ resultado: "entrar" });
+      // Logada como ela mesma: link que não vale, e nenhum vínculo.
+      expect(
+        await aceitarConvite({ token, logadoComo: conta.id, ip }),
+      ).toBeNull();
+      expect(await vinculosDe(conta.id)).toHaveLength(0);
+      // Pela ação (entra com a senha dela e tenta aceitar): a mesma frase de
+      // link inválido de qualquer recusa.
+      requisicao.cookie = "";
+      expect(
+        await resposta(() =>
+          entrarEAceitarConvite({}, form({ token, senha: SENHA })),
+        ),
+      ).toMatchObject({ motivo: "link-invalido" });
+      expect(await vinculosDe(conta.id)).toHaveLength(0);
+      // O convite da pessoa comum continua valendo.
+      expect(
+        await aceitarConvite({ token: doComum, logadoComo: comum.id, ip }),
+      ).toMatchObject({ resultado: "aceito" });
+    });
+
+    it("a entrada responde à senha errada dela como à de qualquer conta", async () => {
+      const conta = await daPlataforma();
+      const comum = await criarContaConfirmada(emailAleatorio(), SENHA);
+      usuarios.push(comum.id);
+      const [{ email: doComum }] = await db
+        .select({ email: user.email })
+        .from(user)
+        .where(eq(user.id, comum.id));
+      const dela = (await logar(conta.email, "senha-errada-123")) as {
+        erro?: string;
+      };
+      const dele = (await logar(doComum, "senha-errada-123")) as {
+        erro?: string;
+      };
+      expect(dela.erro).toBeTruthy();
+      expect(dela.erro).toBe(dele.erro);
+      expect(Object.keys(dela).sort()).toEqual(Object.keys(dele).sort());
+    });
+
+    it("com vínculo de antes, não recebe contexto de empresa, nem sendo Master", async () => {
+      const e = await empresa();
+      const alvo = await pessoa(e, e.cargo("Master"));
+      expect(await carregarContextoDaEmpresa(alvo.id)).not.toBeNull();
+      await marcarPlataformaComoAntes(alvo.id);
+      expect(await carregarContextoDaEmpresa(alvo.id)).toBeNull();
+      // E não cria outra empresa para contornar.
+      expect(
+        await criarOrganizacao({
+          usuarioId: alvo.id,
+          nomeDaEmpresa: "Contorno",
+          nomeDaUnidade: "Matriz",
+          ip,
+        }),
+      ).toBeNull();
+      expect(await vinculosDe(alvo.id)).toHaveLength(1);
+      // Tirada a marca (pelo dono do banco), volta a ser a pessoa de antes.
+      await marcarPlataforma({ id: alvo.id }, false);
+      expect(await carregarContextoDaEmpresa(alvo.id)).not.toBeNull();
+    });
   });
 });

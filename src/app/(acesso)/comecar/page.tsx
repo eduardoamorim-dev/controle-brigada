@@ -3,10 +3,14 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { exigirUsuario } from "@/modulos/identidade/sessao";
-import { carregarContextoDaEmpresa } from "@/modulos/organizacoes/servico";
+import {
+  carregarContextoDaEmpresa,
+  contaDaPlataforma,
+} from "@/modulos/organizacoes/servico";
 import { EntradaSuave } from "@/ui/entrada-suave";
 import { Cabecalho } from "../cabecalho";
 import { FormularioDaEmpresa } from "./formulario";
+import { oQueMostrar } from "./qual";
 import { BotaoSair } from "./sair";
 
 export const metadata: Metadata = { title: "Sua empresa" };
@@ -16,9 +20,29 @@ async function Conteudo() {
   const usuario = await exigirUsuario();
   if (await carregarContextoDaEmpresa(usuario.id)) redirect("/painel");
 
+  const mostrar = oQueMostrar({
+    daPlataforma: await contaDaPlataforma(usuario.id),
+    temEmail: Boolean(usuario.email),
+  });
+
+  // Conta que não participa de empresas: o servidor recusa criar empresa e
+  // aceitar convite, e o formulário só a deixaria num vai e volta sem recado.
+  // A página não diz que conta é essa; só aparece para ela, já dentro.
+  if (mostrar === "nao_usa_por_aqui") {
+    return (
+      <>
+        <Cabecalho
+          titulo="Esta conta não usa o sistema por aqui"
+          texto="Ela não participa de empresas. Se você esperava outra coisa, saia e entre com a sua conta."
+        />
+        <BotaoSair />
+      </>
+    );
+  }
+
   // Conta de CPF vem sem e-mail da sessão, e o servidor não a deixa criar
   // empresa: mostrar o formulário só levaria à recusa.
-  if (!usuario.email) {
+  if (mostrar === "so_cpf") {
     return (
       <>
         <Cabecalho

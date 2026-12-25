@@ -8,6 +8,8 @@ import {
   cpfAleatorio,
   emailAleatorio,
   ipAleatorio,
+  marcarPlataforma,
+  marcarPlataformaComoAntes,
   registroDaPlataforma,
 } from "@/db/teste/dados";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
@@ -224,10 +226,9 @@ describe("liberar CPF", () => {
     );
 
     const alvo = await porCpf(a);
-    await db
-      .update(user)
-      .set({ superAdmin: true })
-      .where(eq(user.id, alvo.contaId));
+    // Conta marcada COM vínculo: o banco hoje recusa (migração 0033). O
+    // resto de antes é montado pelo dono do banco.
+    await marcarPlataformaComoAntes(alvo.contaId);
     expect(await procurarContaDeCpf(alvo.cpf, comando)).toBeNull();
     expect(await liberarContaDeCpf(alvo.contaId, comando, nenhum)).toBe(
       "nao-encontrada",
@@ -239,16 +240,22 @@ describe("liberar CPF", () => {
   it("pela tela, só o super admin", async () => {
     const a = await empresa();
     const alvo = await porCpf(a);
+    // Quem pede é uma conta SEM empresa: a da plataforma não tem vínculo.
+    const deFora = await criarContaConfirmada(
+      emailAleatorio(),
+      "uma-senha-bem-longa",
+    );
+    usuarios.push(deFora.id);
     const quem = {
       origem: "tela do super admin",
-      superAdminId: a.dona,
+      superAdminId: deFora.id,
       ip,
     } as const;
     expect(await procurarContaDeCpf(alvo.cpf, quem)).toBeNull();
     expect(await liberarContaDeCpf(alvo.contaId, quem, nenhum)).toBe(
       "sem-permissao",
     );
-    await db.update(user).set({ superAdmin: true }).where(eq(user.id, a.dona));
+    await marcarPlataforma({ id: deFora.id });
     expect(await liberarContaDeCpf(alvo.contaId, quem, nenhum)).toBe(
       "liberada",
     );

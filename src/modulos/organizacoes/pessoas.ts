@@ -261,7 +261,6 @@ export async function equipeNa(tx: Transacao, ator: Ator): Promise<Pessoa[]> {
       cpf: user.username,
       acesso: user.tipoConta,
       provisoriaAte: user.senhaProvisoriaAte,
-      superAdmin: user.superAdmin,
     })
     .from(membro)
     .innerJoin(user, eq(user.id, membro.usuarioId));
@@ -337,7 +336,6 @@ export async function equipeNa(tx: Transacao, ator: Ator): Promise<Pessoa[]> {
   const podeMexer = new Set(
     membros
       .filter((m) => suspende && m.usuarioId !== ator.usuarioId)
-      .filter((m) => !m.superAdmin)
       .filter((m) => alcanco(m.id))
       .map((m) => m.id),
   );
@@ -1070,10 +1068,9 @@ export async function suspenderPessoa(
     const conta = await travarConta(tx, alvo.usuarioId);
     // Apagada no mesmo instante (CPF liberado): os vínculos foram junto.
     if (!conta) throw new RegraDeNegocio(PESSOA_SUMIU);
-    // A conta da plataforma não fica na mão de uma empresa.
-    if (conta.superAdmin) {
-      throw new RegraDeNegocio("Não dá para suspender esta pessoa.");
-    }
+    // Não há exceção para a conta da plataforma: ela não pode ter vínculo
+    // (migração 0033) e, se um sobrou de antes, o Master a suspende como a
+    // qualquer pessoa. Uma recusa só para ela contaria à empresa quem ela é.
     // Lida de novo, já com a conta travada: o primeiro acesso pode ter
     // acontecido entre a primeira leitura e a trava.
     const [{ situacao }] = await tx
@@ -1137,6 +1134,9 @@ export async function reativarPessoa(
     // reativar aqui tiraria a pessoa da empresa em que ela está agora.
     const vinculos = await vinculosDe(tx, alvo.usuarioId, contextoDe(ator));
     if (
+      // A conta da plataforma não volta a ter acesso a empresa. A mesma frase
+      // de quem está em outra empresa: não diz o motivo.
+      conta.superAdmin ||
       vinculos.some(
         (v) => v.organizacaoId !== organizacaoId && v.situacao === "ativo",
       )
