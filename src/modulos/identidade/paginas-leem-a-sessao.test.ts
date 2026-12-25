@@ -1,12 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  alvo,
-  importacoes,
-  NAO_LIDO,
-  semComentarios,
-} from "./imports-do-arquivo";
+import { importacoes, NAO_LIDO } from "./imports-do-arquivo";
 
 // Regra do CLAUDE.md: toda página da área logada obtém a sessão ANTES de
 // qualquer leitura do banco. O Next roda cada página uma segunda vez, numa
@@ -59,17 +54,14 @@ export function conferir(
     // comContexto. Vale para src/app inteiro, e também para import de tipo.
     // O tipo conta aqui: procura-se o nome do banco em qualquer forma de
     // trazer (com `type` também), por alias ou por caminho relativo.
-    // Sem os comentários: um comentário entre `import(` e o texto escondia
-    // o import inteiro.
-    const trazidos = [
-      ...semComentarios(texto).matchAll(
-        /\b(?:from|import|require)\s*\(?\s*["'`]([^"'`$]+)["'`]/g,
-      ),
-    ].map((m) => alvo(arquivo, m[1]));
+    const trazidos = importacoes(texto, arquivo, { comTipos: true }).map(
+      (i) => i.de,
+    );
     if (trazidos.some((de) => de === "@/db" || de.startsWith("@/db/"))) {
       falhas.push({ arquivo, regra: "banco", detalhe: "importa @/db" });
     }
-    // `import(variavel)`: não dá para saber o que traz, e pode ser o banco.
+    // `import(variavel)`, ou arquivo que o TypeScript não leu inteiro: não dá
+    // para saber o que traz, e pode ser o banco.
     if (todas.some((i) => i.de === NAO_LIDO)) {
       falhas.push({
         arquivo,

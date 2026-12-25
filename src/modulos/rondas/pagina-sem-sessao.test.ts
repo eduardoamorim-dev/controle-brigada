@@ -135,9 +135,10 @@ export function conferirSemSessao(
       falhas.push({ arquivo, motivo: "ação do servidor", caminho });
       continue;
     }
-    // No texto CRU, com os comentários: se o tirador de comentários errar
-    // (ele não entende tudo), a regra não fica cega. O preço é pequeno: num
-    // arquivo alcançado, nem comentário escreve a palavra `fetch`.
+    // No texto CRU, com os comentários: é a única regra que não passa pelo
+    // leitor de imports, e assim não depende de leitura nenhuma dar certo. O
+    // preço é pequeno: num arquivo alcançado, nem comentário escreve a
+    // palavra `fetch`.
     if (FALA_COM_O_SERVIDOR.test(texto)) {
       falhas.push({ arquivo, motivo: "fala com o servidor", caminho });
       continue;

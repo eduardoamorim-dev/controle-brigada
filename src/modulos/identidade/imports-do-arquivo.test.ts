@@ -1,55 +1,104 @@
 import { describe, expect, it } from "vitest";
-import { importacoes, NAO_LIDO, semComentarios } from "./imports-do-arquivo";
+import { importacoes, NAO_LIDO } from "./imports-do-arquivo";
 
 const alvos = (texto: string) => importacoes(texto).map((i) => i.de);
 
-describe("tirar os comentários antes de ler", () => {
-  it.each([
-    ["de linha", `a; // some\nb;`, `a; \nb;`],
-    ["de bloco, numa linha", `a /* some */ b`, `a   b`],
+const D = `"@/db/cliente"`;
+
+// Os casos em que a busca no texto se enganou (T-113b-sentinela.md): o que
+// parecia comentário era expressão regular ou texto de tela, e o import que
+// vinha depois sumia. Quem lê agora é a árvore do TypeScript.
+describe("o que a busca no texto não via", () => {
+  it.each<[string, string, string[]]>([
     [
-      "de bloco, em várias linhas: as linhas ficam",
-      `a /* x\ny\nz */ b`,
-      `a  \n\n b`,
+      "texto de tela com // e o import na mesma linha",
+      `const a = <p>http://x</p>; const m = import(${D});`,
+      ["@/db/cliente"],
     ],
-    ["de bloco sem fim", `a /* nunca fecha`, `a  `],
-  ])("%s", (_nome, entrada, esperado) => {
-    expect(semComentarios(entrada)).toBe(esperado);
+    [
+      "expressão regular com [/*] e import estático depois",
+      `const r = /[/*]/;\nimport { db } from ${D};`,
+      ["@/db/cliente"],
+    ],
+    [
+      "expressão regular com [/*] e import dinâmico depois",
+      `const r = /[/*]/;\nconst m = import(${D});`,
+      ["@/db/cliente"],
+    ],
+    [
+      "expressão regular com [/*] e import por variável depois",
+      `const r = /[/*]/;\nconst m = import(n);`,
+      [NAO_LIDO],
+    ],
+    [
+      "texto de tela com /* e import depois",
+      `const a = <p>use /* para comentar</p>;\nimport { db } from ${D};`,
+      ["@/db/cliente"],
+    ],
+    [
+      "tirar as barras do fim de um endereço, e import depois",
+      `const u = x.replace(/\\/*$/, "");\nimport { db } from ${D};`,
+      ["@/db/cliente"],
+    ],
+    ["import sem espaço nenhum", `import{db}from${D}`, ["@/db/cliente"]],
+    [
+      "comentário com apóstrofo dentro das chaves",
+      `import {\n  db, // don't\n} from ${D};`,
+      ["@/db/cliente"],
+    ],
+    [
+      "os dois juntos: expressão regular e comentário com apóstrofo",
+      `const r = /[/*]/;\nimport {\n  db, // don't\n} from ${D};`,
+      ["@/db/cliente"],
+    ],
+    [
+      "import comentado não existe",
+      `// import { db } from ${D};\n/* import(${D}) */\nconst a = 1;`,
+      [],
+    ],
+    [
+      "crase sozinha numa expressão regular",
+      `const r = /\`/;\nimport { db } from ${D};`,
+      ["@/db/cliente"],
+    ],
+    [
+      "só de tipo não conta",
+      `import type { T } from ${D};\nimport { type U } from ${D};`,
+      [],
+    ],
+    ["texto com escape é lido", `import("@/db/\\x63liente")`, ["@/db/cliente"]],
+    ["module.require", `module.require(${D})`, ["@/db/cliente"]],
+    ["import.meta não é import", `const u = import.meta.url;`, []],
+    [
+      "arquivo que o TypeScript não lê inteiro: o que achou, mais um não lido",
+      `const a = (;\nimport { db } from ${D};`,
+      ["@/db/cliente", NAO_LIDO],
+    ],
+  ])("%s", (_nome, texto, esperado) => {
+    expect(alvos(texto).sort()).toEqual([...esperado].sort());
   });
 
-  it.each([
-    ["endereço entre aspas", `const u = "http://exemplo.test/a"; b`],
-    ["barras entre apóstrofos", `const u = '// não é comentário'; b`],
-    ["bloco entre aspas", `const u = "/* não é */"; b`],
-    ["aspas escapadas", `const u = "a\\"// ainda é texto"; b`],
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: é o texto de um arquivo de exemplo
-    ["crase", "const u = `http://x/${a}//b`; c"],
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: é o texto de um arquivo de exemplo
-    ["crase com crase dentro da conta", "const u = `a${f(`//x`)}b`; c"],
-  ])("texto fica como está: %s", (_nome, entrada) => {
-    expect(semComentarios(entrada)).toBe(entrada);
+  it("com os de tipo, quando pedido", () => {
+    const comTipos = (texto: string) =>
+      importacoes(texto, "", { comTipos: true }).map((i) => i.de);
+    expect(comTipos(`import type { T } from ${D};`)).toEqual(["@/db/cliente"]);
+    expect(comTipos(`import { type U } from ${D};`)).toEqual(["@/db/cliente"]);
+    expect(comTipos(`export type { V } from ${D};`)).toEqual(["@/db/cliente"]);
+    expect(comTipos(`type W = typeof import(${D});`)).toEqual(["@/db/cliente"]);
   });
 
-  it("dentro da conta de uma crase o comentário sai, e a crase continua", () => {
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: é o texto de um arquivo de exemplo
-    const entrada = "const u = `a${b /* c */}d // e`; f";
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: é o texto de um arquivo de exemplo
-    const esperado = "const u = `a${b  }d // e`; f";
-    expect(semComentarios(entrada)).toBe(esperado);
+  it("tela lida com nome de .ts (quem chama nem sempre sabe a extensão)", () => {
+    const texto = `import { db } from ${D};\nexport const A = () => <p>oi</p>;`;
+    expect(importacoes(texto, "src/x/y.ts").map((i) => i.de)).toEqual([
+      "@/db/cliente",
+    ]);
   });
 
-  it("objeto dentro da conta de uma crase não fecha a conta cedo", () => {
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: é o texto de um arquivo de exemplo
-    const texto = "const u = `a${f({ x: 1 })}// b`; // c";
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: é o texto de um arquivo de exemplo
-    const esperado = "const u = `a${f({ x: 1 })}// b`; ";
-    expect(semComentarios(texto)).toBe(esperado);
-  });
-
-  it("aspas dentro de comentário não abrem texto", () => {
-    expect(semComentarios(`// don't\nimport x from "y";`)).toBe(
-      `\nimport x from "y";`,
-    );
+  it("em arquivo .ts, <T>valor é troca de tipo e não tela", () => {
+    const texto = `const a = <number>b;\nimport { db } from ${D};`;
+    expect(importacoes(texto, "src/x/y.ts").map((i) => i.de)).toEqual([
+      "@/db/cliente",
+    ]);
   });
 });
 
