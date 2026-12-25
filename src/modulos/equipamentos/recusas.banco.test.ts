@@ -20,9 +20,16 @@ import {
   criarOrganizacao,
 } from "@/modulos/organizacoes/servico";
 import { mover, procurarLocais, registrarServico } from "./acoes";
-import { adicionarEquipamentos } from "./cadastro";
+import { adicionarEquipamentos, editarEquipamento } from "./cadastro";
+import { Retirado } from "./comum";
 import { equipamentosParaMarcar } from "./consulta";
-import { retirarDeUso } from "./operacoes";
+import {
+  corrigirData,
+  enviarParaManutencao,
+  retirarDeUso,
+  voltarAoUso,
+  voltarDaManutencao,
+} from "./operacoes";
 import { equipamento } from "./schema";
 
 const sessao = vi.hoisted(() => ({ ator: null as unknown }));
@@ -163,6 +170,98 @@ describe("o que a tela recebe", () => {
       servico(ids.filter((id) => marcaveis.includes(id))),
     );
     expect([certo.erro, certo.recusa]).toEqual([undefined, undefined]);
+  });
+
+  it("retirado por outra pessoa: a tela com a versão velha ouve que foi retirado", async () => {
+    const [{ localId }] = await comContexto(ator, (tx) =>
+      tx.select().from(equipamento).where(eq(equipamento.id, item)),
+    );
+    const { ids } = await adicionarEquipamentos(
+      ator,
+      {
+        chave: randomUUID(),
+        tipo: "extintor",
+        quantidade: 2,
+        codigo: "TARDE-1",
+        localId,
+        atributos: { agente: "po_abc", carga: "6" },
+      },
+      ip,
+    );
+    const [saiu, ficou] = ids;
+    // A tela leu a versão 1; outra pessoa retirou, e a versão foi a 2.
+    await retirarDeUso(ator, saiu, { versao: 1, motivo: "condenado" }, ip);
+    const RETIRADO =
+      "Este equipamento foi retirado de uso. Volte ao uso antes de mudar.";
+    const MUDOU =
+      "Isto mudou enquanto você editava. Recarregue a página para ver como ficou.";
+    const frase = async (acao: () => Promise<unknown>) => {
+      try {
+        await acao();
+      } catch (erro) {
+        return [(erro as Error).message, erro instanceof Retirado];
+      }
+      return null;
+    };
+    for (const versao of [1, 2]) {
+      expect(await mover({}, pedido(saiu, versao))).toMatchObject({
+        recusa: "indisponivel",
+        erro: RETIRADO,
+      });
+      const tentativas = [
+        () =>
+          corrigirData(
+            ator,
+            saiu,
+            { prazo: "recarga", venceEm: "2027-01-10", versao },
+            ip,
+          ),
+        () => enviarParaManutencao(ator, saiu, { versao }, ip),
+        () => voltarDaManutencao(ator, saiu, { versao }, ip),
+        () =>
+          editarEquipamento(
+            ator,
+            saiu,
+            {
+              versao,
+              codigo: "TARDE-1",
+              atributos: { agente: "po_abc", carga: "6" },
+            },
+            ip,
+          ),
+      ];
+      for (const tentativa of tentativas) {
+        expect(await frase(tentativa)).toEqual([RETIRADO, true]);
+      }
+    }
+    // No lote, diz qual saiu, mesmo com a versão velha dele.
+    const f = new FormData();
+    f.set("chave", randomUUID());
+    f.append("item", `${saiu}:1`);
+    f.append("item", `${ficou}:1`);
+    f.set("localId", destino);
+    expect(await mover({}, f)).toMatchObject({
+      recusa: "indisponivel",
+      erro: "TARDE-1 foi retirado de uso. Tire-o da seleção para continuar.",
+    });
+    // Versão velha de quem NÃO foi retirado continua "isto mudou".
+    expect(await mover({}, pedido(ficou, 9))).toMatchObject({
+      recusa: "versao",
+      erro: MUDOU,
+    });
+    expect(
+      await frase(() => enviarParaManutencao(ator, ficou, { versao: 9 }, ip)),
+    ).toEqual([MUDOU, false]);
+    // E quem quer voltar ao uso com a versão velha também: o retirado é o
+    // que ela espera ali.
+    expect(
+      await frase(() => voltarAoUso(ator, saiu, { versao: 1 }, ip)),
+    ).toEqual([MUDOU, false]);
+    expect(
+      await frase(() =>
+        retirarDeUso(ator, saiu, { versao: 1, motivo: "condenado" }, ip),
+      ),
+    ).toEqual([MUDOU, false]);
   });
 
   it("versão velha e item fora do alcance vêm com código e a mesma frase", async () => {

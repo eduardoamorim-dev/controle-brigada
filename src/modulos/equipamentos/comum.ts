@@ -340,6 +340,24 @@ export function exigirNaoRetirado(
   );
 }
 
+/**
+ * Um só, para mexer nele: não pode estar retirado. A situação vem ANTES da
+ * versão, porque retirar sobe a versão: a quem estava com a tela aberta,
+ * "isto mudou" não diria o que houve, e "foi retirado" diz.
+ */
+export async function acharUmEmUso(
+  tx: Transacao,
+  ator: Ator,
+  permissao: Permissao,
+  id: string,
+  versao: number,
+) {
+  const [um] = await achar(tx, ator, permissao, [id]);
+  exigirNaoRetirado([um]);
+  if (um.versao !== versao) throw new RegraDeNegocio(MUDOU);
+  return um;
+}
+
 /** A linha do histórico de cada equipamento. */
 export async function anotar(
   tx: Transacao,

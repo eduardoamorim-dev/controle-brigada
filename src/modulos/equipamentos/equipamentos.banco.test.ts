@@ -2091,4 +2091,91 @@ describe("o que a revisão pediu", () => {
     ]);
     expect(r.map((x) => x.status).sort()).toEqual(["fulfilled", "rejected"]);
   });
+
+  it("'foi retirado' só se diz a quem vê o item e pode mexer nele", async () => {
+    const e = await empresa();
+    const anexo = await novoPredio(e.ator, e.matriz, "Anexo");
+    const { ids } = await adicionar(e.ator, anexo.terreo);
+    await retirarDeUso(
+      e.ator,
+      ids[0],
+      { versao: 1, motivo: "condenado" },
+      ip,
+      HOJE,
+    );
+    const permissoes = ["equipamentos.ver", "equipamentos.editar"];
+    // Edita na Sede e não vê o Anexo.
+    const naoVe = await pessoaNoPredio(e.ator, permissoes, e.matriz, e.predio);
+    // Edita na Sede e, no Anexo, só vê.
+    const soVe = await pessoaNoPredio(e.ator, permissoes, e.matriz, e.predio);
+    const { id: cargoId } = await criarCargo(
+      e.ator,
+      {
+        nome: "Só vê o Anexo",
+        descricao: "",
+        permissoes: ["equipamentos.ver"],
+      },
+      ip,
+    );
+    await comContexto(e.ator, (tx) =>
+      tx.insert(atribuicaoCargo).values({
+        organizacaoId: e.ator.organizacaoId,
+        membroId: soVe.membroId,
+        cargoId,
+        unidadeId: e.matriz,
+        edificacaoId: anexo.predio,
+      }),
+    );
+    const soVeAgora = await atorDe(soVe.usuarioId);
+    const semEste =
+      "Este equipamento não está mais disponível. Recarregue a página.";
+    // Com a versão velha (1) e com a de agora (2): a resposta não muda.
+    for (const versao of [1, 2]) {
+      const tentativas = (ator: Ator) => [
+        () => enviarParaManutencao(ator, ids[0], { versao }, ip, HOJE),
+        () => voltarDaManutencao(ator, ids[0], { versao }, ip),
+        () =>
+          corrigirData(
+            ator,
+            ids[0],
+            { prazo: "recarga", venceEm: "2027-01-10", versao },
+            ip,
+            HOJE,
+          ),
+        () =>
+          editarEquipamento(
+            ator,
+            ids[0],
+            {
+              versao,
+              codigo: "EXT-001",
+              atributos: { agente: "po_abc", carga: "6" },
+            },
+            ip,
+          ),
+        () =>
+          moverEquipamentos(
+            ator,
+            {
+              chave: randomUUID(),
+              itens: [{ id: ids[0], versao }],
+              localId: e.terreo,
+            },
+            ip,
+          ),
+      ];
+      for (const tentativa of tentativas(naoVe)) {
+        expect(await recusa(tentativa)).toBe(semEste);
+      }
+      for (const tentativa of tentativas(soVeAgora)) {
+        const frase = await recusa(tentativa);
+        expect(frase).not.toMatch(/retirad/);
+        expect(frase).not.toBe(semEste);
+      }
+      // Quem vê e pode ouve que foi retirado.
+      for (const tentativa of tentativas(e.ator)) {
+        expect(await recusa(tentativa)).toMatch("foi retirado de uso");
+      }
+    }
+  });
 });

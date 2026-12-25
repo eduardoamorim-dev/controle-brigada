@@ -8,13 +8,12 @@ import type { Ator } from "@/modulos/organizacoes/pode";
 import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import { DADO, lerAtributos, TEXTO_LIVRE } from "./atributos";
 import {
-  acharUm,
+  acharUmEmUso,
   anotar,
   auditar,
   destino,
   EDITAR,
   exigirEmAlgumLugar,
-  exigirNaoRetirado,
   guardarEnvio,
   jaEnviado,
   lerChave,
@@ -375,8 +374,7 @@ export async function editarEquipamento(
   const observacao = lerTexto(dados.observacao, 500, "observacao");
 
   return naFila(ator, async (tx, ator) => {
-    const atual = await acharUm(tx, ator, EDITAR, id, dados.versao);
-    exigirNaoRetirado([atual]);
+    const atual = await acharUmEmUso(tx, ator, EDITAR, id, dados.versao);
     const atributos = atributosDe(atual.tipo, dados.atributos);
     const mudouCodigo = codigo !== atual.codigo;
     const mudancas = diferencas(

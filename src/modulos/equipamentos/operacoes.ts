@@ -7,6 +7,7 @@ import { type Datas, lerTexto } from "./cadastro";
 import {
   achar,
   acharUm,
+  acharUmEmUso,
   anotar,
   auditar,
   destino,
@@ -243,8 +244,7 @@ export async function corrigirData(
   if (falha) throw new RegraDeNegocio(falha.mensagem, falha.campo);
 
   return naFila(ator, async (tx, ator) => {
-    const atual = await acharUm(tx, ator, EDITAR, id, dados.versao);
-    exigirNaoRetirado([atual]);
+    await acharUmEmUso(tx, ator, EDITAR, id, dados.versao);
     const daqui = and(
       eq(prazo.equipamentoId, id),
       eq(prazo.tipo, qual),
@@ -311,10 +311,12 @@ export async function moverEquipamentos(
       };
     }
     const lista = await achar(tx, ator, EDITAR, [...versoes.keys()]);
+    // Antes da versão: retirar sobe a versão, e "isto mudou" não diria qual
+    // saiu de uso.
+    exigirNaoRetirado(lista);
     if (lista.some((e) => e.versao !== versoes.get(e.id))) {
       throw new RegraDeNegocio(MUDOU);
     }
-    exigirNaoRetirado(lista);
     const novo = await destino(tx, ator, EDITAR, localId);
     const movem = lista.filter((e) => e.localId !== localId);
     if (movem.length === 0) {
@@ -379,7 +381,7 @@ export async function enviarParaManutencao(
   lerId(id, SEM_ESTE);
   const empresa = lerTexto(dados.empresa, 120, "empresa");
   return naFila(ator, async (tx, ator) => {
-    const atual = await acharUm(tx, ator, EDITAR, id, dados.versao);
+    const atual = await acharUmEmUso(tx, ator, EDITAR, id, dados.versao);
     if (atual.situacao !== "em_uso") throw new RegraDeNegocio(MUDOU);
     await tx
       .update(equipamento)
@@ -407,7 +409,7 @@ export async function voltarDaManutencao(
   exigirEmAlgumLugar(ator, EDITAR);
   lerId(id, SEM_ESTE);
   return naFila(ator, async (tx, ator) => {
-    const atual = await acharUm(tx, ator, EDITAR, id, dados.versao);
+    const atual = await acharUmEmUso(tx, ator, EDITAR, id, dados.versao);
     if (atual.situacao !== "manutencao") throw new RegraDeNegocio(MUDOU);
     await tx
       .update(equipamento)
