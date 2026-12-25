@@ -13,15 +13,18 @@ async function main() {
   // Conexão que cai sem ouvinte vira exceção com os dados dela.
   dono.on("error", (erro) => console.error(`conexão perdida (${erro.name})`));
   await dono.connect();
-  const { rows } = await dono.query<{ id: string }>(
-    "select id from organizacao",
+  const { rows } = await dono.query<{ id: string; suspensa: boolean }>(
+    "select id, suspensa_desde is not null as suspensa from organizacao",
   );
   await dono.end();
   // Sem passar por cima do isolamento, o dono não enxerga empresa nenhuma:
   // melhor falhar do que dizer que está tudo em dia.
   if (rows.length === 0) throw new Error("nenhuma empresa visível");
+  // Puladas DEPOIS da conferência acima: tirá-las na consulta faria "todas
+  // suspensas" parecer "nenhuma empresa visível".
+  const ativas = rows.filter((e) => !e.suspensa);
   let falhas = 0;
-  for (const { id } of rows) {
+  for (const { id } of ativas) {
     try {
       const { fechadas, criadas } = await virarOMes(id);
       await descartarSoltas(id);
@@ -34,7 +37,9 @@ async function main() {
       console.error(`${id}: falhou`, (erro as Error).message);
     }
   }
-  console.log(`${rows.length} empresas, ${falhas} falhas`);
+  console.log(
+    `${rows.length} empresas, ${rows.length - ativas.length} suspensas puladas, ${falhas} falhas`,
+  );
   process.exitCode = falhas ? 1 : 0;
 }
 

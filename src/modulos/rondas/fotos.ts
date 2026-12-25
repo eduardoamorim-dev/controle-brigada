@@ -7,6 +7,7 @@ import { equipamento } from "@/modulos/equipamentos/schema";
 import { contextoDe, naFila } from "@/modulos/organizacoes/equipe";
 import { AcessoNegado, type Ator, pode } from "@/modulos/organizacoes/pode";
 import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
+import { organizacao } from "@/modulos/organizacoes/schema";
 import { alcanceDaEdificacao } from "@/modulos/organizacoes/servico";
 import { armazenamento } from "./armazenamento";
 import { lerId, SEM_ESTE } from "./comum";
@@ -188,6 +189,12 @@ async function descartarLote(organizacaoId: string, agora: Date) {
   // Com as linhas presas, ninguém as usa no meio; se cair antes do fim, a
   // marca é desfeita e a próxima vez apaga de novo o que sobrou.
   return comContexto({ usuarioId: "sistema", organizacaoId }, async (tx) => {
+    // De empresa suspensa nada se apaga.
+    const [empresa] = await tx
+      .select({ suspensaDesde: organizacao.suspensaDesde })
+      .from(organizacao)
+      .where(eq(organizacao.id, organizacaoId));
+    if (empresa?.suspensaDesde) return 0;
     const soltas = await tx
       .select({ id: foto.id })
       .from(foto)

@@ -422,6 +422,7 @@ export type Recusada = {
 
 /** As recusas que a regra já lança com nome, pelo nome. */
 const COM_CODIGO: readonly RecusaDaFila[] = [
+  "empresa_suspensa",
   "outra_conta",
   "pacote_vencido",
   "pacote_grande",

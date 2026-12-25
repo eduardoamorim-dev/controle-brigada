@@ -11,8 +11,10 @@ import { importacoes } from "@/modulos/identidade/imports-do-arquivo";
 // O que conta como "pelo contexto": `comContexto(contextoDe(...))`, ou um
 // objeto escrito ali com `organizacaoId: ator.organizacaoId` ou sem empresa
 // nenhuma. Qualquer outra coisa conta como caminho à parte, e também o texto
-// que escreve `app.organizacao_id` direto. Não é prova contra quem queira
-// esconder: segura o esquecimento.
+// que escreve `app.organizacao_id` direto, o `import * as` do banco (o
+// `x.comContexto` não se reconheceria) e um Ator montado à mão, que poria a
+// empresa que quisesse por dentro de `contextoDe`. Não é prova contra quem
+// queira esconder: segura o esquecimento.
 
 /** "arquivo · função": quantas vezes, e o que vale numa empresa suspensa. */
 const CAMINHOS: Record<string, [number, string]> = {
@@ -21,8 +23,12 @@ const CAMINHOS: Record<string, [number, string]> = {
     "empresa nova, não há o que suspender",
   ],
   "src/modulos/organizacoes/servico.ts · acessoAEmpresa": [
+    2,
+    "é a própria entrada: a leitura com a empresa e o Ator que ela monta",
+  ],
+  "src/modulos/organizacoes/convites.ts · quemConvidouAindaPode": [
     1,
-    "é a própria entrada",
+    "monta o Ator de quem convidou, só para conferir; vem depois da recusa",
   ],
   "src/modulos/organizacoes/equipe.ts · vinculosDe": [
     1,
@@ -34,7 +40,7 @@ const CAMINHOS: Record<string, [number, string]> = {
   ],
   "src/modulos/organizacoes/convites.ts · comConvite": [
     2,
-    "PARTE 2: recusa, como link que não vale",
+    "recusa, como link que não vale",
   ],
   "src/modulos/organizacoes/convites.ts · linkParaConvite": [
     1,
@@ -58,11 +64,12 @@ const CAMINHOS: Record<string, [number, string]> = {
   ],
   "src/modulos/rondas/ciclo.ts · virarOMes": [
     1,
-    "PARTE 2: a tarefa do mês pula a suspensa",
+    "a tarefa do mês pula a suspensa",
   ],
-  "src/modulos/rondas/fotos.ts · descartarLote": [
+  "src/modulos/rondas/fotos.ts · descartarLote": [1, "pula a suspensa"],
+  "src/modulos/plataforma/suspensao.ts · entrarNaEmpresa": [
     1,
-    "PARTE 2: pula a suspensa",
+    "o comando do dono, que é quem suspende e reativa",
   ],
 };
 
@@ -81,6 +88,30 @@ function dentroDe(no: ts.Node): string {
     }
   }
   return "(solto)";
+}
+
+/** Um Ator que não veio da entrada: asserção, anotação ou montado do zero. */
+function atorFeitoAMao(no: ts.Node): boolean {
+  const ehAtor = (t: ts.TypeNode | undefined) => t?.getText() === "Ator";
+  if (ts.isAsExpression(no) || ts.isSatisfiesExpression(no)) {
+    return ehAtor(no.type);
+  }
+  if (ts.isVariableDeclaration(no)) {
+    return (
+      ehAtor(no.type) &&
+      no.initializer !== undefined &&
+      ts.isObjectLiteralExpression(no.initializer)
+    );
+  }
+  if (ts.isCallExpression(no) && no.expression.getText() === "contextoDe") {
+    return no.arguments.some(ts.isObjectLiteralExpression);
+  }
+  // Com as permissões e sem `...` de um Ator que já existe: nasceu ali.
+  return (
+    ts.isObjectLiteralExpression(no) &&
+    no.properties.some((p) => p.name?.getText() === "concessoes") &&
+    !no.properties.some(ts.isSpreadAssignment)
+  );
 }
 
 function peloContexto(arg: ts.Expression | undefined): boolean {
@@ -125,6 +156,19 @@ function caminhosDe(arquivo: string, texto: string): string[] {
     ) {
       marcar(no);
     }
+    // O módulo do banco inteiro, importado ou reexportado.
+    if (
+      (ts.isImportDeclaration(no) &&
+        no.importClause?.namedBindings &&
+        ts.isNamespaceImport(no.importClause.namedBindings) &&
+        /db\/cliente/.test(no.moduleSpecifier.getText())) ||
+      (ts.isExportDeclaration(no) &&
+        no.moduleSpecifier &&
+        /db\/cliente/.test(no.moduleSpecifier.getText()))
+    ) {
+      marcar(no);
+    }
+    if (atorFeitoAMao(no)) marcar(no);
     if (
       (ts.isStringLiteralLike(no) ||
         ts.isTemplateHead(no) ||
@@ -205,9 +249,21 @@ describe("os caminhos que põem uma empresa sem passar pelo contexto", () => {
   });
 
   it.each([
+    ["o banco inteiro", "import * as banco from '@/db/cliente'"],
+    ["reexportando o banco", "export { comContexto } from '@/db/cliente'"],
+    ["Ator por asserção", "function f() { g(x as Ator) }"],
+    ["Ator anotado", "function f() { const a: Ator = { organizacaoId } }"],
+    ["Ator montado", "function f() { g({ usuarioId, concessoes: [] }) }"],
+    ["contexto de um montado", "function f() { contextoDe({ usuarioId }) }"],
+  ])("pega o que se faz por fora: %s", (_nome, codigo) => {
+    expect(caminhosDe("src/x.ts", codigo).length).toBeGreaterThan(0);
+  });
+
+  it.each([
     "comContexto(contextoDe(ator), f)",
     "comContexto({ usuarioId: ator.usuarioId, organizacaoId: ator.organizacaoId }, f)",
     "comContexto({ usuarioId }, f)",
+    "g({ ...atual, concessoes: await lidas() })",
   ])("não marca o que vem do contexto: %s", (codigo) => {
     expect(caminhosDe("src/x.ts", `function f() { ${codigo} }`)).toEqual([]);
   });
@@ -244,7 +300,7 @@ describe("os caminhos que põem uma empresa sem passar pelo contexto", () => {
     expect(abrem).toEqual([
       // Desenvolvimento: acha o convite, e o aceite é que recusa.
       "scripts/achar-convite.ts",
-      // PARTE 2: a tarefa do mês pula a suspensa.
+      // A tarefa do mês pula a suspensa.
       "scripts/virar-mes.ts",
       // Os comandos do dono, que são quem suspende.
       "src/modulos/plataforma/dono.ts",

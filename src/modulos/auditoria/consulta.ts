@@ -354,6 +354,8 @@ function autorDe(l: Linha, n: Nomes, veNomes: boolean): Autor {
   if (!l.atorUsuarioId) {
     const suporte =
       l.acao === "pessoa.conta_apagada" ||
+      l.acao === "empresa.suspensa" ||
+      l.acao === "empresa.reativada" ||
       (l.acao === "convite.cancelado" &&
         String(l.dados.motivo).includes("apagada"));
     return { tipo: suporte ? "suporte" : "sistema" };
@@ -920,6 +922,10 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
       if (d.formato === "impressao") campos.paraImprimir = true;
       break;
     }
+    // Atos da plataforma: a linha da empresa não leva detalhe nenhum.
+    case "empresa.suspensa":
+    case "empresa.reativada":
+      break;
     case "auditoria.exportada":
       campos.inicio = data(d.inicio) ?? null;
       campos.fim = data(d.fim);

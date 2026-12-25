@@ -102,7 +102,9 @@ describe("só os roteiros do servidor usam a conexão do dono", () => {
       "scripts/auditoria-da-plataforma.ts",
       "scripts/criar-superadmin.ts",
       "scripts/listar-empresas.ts",
+      "scripts/reativar-empresa.ts",
       "scripts/remover-superadmin.ts",
+      "scripts/suspender-empresa.ts",
       // O teste do código de saída: só o tipo do dono e a classe da recusa.
       "scripts/terminal-do-dono.test.ts",
       "scripts/terminal-do-dono.ts",

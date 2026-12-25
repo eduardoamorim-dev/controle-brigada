@@ -274,6 +274,13 @@
       "when": 1798233016955,
       "tag": "0038_dispensa_de_avcb",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798236051817,
+      "tag": "0039_suspensao_da_empresa",
+      "breakpoints": true
     }
   ]
 }

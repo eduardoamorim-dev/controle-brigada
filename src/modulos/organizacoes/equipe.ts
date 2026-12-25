@@ -2,10 +2,22 @@ import "server-only";
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { comContexto, type Transacao } from "@/db/cliente";
 import { user } from "@/modulos/identidade/schema";
+import { chaveDaFila } from "./chave-da-fila";
 import { ehPermissao, type Permissao, TODAS_AS_PERMISSOES } from "./permissoes";
 import { type Alcance, type Ator, exigir, podeConceder } from "./pode";
-import { EMPRESA_OCUPADA, RegraDeNegocio, SEM_MASTER_COM_EMAIL } from "./regra";
-import { atribuicaoCargo, cargo, cargoPermissao, membro } from "./schema";
+import {
+  EMPRESA_OCUPADA,
+  EMPRESA_SUSPENSA,
+  RegraDeNegocio,
+  SEM_MASTER_COM_EMAIL,
+} from "./regra";
+import {
+  atribuicaoCargo,
+  cargo,
+  cargoPermissao,
+  membro,
+  organizacao,
+} from "./schema";
 import { concessoesDoMembro } from "./servico";
 
 // O que as mudanças de cargos e de pessoas têm em comum.
@@ -29,10 +41,21 @@ export function naFila<T>(
   return comContexto(contextoDe(ator), async (tx) => {
     await travarEquipe(tx, ator.organizacaoId);
     // Quem perdeu o acesso enquanto esperava na fila não age mais.
+    // O mesmo para a empresa: quem já tinha entrado e esperava a vez não
+    // grava depois de ela ser suspensa.
     const [eu] = await tx
-      .select({ situacao: membro.situacao })
+      .select({
+        situacao: membro.situacao,
+        suspensaDesde: organizacao.suspensaDesde,
+      })
       .from(membro)
+      .innerJoin(organizacao, eq(organizacao.id, membro.organizacaoId))
       .where(eq(membro.id, ator.membroId));
+    if (eu?.suspensaDesde) {
+      // Com código: quem envia do aparelho PARA a fila, e não marca a
+      // inspeção como recusada.
+      throw new RegraDeNegocio(EMPRESA_SUSPENSA, "empresa_suspensa");
+    }
     if (eu?.situacao !== "ativo") {
       throw new RegraDeNegocio("Você não tem permissão para fazer isso.");
     }
@@ -68,7 +91,7 @@ export async function travarEquipe(tx: Transacao, organizacaoId: string) {
   await tx.execute(sql`set local lock_timeout = '5s'`);
   try {
     await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${`equipe:${organizacaoId}`}, 0))`,
+      sql`select pg_advisory_xact_lock(hashtextextended(${chaveDaFila(organizacaoId)}, 0))`,
     );
   } catch (erro) {
     // 55P03: o prazo acabou.

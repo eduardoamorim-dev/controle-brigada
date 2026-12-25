@@ -28,7 +28,7 @@ export const EMPRESA_MUDOU =
 export const MUITAS_GRAVACOES = "muitas_gravacoes";
 
 export type Dados = { nome: string };
-const CAMPOS = ["nome"] as const satisfies readonly (keyof Dados)[];
+export const CAMPOS = ["nome"] as const satisfies readonly (keyof Dados)[];
 
 /**
  * A empresa não tem coluna de versão (seria migração). A ficha é um resumo do

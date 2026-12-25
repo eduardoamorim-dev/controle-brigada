@@ -75,6 +75,8 @@ const lote = (c: Campos, um: string, varios: string) => {
 const FRASES: Record<string, (c: Campos) => string> = {
   "empresa.criada": (c) =>
     `${nomeado("Empresa", c.alvo, "A empresa")} criada${c.onde ? `, com a unidade ${c.onde}` : ""}`,
+  "empresa.suspensa": () => "O acesso da empresa foi suspenso pelo suporte",
+  "empresa.reativada": () => "O acesso da empresa foi reativado pelo suporte",
   "empresa.dados_editados": (c) =>
     c.de && c.para
       ? `A empresa ${c.de} passou a se chamar ${c.para}`
