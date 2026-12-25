@@ -44,6 +44,7 @@ import { FiltrosNoEndereco } from "../rondas/filtros";
 import { useEnvio } from "../use-envio";
 import { SituacaoDoAvcb } from "./avcb";
 import { type Aberta, JanelaDoDocumento } from "./janela";
+import { Processos } from "./processos";
 
 type Lista = Awaited<ReturnType<typeof listarDocumentos>>;
 
@@ -102,7 +103,12 @@ export function Documentos({
   edificacoes,
   filtros,
   hoje,
+  processos,
 }: Lista & {
+  processos: Omit<
+    Parameters<typeof Processos>[0],
+    "ondeGerir" | "variasUnidades" | "hoje" | "aoAgir"
+  >;
   filtros: { edificacaoId: string; tipo: string; situacao: string };
   hoje: Data;
 }) {
@@ -262,6 +268,15 @@ export function Documentos({
           aoRegistrar={(edificacaoId, foco) =>
             setJanela({ o: "registrar", foco, edificacaoId })
           }
+          aoAgir={() => {
+            agiu.current = true;
+          }}
+        />
+        <Processos
+          {...processos}
+          ondeGerir={ondeGerir.map((e) => ({ id: e.id, nome: predio(e) }))}
+          variasUnidades={variasUnidades}
+          hoje={hoje}
           aoAgir={() => {
             agiu.current = true;
           }}

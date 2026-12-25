@@ -95,7 +95,7 @@ function partes(
         titulo: "Sem AVCB ou CLCB",
         // O prédio em Regularização, com o botão de registrar.
         href: `/regularizacao?edificacaoId=${a.edificacaoId}`,
-        textos: [],
+        textos: a.processoEmAndamento ? ["Processo em andamento"] : [],
         lugar: ondeFoiATurma(a.endereco),
         // Não há data: o documento nem foi registrado.
         etiquetas: [
