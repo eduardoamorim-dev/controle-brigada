@@ -1,5 +1,14 @@
 import "server-only";
-import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  sql,
+} from "drizzle-orm";
 import type { Transacao } from "@/db/cliente";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
 import { auditoria } from "@/modulos/auditoria/schema";
@@ -460,3 +469,66 @@ export async function reativarDocumento(
     });
   });
 }
+
+/**
+ * Diz que o prédio não precisa de AVCB nem CLCB, ou volta a exigir. Quem cuida
+ * dos documentos daquele prédio decide. Pedir o que já está não grava nem
+ * audita de novo.
+ */
+async function mudarDispensa(
+  ator: Ator,
+  edificacaoId: string,
+  dispensar: boolean,
+  ip: string,
+): Promise<{ mudou: boolean }> {
+  exigirEmAlgumLugar(ator);
+  if (!ehId(edificacaoId)) throw new RegraDeNegocio(SEM_ESTE_PREDIO);
+  const id = edificacaoId.toLowerCase();
+  return naFila(ator, async (tx, ator) => {
+    exigirEmAlgumLugar(ator);
+    const achado = await predio(tx, id);
+    const lugar = achado && {
+      unidadeId: achado.unidadeId,
+      edificacaoId: achado.id,
+    };
+    // Quem não vê o prédio ouve o mesmo que ouviria de um que não existe.
+    if (!lugar || !veEm(ator, lugar)) {
+      throw new RegraDeNegocio(SEM_ESTE_PREDIO);
+    }
+    if (!gereEm(ator, lugar)) throw new AcessoNegado(GERIR);
+    if (achado.arquivado) throw new RegraDeNegocio(SEM_ESTE_PREDIO);
+    const gravadas = await tx
+      .update(edificacao)
+      .set({
+        avcbDispensadoEm: dispensar ? new Date() : null,
+        avcbDispensadoPor: dispensar ? ator.usuarioId : null,
+      })
+      .where(
+        and(
+          eq(edificacao.id, id),
+          dispensar
+            ? isNull(edificacao.avcbDispensadoEm)
+            : isNotNull(edificacao.avcbDispensadoEm),
+        ),
+      )
+      .returning({ id: edificacao.id });
+    if (gravadas.length === 0) return { mudou: false };
+    await registrarAuditoria(tx, {
+      organizacaoId: ator.organizacaoId,
+      atorUsuarioId: ator.usuarioId,
+      acao: dispensar
+        ? "edificacao.avcb_dispensado"
+        : "edificacao.avcb_exigido",
+      alvoTipo: "edificacao",
+      alvoId: id,
+      ip,
+    });
+    return { mudou: true };
+  });
+}
+
+export const dispensarAvcb = (ator: Ator, edificacaoId: string, ip: string) =>
+  mudarDispensa(ator, edificacaoId, true, ip);
+
+export const exigirAvcb = (ator: Ator, edificacaoId: string, ip: string) =>
+  mudarDispensa(ator, edificacaoId, false, ip);

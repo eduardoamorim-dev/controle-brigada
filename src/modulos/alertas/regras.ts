@@ -132,6 +132,14 @@ export type DocumentoEmAlerta = {
   edificacao: string;
 };
 
+/** Um prédio sem AVCB nem CLCB em vigor, e sem dispensa. */
+export type PredioSemDocumentoEmAlerta = {
+  unidadeId: string;
+  unidade: string;
+  edificacaoId: string;
+  edificacao: string;
+};
+
 export type Alerta = {
   chave: string;
   assunto: Assunto;
@@ -149,6 +157,7 @@ export type Alerta = {
   | ({ linha: "problema" } & Problema)
   | ({ linha: "treinamento" } & TreinamentoEmAlerta)
   | ({ linha: "documento" } & DocumentoEmAlerta)
+  | ({ linha: "sem_documento" } & PredioSemDocumentoEmAlerta)
 );
 
 export type Fontes = {
@@ -275,6 +284,23 @@ export function alertasDeDocumento(lista: DocumentoEmAlerta[]): Alerta[] {
       desempate: `${d.edificacao} ${d.documento}`,
     };
   });
+}
+
+/**
+ * O que falta não tem data. Conta como atraso (alguém deixou de registrar ou de
+ * dispensar), e vai depois do que tem data, no fim do grupo.
+ */
+export function alertasDeFalta(lista: PredioSemDocumentoEmAlerta[]): Alerta[] {
+  return lista.map((p) => ({
+    ...p,
+    linha: "sem_documento",
+    chave: `sem_avcb:${p.edificacaoId}`,
+    assunto: "regularizacao",
+    quando: ["passou"],
+    grupo: "passou",
+    data: "9999-12-31",
+    desempate: `${p.unidade} ${p.edificacao}`,
+  }));
 }
 
 /**

@@ -216,6 +216,7 @@ export async function painel(
   const documentos = (lista ?? []).flatMap((a) =>
     a.linha === "documento" ? [a] : [],
   );
+  const semAvcb = (lista ?? []).filter((a) => a.linha === "sem_documento");
 
   const fimDoMes = somarDias(`${somarAoMes(mesDe(dasRondas), 1)}-01`, -1);
   const diasDoMes = diasEntre(dasRondas, fimDoMes);
@@ -361,6 +362,8 @@ export async function painel(
         foraDoPrazo.length === 0 &&
         // Documento do prédio vencido também é coisa vencida.
         !documentos.some((d) => d.vencido) &&
+        // Nem prédio sem AVCB.
+        semAvcb.length === 0 &&
         !rondas.some((r) => r.situacao === "atrasada"),
     },
     seu: meu && {
@@ -398,6 +401,7 @@ export async function painel(
         ? {
             vencidos: documentos.filter((d) => d.vencido).length,
             vencendo: documentos.filter((d) => !d.vencido).length,
+            sem: semAvcb.length,
           }
         : null,
     },

@@ -167,3 +167,25 @@ export async function listarMaisDocumentos(
   );
   return { itens, total, temMais };
 }
+
+/** Campo: `edificacaoId`. O prédio deixa de ser cobrado por AVCB ou CLCB. */
+export async function dispensarAvcb(
+  _: EstadoDaRegularizacao,
+  f: FormData,
+): Promise<EstadoDaRegularizacao> {
+  return fazer(f, async (ator, ip) => {
+    await operacoes.dispensarAvcb(ator, texto(f, "edificacaoId"), ip);
+    return { aviso: "Este prédio deixou de ser cobrado por AVCB ou CLCB." };
+  });
+}
+
+/** Campo: `edificacaoId`. Volta a cobrar o AVCB ou CLCB do prédio. */
+export async function exigirAvcb(
+  _: EstadoDaRegularizacao,
+  f: FormData,
+): Promise<EstadoDaRegularizacao> {
+  return fazer(f, async (ator, ip) => {
+    await operacoes.exigirAvcb(ator, texto(f, "edificacaoId"), ip);
+    return { aviso: "Este prédio voltou a ser cobrado por AVCB ou CLCB." };
+  });
+}
