@@ -4,7 +4,13 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { fraseDoRegistro } from "@/app/(app)/empresa/auditoria/frases";
 import { comContexto } from "@/db/cliente";
-import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
+import {
+  apagarUsuarios,
+  auditoriaComData,
+  emailAleatorio,
+  ipAleatorio,
+  lerComoDono,
+} from "@/db/teste/dados";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { adicionarEquipamentos } from "@/modulos/equipamentos/cadastro";
 import { moverEquipamentos } from "@/modulos/equipamentos/operacoes";
@@ -797,16 +803,78 @@ describe("lista, busca e exportação", () => {
     }
   }, 15_000);
 
+  it("quem grava não escolhe a data nem se diz dono do banco: o banco anota", async () => {
+    const e = await empresa();
+    // A aplicação tenta uma linha no passado, uma no futuro, e se dizer o
+    // dono. O banco põe a hora da gravação e o papel de verdade (0036).
+    await comContexto(contextoDe(e.ator), async (tx) => {
+      await tx.execute(sql`insert into auditoria
+          (organizacao_id, acao, criado_em, gravado_por, gravado_pelo_dono)
+        values
+          (${e.ator.organizacaoId}, 'teste.passado', now() - interval '10 years', 'outro', true),
+          (${e.ator.organizacaoId}, 'teste.antigo', '-infinity', 'outro', true),
+          (${e.ator.organizacaoId}, 'teste.futuro', now() + interval '5 years', 'outro', true)`);
+    });
+    const [{ aplicacao }] = (
+      await comContexto(contextoDe(e.ator), (tx) =>
+        tx.execute<{ aplicacao: string }>(
+          sql`select current_user::text as aplicacao`,
+        ),
+      )
+    ).rows;
+    const linhas = await lerComoDono<{
+      acao: string;
+      gravado_por: string;
+      gravado_pelo_dono: boolean;
+      agora: boolean;
+    }>(
+      `select acao, gravado_por, gravado_pelo_dono,
+              criado_em between now() - interval '5 minutes' and now() as agora
+         from auditoria
+        where organizacao_id = $1 and acao like 'teste.%' order by acao`,
+      [e.ator.organizacaoId],
+    );
+    expect(linhas).toEqual(
+      ["teste.antigo", "teste.futuro", "teste.passado"].map((acao) => ({
+        acao,
+        gravado_por: aplicacao,
+        gravado_pelo_dono: false,
+        agora: true,
+      })),
+    );
+    // E a linha comum, gravada pela ação de verdade, leva a mesma marca.
+    const [comum] = await lerComoDono<{ gravado_pelo_dono: boolean }>(
+      `select gravado_pelo_dono from auditoria
+        where organizacao_id = $1 and acao not like 'teste.%' limit 1`,
+      [e.ator.organizacaoId],
+    );
+    expect(comum.gravado_pelo_dono).toBe(false);
+
+    // O dono escolhe a data (semente, conserto e teste), e fica marcado.
+    await auditoriaComData({
+      organizacaoId: e.ator.organizacaoId,
+      acao: "teste.dono",
+      deslocamento: "-3 days",
+    });
+    const [doDono] = await lerComoDono<{
+      gravado_pelo_dono: boolean;
+      dias: number;
+    }>(
+      `select gravado_pelo_dono,
+              extract(day from now() - criado_em)::int as dias
+         from auditoria where organizacao_id = $1 and acao = 'teste.dono'`,
+      [e.ator.organizacaoId],
+    );
+    expect(doDono).toEqual({ gravado_pelo_dono: true, dias: 3 });
+  });
+
   it("filtra por período, pessoa, área e ação", async () => {
     const e = await empresa();
-    const [{ total }] = await comContexto(contextoDe(e.ator), async (tx) => {
-      await tx.execute(sql`insert into auditoria
-          (organizacao_id, acao, criado_em)
-        values (${e.ator.organizacaoId}, 'ronda.criada',
-                now() - interval '2 years')`);
-      return [{ total: 1 }];
+    await auditoriaComData({
+      organizacaoId: e.ator.organizacaoId,
+      acao: "ronda.criada",
+      deslocamento: "-2 years",
     });
-    expect(total).toBe(1);
     const de = async (f: Record<string, string>) =>
       (await listarAuditoria(e.ator, f)).itens.map((i) => i.acao);
     expect(await de({})).not.toContain("ronda.criada");
@@ -847,11 +915,11 @@ describe("lista, busca e exportação", () => {
     expect(JSON.stringify(linha.dados)).not.toContain("EXT-001");
 
     // Mais de 12 meses: recusa, sem registrar.
-    await comContexto(contextoDe(e.ator), (tx) =>
-      tx.execute(sql`insert into auditoria (organizacao_id, acao, criado_em)
-        values (${e.ator.organizacaoId}, 'ronda.criada',
-                now() - interval '14 months')`),
-    );
+    await auditoriaComData({
+      organizacaoId: e.ator.organizacaoId,
+      acao: "ronda.criada",
+      deslocamento: "-14 months",
+    });
     await expect(exportarRegistros(e.ator, TUDO, ip)).rejects.toThrow(
       "12 meses",
     );

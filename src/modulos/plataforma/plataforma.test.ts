@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { importacoes, NAO_LIDO } from "../identidade/imports-do-arquivo";
-import { paraOTerminal } from "./texto";
+import { campo, paraOTerminal } from "./texto";
 
 describe("texto do banco antes de ir para o terminal", () => {
   it.each([
@@ -40,6 +40,31 @@ describe("texto do banco antes de ir para o terminal", () => {
   });
 });
 
+// Cada campo da linha da trilha sai entre aspas: um valor com espaços e
+// "por=x" dentro não se faz passar por outros campos.
+describe("um campo da linha da trilha", () => {
+  it("vai entre aspas, e vazio é um traço sem aspas", () => {
+    expect(campo("a@exemplo.test")).toBe('"a@exemplo.test"');
+    expect(campo(null)).toBe("-");
+    expect(campo(undefined)).toBe("-");
+    // O texto "-" não se confunde com campo vazio.
+    expect(campo("-")).toBe('"-"');
+    expect(campo("")).toBe('""');
+  });
+
+  it("as aspas e a barra de dentro saem escapadas", () => {
+    expect(campo('a  por="b"')).toBe('"a  por=\\"b\\""');
+    // Barra no fim não come a aspa que fecha.
+    expect(campo("fim\\")).toBe('"fim\\\\"');
+    expect(campo('\\"')).toBe('"\\\\\\""');
+  });
+
+  it("limpa e corta como o resto do que vai para a tela", () => {
+    expect(campo("a\u001b[31mb\nc")).toBe('"a?[31mb?c"');
+    expect(campo("abcdef", 4)).toBe('"abc…"');
+  });
+});
+
 // A conexão do dono do banco não pode chegar a nenhuma tela nem a nenhuma
 // ação: ela passa por cima do que separa as empresas. Só os roteiros de
 // `scripts/`, rodados à mão no servidor, importam o módulo da plataforma.
@@ -58,12 +83,8 @@ describe("só os roteiros do servidor usam a conexão do dono", () => {
   const usam = (arquivo: string) =>
     importacoes(readFileSync(join(RAIZ, arquivo), "utf8"), arquivo).some(
       // `import(variavel)` não dá para ler pelo texto: conta como se
-      // importasse a plataforma. O que não se lê não se aprova. Arquivo de
-      // teste fica de fora desta parte: os testes do leitor trazem
-      // `import(n)` escrito como exemplo, dentro de texto.
-      (i) =>
-        i.de.startsWith("@/modulos/plataforma") ||
-        (i.de === NAO_LIDO && !/\.test\.tsx?$/.test(arquivo)),
+      // importasse a plataforma. O que não se lê não se aprova.
+      (i) => i.de.startsWith("@/modulos/plataforma") || i.de === NAO_LIDO,
     );
 
   it("nada em src, fora do próprio módulo, importa a plataforma", () => {
@@ -80,6 +101,8 @@ describe("só os roteiros do servidor usam a conexão do dono", () => {
       "scripts/criar-superadmin.ts",
       "scripts/listar-empresas.ts",
       "scripts/remover-superadmin.ts",
+      // O teste do código de saída: só o tipo do dono e a classe da recusa.
+      "scripts/terminal-do-dono.test.ts",
       "scripts/terminal-do-dono.ts",
     ]);
   });

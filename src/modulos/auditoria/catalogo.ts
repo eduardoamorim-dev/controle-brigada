@@ -154,7 +154,8 @@ export type AcaoDaPlataforma =
   | "superadmin.criado"
   | "superadmin.removido"
   | "superadmin.remocao_recusada"
-  | "plataforma.empresas_listadas";
+  | "plataforma.empresas_listadas"
+  | "plataforma.auditoria_lida";
 
 export const PERIODOS = ["30", "hoje", "7", "12m", "tudo", "datas"] as const;
 export type Periodo = (typeof PERIODOS)[number];

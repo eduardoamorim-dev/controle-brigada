@@ -1,4 +1,5 @@
 import {
+  boolean,
   index,
   jsonb,
   pgTable,
@@ -26,6 +27,13 @@ export const auditoria = pgTable(
     criadoEm: timestamp("criado_em", { withTimezone: true })
       .notNull()
       .defaultNow(),
+    // Quem GRAVOU a linha, visto pelo banco: o papel da conexão, e se ele
+    // tinha os poderes do dono do banco. Quem preenche é um gatilho (0036),
+    // por cima do que vier: a aplicação não escolhe. Vazio nas linhas de
+    // antes do gatilho. Serve à trilha da plataforma, que a aplicação
+    // consegue gravar: sem isto, uma linha forjada era igual à do comando.
+    gravadoPor: text("gravado_por"),
+    gravadoPeloDono: boolean("gravado_pelo_dono"),
   },
   (t) => [
     // A tela lê por posição (data e id), e filtra por autor ou pelo alvo.

@@ -14,6 +14,7 @@ import {
 import { comContexto, db, type Transacao } from "@/db/cliente";
 import {
   apagarUsuarios,
+  auditoriaComData,
   cpfAleatorio,
   emailAleatorio,
   ipAleatorio,
@@ -983,16 +984,14 @@ describe("a abertura fica na auditoria", () => {
     // A de ontem não vale por hoje.
     const b = await empresa();
     const caio = await pessoa(b, "Caio", ["equipamentos.ver"], b.sede.id);
-    await comContexto(b.ator, (tx) =>
-      tx.insert(auditoria).values({
-        organizacaoId: b.ator.organizacaoId,
-        atorUsuarioId: b.ator.usuarioId,
-        acao: "pessoa.ficha_aberta",
-        alvoTipo: "membro",
-        alvoId: caio.membroId,
-        criadoEm: new Date(Date.now() - 36 * 3_600_000),
-      }),
-    );
+    await auditoriaComData({
+      organizacaoId: b.ator.organizacaoId,
+      atorUsuarioId: b.ator.usuarioId,
+      acao: "pessoa.ficha_aberta",
+      alvoTipo: "membro",
+      alvoId: caio.membroId,
+      deslocamento: "-36 hours",
+    });
     await abrir(b.ator, caio.membroId);
     await abrir(b.ator, caio.membroId);
     expect(await aberturas(b)).toHaveLength(2);

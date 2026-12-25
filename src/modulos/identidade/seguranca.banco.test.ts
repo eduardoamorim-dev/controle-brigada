@@ -546,10 +546,15 @@ describe("comando de senha do super admin", () => {
     await dono.connect();
     try {
       const { rows } = await dono.query(
-        "select acao, dados from auditoria where alvo_id = $1",
+        "select acao, dados, gravado_pelo_dono from auditoria where alvo_id = $1",
         [usuarioId],
       );
       expect(rows.map((r) => r.acao)).toEqual(["superadmin.senha_redefinida"]);
+      // Este comando grava pela conexão da APLICAÇÃO: o banco anota isso
+      // (0036), e a linha sai na segunda lista de auditoria:plataforma. É
+      // por haver linhas de verdade assim que a leitura mostra as duas
+      // listas em vez de esconder o que a aplicação gravou.
+      expect(rows.map((r) => r.gravado_pelo_dono)).toEqual([false]);
       expect(JSON.stringify(rows)).not.toContain(DA_DONA);
     } finally {
       await dono.end();

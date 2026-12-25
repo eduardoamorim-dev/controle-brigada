@@ -4,7 +4,12 @@ import { eq, sql } from "drizzle-orm";
 import { Client } from "pg";
 import { afterAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { comContexto } from "@/db/cliente";
-import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
+import {
+  apagarUsuarios,
+  auditoriaComData,
+  emailAleatorio,
+  ipAleatorio,
+} from "@/db/teste/dados";
 import { urlDoDono } from "@/db/teste/endereco";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { CATEGORIAS_DE_PLACA } from "@/modulos/equipamentos/atributos";
@@ -1415,13 +1420,14 @@ describe("o que o revisor pediu", () => {
            where id = ${e.predio}`,
     );
     const registrar = (acao: string, dados: object) =>
-      sql1(
-        e.ator,
-        sql`insert into auditoria
-              (organizacao_id, acao, alvo_tipo, alvo_id, dados, criado_em)
-            values (${e.ator.organizacaoId}, ${acao}, 'edificacao',
-              ${e.predio}, ${JSON.stringify(dados)}::jsonb, ${depois})`,
-      );
+      auditoriaComData({
+        organizacaoId: e.ator.organizacaoId,
+        acao,
+        alvoTipo: "edificacao",
+        alvoId: e.predio,
+        dados,
+        quando: depois,
+      });
     await registrar("edificacao.renomeada", { antes: "Sede" });
     await registrar("edificacao.movida", { de: e.unidadeId, para: filial });
     await virarOMes(e.ator.organizacaoId, mesQueVem());

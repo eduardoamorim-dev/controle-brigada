@@ -1,5 +1,6 @@
 import "@/db/teste/ambiente";
 import { randomUUID } from "node:crypto";
+import { hashPassword } from "better-auth/crypto";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { marcarPlataforma, marcarPlataformaComoAntes } from "@/db/teste/dados";
@@ -17,6 +18,7 @@ import {
   SENHA,
 } from "@/modulos/identidade/teste/apoio";
 import {
+  AVISO_DA_ULTIMA,
   criarSuperAdmin,
   JA_TEM_CONTA,
   LINHAS_POR_VEZ,
@@ -24,8 +26,11 @@ import {
   listarEmpresas,
   NAO_E_SUPER_ADMIN,
   NAO_PROVADO,
+  PALAVRA_DA_ULTIMA,
   removerSuperAdmin,
   TEM_VINCULO,
+  TITULO_DAS_OUTRAS,
+  TITULO_DO_DONO,
 } from "./comandos";
 import {
   abrirDono,
@@ -233,6 +238,15 @@ describe("superadmin:criar", () => {
     ["sem arroba", "nao-e-email"],
     ["o endereço interno das contas de CPF", emailInterno()],
     ["vazio", ""],
+    // Os que a conferência da entrada deixava passar (ela só olha o "@").
+    ["só a arroba", "@"],
+    ["sem nada antes da arroba", "@exemplo.test"],
+    ["sem domínio", "maria@"],
+    ["domínio sem ponto", "maria@exemplo"],
+    ["espaço no meio", "ma ria@exemplo.test"],
+    ["caractere de escape", "ma\u001b[2Kria@exemplo.test"],
+    ["aspas", 'ma"ria@exemplo.test'],
+    ["duas arrobas", "a@b@exemplo.test"],
   ])("não cria com e-mail que não serve: %s", async (_nome, email) => {
     const { t, ditos, emSegredo } = terminal([
       "Maria",
@@ -525,6 +539,30 @@ describe("superadmin:remover", () => {
     expect(ditos.at(-1)).toBe(NAO_E_SUPER_ADMIN);
     expect(await logar(comum, SENHA)).toBe(PAINEL);
     expect(await trilhaDe(comum)).toEqual([]);
+    // A recusa depois de provar também fica na trilha: quem tentou, e do
+    // alvo só o id (o e-mail de quem não é da plataforma não entra).
+    const { id: idDoComum } = await contaDe(comum);
+    const { id: idDeQuem } = await contaDe(quem);
+    expect((await trilhaDe(quem)).at(-1)).toEqual({
+      acao: "superadmin.remocao_recusada",
+      ator_usuario_id: idDeQuem,
+      alvo_id: idDoComum,
+      dados: { origem: "comando no servidor", por: quem },
+    });
+    // Alvo que não existe: a mesma frase, e a linha sem alvo nenhum.
+    const { t: semAlvo, ditos: ditosSemAlvo } = pedido(
+      novoEmail(),
+      quem,
+      DA_PLATAFORMA,
+    );
+    expect(await removerSuperAdmin(semAlvo, dono)).toBe(false);
+    expect(ditosSemAlvo.at(-1)).toBe(NAO_E_SUPER_ADMIN);
+    expect((await trilhaDe(quem)).at(-1)).toEqual({
+      acao: "superadmin.remocao_recusada",
+      ator_usuario_id: idDeQuem,
+      alvo_id: null,
+      dados: { origem: "comando no servidor", por: quem },
+    });
 
     // Sem provar, com alvo comum: a recusa não leva o e-mail do alvo.
     const { t: semProva } = pedido(comum, quem, ERRADA);
@@ -574,6 +612,13 @@ describe("superadmin:remover", () => {
     expect(await removerSuperAdmin(t, dono)).toBe(false);
     expect(ditos.at(-1)).toBe(TEM_VINCULO);
     expect(await contaDe(comVinculo)).toMatchObject({ id });
+    // Recusa depois de provar: fica na trilha. A conta é marcada, então o
+    // e-mail dela entra.
+    expect((await trilhaDe(quem)).at(-1)).toMatchObject({
+      acao: "superadmin.remocao_recusada",
+      alvo_id: id,
+      dados: { origem: "comando no servidor", conta: comVinculo, por: quem },
+    });
     expect(
       await ler("select 1 from membro where usuario_id = $1", [id]),
     ).toHaveLength(1);
@@ -630,7 +675,301 @@ describe("empresas:listar", () => {
   });
 });
 
+// A última conta de super admin. No banco dos testes há sempre outras contas
+// marcadas (os outros arquivos rodam ao mesmo tempo), então o banco aqui é de
+// mentira: responde a cada consulta do comando o que um banco com UMA conta
+// marcada responderia, e guarda o que foi pedido.
+describe("superadmin:remover, a última conta", () => {
+  async function bancoComUmaSo() {
+    const eu = {
+      id: "id-da-unica",
+      email: "unica@exemplo.test",
+      super_admin: true,
+      hash: await hashPassword(DA_PLATAFORMA),
+    };
+    const pedidos: string[] = [];
+    const falso: Dono = {
+      async query(sql: string) {
+        const texto = sql.replace(/\s+/g, " ").trim();
+        pedidos.push(texto);
+        const linhas = texto.includes("for update of u")
+          ? [eu]
+          : texto.includes("from public.membro")
+            ? [{ n: 0 }]
+            : texto.includes("super_admin and id <>")
+              ? [{ n: 0 }]
+              : [];
+        return { rows: linhas, rowCount: linhas.length };
+      },
+    } as Dono;
+    const apagou = () => pedidos.some((p) => p.startsWith("delete from"));
+    return { eu, falso, pedidos, apagou };
+  }
+
+  it("avisa que é a última e só apaga com a palavra digitada", async () => {
+    const { eu, falso, pedidos, apagou } = await bancoComUmaSo();
+    const { t, ditos } = terminal([
+      eu.email,
+      eu.email,
+      eu.email,
+      DA_PLATAFORMA,
+      PALAVRA_DA_ULTIMA,
+    ]);
+    expect(await removerSuperAdmin(t, falso)).toBe(true);
+    expect(ditos).toContain(AVISO_DA_ULTIMA);
+    expect(ditos.at(-1)).toBe("Super admin removido. A conta foi apagada.");
+    expect(apagou()).toBe(true);
+    // A pergunta foi feita FORA de transação: a primeira tentativa fechou
+    // (commit) antes, e a remoção foi numa segunda, com a senha conferida de
+    // novo (duas leituras com trava).
+    const ordem = pedidos
+      .map((p) =>
+        p === "begin" || p === "commit"
+          ? p
+          : p.includes("for update of u")
+            ? "trava"
+            : p.startsWith("delete from")
+              ? "apaga"
+              : null,
+      )
+      .filter(Boolean);
+    expect(ordem).toEqual([
+      "begin",
+      "trava",
+      "commit",
+      "begin",
+      "trava",
+      "apaga",
+      "commit",
+    ]);
+  });
+
+  it.each([
+    ["Enter", ""],
+    ["sim", "sim"],
+    ["a palavra em minúsculas", "remover"],
+    ["o e-mail de novo", "unica@exemplo.test"],
+  ])("sem a palavra exata (%s), nada é apagado", async (_nome, resposta) => {
+    const { eu, falso, pedidos, apagou } = await bancoComUmaSo();
+    const { t, ditos } = terminal([
+      eu.email,
+      eu.email,
+      eu.email,
+      DA_PLATAFORMA,
+      resposta,
+    ]);
+    expect(await removerSuperAdmin(t, falso)).toBe(false);
+    expect(ditos.at(-2)).toBe(AVISO_DA_ULTIMA);
+    expect(ditos.at(-1)).toBe("Não confirmado. Nada foi removido.");
+    expect(apagou()).toBe(false);
+    expect(pedidos.filter((p) => p === "begin")).toHaveLength(1);
+  });
+
+  it("com a senha errada não há aviso nenhum: antes de provar, o comando não diz nada sobre conta nenhuma", async () => {
+    const { eu, falso, apagou } = await bancoComUmaSo();
+    const { t, ditos, sobraram } = terminal([
+      eu.email,
+      eu.email,
+      eu.email,
+      ERRADA,
+      PALAVRA_DA_ULTIMA,
+    ]);
+    expect(await removerSuperAdmin(t, falso)).toBe(false);
+    expect(ditos.at(-1)).toBe(NAO_PROVADO);
+    expect(ditos).not.toContain(AVISO_DA_ULTIMA);
+    expect(sobraram).toEqual([PALAVRA_DA_ULTIMA]);
+    expect(apagou()).toBe(false);
+  });
+
+  it("havendo outra conta marcada, não pergunta nada a mais", async () => {
+    // No banco de verdade dos testes há outras: remover a si mesmo segue
+    // direto, sem o aviso.
+    const eu = await superAdmin();
+    await superAdmin();
+    const { t, ditos } = terminal([eu, eu, eu, DA_PLATAFORMA]);
+    expect(await removerSuperAdmin(t, dono)).toBe(true);
+    expect(ditos).not.toContain(AVISO_DA_ULTIMA);
+  });
+});
+
 describe("auditoria:plataforma", () => {
+  /** As duas listas do que o comando disse: as do dono e as outras. */
+  function listas(ditos: string[]) {
+    const i = ditos.indexOf(TITULO_DO_DONO);
+    const j = ditos.indexOf(TITULO_DAS_OUTRAS);
+    expect(i).toBe(1);
+    expect(j).toBeGreaterThan(i);
+    return {
+      doDono: ditos.slice(i + 1, j - 1),
+      contagemDoDono: ditos[j - 1],
+      outras: ditos.slice(j + 1, -1),
+      contagemDasOutras: ditos.at(-1) ?? "",
+    };
+  }
+  const CONTAGEM = /^\d+ linhas?( \(o máximo por vez\).*)?\.$/;
+
+  it("a linha que a APLICAÇÃO forja, igual à do comando, sai na lista das outras e nunca na do dono", async () => {
+    const marca = `f${randomUUID().slice(0, 8)}`;
+    const forjada = JSON.stringify({
+      origem: "comando no servidor",
+      conta: `forjada-${marca}@exemplo.test`,
+      por: `alguem-${marca}@exemplo.test`,
+    });
+    // A aplicação tenta de tudo: dizer-se o dono, e pôr a data lá na frente
+    // para ficar no alto.
+    await app.query(
+      `insert into auditoria (organizacao_id, acao, dados, gravado_por, gravado_pelo_dono, criado_em)
+       values (null, 'superadmin.removido', $1::jsonb, current_user, true, now() + interval '5 years')`,
+      [forjada],
+    );
+    // E a de verdade, pelo dono.
+    await dono.query(
+      `insert into auditoria (organizacao_id, acao, dados)
+       values (null, 'superadmin.removido', $1::jsonb)`,
+      [
+        JSON.stringify({
+          origem: "comando no servidor",
+          conta: `real-${marca}@exemplo.test`,
+        }),
+      ],
+    );
+    const { t, ditos } = terminal([""]);
+    expect(await lerAuditoriaDaPlataforma(t, dono)).toBe(true);
+    const { doDono, outras, contagemDoDono, contagemDasOutras } = listas(ditos);
+    expect(doDono.filter((l) => l.includes(marca))).toHaveLength(1);
+    expect(doDono.join("\n")).toContain(`conta="real-${marca}@exemplo.test"`);
+    expect(doDono.join("\n")).not.toContain(`forjada-${marca}`);
+    const dela = outras.filter((l) => l.includes(marca));
+    expect(dela).toHaveLength(1);
+    expect(dela[0]).toContain(`conta="forjada-${marca}@exemplo.test"`);
+    // Quem gravou, dito pelo banco, em cada linha.
+    const [{ aplicacao }] = (
+      await app.query("select current_user::text as aplicacao")
+    ).rows;
+    expect(dela[0]).toContain(`gravou="${aplicacao}"`);
+    expect(doDono.every((l) => !l.includes(`gravou="${aplicacao}"`))).toBe(
+      true,
+    );
+    // Nenhuma linha no futuro, em lista nenhuma: a data dela virou a de agora.
+    const ano = new Date().getUTCFullYear();
+    for (const l of [...doDono, ...outras]) {
+      expect(Number(l.slice(0, 4))).toBeLessThanOrEqual(ano);
+    }
+    expect(contagemDoDono).toMatch(CONTAGEM);
+    expect(contagemDasOutras).toMatch(CONTAGEM);
+  });
+
+  it("uma enxurrada de linhas da aplicação não tira da lista do dono a linha de verdade", async () => {
+    const marca = `e${randomUUID().slice(0, 8)}`;
+    await dono.query(
+      "insert into auditoria (organizacao_id, acao) values (null, $1)",
+      [`real.${marca}`],
+    );
+    await app.query(
+      `insert into auditoria (organizacao_id, acao, criado_em)
+       select null, 'superadmin.removido', now() + interval '1 year'
+         from generate_series(1, $1::int)`,
+      [LINHAS_POR_VEZ + 50],
+    );
+    const { t, ditos } = terminal([""]);
+    expect(await lerAuditoriaDaPlataforma(t, dono)).toBe(true);
+    const { doDono, outras, contagemDasOutras } = listas(ditos);
+    expect(doDono.filter((l) => l.includes(`real.${marca}`))).toHaveLength(1);
+    expect(outras).toHaveLength(LINHAS_POR_VEZ);
+    expect(contagemDasOutras).toContain("o máximo por vez");
+  });
+
+  it("linha de antes de o banco anotar quem grava cai na lista das outras; com data futura, em nenhuma", async () => {
+    const marca = `a${randomUUID().slice(0, 8)}`;
+    // Só o dono consegue imitar uma linha antiga: apaga a marca depois.
+    await dono.query(
+      `insert into auditoria (organizacao_id, acao, criado_em)
+       values (null, $1, now()), (null, $2, now())`,
+      [`antiga.${marca}`, `antiga.futura.${marca}`],
+    );
+    await dono.query(
+      `update auditoria set gravado_por = null, gravado_pelo_dono = null
+        where acao in ($1, $2)`,
+      [`antiga.${marca}`, `antiga.futura.${marca}`],
+    );
+    await dono.query(
+      "update auditoria set criado_em = now() + interval '3 years' where acao = $1",
+      [`antiga.futura.${marca}`],
+    );
+    const { t, ditos } = terminal([""]);
+    expect(await lerAuditoriaDaPlataforma(t, dono)).toBe(true);
+    const { doDono, outras } = listas(ditos);
+    expect(doDono.join("\n")).not.toContain(marca);
+    const minhas = outras.filter((l) => l.includes(marca));
+    expect(minhas).toHaveLength(1);
+    expect(minhas[0]).toContain(`acao="antiga.${marca}"`);
+    expect(minhas[0]).toContain("gravou=-");
+  });
+
+  it("um campo não se faz passar por outros: cada valor sai entre aspas", async () => {
+    const marca = `c${randomUUID().slice(0, 8)}`;
+    await app.query(
+      `insert into auditoria (organizacao_id, acao, dados)
+       values (null, $1, $2::jsonb)`,
+      [
+        `x.${marca}`,
+        JSON.stringify({
+          conta: `a@exemplo.test  por="chefe@exemplo.test"  gravou="brigada_dono"`,
+          por: `fim\\`,
+        }),
+      ],
+    );
+    const { t, ditos } = terminal([""]);
+    expect(await lerAuditoriaDaPlataforma(t, dono)).toBe(true);
+    const [linha] = ditos.filter((l) => l.includes(marca));
+    // As aspas de dentro saem escapadas: o campo `conta` vai até a aspa que
+    // não tem barra antes, e o `por` de verdade vem depois.
+    expect(linha).toContain(
+      `conta="a@exemplo.test  por=\\"chefe@exemplo.test\\"  gravou=\\"brigada_dono\\""  por="fim\\\\"  gravou=`,
+    );
+    // Lida do jeito que as aspas mandam, a linha tem um `por` só.
+    const campos = [...linha.matchAll(/(\w+)=(?:"(?:[^"\\]|\\.)*"|-)/g)].map(
+      (m) => m[1],
+    );
+    expect(campos).toEqual([
+      "acao",
+      "alvo",
+      "autor",
+      "origem",
+      "conta",
+      "por",
+      "gravou",
+    ]);
+  });
+
+  it("cada leitura deixa uma linha na trilha, com quantas linhas mostrou", async () => {
+    const antes = await ler<{ n: number }>(
+      "select count(*)::int as n from auditoria where acao = 'plataforma.auditoria_lida'",
+    );
+    const { t, ditos } = terminal([""]);
+    expect(await lerAuditoriaDaPlataforma(t, dono)).toBe(true);
+    const { doDono, outras } = listas(ditos);
+    const depois = await ler<{
+      dados: Record<string, unknown>;
+      organizacao_id: string | null;
+      gravado_pelo_dono: boolean;
+    }>(
+      `select dados, organizacao_id, gravado_pelo_dono from auditoria
+        where acao = 'plataforma.auditoria_lida' order by criado_em desc, id desc`,
+    );
+    expect(depois.length).toBeGreaterThan(antes[0].n);
+    expect(
+      depois.some(
+        (l) =>
+          l.organizacao_id === null &&
+          l.gravado_pelo_dono === true &&
+          l.dados.origem === "comando no servidor" &&
+          l.dados.quantas === doDono.length + outras.length,
+      ),
+    ).toBe(true);
+    // Período inválido não lê e não deixa linha: nada foi mostrado.
+  });
+
   it("mostra só as linhas sem empresa, só as colunas contadas, e nada do que a aplicação gravou mexe no terminal", async () => {
     // Curta: os campos são cortados no tamanho de cada um.
     const marca = `m${randomUUID().slice(0, 8)}`;
@@ -662,17 +1001,20 @@ describe("auditoria:plataforma", () => {
 
     const { t, ditos } = terminal([""]);
     expect(await lerAuditoriaDaPlataforma(t, dono)).toBe(true);
-    const linhas = ditos.slice(1, -1);
+    const { doDono, outras, contagemDasOutras } = listas(ditos);
+    // Gravada pela aplicação: só na lista das outras.
+    expect(doDono.join("\n")).not.toContain(marca);
+    const linhas = outras;
     const minhas = linhas.filter((l) => l.includes(marca));
     // Uma linha só: a quebra de linha plantada não criou uma segunda.
     expect(minhas).toHaveLength(1);
     expect(minhas[0]).toMatch(
-      /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} {2}superadmin\.criado\?2026-01-01/,
+      /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} {2}acao="superadmin\.criado\?2026-01-01/,
     );
-    expect(minhas[0]).toContain(`autor=autor?[31m${marca}`);
-    expect(minhas[0]).toContain(`alvo=usuario:alvo?${marca}`);
-    expect(minhas[0]).toContain(`origem=tela? ${marca}`);
-    expect(minhas[0]).toContain(`por=x?${marca}`);
+    expect(minhas[0]).toContain(`autor="autor?[31m${marca}"`);
+    expect(minhas[0]).toContain(`alvo="usuario":"alvo?${marca}"`);
+    expect(minhas[0]).toContain(`origem="tela? ${marca}"`);
+    expect(minhas[0]).toContain(`por="x?${marca}"`);
     // Nenhum caractere de controle em nada do que saiu.
     // biome-ignore lint/suspicious/noControlCharactersInRegex: é o que não pode sair
     expect(ditos.join("")).not.toMatch(/[\u0000-\u001f\u007f-\u009f\u202e]/);
@@ -682,7 +1024,7 @@ describe("auditoria:plataforma", () => {
     expect(tudo).not.toContain("203.0.113.9");
     // Linha de empresa não aparece.
     expect(tudo).not.toContain(`de.empresa.${marca}`);
-    expect(ditos.at(-1)).toMatch(/^\d+ linhas?( \(o máximo por vez\).*)?\.$/);
+    expect(contagemDasOutras).toMatch(CONTAGEM);
     expect(linhas.length).toBeLessThanOrEqual(LINHAS_POR_VEZ);
   });
 

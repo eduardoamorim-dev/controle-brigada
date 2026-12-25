@@ -133,6 +133,43 @@ export async function lerComoDono<T>(sql: string, valores: unknown[] = []) {
   return linhas;
 }
 
+/**
+ * Uma linha de auditoria com a DATA escolhida, para testar período. Só o dono
+ * do banco consegue: para a aplicação, o banco põe sempre a hora da gravação
+ * (gatilho da migração 0036).
+ */
+export async function auditoriaComData(linha: {
+  organizacaoId: string;
+  acao: string;
+  /** Um intervalo do Postgres somado a agora: "-2 years", "36 hours". */
+  deslocamento?: string;
+  /** Ou a data inteira. */
+  quando?: string;
+  atorUsuarioId?: string;
+  alvoTipo?: string;
+  alvoId?: string;
+  dados?: object;
+}): Promise<void> {
+  await comoDono(async (c) => {
+    await c.query(
+      `insert into auditoria
+         (organizacao_id, ator_usuario_id, acao, alvo_tipo, alvo_id, dados, criado_em)
+       values ($1, $2, $3, $4, $5, $6::jsonb,
+               coalesce($7::timestamptz, now() + coalesce($8, '0')::interval))`,
+      [
+        linha.organizacaoId,
+        linha.atorUsuarioId ?? null,
+        linha.acao,
+        linha.alvoTipo ?? null,
+        linha.alvoId ?? null,
+        linha.dados ? JSON.stringify(linha.dados) : null,
+        linha.quando ?? null,
+        linha.deslocamento ?? null,
+      ],
+    );
+  });
+}
+
 /** Os dados das linhas sem empresa: a aplicação grava e não consegue ler. */
 export async function registroDaPlataforma(alvoId: string): Promise<unknown[]> {
   let dados: unknown[] = [];
