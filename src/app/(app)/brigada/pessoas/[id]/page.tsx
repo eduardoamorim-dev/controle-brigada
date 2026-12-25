@@ -6,10 +6,13 @@ import { connection } from "next/server";
 import { type ReactNode, Suspense } from "react";
 import { ipDaRequisicao } from "@/modulos/identidade/ip";
 import { exigirContexto } from "@/modulos/identidade/sessao";
+import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import {
   fichaDoBrigadista,
   MESES_DE_INSPECOES,
+  MUITAS_FICHAS,
 } from "@/modulos/organograma/ficha";
+import { AvisoDeErro } from "@/ui/aviso";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { Etiqueta } from "@/ui/etiqueta";
 import { EtiquetaDaAta, nomeDaAta } from "../../../atas/textos";
@@ -138,11 +141,33 @@ async function Conteudo({ id }: { id: Promise<{ id: string }> }) {
   // Null: não existe, é de outra empresa ou quem pede não vê. Tudo igual.
   // O endereço de rede vai para a auditoria: abrir a ficha de outra pessoa
   // fica registrado pelo servidor (uma linha por dia).
-  const ficha = await fichaDoBrigadista(
-    ator,
-    (await id).id,
-    await ipDaRequisicao(),
-  );
+  let ficha: Awaited<ReturnType<typeof fichaDoBrigadista>>;
+  try {
+    ficha = await fichaDoBrigadista(
+      ator,
+      (await id).id,
+      await ipDaRequisicao(),
+    );
+  } catch (erro) {
+    // O freio do servidor: fichas demais em pouco tempo. A frase vem pronta e
+    // fica no lugar da ficha, com o mesmo título para qualquer pessoa pedida:
+    // a recusa não diz se a ficha existe. Outro erro segue para a tela de erro.
+    if (!(erro instanceof RegraDeNegocio && erro.campo === MUITAS_FICHAS)) {
+      throw erro;
+    }
+    return (
+      <>
+        <CabecalhoDaPagina
+          titulo="Ficha do brigadista"
+          caminho={[{ href: "/brigada", rotulo: "Brigada por lugar" }]}
+        />
+        <div className="mt-secao text-corpo">
+          <AvisoDeErro mensagem={erro.message} />
+        </div>
+      </>
+    );
+  }
+  // Fora do `try`: o `notFound()` também funciona lançando um erro.
   if (!ficha) notFound();
   const { pessoa } = ficha;
 

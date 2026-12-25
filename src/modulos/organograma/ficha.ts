@@ -9,11 +9,17 @@ import {
   hojeEmBrasilia,
   somarMeses,
 } from "@/modulos/equipamentos/regras";
+import {
+  contadorDasFichas,
+  descreverEspera,
+  reservarTentativa,
+} from "@/modulos/identidade/limite";
 import { importantesPorLerDe } from "@/modulos/mural/consulta";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
 import type { Lugar } from "@/modulos/organizacoes/lugar-do-cargo";
 import { emailDaPessoa } from "@/modulos/organizacoes/pessoas";
 import type { Ator } from "@/modulos/organizacoes/pode";
+import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
 import { inspecoesDaPessoa } from "@/modulos/rondas/consulta";
 import { pessoaVista } from "@/modulos/treinamentos/comum";
@@ -66,9 +72,13 @@ export const mesesDeRonda = (hoje: Data, quantos = MESES_DE_INSPECOES) =>
     somarMeses(`${hoje.slice(0, 7)}-01`, -i).slice(0, 7),
   );
 
+/** O campo da recusa do freio, para a tela reconhecer e mostrar a frase. */
+export const MUITAS_FICHAS = "muitas_fichas";
+
 /**
  * Null: a pessoa não existe, é de outra empresa ou quem pede não a vê, sem
- * diferença.
+ * diferença. Lança `RegraDeNegocio` com o campo `MUITAS_FICHAS` quando quem
+ * pede abriu fichas demais em pouco tempo.
  */
 export async function fichaDoBrigadista(
   ator: Ator,
@@ -78,6 +88,16 @@ export async function fichaDoBrigadista(
 ) {
   if (!ehId(membroId)) return null;
   const id = membroId.toLowerCase();
+  // O freio vem antes de qualquer leitura, e conta toda abertura: a da própria
+  // ficha, a que não abre e a de quem não existe custam e respondem igual. É
+  // de quem pede: um laço de aberturas não atrasa os colegas.
+  const freio = await reservarTentativa(contadorDasFichas(ator));
+  if (!freio.liberado) {
+    throw new RegraDeNegocio(
+      `Você abriu fichas demais em pouco tempo. Tente de novo em ${descreverEspera(freio.espera)}.`,
+      MUITAS_FICHAS,
+    );
+  }
   return comContexto(contextoDe(ator), async (tx) => {
     // A mesma conta de "vejo esta pessoa" das outras telas, só para ela. As
     // leituras abaixo só aceitam a pessoa que saiu daqui.
