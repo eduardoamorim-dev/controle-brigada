@@ -144,11 +144,17 @@ export function useAcoesDoItem(
           item={item}
           empresaAnterior={empresaAnterior}
           foco={aberto.foco}
+          aoNaoGravar={avisarQueNaoGravou}
           aoFechar={fechar}
         />
       )}
       {aberto.o === "retirar" && (
-        <DialogoDeRetirada item={item} foco={aberto.foco} aoFechar={fechar} />
+        <DialogoDeRetirada
+          item={item}
+          foco={aberto.foco}
+          aoNaoGravar={avisarQueNaoGravou}
+          aoFechar={fechar}
+        />
       )}
     </>
   );

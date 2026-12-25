@@ -22,7 +22,7 @@ import { Caixa } from "@/ui/caixa";
 import { Campo } from "@/ui/campo";
 import { Selecao } from "@/ui/selecao";
 import { AvisosDaRecarga } from "./avisos";
-import { DialogoDeEquipamento, useChave } from "./dialogo";
+import { DialogoDeEquipamento, recusaTardia, useChave } from "./dialogo";
 import { marcar, O_PRAZO, quantosTem, servicosDe } from "./servico";
 import { dataPorExtenso, MOTIVOS } from "./textos";
 import { contar } from "./tipos";
@@ -227,8 +227,15 @@ export function DialogoDeData({
   item,
   prazo,
   hoje,
+  aoNaoGravar,
   ...janela
-}: Base & { item: Item; prazo: Prazo; hoje: Data }) {
+}: Base & {
+  item: Item;
+  prazo: Prazo;
+  hoje: Data;
+  /** A recusa chegou depois de a janela fechar: a página mostra a frase. */
+  aoNaoGravar?: (frase: string) => void;
+}) {
   const atual = item.prazos.find((p) => p.tipo === prazo);
   const [feitoEm, setFeitoEm] = useState(atual?.feitoEm ?? "");
   const [venceEm, setVenceEm] = useState(atual?.venceEm ?? "");
@@ -241,6 +248,11 @@ export function DialogoDeData({
       titulo={`${DO_PRAZO[prazo].nome} de ${item.codigo}`}
       botao="Salvar data"
       acao={corrigirData}
+      aoNaoGravar={recusaTardia(
+        aoNaoGravar,
+        "A data não foi gravada.",
+        "Não deu para saber se a data foi gravada. Confira o prazo antes de corrigir de novo.",
+      )}
       campos={() => ({
         id: item.id,
         versao: String(item.versao),
@@ -298,8 +310,14 @@ export function DialogoDeData({
 export function DialogoDeManutencao({
   item,
   empresaAnterior,
+  aoNaoGravar,
   ...janela
-}: Base & { item: Item; empresaAnterior: string }) {
+}: Base & {
+  item: Item;
+  empresaAnterior: string;
+  /** A recusa chegou depois de a janela fechar: a página mostra a frase. */
+  aoNaoGravar?: (frase: string) => void;
+}) {
   const [empresa, setEmpresa] = useState(empresaAnterior);
   return (
     <DialogoDeEquipamento
@@ -308,6 +326,11 @@ export function DialogoDeManutencao({
       texto="O lugar dele fica descoberto até a volta. Se puder, coloque outro no lugar."
       botao="Enviar para manutenção"
       acao={enviarParaManutencao}
+      aoNaoGravar={recusaTardia(
+        aoNaoGravar,
+        "O envio para manutenção não foi gravado.",
+        "Não deu para saber se o envio para manutenção foi gravado. Confira a situação dele antes de enviar de novo.",
+      )}
       campos={() => ({
         id: item.id,
         versao: String(item.versao),
@@ -330,7 +353,15 @@ export function DialogoDeManutencao({
   );
 }
 
-export function DialogoDeRetirada({ item, ...janela }: Base & { item: Item }) {
+export function DialogoDeRetirada({
+  item,
+  aoNaoGravar,
+  ...janela
+}: Base & {
+  item: Item;
+  /** A recusa chegou depois de a janela fechar: a página mostra a frase. */
+  aoNaoGravar?: (frase: string) => void;
+}) {
   const [motivo, setMotivo] = useState("");
   const [observacao, setObservacao] = useState("");
   const [tentou, setTentou] = useState(false);
@@ -346,6 +377,11 @@ export function DialogoDeRetirada({ item, ...janela }: Base & { item: Item }) {
       botao="Retirar de uso"
       icone={<Archive className="size-5 shrink-0" aria-hidden="true" />}
       acao={retirar}
+      aoNaoGravar={recusaTardia(
+        aoNaoGravar,
+        "A retirada não foi gravada.",
+        "Não deu para saber se a retirada foi gravada. Confira a situação dele antes de retirar de novo.",
+      )}
       campos={() => ({
         id: item.id,
         versao: String(item.versao),

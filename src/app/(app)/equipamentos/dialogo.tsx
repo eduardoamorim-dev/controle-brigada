@@ -35,6 +35,27 @@ export function dadosDe(campos: Campos): FormData {
  * Um por formulário aberto: o mesmo envio de novo não grava outra vez. Quando o
  * servidor diz que a chave já gravou outra coisa, troca.
  */
+/**
+ * A frase que a página mostra quando a recusa chega com a janela já fechada.
+ * `naoGravou` afirma; `semSaber` vale quando a rede caiu e o servidor pode ter
+ * gravado.
+ */
+export const recusaTardia =
+  (
+    avisar: ((frase: string) => void) | undefined,
+    naoGravou: string,
+    semSaber: string,
+  ) =>
+  (erro: string, caso: "recusado" | "ja_gravado" | "sem_resposta") =>
+    avisar?.(
+      caso === "ja_gravado"
+        ? // O primeiro envio valeu, e a frase do servidor diz isso.
+          erro
+        : caso === "sem_resposta"
+          ? semSaber
+          : `${naoGravou} ${erro}`,
+    );
+
 export function useChave() {
   const [chave, setChave] = useState(() => crypto.randomUUID());
   const renovar = useCallback(() => setChave(crypto.randomUUID()), []);

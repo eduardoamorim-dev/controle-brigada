@@ -296,9 +296,11 @@ export function Ficha({
                             : undefined
                         }
                         aria-label={`${p.venceEm || p.feitoEm ? "Corrigir data" : "Informar data"}: ${DO_PRAZO[p.tipo].nome}`}
-                        onClick={(e) =>
-                          setData({ prazo: p.tipo, foco: e.currentTarget })
-                        }
+                        onClick={(e) => {
+                          // A recusa antiga não fica na frente desta janela.
+                          acoes.avisarQueNaoGravou();
+                          setData({ prazo: p.tipo, foco: e.currentTarget });
+                        }}
                       >
                         {p.venceEm || p.feitoEm
                           ? "Corrigir data"
@@ -354,6 +356,7 @@ export function Ficha({
           prazo={data.prazo}
           hoje={janelas.hoje}
           foco={data.foco}
+          aoNaoGravar={acoes.avisarQueNaoGravou}
           aoFechar={() => setData(undefined)}
         />
       )}
