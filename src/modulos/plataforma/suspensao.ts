@@ -112,7 +112,7 @@ async function confirmou(terminal: Terminal, nome: string): Promise<boolean> {
  */
 function temCpf(texto: string): boolean {
   const limpo = texto.normalize("NFKC").replace(/\p{Cf}/gu, "");
-  return /(?<!\d)\d{3}[\s.]{0,3}\d{3}[\s.]{0,3}\d{3}[\s.\p{Pd}/]{0,3}\d{2}(?!\d)/u.test(
+  return /(?<!\d)\d{3}[\s.\p{Pd}]{0,3}\d{3}[\s.\p{Pd}]{0,3}\d{3}[\s.\p{Pd}/]{0,3}\d{2}(?!\d)/u.test(
     limpo,
   );
 }
