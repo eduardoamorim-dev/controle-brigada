@@ -202,6 +202,11 @@ export async function lerFila(chaveLocal: string) {
 }
 
 /** Quantas inspeções de OUTRAS contas há neste aparelho. Só o número. */
+/** Quantas inspeções há na fila deste aparelho, de qualquer conta. */
+export function contarGuardadas() {
+  return transacao<number>("readonly", (l) => l.fila.count());
+}
+
 export async function contarDeOutrasContas(chaveLocal: string) {
   const [todas, minhas] = await Promise.all([
     transacao<number>("readonly", (l) => l.fila.count()),

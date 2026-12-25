@@ -1,12 +1,14 @@
 import "@/db/teste/ambiente";
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { comContexto } from "@/db/cliente";
 import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
 import { urlDoDono } from "@/db/teste/endereco";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
+import { listarAlertas } from "@/modulos/alertas/consulta";
+import { listarAuditoria } from "@/modulos/auditoria/consulta";
 import { adicionarEquipamentos } from "@/modulos/equipamentos/cadastro";
 import { hojeEmBrasilia, somarDias } from "@/modulos/equipamentos/regras";
 import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
@@ -22,6 +24,7 @@ import {
   carregarContextoDaEmpresa,
   criarOrganizacao,
 } from "@/modulos/organizacoes/servico";
+import { exportarRelatorio } from "@/modulos/relatorios/consulta";
 import * as acoes from "./acoes";
 import { RECARREGUE } from "./comum";
 import * as consulta from "./consulta";
@@ -31,6 +34,7 @@ import * as justificativas from "./justificativas";
 import { fimDoMes } from "./lista";
 import {
   DIAS_DA_FILA,
+  horaEmQueFoiFeita,
   OUTRA_CONTA,
   PACOTE_VENCIDO,
   type PacoteDoPavimento,
@@ -80,6 +84,16 @@ async function atorDe(usuarioId: string) {
   const contexto = await carregarContextoDaEmpresa(usuarioId);
   if (!contexto) throw new Error("sem empresa");
   return contexto.ator;
+}
+
+async function comoDonoLer(comando: string, valores: unknown[] = []) {
+  const dono = new Client({ connectionString: urlDoDono() });
+  await dono.connect();
+  try {
+    return (await dono.query(comando, valores)).rows;
+  } finally {
+    await dono.end();
+  }
 }
 
 async function comoDono(comando: string, valores: unknown[] = []) {
@@ -784,6 +798,559 @@ describe("pacote do pavimento, para a ronda sem sinal", () => {
     });
   });
 
+  describe("a hora em que foi feita (etapa 2)", () => {
+    const H = 3_600_000;
+    let t: Empresa;
+    /** Saiu há 3 horas: a inspeção pode ter sido feita de lá para cá. */
+    let pacote: PacoteDoPavimento;
+    beforeAll(async () => {
+      t = await empresa();
+      pacote = await pacoteDoPavimento(
+        t.ator,
+        t.rondaId,
+        t.terreo,
+        new Date(Date.now() - 3 * H),
+      );
+    }, 120_000);
+
+    const gravada = async (id: string) => {
+      const dono = new Client({ connectionString: urlDoDono() });
+      await dono.connect();
+      try {
+        const { rows } = await dono.query(
+          "select origem, feita_em, criado_em from inspecao where id = $1",
+          [id],
+        );
+        return rows[0] as {
+          origem: string;
+          feita_em: Date | null;
+          criado_em: Date;
+        };
+      } finally {
+        await dono.end();
+      }
+    };
+    /** O que o aparelho mandaria: concluiu há `ha` ms, com o relógio `torto` ms fora. */
+    const relogio = (ha: number, torto = 0) => {
+      const agora = Date.now() + torto;
+      return {
+        feitaEm: new Date(agora - ha).toISOString(),
+        agoraDoAparelho: new Date(agora).toISOString(),
+      };
+    };
+    const enviar = async (
+      equipamentoId: string,
+      ha: number,
+      torto = 0,
+      de = pacote,
+      ator = t.ator,
+    ) => {
+      const { feitaEm, agoraDoAparelho } = relogio(ha, torto);
+      const pedido = daFila(de, equipamentoId, { feitaEm });
+      await salvarInspecao(ator, pedido, ip, agoraDoAparelho);
+      return { pedido, linha: await gravada(pedido.id) };
+    };
+
+    it("a conta: só o tempo decorrido, dentro da janela do servidor", () => {
+      const agora = new Date("2026-12-15T15:00:00.000Z");
+      const janela = {
+        pacote: {
+          saiuEm: "2026-12-15T10:00:00.000Z",
+          valeAte: "2026-12-17T03:00:00.000Z",
+        },
+        mes: "2026-12",
+      };
+      const feita = (feitaEm: string | undefined, agoraDoAparelho: unknown) =>
+        horaEmQueFoiFeita(
+          { ...janela, feitaEm, agoraDoAparelho },
+          agora,
+        )?.toISOString() ?? null;
+      // Concluiu 2 horas antes de enviar: 13h do servidor.
+      expect(
+        feita("2026-12-15T13:00:00.000Z", "2026-12-15T15:00:00.000Z"),
+      ).toBe("2026-12-15T13:00:00.000Z");
+      // O mesmo aparelho com o relógio um ano adiantado, ou 9 dias atrasado:
+      // a mesma hora.
+      expect(
+        feita("2027-12-15T13:00:00.000Z", "2027-12-15T15:00:00.000Z"),
+      ).toBe("2026-12-15T13:00:00.000Z");
+      expect(
+        feita("2026-12-06T04:00:00.000Z", "2026-12-06T06:00:00.000Z"),
+      ).toBe("2026-12-15T13:00:00.000Z");
+      // Enviou na hora: a hora do servidor.
+      expect(
+        feita("2026-12-15T15:00:00.000Z", "2026-12-15T15:00:00.000Z"),
+      ).toBe(agora.toISOString());
+      // As pontas: exatamente na saída do pacote vale; um milésimo antes, não.
+      expect(
+        feita("2026-12-15T10:00:00.000Z", "2026-12-15T15:00:00.000Z"),
+      ).toBe("2026-12-15T10:00:00.000Z");
+      expect(
+        feita("2026-12-15T09:59:59.999Z", "2026-12-15T15:00:00.000Z"),
+      ).toBeNull();
+      // "Concluiu depois de enviar", sem a hora do envio, ou lixo: não aceita.
+      expect(
+        feita("2026-12-15T15:00:00.001Z", "2026-12-15T15:00:00.000Z"),
+      ).toBeNull();
+      expect(feita("2026-12-15T13:00:00.000Z", undefined)).toBeNull();
+      expect(feita(undefined, "2026-12-15T15:00:00.000Z")).toBeNull();
+      expect(feita("2026-12-15T13:00:00.000Z", "ontem")).toBeNull();
+      expect(feita("2026-12-15T13:00:00.000Z", 1765810800000)).toBeNull();
+      // Depois de o pacote vencer, e fora do mês da ronda.
+      const tarde = new Date("2026-12-18T12:00:00.000Z");
+      expect(
+        horaEmQueFoiFeita(
+          {
+            ...janela,
+            feitaEm: "2026-12-17T04:00:00.000Z",
+            agoraDoAparelho: "2026-12-18T12:00:00.000Z",
+          },
+          tarde,
+        ),
+      ).toBeNull();
+      expect(
+        horaEmQueFoiFeita(
+          {
+            pacote: {
+              saiuEm: "2026-11-30T10:00:00.000Z",
+              valeAte: "2026-12-02T03:00:00.000Z",
+            },
+            mes: "2026-12",
+            feitaEm: "2026-11-30T12:00:00.000Z",
+            agoraDoAparelho: "2026-12-01T12:00:00.000Z",
+          },
+          new Date("2026-12-01T12:00:00.000Z"),
+        ),
+      ).toBeNull();
+    });
+
+    it("grava quando foi feita pelo relógio do servidor, com o aparelho adiantado ou atrasado", async () => {
+      for (const [alvo, torto] of [
+        [t.ids[0], 0],
+        [t.ids[1], 400 * 24 * H],
+        [t.ids[2], -9 * 24 * H],
+      ] as const) {
+        const { linha } = await enviar(alvo, 2 * H, torto);
+        expect(linha.origem).toBe("fila");
+        const atras =
+          linha.criado_em.getTime() - (linha.feita_em?.getTime() ?? 0);
+        // Duas horas antes da chegada, com a folga do tempo de rodar.
+        expect(Math.abs(atras - 2 * H)).toBeLessThan(5_000);
+      }
+    });
+
+    it("fora da janela a inspeção entra, com a hora da chegada e a marca na auditoria", async () => {
+      const u = await empresa();
+      const p = await pacoteDoPavimento(
+        u.ator,
+        u.rondaId,
+        u.terreo,
+        new Date(Date.now() - 3 * H),
+      );
+      // Diz ter concluído há 5 horas: antes de o pacote sair.
+      const antes = await enviar(u.ids[0], 5 * H, 0, p, u.ator);
+      expect(antes.linha).toMatchObject({ origem: "fila", feita_em: null });
+      // Sem a hora do envio.
+      const semEnvio = daFila(p, u.ids[1], {
+        feitaEm: new Date().toISOString(),
+      });
+      await salvarInspecao(u.ator, semEnvio, ip);
+      expect(await gravada(semEnvio.id)).toMatchObject({
+        origem: "fila",
+        feita_em: null,
+      });
+      // Da fila da etapa 1: sem hora nenhuma.
+      const antigo = daFila(p, u.ids[2]);
+      await salvarInspecao(u.ator, antigo, ip, new Date().toISOString());
+      expect(await gravada(antigo.id)).toMatchObject({
+        origem: "fila",
+        feita_em: null,
+      });
+
+      // As três entraram pela fila. Só a primeira teve a hora RECUSADA; as
+      // outras duas não mandaram hora, e a auditoria não as acusa.
+      const { itens } = await listarAuditoria(u.ator, { area: "rondas" });
+      const salvas = itens.filter((i) => i.acao === "inspecao.salva");
+      expect(salvas.map((l) => l.campos.semSinal)).toEqual([true, true, true]);
+      expect(salvas.filter((l) => l.campos.horaNaoAceita)).toHaveLength(1);
+      const cruas = await comoDonoLer(
+        "select alvo_id, dados->>'horaDoAparelho' as hora from auditoria where organizacao_id = $1 and acao = 'inspecao.salva'",
+        [u.ator.organizacaoId],
+      );
+      expect(Object.fromEntries(cruas.map((c) => [c.alvo_id, c.hora]))).toEqual(
+        {
+          [antes.pedido.id]: "nao_aceita",
+          [semEnvio.id]: "nao_informada",
+          [antigo.id]: "nao_informada",
+        },
+      );
+    });
+
+    it("enviada na hora em que foi concluída: entra, e a hora feita não passa da chegada", async () => {
+      const u = await empresa();
+      const p = await pacoteDoPavimento(
+        u.ator,
+        u.rondaId,
+        u.terreo,
+        new Date(Date.now() - H),
+      );
+      // Três juntas: as de trás esperam na fila da empresa, e a transação
+      // delas começou antes de a conta ser feita.
+      const feitas = await Promise.all(
+        u.ids.map(async (id) => {
+          const pedido = daFila(p, id, { feitaEm: new Date().toISOString() });
+          await salvarInspecao(u.ator, pedido, ip, new Date().toISOString());
+          return gravada(pedido.id);
+        }),
+      );
+      for (const linha of feitas) {
+        expect(linha.origem).toBe("fila");
+        expect(linha.feita_em).not.toBeNull();
+        expect(linha.feita_em?.getTime()).toBeLessThanOrEqual(
+          linha.criado_em.getTime(),
+        );
+        expect(
+          linha.criado_em.getTime() - (linha.feita_em?.getTime() ?? 0),
+        ).toBeLessThan(5_000);
+      }
+    });
+
+    it("pela tela, com sinal: origem tela e hora feita vazia, mesmo mandando a hora", async () => {
+      const u = await empresa();
+      const p = await pacoteDoPavimento(
+        u.ator,
+        u.rondaId,
+        u.terreo,
+        new Date(Date.now() - 3 * H),
+      );
+      const { pacote: _fora, ...comSinal } = daFila(p, u.ids[0], {
+        feitaEm: new Date(Date.now() - H).toISOString(),
+      });
+      await salvarInspecao(u.ator, comSinal, ip, new Date().toISOString());
+      expect(await gravada(comSinal.id)).toMatchObject({
+        origem: "tela",
+        feita_em: null,
+      });
+    });
+
+    it("o reenvio responde igual e não recalcula; a hora do envio não entra no pedido", async () => {
+      const u = await empresa();
+      const p = await pacoteDoPavimento(
+        u.ator,
+        u.rondaId,
+        u.terreo,
+        new Date(Date.now() - 3 * H),
+      );
+      const { feitaEm, agoraDoAparelho } = relogio(2 * H);
+      const pedido = daFila(p, u.ids[0], { feitaEm });
+      const salva = await salvarInspecao(u.ator, pedido, ip, agoraDoAparelho);
+      const primeira = await gravada(pedido.id);
+      // Outra tentativa, meia hora depois no relógio do aparelho: mesmo pedido.
+      const depois = new Date(
+        Date.parse(agoraDoAparelho) + H / 2,
+      ).toISOString();
+      expect(await salvarInspecao(u.ator, pedido, ip, depois)).toEqual(salva);
+      expect(await gravada(pedido.id)).toEqual(primeira);
+      expect(await gravadas(u.ator, u.ids[0])).toBe(1);
+      // Mudar a hora DENTRO do pedido é outro pedido com o mesmo id.
+      expect(
+        await codigo(() =>
+          salvarInspecao(u.ator, { ...pedido, feitaEm: depois }, ip, depois),
+        ),
+      ).toBe("ja_gravada");
+    });
+
+    it("a hora do aparelho não reabre o mês, não muda quem chegou primeiro nem vencimento", async () => {
+      const u = await empresa();
+      const colega = await pessoa(
+        u,
+        ["rondas.ver", "rondas.inspecionar"],
+        u.sede,
+      );
+      const antes3h = new Date(Date.now() - 3 * H);
+      const meu = await pacoteDoPavimento(u.ator, u.rondaId, u.terreo, antes3h);
+      const dela = await pacoteDoPavimento(
+        colega.ator,
+        u.rondaId,
+        u.terreo,
+        antes3h,
+      );
+      const prazos = () =>
+        comoDonoLer(
+          "select equipamento_id, tipo, feito_em, vence_em, ativo from prazo where organizacao_id = $1 order by equipamento_id, tipo",
+          [u.ator.organizacaoId],
+        );
+      const prazosAntes = await prazos();
+      // A mesma ronda numa empresa gêmea, feita pela tela, com sinal: os
+      // alertas têm de ser os mesmos, em quantidade e em grupo.
+      const gemea = await empresa();
+      const contagem = async (ator: Ator) => {
+        const { numeros, abas, grupos, total } = await listarAlertas(ator);
+        return { numeros, abas, grupos, total };
+      };
+
+      // A colega chega primeiro, dizendo que fez agora. Eu chego depois,
+      // dizendo que fiz duas horas ANTES dela: vale a que chegou primeiro.
+      const primeira = await enviar(u.ids[0], 0, 0, dela, colega.ator);
+      const { feitaEm, agoraDoAparelho } = relogio(2 * H);
+      const erro = await salvarInspecao(
+        u.ator,
+        daFila(meu, u.ids[0], { feitaEm }),
+        ip,
+        agoraDoAparelho,
+      ).catch((x: unknown) => x);
+      expect(recusaDaFila(erro)).toMatchObject({
+        recusa: "ja_inspecionado",
+        inspecaoId: primeira.pedido.id,
+      });
+
+      // Vencimento nenhum mexe, e os alertas são os mesmos (toda conforme).
+      await enviar(u.ids[1], 2 * H, 0, meu, u.ator);
+      expect(await prazos()).toEqual(prazosAntes);
+      const pelaTela = await pacoteDoPavimento(
+        gemea.ator,
+        gemea.rondaId,
+        gemea.terreo,
+      );
+      for (const id of [gemea.ids[0], gemea.ids[1]]) {
+        const { pacote: _fora, ...comSinal } = daFila(pelaTela, id);
+        await salvarInspecao(gemea.ator, comSinal, ip);
+      }
+      expect(await contagem(u.ator)).toEqual(await contagem(gemea.ator));
+
+      // A ronda fecha (o mês virou). Com o relógio do aparelho no mês
+      // passado, dizendo que fez "dentro do mês": recusada do mesmo jeito.
+      await comoDono("update ronda set mes = $2 where id = $1", [
+        u.rondaId,
+        somarAoMes(mesDe(hojeDasRondas()), -1),
+      ]);
+      const noMesPassado = relogio(H, -20 * 24 * H);
+      expect(
+        await codigo(() =>
+          salvarInspecao(
+            u.ator,
+            daFila(meu, u.ids[2], { feitaEm: noMesPassado.feitaEm }),
+            ip,
+            noMesPassado.agoraDoAparelho,
+          ),
+        ),
+      ).toBe("ronda_fechada");
+      expect(await gravadas(u.ator, u.ids[2])).toBe(0);
+    });
+
+    it("o alerta de item reprovado e o período do relatório vão pela chegada", async () => {
+      const u = await empresa();
+      const p = await pacoteDoPavimento(
+        u.ator,
+        u.rondaId,
+        u.terreo,
+        new Date(Date.now() - 3 * H),
+      );
+      // Um item NÃO crítico reprovado, com foto, sem pedir não-conformidade:
+      // fica como alerta de resposta com problema.
+      const leve = p.itens.find(
+        (i) => !i.critico && p.equipamentos[0].itemIds.includes(i.id),
+      );
+      if (!leve) throw new Error("sem item não crítico");
+      const { feitaEm, agoraDoAparelho } = relogio(2 * H);
+      const pedido = daFila(p, u.ids[0], { feitaEm });
+      const { id: fotoId } = await enviarFoto(u.ator, {
+        equipamentoId: u.ids[0],
+        dados: JPEG,
+        daGaleria: false,
+      });
+      pedido.respostas = pedido.respostas.map((r) =>
+        r.itemId === leve.id
+          ? {
+              itemId: r.itemId,
+              resposta: "nao_conforme" as const,
+              fotoIds: [fotoId],
+            }
+          : r,
+      );
+      await salvarInspecao(u.ator, pedido, ip, agoraDoAparelho);
+      const linha = await gravada(pedido.id);
+      expect(linha.feita_em).not.toBeNull();
+      const alertas = await listarAlertas(u.ator);
+      const doProblema = alertas.itens.find(
+        (a) => a.chave === `problema:${pedido.id}:${leve.id}`,
+      );
+      // A data do alerta é a da chegada, não a de duas horas antes.
+      expect(doProblema?.data).toBe(linha.criado_em.toISOString());
+
+      // Período: a feita foi anteontem (posta à mão pelo dono do banco); a
+      // chegada é hoje. O relatório de hoje a traz; o de anteontem, não.
+      await comoDono(
+        "update inspecao set feita_em = criado_em - interval '2 days' where id = $1",
+        [pedido.id],
+      );
+      const hoje = hojeEmBrasilia(linha.criado_em);
+      const anteontem = hojeEmBrasilia(
+        new Date(linha.criado_em.getTime() - 48 * H),
+      );
+      const linhasDe = async (dia: string) =>
+        (
+          await exportarRelatorio(
+            u.ator,
+            "inspecoes",
+            { de: dia, ate: dia },
+            ip,
+          )
+        ).linhas;
+      expect(await linhasDe(hoje)).toBe(1);
+      expect(await linhasDe(anteontem)).toBe(0);
+    });
+
+    it("as leituras dizem as duas horas, e a de sempre continua a da chegada", async () => {
+      const u = await empresa();
+      const p = await pacoteDoPavimento(
+        u.ator,
+        u.rondaId,
+        u.terreo,
+        new Date(Date.now() - 3 * H),
+      );
+      const daFilaComHora = await enviar(u.ids[0], 2 * H, 0, p, u.ator);
+      const { pacote: _fora, ...comSinal } = daFila(p, u.ids[1]);
+      await salvarInspecao(u.ator, comSinal, ip);
+      const chegada = daFilaComHora.linha.criado_em;
+      const feita = daFilaComHora.linha.feita_em;
+
+      const ronda = await consulta.telaDaRonda(u.ator, u.rondaId, {
+        filtro: "feitos",
+      });
+      const itens = ronda && "itens" in ronda ? ronda.itens : [];
+      const naRonda = (id: string) => itens.find((i) => i.id === id)?.inspecao;
+      expect(naRonda(u.ids[0])).toMatchObject({
+        em: chegada,
+        daFila: true,
+        feitaEm: feita,
+      });
+      expect(naRonda(u.ids[1])).toMatchObject({ daFila: false, feitaEm: null });
+
+      const tela = await consulta.telaDeInspecao(u.ator, u.rondaId, u.ids[0]);
+      expect(tela?.jaInspecionado).toMatchObject({
+        salvaEm: chegada,
+        daFila: true,
+        feitaEm: feita,
+      });
+
+      const ficha = await consulta.inspecoesDoEquipamento(u.ator, u.ids[0]);
+      expect(ficha?.inspecoes[0]).toMatchObject({
+        salvaEm: chegada,
+        daFila: true,
+        feitaEm: feita,
+      });
+
+      const salva = await consulta.inspecaoSalva(
+        u.ator,
+        daFilaComHora.pedido.id,
+      );
+      expect(salva).toMatchObject({
+        em: chegada,
+        daFila: true,
+        feitaEm: feita,
+      });
+      expect(await consulta.inspecaoSalva(u.ator, comSinal.id)).toMatchObject({
+        daFila: false,
+        feitaEm: null,
+      });
+      // Outra empresa não lê.
+      expect(
+        await consulta.inspecaoSalva(outra.ator, daFilaComHora.pedido.id),
+      ).toBeNull();
+
+      // Relatório: as colunas de antes no lugar, três novas no fim; o período
+      // continua pela chegada.
+      const { conteudo } = await exportarRelatorio(u.ator, "inspecoes", {}, ip);
+      const [cabecalho, ...linhas] = conteudo
+        .trim()
+        .split(/\r?\n/)
+        .map((l) => l.split(";"));
+      expect(
+        cabecalho
+          .slice(0, 2)
+          .map((c) => c.replace(/^\uFEFF/, "").replace(/"/g, "")),
+      ).toEqual(["Data", "Hora"]);
+      expect(cabecalho.slice(-3).map((c) => c.replace(/"/g, ""))).toEqual([
+        "Sem sinal",
+        "Feita em (data)",
+        "Feita em (hora)",
+      ]);
+      const semSinal = linhas.map((l) => l.at(-3)?.replace(/"/g, "")).sort();
+      expect(semSinal).toEqual(["Não", "Sim"]);
+      const comHora = linhas.find((l) => l.at(-3)?.includes("Sim"));
+      expect(comHora?.at(-2)?.replace(/"/g, "")).toMatch(
+        /^\d{2}\/\d{2}\/\d{4}$/,
+      );
+      // "Hora" continua a da chegada; a feita, duas horas antes, vai na coluna
+      // dela. O período do relatório filtra pela primeira.
+      const hora = (d: Date | null) =>
+        new Intl.DateTimeFormat("pt-BR", {
+          hour: "2-digit",
+          minute: "2-digit",
+          timeZone: "America/Sao_Paulo",
+        }).format(d ?? new Date(0));
+      expect(comHora?.[1].replace(/"/g, "")).toBe(hora(chegada));
+      expect(comHora?.at(-1)?.replace(/"/g, "")).toBe(hora(feita));
+      expect(hora(feita)).not.toBe(hora(chegada));
+      const semHora = linhas.find((l) => l.at(-3)?.includes("Não"));
+      expect(semHora?.slice(-2).map((c) => c.replace(/"/g, ""))).toEqual([
+        "",
+        "",
+      ]);
+    });
+
+    it("o banco recusa valor torto, e a hora não muda depois de gravada", async () => {
+      const { pedido } = await enviar(
+        (
+          await empresa().then(async (u) => {
+            pacote = await pacoteDoPavimento(
+              u.ator,
+              u.rondaId,
+              u.terreo,
+              new Date(Date.now() - 3 * H),
+            );
+            t = u;
+            return u;
+          })
+        ).ids[0],
+        2 * H,
+      );
+      const torto = (comando: string) =>
+        comoDono(comando, [pedido.id]).then(
+          () => "passou",
+          (e: { constraint?: string; code?: string }) => e.constraint ?? e.code,
+        );
+      expect(
+        await torto(
+          "update inspecao set origem = 'correio', feita_em = null where id = $1",
+        ),
+      ).toBe("inspecao_origem_ck");
+      expect(
+        await torto("update inspecao set origem = 'tela' where id = $1"),
+      ).toBe("inspecao_feita_so_da_fila_ck");
+      expect(
+        await torto(
+          "update inspecao set feita_em = criado_em + interval '1 second' where id = $1",
+        ),
+      ).toBe("inspecao_feita_antes_da_chegada_ck");
+      expect(
+        await torto(
+          "update inspecao set feita_em = criado_em - interval '9 days' where id = $1",
+        ),
+      ).toBe("inspecao_feita_antes_da_chegada_ck");
+      // O papel do sistema não altera nenhuma das duas.
+      for (const coluna of ["feita_em = null", "origem = 'tela'"]) {
+        const erro = await comContexto(t.ator, (tx) =>
+          tx.execute(
+            sql.raw(`update inspecao set ${coluna} where id = '${pedido.id}'`),
+          ),
+        ).catch((e: { code?: string }) => e.code);
+        expect(erro).toBe("42501");
+      }
+    });
+  });
+
   describe("as ações, com a sessão do pedido", () => {
     let t: Empresa;
     beforeAll(async () => {
@@ -807,6 +1374,28 @@ describe("pacote do pavimento, para a ronda sem sinal", () => {
         ).toMatchObject({ recusa: "sessao_vencida" });
         expect(sessaoDe.redirecionou).toBe(0);
       }
+    });
+
+    it("a ação da fila leva a hora do envio até a gravação", async () => {
+      const u = await empresa();
+      sessaoDe.atual = { user: { id: u.ator.usuarioId } };
+      const resposta = await acoes.pacoteDoPavimento(u.rondaId, u.terreo);
+      if (!("feito" in resposta)) throw new Error("sem pacote");
+      const agora = new Date().toISOString();
+      const pedido = daFila(resposta.feito, u.ids[0], { feitaEm: agora });
+      expect(await acoes.enviarDaFila(pedido, agora)).toMatchObject({
+        feito: { id: pedido.id },
+      });
+      const salva = await consulta.inspecaoSalva(u.ator, pedido.id);
+      expect(salva?.daFila).toBe(true);
+      expect(salva?.feitaEm).toBeInstanceOf(Date);
+      // Lixo no lugar da hora: entra com a da chegada.
+      const outro = daFila(resposta.feito, u.ids[1], { feitaEm: agora });
+      await acoes.enviarDaFila(outro, { hora: "agora" } as unknown as string);
+      expect(await consulta.inspecaoSalva(u.ator, outro.id)).toMatchObject({
+        daFila: true,
+        feitaEm: null,
+      });
     });
 
     it("com sessão: o pacote sai, a fila entra, e sem pacote no pedido não entra", async () => {

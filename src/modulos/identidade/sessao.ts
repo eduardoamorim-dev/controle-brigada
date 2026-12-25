@@ -1,5 +1,6 @@
 import "server-only";
 import { eq } from "drizzle-orm";
+import { io } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
@@ -31,6 +32,15 @@ async function marcarUsoDoAparelho(usuarioId: string): Promise<void> {
 }
 
 export const obterSessao = cache(async () => {
+  // Com cacheComponents e partialPrefetching o Next roda cada página uma
+  // segunda vez, numa pré-renderização que também tem os cookies. Sem esta
+  // linha, a passada que ninguém vê ia ao banco como a de verdade: dobrava as
+  // consultas, GRAVAVA (sessão vencida, uso do aparelho, auditoria de quem
+  // abriu a ficha) e deixava dado da empresa guardado na pré-busca do
+  // navegador. `io()` só se resolve no pedido de verdade e em ação; em toda
+  // pré-renderização para aqui, antes da primeira ida ao banco. Tem de ser a
+  // PRIMEIRA linha: tudo o que a área logada lê vem depois da sessão.
+  await io();
   const sessao = await auth.api.getSession({ headers: await headers() });
   // E-mail não confirmado não vale como identidade, mesmo que exista uma
   // sessão antiga. Aqui, para todas as telas e ações concordarem.

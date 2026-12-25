@@ -459,6 +459,8 @@ async function inspecoes(
     tx
       .select({
         salvaEm: inspecao.salvaEm,
+        feitaEm: inspecao.feitaEm,
+        origem: inspecao.origem,
         naoConformes: inspecao.naoConformes,
         observacao: inspecao.observacao,
         autor: inspecao.atorUsuarioId,
@@ -507,6 +509,12 @@ async function inspecoes(
       "Quem fez",
       "Aberta por",
       "Substituída",
+      // No fim, para as colunas de antes não mudarem de lugar. "Data" e
+      // "Hora" continuam sendo as da chegada ao servidor, que é por onde o
+      // período filtra; estas dizem quando foi feita, se veio sem sinal.
+      "Sem sinal",
+      "Feita em (data)",
+      "Feita em (hora)",
     ],
     linhas: lidas.map((l) => [
       diaDe(l.salvaEm),
@@ -521,6 +529,9 @@ async function inspecoes(
       veNome(l) ? (nomes.get(l.autor) ?? "") : "",
       l.aberta === "qr" ? "QR Code" : "Lista",
       l.substituida ? "Sim" : "Não",
+      l.origem === "fila" ? "Sim" : "Não",
+      l.feitaEm ? diaDe(l.feitaEm) : "",
+      l.feitaEm ? horaDe.format(l.feitaEm) : "",
     ]),
     total,
   };

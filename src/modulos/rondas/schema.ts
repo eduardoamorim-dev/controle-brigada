@@ -232,8 +232,28 @@ export const inspecao = pgTable(
     // As duas únicas colunas que mudam depois.
     substituidaPor: uuid("substituida_por"),
     motivoDaSubstituicao: text("motivo_da_substituicao"),
+    // Por onde chegou: pela tela, com sinal, ou pela fila do aparelho, na
+    // volta de um lugar sem sinal. As anteriores a esta coluna são "tela".
+    origem: text("origem", { enum: ["tela", "fila"] })
+      .notNull()
+      .default("tela"),
+    // Só na que veio da fila: quando a pessoa concluiu, já conferida pelo
+    // servidor (pacote.ts). Vazia: vale a hora da chegada. `salvaEm` continua
+    // sendo a hora de toda regra; esta é só para mostrar.
+    feitaEm: momento("feita_em"),
   },
   (t) => [
+    check("inspecao_origem_ck", sql`${t.origem} in ('tela', 'fila')`),
+    check(
+      "inspecao_feita_so_da_fila_ck",
+      sql`${t.feitaEm} is null or ${t.origem} = 'fila'`,
+    ),
+    // Nunca depois da chegada, nem mais velha que a fila aceita (7 dias, com
+    // um de folga).
+    check(
+      "inspecao_feita_antes_da_chegada_ck",
+      sql`${t.feitaEm} is null or (${t.feitaEm} <= ${t.salvaEm} and ${t.feitaEm} >= ${t.salvaEm} - interval '8 days')`,
+    ),
     unique("inspecao_org_id_uq").on(t.organizacaoId, t.id),
     // Uma válida por equipamento e ronda: se duas pessoas salvam, vale a
     // primeira.

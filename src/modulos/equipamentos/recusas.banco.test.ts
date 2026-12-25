@@ -35,7 +35,12 @@ import { equipamento } from "./schema";
 const sessao = vi.hoisted(() => ({ ator: null as unknown }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+// `io` é o que a leitura da sessão espera antes de ir ao banco: fora do
+// Next resolve na hora.
+vi.mock("next/cache", () => ({
+  revalidatePath: () => {},
+  io: async () => {},
+}));
 vi.mock("@/modulos/identidade/sessao", () => ({
   exigirContexto: async () => ({ ator: sessao.ator }),
 }));

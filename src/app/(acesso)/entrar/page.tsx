@@ -5,6 +5,7 @@ import { Cabecalho } from "../cabecalho";
 import { SeLogadoVaiParaOPainel } from "../se-logado";
 import { AvisoDaEntrada } from "./aviso-da-entrada";
 import { FormularioDeEntrada } from "./formulario";
+import { GuardadasNoAparelho } from "./guardadas-no-aparelho";
 
 export const metadata: Metadata = { title: "Entrar" };
 
@@ -18,6 +19,7 @@ export default function Pagina() {
       <Suspense>
         <AvisoDaEntrada />
       </Suspense>
+      <GuardadasNoAparelho />
       <FormularioDeEntrada />
     </EntradaSuave>
   );

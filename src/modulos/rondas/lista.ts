@@ -68,6 +68,8 @@ export async function estadosNaRonda(tx: Transacao, rondaId: string) {
       naoConformes: inspecao.naoConformes,
       atorUsuarioId: inspecao.atorUsuarioId,
       salvaEm: inspecao.salvaEm,
+      feitaEm: inspecao.feitaEm,
+      origem: inspecao.origem,
     })
     .from(inspecao)
     .where(eq(inspecao.rondaId, rondaId));

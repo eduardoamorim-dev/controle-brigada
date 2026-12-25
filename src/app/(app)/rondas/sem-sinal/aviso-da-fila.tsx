@@ -136,8 +136,13 @@ export function AvisoDaFila({
         setEnviando(true);
         let resposta: Awaited<ReturnType<typeof enviarDaFila>>;
         try {
-          // O pedido vai como foi guardado: nada é remontado aqui.
-          resposta = await enviarDaFila(proxima.pedido);
+          // O pedido vai como foi guardado: nada é remontado aqui. A hora
+          // deste aparelho AGORA vai fora dele, lida a cada tentativa: com ela
+          // e a de concluir (no pedido) o servidor sabe quanto tempo passou.
+          resposta = await enviarDaFila(
+            proxima.pedido,
+            new Date().toISOString(),
+          );
         } catch (erro) {
           // A página é de antes de uma atualização: a ação já não existe.
           if (unstable_isUnrecognizedActionError(erro)) {
@@ -185,11 +190,14 @@ export function AvisoDaFila({
           estado: "recusada",
           recusa: resposta.recusa,
           // A frase do servidor diz quem inspecionou; nome de outra pessoa
-          // não fica guardado no aparelho.
+          // não fica guardado no aparelho. E a de "id recusado" manda
+          // recarregar, o que aqui não adianta: o caminho são os botões.
           erro:
             resposta.recusa === "ja_inspecionado"
               ? "Outra inspeção deste equipamento já vale nesta ronda."
-              : resposta.erro,
+              : resposta.recusa === "id_recusado"
+                ? "O sistema não aceitou esta inspeção como foi guardada. Responda de novo com sinal, ou descarte."
+                : resposta.erro,
           inspecaoId: resposta.inspecaoId,
           rondaNova: "rondaNova" in resposta ? resposta.rondaNova : undefined,
         });

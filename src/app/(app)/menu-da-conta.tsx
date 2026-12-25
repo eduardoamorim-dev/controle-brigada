@@ -27,6 +27,9 @@ import {
   temGuarda,
 } from "./rondas/sem-sinal/guarda";
 
+/** Quanto o Sair espera o aparelho apagar o que guardou (ms). */
+const PRAZO_PARA_APAGAR = 3000;
+
 export type Conta = { nome: string; cargos: string; empresa: string };
 
 function iniciais(nome: string): string {
@@ -65,6 +68,8 @@ const ContextoDaSaida = createContext<Saida>({
 export function ProvedorDaSaida({ children }: { children: ReactNode }) {
   const [saindo, iniciar] = useTransition();
   const [falha, setFalha] = useState<string>();
+  // O aparelho não deixou apagar o que estava guardado para usar sem sinal.
+  const [ficou, setFicou] = useState(false);
   /** Para onde o foco vai ao fechar o aviso, quando a gaveta já não existe. */
   const [volta, setVolta] = useState<HTMLElement | null>(null);
   // Recarrega a página inteira: navegando por dentro, o Next guardaria
@@ -74,8 +79,48 @@ export function ProvedorDaSaida({ children }: { children: ReactNode }) {
     quantas: number;
     fecharGaveta?: () => void;
   }>();
-  const sair = (fecharGaveta?: () => void) =>
+  const sair = (fecharGaveta?: () => void, mesmoSemApagar = false) =>
     iniciar(async () => {
+      // O pacote e a fila desta conta saem do aparelho ANTES de a sessão
+      // acabar: quando ela acaba, o sistema leva a página para a entrada na
+      // hora, e um aviso de "não deu para apagar" não chegaria a aparecer.
+      const conta = contaAtual();
+      const temOQueApagar = Boolean(conta && temGuarda());
+      // Sem conexão a sessão não encerra. Avisar antes de apagar: senão a
+      // pessoa ficaria no sistema sem o pacote e sem como guardar outro.
+      if (temOQueApagar && !mesmoSemApagar && !navigator.onLine) {
+        const botao = fecharGaveta && botaoAVista();
+        if (botao) {
+          setVolta(botao);
+          fecharGaveta();
+        }
+        setFalha(
+          "Sem conexão: não dá para sair agora. Nada foi apagado deste aparelho.",
+        );
+        return;
+      }
+      if (conta && temOQueApagar && !mesmoSemApagar) {
+        // Com prazo: um aparelho que nunca responde não pode deixar o Sair
+        // girando para sempre. Passou do prazo, vale como "não apagou".
+        const apagou = await Promise.race([
+          apagarTudoDe(conta).then(
+            () => true,
+            () => false,
+          ),
+          new Promise<boolean>((ok) =>
+            setTimeout(() => ok(false), PRAZO_PARA_APAGAR),
+          ),
+        ]);
+        if (!apagou) {
+          const botao = fecharGaveta && botaoAVista();
+          if (botao) {
+            setVolta(botao);
+            fecharGaveta();
+          }
+          setFicou(true);
+          return;
+        }
+      }
       // Sem resposta, a sessão pode continuar aberta: a pessoa precisa saber.
       const { erro } = await semCair<{ erro?: string }>(async () => {
         await sairSemRedirecionar();
@@ -91,9 +136,6 @@ export function ProvedorDaSaida({ children }: { children: ReactNode }) {
         setFalha(erro);
       } else {
         apagarTodosOsRascunhos();
-        // O pacote e a fila desta conta: nada fica no aparelho depois de sair.
-        const conta = contaAtual();
-        if (conta && temGuarda()) await apagarTudoDe(conta).catch(() => {});
         window.location.assign("/entrar");
       }
     });
@@ -142,6 +184,35 @@ export function ProvedorDaSaida({ children }: { children: ReactNode }) {
             onClick={() => setFalha(undefined)}
           >
             Continuar no sistema
+          </Botao>
+        </BotoesDoDialogo>
+      </Dialogo>
+      <Dialogo
+        alerta
+        aberto={ficou}
+        aoFechar={() => setFicou(false)}
+        devolverFocoA={volta}
+        titulo="Este aparelho não deixou apagar as inspeções guardadas"
+        texto="Você ainda não saiu. O que foi guardado para usar sem sinal continua neste aparelho. Se sair mesmo assim, limpe os dados deste site nas configurações do navegador antes de deixar o aparelho com outra pessoa."
+      >
+        <BotoesDoDialogo>
+          <Botao
+            variante="secundario"
+            tamanho="grande"
+            onClick={() => setFicou(false)}
+          >
+            Continuar no sistema
+          </Botao>
+          <Botao
+            variante="perigo"
+            tamanho="grande"
+            carregando={saindo}
+            onClick={() => {
+              setFicou(false);
+              sair(undefined, true);
+            }}
+          >
+            Sair mesmo assim
           </Botao>
         </BotoesDoDialogo>
       </Dialogo>

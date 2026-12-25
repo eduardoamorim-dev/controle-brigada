@@ -10,6 +10,7 @@ import { classesDoBotao } from "@/ui/classes-botao";
 import { ImagemDaFoto } from "@/ui/foto";
 import Carregando from "../../../../loading";
 import { SemAcesso } from "../../../../sem-acesso";
+import { quandoFoiFeita } from "../../../hora-da-inspecao";
 import { NA_TELA } from "../../inspecionar/[equipamento]/na-tela";
 
 export const metadata: Metadata = { title: "Inspeção" };
@@ -48,7 +49,14 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
       />
       <p className="mt-6 text-corpo text-texto-suave wrap-anywhere">
         {[
-          quando(salva.em),
+          quandoFoiFeita(
+            {
+              recebidaEm: salva.em,
+              daFila: salva.daFila,
+              feitaEm: salva.feitaEm,
+            },
+            quando,
+          ),
           salva.autor,
           `Checklist versão ${salva.checklistVersao}`,
         ]

@@ -419,6 +419,9 @@ function ModoSemSinal({
       });
       return;
     }
+    // O instante em que a pessoa concluiu, pelo relógio deste aparelho. O
+    // servidor não confia nele sozinho: usa só quanto tempo passou até o envio.
+    const feitaEm = new Date().toISOString();
     // Montado uma vez, aqui: é este o pedido que a fila envia, sem mudar.
     const pedido: PedidoDeInspecao = {
       id: crypto.randomUUID(),
@@ -426,6 +429,7 @@ function ModoSemSinal({
       equipamentoId: equipamento.id,
       checklistVersao: pacote.checklistVersao,
       comecouEm: em.comecouEm,
+      feitaEm,
       aberta: "lista",
       ...(em.observacao.trim() ? { observacao: em.observacao.trim() } : {}),
       respostas: itens.map((i) => {
@@ -457,7 +461,7 @@ function ModoSemSinal({
         pavimentoId: pacote.pavimento.id,
         equipamentoId: equipamento.id,
         codigo: equipamento.codigo,
-        concluidaEm: new Date().toISOString(),
+        concluidaEm: feitaEm,
         filaAte: pacote.filaAte,
         pedido,
         itens,
