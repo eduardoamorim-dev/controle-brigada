@@ -459,8 +459,11 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
       }
       break;
     case "unidade.reordenadas":
-    // Só diz que mudou: os valores não são gravados.
+      break;
     case "empresa.dados_editados":
+      // Os registros antigos só dizem que mudou.
+      campos.de = texto(objeto(d.antes).nome) ?? null;
+      campos.para = texto(objeto(d.depois).nome) ?? null;
       break;
     case "edificacao.criada":
     case "edificacao.arquivada":

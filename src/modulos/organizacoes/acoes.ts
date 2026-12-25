@@ -73,12 +73,16 @@ export async function salvarDadosDaEmpresa(_a: EstadoDaEquipe, f: FormData) {
   const resposta = await agir(
     DADOS,
     async (ator, ip) => {
-      const { mudou } = await empresa.editarDadosDaEmpresa(
+      const { mudou, ...gravados } = await empresa.editarDadosDaEmpresa(
         ator,
         { nome, versao: texto(f, "versao") },
         ip,
       );
-      return { aviso: mudou ? "Dados salvos." : "Nada mudou." };
+      // Em `valores` vai o nome como ficou gravado, sem os espaços a mais.
+      return {
+        aviso: mudou ? "Dados salvos." : "Nada mudou.",
+        valores: gravados,
+      };
     },
     { nome },
   );
