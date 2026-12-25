@@ -22,6 +22,7 @@ import { enderecos } from "@/modulos/equipamentos/comum";
 import { hojeEmBrasilia, TIPOS } from "@/modulos/equipamentos/regras";
 import { equipamento, prazo } from "@/modulos/equipamentos/schema";
 import { contextoDe, naFila } from "@/modulos/organizacoes/equipe";
+import type { PessoaVista } from "@/modulos/organizacoes/lugar-do-cargo";
 import type { Permissao } from "@/modulos/organizacoes/permissoes";
 import { type Ator, concessoesPara, pode } from "@/modulos/organizacoes/pode";
 import { EMPRESA_OCUPADA, RegraDeNegocio } from "@/modulos/organizacoes/regra";
@@ -1667,19 +1668,20 @@ export async function telaDeDistribuicao(ator: Ator, rondaId: string) {
  * tela da ronda mostra o nome de quem fez. A própria pessoa vê as dela onde vê
  * as rondas. Só as que valem (a substituída não conta). Parte das rondas dos
  * meses pedidos porque não há índice por quem fez. O que não entra não é
- * contado. Null: quem pede não vê ronda em prédio nenhum.
+ * contado. Só aceita pessoa já conferida (`pessoaVista`). Null: quem pede não
+ * vê ronda em prédio nenhum.
  */
 export async function inspecoesDaPessoa(
   tx: Transacao,
   ator: Ator,
-  usuarioId: string,
+  pessoa: PessoaVista,
   meses: string[],
   limite: number,
 ) {
   if (!pode(ator, "rondas.ver")) return null;
   const veRondas = await alcancadas(tx, ator, "rondas.ver");
   const veNomes =
-    usuarioId === ator.usuarioId
+    pessoa.usuarioId === ator.usuarioId
       ? veRondas
       : await alcancadas(tx, ator, "brigada.ver");
   const predios = [...veRondas].filter((id) => veNomes.has(id));
@@ -1692,7 +1694,7 @@ export async function inspecoesDaPessoa(
   }
   const filtro = and(
     inArray(ronda.mes, meses),
-    eq(inspecao.atorUsuarioId, usuarioId),
+    eq(inspecao.atorUsuarioId, pessoa.usuarioId),
     inArray(inspecao.edificacaoId, predios),
     isNull(inspecao.substituidaPor),
   );

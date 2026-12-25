@@ -4,7 +4,7 @@ import { comContexto, type Transacao } from "@/db/cliente";
 import { ehId } from "@/modulos/comum/id";
 import { user } from "@/modulos/identidade/schema";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
-import type { Lugar } from "@/modulos/organizacoes/lugar-do-cargo";
+import type { Lugar, PessoaVista } from "@/modulos/organizacoes/lugar-do-cargo";
 import { type Ator, concessoesPara } from "@/modulos/organizacoes/pode";
 import {
   atribuicaoCargo,
@@ -313,19 +313,24 @@ export async function pessoasDoLugar(ator: Ator, filtro: FiltroDoLugar = {}) {
 /**
  * Os cargos de UMA pessoa, para a ficha dela: só os que quem pede vê, pela
  * mesma conta da árvore e das páginas (`vejoNoBanco`). O cargo que vale só em
- * outro lugar não sai.
+ * outro lugar não sai. `lugarArquivado`: o prédio do cargo, ou a unidade dele,
+ * está arquivado (a tela marca, como na árvore).
  */
 export async function cargosDaPessoa(
   tx: Transacao,
   ator: Ator,
-  membroId: string,
+  pessoa: PessoaVista,
 ) {
   const { rows } = await tx.execute(sql`
       select c.id, c.nome,
-             ac.unidade_id as "unidadeId", ac.edificacao_id as "edificacaoId"
+             ac.unidade_id as "unidadeId", ac.edificacao_id as "edificacaoId",
+             (p.arquivado_em is not null or u.arquivado_em is not null)
+               as "lugarArquivado"
         from ${atribuicaoCargo} ac
         join ${cargo} c on c.id = ac.cargo_id
-       where ac.membro_id = ${membroId} and ${vejoNoBanco(ator)}
+        left join ${edificacao} p on p.id = ac.edificacao_id
+        left join ${unidade} u on u.id = coalesce(ac.unidade_id, p.unidade_id)
+       where ac.membro_id = ${pessoa.id} and ${vejoNoBanco(ator)}
        order by c.nome, c.id, ac.unidade_id nulls first,
                 ac.edificacao_id nulls first`);
   return rows as {
@@ -333,5 +338,6 @@ export async function cargosDaPessoa(
     nome: string;
     unidadeId: string | null;
     edificacaoId: string | null;
+    lugarArquivado: boolean;
   }[];
 }

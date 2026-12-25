@@ -39,7 +39,9 @@ import {
   contem,
   type Lugar,
   lugarNaAuditoria,
+  type PessoaVista,
   soOsQuePossoDar,
+  vejoAPessoa,
   vejoCargoEm,
 } from "./lugar-do-cargo";
 import { type LugarPedido, lugaresEmUso, resolverLugar } from "./lugares";
@@ -142,6 +144,13 @@ export type Pessoa = {
     | "convite-nao-enviado"
     | "convite-vencido";
   euMesmo: boolean;
+  /**
+   * A ficha da pessoa (`fichaDoBrigadista`) abre para quem pede: a tela só
+   * faz o link nesse caso. Sempre falso em convite, que não é pessoa da
+   * empresa. A lista abre para quem não vê a brigada (quem só convida, dá
+   * cargo ou suspende), e para esses é falso em todos menos nele mesmo.
+   */
+  temFicha: boolean;
   podeSuspender: boolean;
   podeReativar: boolean;
 };
@@ -159,20 +168,20 @@ export const veContatos = (ator: Ator): boolean =>
 /**
  * O e-mail de UMA pessoa, para a ficha dela, pela regra da lista: só para quem
  * vê contatos, e só de quem entra por e-mail (a conta por CPF tem um endereço
- * interno, que não é contato). Quem chama já conferiu que quem pede vê a
- * pessoa. O CPF não sai daqui.
+ * interno, que não é contato). Só aceita pessoa já conferida (`pessoaVista`).
+ * O CPF não sai daqui.
  */
 export async function emailDaPessoa(
   tx: Transacao,
   ator: Ator,
-  membroId: string,
+  pessoa: PessoaVista,
 ): Promise<string | null> {
   if (!veContatos(ator)) return null;
   const [m] = await tx
     .select({ email: user.email, acesso: user.tipoConta })
     .from(membro)
     .innerJoin(user, eq(user.id, membro.usuarioId))
-    .where(eq(membro.id, membroId));
+    .where(eq(membro.id, pessoa.id));
   return m?.acesso === "email" ? m.email : null;
 }
 
@@ -347,6 +356,10 @@ export async function equipeNa(tx: Transacao, ator: Ator): Promise<Pessoa[]> {
     ),
     situacao: situacaoDe(m),
     euMesmo: m.usuarioId === ator.usuarioId,
+    temFicha: vejoAPessoa(ator, {
+      membroId: m.id,
+      lugares: atribuicoes.filter((a) => a.membroId === m.id),
+    }),
     podeSuspender: podeMexer.has(m.id) && m.situacao !== "suspenso",
     podeReativar: podeMexer.has(m.id) && m.situacao === "suspenso",
   }));
@@ -385,6 +398,7 @@ export async function equipeNa(tx: Transacao, ator: Ator): Promise<Pessoa[]> {
           ? "convite-nao-enviado"
           : "convite-enviado",
       euMesmo: false,
+      temFicha: false,
       podeSuspender: false,
       podeReativar: false,
     });

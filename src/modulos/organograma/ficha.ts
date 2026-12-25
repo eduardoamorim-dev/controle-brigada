@@ -2,6 +2,7 @@ import "server-only";
 import { inArray } from "drizzle-orm";
 import { comContexto, type Transacao } from "@/db/cliente";
 import { atasDaPessoa } from "@/modulos/atas/consulta";
+import { registrarUmaVezPorDia } from "@/modulos/auditoria/registrar";
 import { ehId } from "@/modulos/comum/id";
 import {
   type Data,
@@ -15,7 +16,7 @@ import { emailDaPessoa } from "@/modulos/organizacoes/pessoas";
 import type { Ator } from "@/modulos/organizacoes/pode";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
 import { inspecoesDaPessoa } from "@/modulos/rondas/consulta";
-import { pessoasDaEmpresa } from "@/modulos/treinamentos/comum";
+import { pessoaVista } from "@/modulos/treinamentos/comum";
 import { certificados, turmasDaPessoa } from "@/modulos/treinamentos/consulta";
 import { cargosDaPessoa } from "./consulta";
 
@@ -37,17 +38,15 @@ import { cargosDaPessoa } from "./consulta";
 // 7. não-conformidades e deliberações em nome da pessoa ficam de fora;
 // 8. e-mail só para quem já o vê em Pessoas; CPF nunca;
 // 9. não exporta nem imprime;
-// 10. abrir a ficha não fica na auditoria (ver AUDITORIA, abaixo);
+// 10. abrir a ficha de OUTRA pessoa fica na auditoria, uma linha por quem
+//     abriu, pessoa e dia, só com o id dela; abrir a própria não fica;
 // 11. quem foi cadastrado e ainda não entrou tem ficha, marcada, como na
 //     Brigada por lugar; convite por e-mail ainda não aceito não é pessoa da
 //     empresa e não tem ficha.
 //
-// AUDITORIA (10): hoje nenhuma leitura é auditada. Se o dono mandar auditar a
-// abertura, por a ficha juntar dados de uma pessoa, o ponto é o que está
-// marcado em `fichaDoBrigadista`, depois de conferir que quem pede vê a
-// pessoa: uma ação nova no catálogo (com a frase dela na tela de auditoria),
-// gravada ali com `registrarAuditoria`, na mesma transação, só com o id da
-// pessoa. A função passa a receber o ip.
+// A gravação da abertura não pode derrubar a leitura: corre num ponto de
+// retorno próprio, como os blocos, e se falhar a ficha sai assim mesmo, com o
+// erro no registro do servidor.
 
 export const ITENS_POR_BLOCO = 20;
 export const MESES_DE_INSPECOES = 3;
@@ -74,15 +73,16 @@ export const mesesDeRonda = (hoje: Data, quantos = MESES_DE_INSPECOES) =>
 export async function fichaDoBrigadista(
   ator: Ator,
   membroId: string,
+  ip: string,
   hoje: Data = hojeEmBrasilia(),
 ) {
   if (!ehId(membroId)) return null;
   const id = membroId.toLowerCase();
   return comContexto(contextoDe(ator), async (tx) => {
-    // A mesma conta de "vejo esta pessoa" das outras telas, só para ela.
-    const p = (await pessoasDaEmpresa(tx, ator, id)).get(id);
-    if (!p?.vejo) return null;
-    // AUDITORIA: o ponto de gravar a abertura, se o dono mandar.
+    // A mesma conta de "vejo esta pessoa" das outras telas, só para ela. As
+    // leituras abaixo só aceitam a pessoa que saiu daqui.
+    const p = await pessoaVista(tx, ator, id);
+    if (!p) return null;
 
     // Cada bloco num ponto de retorno próprio: se um falha, o banco desfaz só
     // ele e a transação segue para os outros.
@@ -102,31 +102,38 @@ export async function fichaDoBrigadista(
       }
     };
 
-    const cargos = await bloco("cargos", (sp) => cargosDaPessoa(sp, ator, id));
+    if (p.id !== ator.membroId) {
+      await bloco("auditoria", (sp) =>
+        registrarUmaVezPorDia(sp, {
+          organizacaoId: ator.organizacaoId,
+          atorUsuarioId: ator.usuarioId,
+          acao: "pessoa.ficha_aberta",
+          alvoTipo: "membro",
+          alvoId: p.id,
+          ip,
+        }),
+      );
+    }
+
+    const cargos = await bloco("cargos", (sp) => cargosDaPessoa(sp, ator, p));
     const certificadosDela = await bloco("certificados", async (sp) =>
-      (await certificados(sp, ator, hoje, id))
+      (await certificados(sp, ator, hoje, p.id))
         .map(({ membroId: _dela, ...c }) => c)
         .sort((a, b) => a.tipo.localeCompare(b.tipo, "pt-BR")),
     );
     const turmas = await bloco("turmas", (sp) =>
-      turmasDaPessoa(sp, ator, id, ITENS_POR_BLOCO),
+      turmasDaPessoa(sp, ator, p, ITENS_POR_BLOCO),
     );
     const atas = await bloco("atas", (sp) =>
-      atasDaPessoa(sp, ator, id, ITENS_POR_BLOCO),
+      atasDaPessoa(sp, ator, p, ITENS_POR_BLOCO),
     );
     const inspecoes = await bloco("inspecoes", (sp) =>
-      inspecoesDaPessoa(
-        sp,
-        ator,
-        p.usuarioId,
-        mesesDeRonda(hoje),
-        ITENS_POR_BLOCO,
-      ),
+      inspecoesDaPessoa(sp, ator, p, mesesDeRonda(hoje), ITENS_POR_BLOCO),
     );
     const avisos = await bloco("avisos", (sp) =>
-      importantesPorLerDe(sp, ator, id, hoje),
+      importantesPorLerDe(sp, ator, p, hoje),
     );
-    const email = await bloco("email", (sp) => emailDaPessoa(sp, ator, id));
+    const email = await bloco("email", (sp) => emailDaPessoa(sp, ator, p));
 
     // Os nomes só dos lugares que aparecem.
     const citados: Lugar[] = [

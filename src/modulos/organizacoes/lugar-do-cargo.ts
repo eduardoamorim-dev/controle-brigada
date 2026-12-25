@@ -1,7 +1,7 @@
 // Onde um cargo vale, e quem, alcançando um lugar, o enxerga. Sem banco, para
 // ser testado sozinho.
 import type { Permissao } from "./permissoes";
-import { type Ator, concessoesPara } from "./pode";
+import { type Ator, concessoesPara, pode } from "./pode";
 
 /** Sem unidade e sem edificação = empresa inteira. */
 export type Lugar = {
@@ -44,6 +44,37 @@ export function vejoCargoEm(
     concessoesPara(ator, p).some((c) => contem(c, lugar) || contem(lugar, c)),
   );
 }
+
+/**
+ * "Vejo esta pessoa" como alguém da brigada: é ela mesma, ou quem pede tem
+ * brigada.ver na empresa inteira ou num lugar em que algum cargo dela vale. É
+ * a conta de quem aparece em Treinamentos, Atas e Mural pelo nome, e de quem
+ * tem a ficha aberta para quem pede.
+ */
+export function vejoAPessoa(
+  ator: Ator,
+  pessoa: { membroId: string; lugares: readonly Lugar[] },
+): boolean {
+  return (
+    pessoa.membroId === ator.membroId ||
+    pode(ator, "brigada.ver", {}) ||
+    pessoa.lugares.some((l) => vejoCargoEm(ator, l, ["brigada.ver"]))
+  );
+}
+
+declare const JA_VISTA: unique symbol;
+
+/**
+ * Uma pessoa que alguém JÁ conferiu que quem pede vê (`vejoAPessoa`). As
+ * leituras da ficha dela nos outros módulos pedem este tipo, e não um id solto:
+ * elas não conferem de novo, e assim não compilam para quem não conferiu. Só
+ * `pessoaVista` (treinamentos/comum.ts) fabrica uma.
+ */
+export type PessoaVista = {
+  readonly id: string;
+  readonly usuarioId: string;
+  readonly [JA_VISTA]: true;
+};
 
 /**
  * PROVISÓRIO (2): quem não alcança a empresa inteira escolhe só entre os cargos

@@ -573,6 +573,7 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
     case "pessoa.senha_provisoria_gerada":
     case "pessoa.suspensa":
     case "pessoa.reativada":
+    case "pessoa.ficha_aberta":
       campos.pessoa = pessoa(alvo);
       if (acao === "pessoa.acesso_criado") {
         campos.cargo = nomeDoCargo(d.cargoId);

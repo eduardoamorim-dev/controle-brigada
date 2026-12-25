@@ -15,7 +15,7 @@ import { comContexto, type Transacao } from "@/db/cliente";
 import { ehId } from "@/modulos/comum/id";
 import { type Data, hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
-import type { Lugar } from "@/modulos/organizacoes/lugar-do-cargo";
+import type { Lugar, PessoaVista } from "@/modulos/organizacoes/lugar-do-cargo";
 import { type Ator, concessoesPara, pode } from "@/modulos/organizacoes/pode";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
 import { pessoasDaEmpresa } from "@/modulos/treinamentos/comum";
@@ -424,23 +424,23 @@ export async function opcoesDoAviso(ator: Ator) {
  * Os avisos importantes, vigentes, que UMA pessoa ainda não leu, para a ficha
  * dela. Quem leu um aviso só aparece para quem cuida dele e vê a brigada no
  * lugar dele (`fichaDoAviso`): quem não leu segue a mesma regra, aviso a
- * aviso. A própria pessoa vê os dela, como na pendência do mural. Quem chama
- * já conferiu que quem pede vê a pessoa. O aviso que não entra não é contado.
+ * aviso. A própria pessoa vê os dela, como na pendência do mural. Só aceita
+ * pessoa já conferida (`pessoaVista`). O aviso que não entra não é contado.
  */
 export async function importantesPorLerDe(
   tx: Transacao,
   ator: Ator,
-  membroId: string,
+  pessoa: PessoaVista,
   hoje: Data = hojeEmBrasilia(),
 ) {
-  const dela = { membroId };
+  const dela = { membroId: pessoa.id };
   const lidos = await minhasLeituras(tx, dela);
   return (await vigentes(tx, dela, hoje))
     .filter(
       (a) =>
         a.prioridade === "importante" &&
         !lidos.lidoEm(a) &&
-        (membroId === ator.membroId ||
+        (pessoa.id === ator.membroId ||
           (cuidaDoMural(ator, a) && veQuemLeu(ator, a))),
     )
     .map((a) => ({

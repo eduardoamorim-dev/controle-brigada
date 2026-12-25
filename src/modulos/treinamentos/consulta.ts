@@ -4,7 +4,11 @@ import { comContexto, semLacoAninhado, type Transacao } from "@/db/cliente";
 import { ehId } from "@/modulos/comum/id";
 import { type Data, hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
-import { contem, type Lugar } from "@/modulos/organizacoes/lugar-do-cargo";
+import {
+  contem,
+  type Lugar,
+  type PessoaVista,
+} from "@/modulos/organizacoes/lugar-do-cargo";
 import { type Ator, concessoesPara, pode } from "@/modulos/organizacoes/pode";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
 import { cuidaEm, leEm, pessoasDaEmpresa } from "./comum";
@@ -120,18 +124,18 @@ function pelosLugares(ator: Ator) {
  * As turmas em que UMA pessoa está na lista, para a ficha dela. Só as turmas
  * em que quem pede vê a linha dela na lista de presença, que é a regra de
  * `fichaDoTreinamento` (`vistos`): cuida da turma ou a lê pelo lugar, ou a
- * conduz enquanto está aberta; a própria pessoa vê todas as dela. Quem chama
- * já conferiu que quem pede vê a pessoa. A turma que não entra não é contada.
+ * conduz enquanto está aberta; a própria pessoa vê todas as dela. Só aceita
+ * pessoa já conferida (`pessoaVista`). A turma que não entra não é contada.
  */
 export async function turmasDaPessoa(
   tx: Transacao,
   ator: Ator,
-  membroId: string,
+  pessoa: PessoaVista,
   limite: number,
 ) {
   const lugares = pelosLugares(ator);
   const vejoALinha =
-    membroId === ator.membroId || lugares === "todas"
+    pessoa.id === ator.membroId || lugares === "todas"
       ? undefined
       : or(
           ...lugares,
@@ -140,7 +144,7 @@ export async function turmasDaPessoa(
             eq(treinamento.situacao, "aberto"),
           ),
         );
-  const filtro = and(eq(participacao.membroId, membroId), vejoALinha);
+  const filtro = and(eq(participacao.membroId, pessoa.id), vejoALinha);
   const [{ total }] = await tx
     .select({ total: count() })
     .from(participacao)

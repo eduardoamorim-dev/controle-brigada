@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { comContexto } from "@/db/cliente";
+import { comContexto, type Transacao } from "@/db/cliente";
 import {
   apagarUsuarios,
   cpfAleatorio,
@@ -12,20 +12,31 @@ import {
 } from "@/db/teste/dados";
 import { urlDoDono } from "@/db/teste/endereco";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
-import { fichaDaAta } from "@/modulos/atas/consulta";
+import { atasDaPessoa, fichaDaAta } from "@/modulos/atas/consulta";
 import * as atas from "@/modulos/atas/operacoes";
+import { listarAuditoria } from "@/modulos/auditoria/consulta";
+import { auditoria } from "@/modulos/auditoria/schema";
 import { adicionarEquipamentos } from "@/modulos/equipamentos/cadastro";
 import { hojeEmBrasilia, somarDias } from "@/modulos/equipamentos/regras";
-import { criarEdificacao } from "@/modulos/estrutura/edificacoes";
+import {
+  arquivarEdificacao,
+  criarEdificacao,
+} from "@/modulos/estrutura/edificacoes";
 import { local } from "@/modulos/estrutura/schema";
-import { fichaDoAviso } from "@/modulos/mural/consulta";
+import { fichaDoAviso, importantesPorLerDe } from "@/modulos/mural/consulta";
 import * as mural from "@/modulos/mural/operacoes";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
 import { criarCargo } from "@/modulos/organizacoes/cargos";
-import { criarAcessoPorCpf } from "@/modulos/organizacoes/pessoas";
+import { convidar } from "@/modulos/organizacoes/convites";
+import {
+  criarAcessoPorCpf,
+  emailDaPessoa,
+  listarEquipe,
+} from "@/modulos/organizacoes/pessoas";
 import type { Ator } from "@/modulos/organizacoes/pode";
 import {
   atribuicaoCargo,
+  cargo,
   membro,
   unidade,
 } from "@/modulos/organizacoes/schema";
@@ -37,9 +48,12 @@ import {
 import * as rondas from "@/modulos/rondas/consulta";
 import { salvarInspecao } from "@/modulos/rondas/inspecao";
 import { criarProgramacoes } from "@/modulos/rondas/planejamento";
-import { fichaDoTreinamento } from "@/modulos/treinamentos/consulta";
+import {
+  fichaDoTreinamento,
+  turmasDaPessoa,
+} from "@/modulos/treinamentos/consulta";
 import * as treinos from "@/modulos/treinamentos/operacoes";
-import { pessoasDoLugar } from "./consulta";
+import { cargosDaPessoa, pessoasDoLugar } from "./consulta";
 import { fichaDoBrigadista, ITENS_POR_BLOCO, mesesDeRonda } from "./ficha";
 
 vi.mock("server-only", () => ({}));
@@ -53,7 +67,7 @@ vi.mock("@/modulos/rondas/armazenamento", async (original) => {
 });
 
 /** Liga para um bloco dar erro DE BANCO no meio da ficha. */
-const quebra = vi.hoisted(() => ({ atas: false }));
+const quebra = vi.hoisted(() => ({ atas: false, auditoria: false }));
 vi.mock("@/modulos/atas/consulta", async (original) => {
   const real = await original<typeof import("@/modulos/atas/consulta")>();
   const { sql } = await import("drizzle-orm");
@@ -63,6 +77,23 @@ vi.mock("@/modulos/atas/consulta", async (original) => {
   };
   return { ...real, atasDaPessoa };
 });
+
+vi.mock("@/modulos/auditoria/registrar", async (original) => {
+  const real = await original<typeof import("@/modulos/auditoria/registrar")>();
+  const { sql } = await import("drizzle-orm");
+  const registrarUmaVezPorDia: typeof real.registrarUmaVezPorDia = async (
+    tx,
+    r,
+  ) => {
+    if (quebra.auditoria) await tx.execute(sql`select 1 / 0`);
+    return real.registrarUmaVezPorDia(tx, r);
+  };
+  return { ...real, registrarUmaVezPorDia };
+});
+
+/** A ficha, com o ip do teste. */
+const abrir = (quem: Ator, membroId: string, hoje?: string) =>
+  fichaDoBrigadista(quem, membroId, ip, hoje);
 
 const usuarios: string[] = [];
 const ip = ipAleatorio();
@@ -244,8 +275,7 @@ const turma = { sede: "", anexo: "", geral: "" };
 const ata = { sede: "", anexo: "", rascunho: "" };
 const aviso = { sede: "", anexo: "", normal: "", lido: "" };
 
-const ver = (quem: Ator, de: Ator = paula) =>
-  fichaDoBrigadista(quem, de.membroId);
+const ver = (quem: Ator, de: Ator = paula) => abrir(quem, de.membroId);
 
 beforeAll(async () => {
   e = await empresa();
@@ -374,16 +404,15 @@ describe("quem abre a ficha", () => {
         })
       )?.itens ?? null,
     ).toBeNull();
-    expect(await fichaDoBrigadista(chefeDoAnexo, randomUUID())).toBeNull();
-    expect(await fichaDoBrigadista(chefeDoAnexo, "torto")).toBeNull();
-    expect(await fichaDoBrigadista(chefeDoAnexo, "")).toBeNull();
+    expect(await abrir(chefeDoAnexo, randomUUID())).toBeNull();
+    expect(await abrir(chefeDoAnexo, "torto")).toBeNull();
+    expect(await abrir(chefeDoAnexo, "")).toBeNull();
     const b = await empresa();
     expect(await ver(b.ator)).toBeNull();
-    expect(await fichaDoBrigadista(e.ator, b.ator.membroId)).toBeNull();
+    expect(await abrir(e.ator, b.ator.membroId)).toBeNull();
     // O id em maiúsculas é o mesmo id.
     expect(
-      (await fichaDoBrigadista(e.ator, paula.membroId.toUpperCase()))?.pessoa
-        .nome,
+      (await abrir(e.ator, paula.membroId.toUpperCase()))?.pessoa.nome,
     ).toBe("Paula");
   });
 
@@ -398,6 +427,84 @@ describe("quem abre a ficha", () => {
     ]) {
       const quem = await pessoa(e, `Só ${permissao}`, [permissao]);
       expect(await ver(quem), permissao).toBeNull();
+    }
+  });
+
+  it("na lista de Pessoas, temFicha diz exatamente quando a ficha abre", async () => {
+    // A lista abre também para quem só dá cargo, sem ver a brigada.
+    const soAtribui = await pessoa(e, "Só atribui", ["empresa.atribuir"]);
+    // Vê a brigada na Sede e dá cargo no Anexo: a lista traz quem é só do
+    // Anexo, e a ficha dessa pessoa não abre.
+    const misto = com(
+      chefeDaSede,
+      await pessoa(e, "Atribui no Anexo", ["empresa.atribuir"], e.anexo.id),
+    );
+    // Alguém sem cargo nenhum: só quem vê a brigada na empresa inteira abre.
+    const conta = await criarContaConfirmada(
+      emailAleatorio(),
+      "senha-bem-longa",
+    );
+    usuarios.push(conta.id);
+    await comContexto(e.ator, (tx) =>
+      tx.insert(membro).values({
+        organizacaoId: e.ator.organizacaoId,
+        usuarioId: conta.id,
+        nome: "Sem cargo",
+      }),
+    );
+    // E um convite, que nunca tem ficha.
+    const [umCargo] = await comContexto(e.ator, (tx) =>
+      tx.select().from(cargo).where(eq(cargo.master, false)).limit(1),
+    );
+    await convidar(
+      e.ator,
+      { nome: "Convidada", email: emailAleatorio(), cargoId: umCargo.id },
+      ip,
+    );
+    const daEmpresa = await listarEquipe(e.ator);
+    expect(
+      daEmpresa
+        .filter((l) => l.tipo === "convite" || l.nome === "Sem cargo")
+        .map((l) => [l.nome, l.tipo, l.temFicha])
+        .sort(),
+    ).toEqual([
+      ["Convidada", "convite", false],
+      ["Sem cargo", "membro", true],
+    ]);
+    expect(
+      (await listarEquipe(misto))
+        .filter((l) => l.nome === "Chefe do Anexo")
+        .map((l) => l.temFicha),
+    ).toEqual([false]);
+    let abertas = 0;
+    for (const quem of [e.ator, chefeDaSede, chefeDoAnexo, soAtribui, misto]) {
+      const lista = await listarEquipe(quem);
+      expect(lista.length).toBeGreaterThan(3);
+      for (const linha of lista) {
+        const abre =
+          linha.tipo === "membro" && (await abrir(quem, linha.id)) !== null;
+        expect([linha.nome, linha.temFicha]).toEqual([linha.nome, abre]);
+        abertas += Number(abre);
+      }
+    }
+    expect(abertas).toBeGreaterThan(5);
+    // Quem só dá cargo vê a lista inteira e só abre a própria ficha.
+    expect(
+      (await listarEquipe(soAtribui))
+        .filter((l) => l.temFicha)
+        .map((l) => l.nome),
+    ).toEqual(["Só atribui"]);
+    // Toda linha da Brigada por lugar abre a ficha.
+    for (const quem of [chefeDaSede, chefeDoAnexo]) {
+      for (const predio of [e.sede.id, e.anexo.id]) {
+        const r = await pessoasDoLugar(quem, {
+          unidadeId: e.unidadeId,
+          edificacaoId: predio,
+        });
+        for (const i of r?.itens ?? []) {
+          expect(await abrir(quem, i.membroId)).not.toBeNull();
+        }
+      }
     }
   });
 
@@ -454,7 +561,7 @@ describe("cada bloco segue a tela do módulo de origem", () => {
       },
       ip,
     );
-    const porCpf = await fichaDoBrigadista(e.ator, membroId);
+    const porCpf = await abrir(e.ator, membroId);
     // E, até entrar pela primeira vez, aparece marcada, como na Brigada por
     // lugar.
     expect(porCpf?.pessoa).toMatchObject({
@@ -567,7 +674,7 @@ describe("cada bloco segue a tela do módulo de origem", () => {
     expect(await lidas(e.ator)).toEqual([
       "Ata da Sede: atual",
       "Ata do Anexo: nao",
-      "Rascunho da Sede: nao",
+      "Rascunho da Sede: null",
     ]);
     // Vê a brigada na Sede e não cuida das atas: a ata da Sede, sem dizer se
     // assinou, como na tela da ata; o rascunho e a do Anexo, não.
@@ -589,7 +696,8 @@ describe("cada bloco segue a tela do módulo de origem", () => {
     );
     expect(await lidas(cuida)).toEqual([
       "Ata da Sede: atual",
-      "Rascunho da Sede: nao",
+      // Rascunho não se assina: nem quem cuida recebe "não assinou".
+      "Rascunho da Sede: null",
     ]);
     // Sem o texto da ata.
     expect(JSON.stringify(await ver(e.ator))).not.toContain("TEXTO-DA-ATA");
@@ -668,7 +776,7 @@ describe("cada bloco segue a tela do módulo de origem", () => {
     }
     // Fora dos três meses, não entra, nem na conta nem na lista.
     const depois = bloco(
-      await fichaDoBrigadista(e.ator, paula.membroId, somarDias(hoje, 120)),
+      await abrir(e.ator, paula.membroId, somarDias(hoje, 120)),
       "inspecoes",
     );
     expect([depois.total, depois.itens]).toEqual([0, []]);
@@ -727,6 +835,157 @@ describe("cada bloco segue a tela do módulo de origem", () => {
     // Depois de ler, sai.
     await mural.marcarComoLido(paula, { id: aviso.anexo, versao: 1 }, ip);
     expect(await titulos(e.ator)).toEqual(["Importante da Sede"]);
+  });
+});
+
+describe("a abertura fica na auditoria", () => {
+  const aberturas = (de: Empresa) =>
+    comContexto(de.ator, (tx) =>
+      tx
+        .select()
+        .from(auditoria)
+        .where(eq(auditoria.acao, "pessoa.ficha_aberta"))
+        .orderBy(auditoria.criadoEm),
+    );
+
+  it("uma linha por quem abriu, pessoa e dia, só com o id; a própria e a que não abre, não", async () => {
+    const a = await empresa();
+    const ana = await pessoa(a, "Ana", ["equipamentos.ver"], a.sede.id);
+    const bia = await pessoa(a, "Bia", ["equipamentos.ver"], a.sede.id);
+    const chefe = await pessoa(a, "Chefe", ["brigada.ver"], a.sede.id);
+    const doAnexo = await pessoa(a, "Do Anexo", ["brigada.ver"], a.anexo.id);
+    expect(await aberturas(a)).toEqual([]);
+    // A mesma ficha três vezes no dia: uma linha.
+    for (let i = 0; i < 3; i++) {
+      expect((await abrir(chefe, ana.membroId))?.pessoa.nome).toBe("Ana");
+    }
+    const [linha, ...mais] = await aberturas(a);
+    expect(mais).toEqual([]);
+    expect(linha).toMatchObject({
+      organizacaoId: a.ator.organizacaoId,
+      atorUsuarioId: chefe.usuarioId,
+      alvoTipo: "membro",
+      alvoId: ana.membroId,
+      dados: null,
+      ip,
+    });
+    // Outra pessoa e outro olhador: uma linha cada. Outra ação de hoje do
+    // mesmo olhador sobre a mesma pessoa não conta como abertura.
+    await comContexto(a.ator, (tx) =>
+      tx.insert(auditoria).values({
+        organizacaoId: a.ator.organizacaoId,
+        atorUsuarioId: a.ator.usuarioId,
+        acao: "pessoa.reativada",
+        alvoTipo: "membro",
+        alvoId: ana.membroId,
+      }),
+    );
+    await abrir(chefe, bia.membroId);
+    await abrir(a.ator, ana.membroId);
+    await abrir(a.ator, ana.membroId);
+    expect(
+      (await aberturas(a)).map((l) => [l.atorUsuarioId, l.alvoId]),
+    ).toEqual([
+      [chefe.usuarioId, ana.membroId],
+      [chefe.usuarioId, bia.membroId],
+      [a.ator.usuarioId, ana.membroId],
+    ]);
+    // A própria ficha, a que não abre e o id que não existe não gravam.
+    await abrir(ana, ana.membroId);
+    await abrir(chefe, chefe.membroId);
+    expect(await abrir(doAnexo, ana.membroId)).toBeNull();
+    expect(await abrir(ana, bia.membroId)).toBeNull();
+    expect(await abrir(chefe, randomUUID())).toBeNull();
+    expect(await aberturas(a)).toHaveLength(3);
+    // A de ontem não vale por hoje.
+    const b = await empresa();
+    const caio = await pessoa(b, "Caio", ["equipamentos.ver"], b.sede.id);
+    await comContexto(b.ator, (tx) =>
+      tx.insert(auditoria).values({
+        organizacaoId: b.ator.organizacaoId,
+        atorUsuarioId: b.ator.usuarioId,
+        acao: "pessoa.ficha_aberta",
+        alvoTipo: "membro",
+        alvoId: caio.membroId,
+        criadoEm: new Date(Date.now() - 36 * 3_600_000),
+      }),
+    );
+    await abrir(b.ator, caio.membroId);
+    await abrir(b.ator, caio.membroId);
+    expect(await aberturas(b)).toHaveLength(2);
+    // Na trilha, sai com o nome da pessoa.
+    const { itens } = await listarAuditoria(b.ator, {});
+    expect(
+      itens.find((i) => i.acao === "pessoa.ficha_aberta")?.campos,
+    ).toMatchObject({ pessoa: "Caio" });
+    // Outra empresa não ganhou linha com isso.
+    expect(await aberturas(a)).toHaveLength(3);
+  });
+
+  it("o cargo diz se o lugar dele está arquivado", async () => {
+    const a = await empresa();
+    // Um prédio sem equipamento: o que tem, a empresa não deixa arquivar.
+    const galpao = await criarEdificacao(
+      a.ator,
+      { unidadeId: a.unidadeId, nome: "Galpão", pavimentos: ["Térreo"] },
+      ip,
+    );
+    const ana = await pessoa(a, "Ana", ["equipamentos.ver"], galpao.id);
+    await darCargo(a, ana.membroId, ["rondas.ver"], a.sede.id);
+    const marcas = async () =>
+      bloco(await abrir(a.ator, ana.membroId), "cargos")
+        .itens.map((c) => [c.lugar, c.lugarArquivado])
+        .sort();
+    expect((await marcas()).map(([, arquivado]) => arquivado)).toEqual([
+      false,
+      false,
+    ]);
+    await arquivarEdificacao(a.ator, galpao.id, true, ip);
+    expect(await marcas()).toEqual([
+      [expect.stringContaining("Galpão"), true],
+      [expect.stringContaining("Sede"), false],
+    ]);
+  });
+
+  it("se a gravação falha, a ficha sai assim mesmo", async () => {
+    const a = await empresa();
+    const ana = await pessoa(a, "Ana", ["equipamentos.ver"], a.sede.id);
+    quebra.auditoria = true;
+    const erros = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const f = await abrir(a.ator, ana.membroId);
+      expect(f?.pessoa.nome).toBe("Ana");
+      expect(bloco(f, "cargos").total).toBe(1);
+      expect(JSON.stringify(erros.mock.calls)).toContain("auditoria");
+    } finally {
+      quebra.auditoria = false;
+      erros.mockRestore();
+    }
+    expect(await aberturas(a)).toEqual([]);
+    await abrir(a.ator, ana.membroId);
+    expect(await aberturas(a)).toHaveLength(1);
+  });
+
+  it("as leituras da ficha não aceitam id solto: só pessoa já conferida", () => {
+    // Só tipos: nunca é chamada. Cada linha tem de ser recusada pelo
+    // compilador; se uma passar a compilar, o typecheck acusa.
+    const _naoCompila = async (tx: Transacao, id: string) => {
+      // @ts-expect-error id solto no lugar de pessoa conferida
+      await atasDaPessoa(tx, e.ator, id, 20);
+      // @ts-expect-error id solto no lugar de pessoa conferida
+      await turmasDaPessoa(tx, e.ator, id, 20);
+      // @ts-expect-error id solto no lugar de pessoa conferida
+      await importantesPorLerDe(tx, e.ator, id);
+      // @ts-expect-error id solto no lugar de pessoa conferida
+      await cargosDaPessoa(tx, e.ator, id);
+      // @ts-expect-error id solto no lugar de pessoa conferida
+      await emailDaPessoa(tx, e.ator, id);
+      // @ts-expect-error id solto no lugar de pessoa conferida
+      await rondas.inspecoesDaPessoa(tx, e.ator, id, [], 20);
+      // @ts-expect-error objeto com os mesmos campos, sem a marca
+      await cargosDaPessoa(tx, e.ator, { id, usuarioId: id });
+    };
+    expect(_naoCompila).toBeTypeOf("function");
   });
 });
 
@@ -818,9 +1077,9 @@ describe("massa", () => {
       await tx.execute(sql`analyze`);
     });
     const medir = async (quem: Ator, rotulo: string) => {
-      await fichaDoBrigadista(quem, p.membroId);
+      await abrir(quem, p.membroId);
       const inicio = performance.now();
-      const f = await fichaDoBrigadista(quem, p.membroId);
+      const f = await abrir(quem, p.membroId);
       const ms = Math.round(performance.now() - inicio);
       console.log(`[ficha] ${rotulo}: ${ms} ms`);
       expect(ms).toBeLessThan(1_000);

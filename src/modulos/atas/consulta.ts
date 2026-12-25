@@ -4,7 +4,7 @@ import { comContexto, type Transacao } from "@/db/cliente";
 import { ehId } from "@/modulos/comum/id";
 import { type Data, hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
-import type { Lugar } from "@/modulos/organizacoes/lugar-do-cargo";
+import type { Lugar, PessoaVista } from "@/modulos/organizacoes/lugar-do-cargo";
 import { type Ator, pode } from "@/modulos/organizacoes/pode";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
 import { pessoasDaEmpresa } from "@/modulos/treinamentos/comum";
@@ -484,8 +484,8 @@ export async function atasParaAssinar(ator: Ator) {
 
 /**
  * As atas de que UMA pessoa participa, para a ficha dela. Só as atas que quem
- * pede vê (a regra de `vejoAAta`, a mesma da lista), e quem chama já conferiu
- * que quem pede vê a pessoa: é o que a lista de participantes de
+ * pede vê (a regra de `vejoAAta`, a mesma da lista), e só aceita pessoa já
+ * conferida (`pessoaVista`): é o que a lista de participantes de
  * `fichaDaAta` mostra. Se ela assinou, só para quem cuida daquela ata e para a
  * própria pessoa, como lá; para os outros vem null, que não é "não assinou".
  * Sem o texto. A ata que não entra não é contada.
@@ -493,20 +493,20 @@ export async function atasParaAssinar(ator: Ator) {
 export async function atasDaPessoa(
   tx: Transacao,
   ator: Ator,
-  membroId: string,
+  pessoa: PessoaVista,
   limite: number,
 ) {
   const de = sql`
       from ${ataParticipante} dela
       join ${ata} a on a.id = dela.ata_id
       ${euNaAta(ator)}
-      where dela.membro_id = ${membroId} and ${vejoNoBanco(ator)}`;
+      where dela.membro_id = ${pessoa.id} and ${vejoNoBanco(ator)}`;
   const { rows } = await tx.execute(sql`
     select a.id, a.numero, a.data, a.titulo, a.situacao,
            a.versao_do_texto as "versaoDoTexto",
            a.unidade_id as "unidadeId", a.edificacao_id as "edificacaoId",
            (select max(s.versao_do_texto)::int from ${ataAssinatura} s
-             where s.ata_id = a.id and s.membro_id = ${membroId}) as ultima,
+             where s.ata_id = a.id and s.membro_id = ${pessoa.id}) as ultima,
            count(*) over ()::int as total
     ${de}
     order by a.data desc, a.criado_em desc, a.id
@@ -527,9 +527,14 @@ export async function atasDaPessoa(
     total: lidas[0]?.total ?? 0,
     itens: lidas.map(({ total: _total, ultima, versaoDoTexto, ...a }) => ({
       ...a,
-      /** Null: quem pede não cuida desta ata; não é para dizer "não assinou". */
+      /**
+       * Null: quem pede não cuida desta ata, ou ela ainda é rascunho. Não é
+       * para dizer "não assinou".
+       */
       assinou:
-        membroId === ator.membroId || cuidaDasAtas(ator, a)
+        // Rascunho não se assina: não há o que dizer.
+        a.situacao !== "rascunho" &&
+        (pessoa.id === ator.membroId || cuidaDasAtas(ator, a))
           ? (assinou(ultima, versaoDoTexto) ?? ("nao" as const))
           : null,
     })),

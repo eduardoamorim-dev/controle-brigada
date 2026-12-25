@@ -4,6 +4,8 @@ import { user } from "@/modulos/identidade/schema";
 import {
   contem,
   type Lugar,
+  type PessoaVista,
+  vejoAPessoa,
   vejoCargoEm,
 } from "@/modulos/organizacoes/lugar-do-cargo";
 import type { Permissao } from "@/modulos/organizacoes/permissoes";
@@ -72,7 +74,6 @@ export async function pessoasDaEmpresa(
     if (dela) dela.push(a);
     else lugares.set(a.membroId, [a]);
   }
-  const veTodos = pode(ator, "brigada.ver", {});
   const cuidaDeTodos = pode(ator, "brigada.treinamentos", {});
   return new Map(
     membros.map((m) => {
@@ -89,10 +90,23 @@ export async function pessoasDaEmpresa(
           suspensa: m.situacao === "suspenso",
           convidada: m.situacao === "convidado",
           lugares: dela,
-          vejo: eu || veTodos || nela("brigada.ver"),
+          vejo: vejoAPessoa(ator, { membroId: m.id, lugares: dela }),
           acompanho: eu || cuidaDeTodos || nela("brigada.treinamentos"),
         },
       ];
     }),
   );
+}
+
+/**
+ * A pessoa, se quem pede a vê; null se não existe, é de outra empresa ou não
+ * é vista, sem diferença. É a única porta para as leituras da ficha dela.
+ */
+export async function pessoaVista(
+  tx: Transacao,
+  ator: Ator,
+  membroId: string,
+): Promise<(PessoaDaEmpresa & PessoaVista) | null> {
+  const p = (await pessoasDaEmpresa(tx, ator, membroId)).get(membroId);
+  return p?.vejo ? (p as PessoaDaEmpresa & PessoaVista) : null;
 }
