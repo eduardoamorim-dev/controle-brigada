@@ -205,6 +205,8 @@ export type Campos = {
   inicio?: string | null;
   fim?: string;
   registros?: number;
+  /** O relatório saiu para a folha de impressão, e não em CSV. */
+  paraImprimir?: boolean;
 };
 
 export type LinhaDeAuditoria = {

@@ -68,3 +68,45 @@ export type ArquivoDoRelatorio = {
   total: number;
   aviso?: string;
 };
+
+/**
+ * Os que têm folha para imprimir (o navegador salva em PDF). PROVISÓRIO: só
+ * estes dois, por enquanto; os outros saem só em CSV.
+ */
+export const RELATORIOS_NA_FOLHA = ["inspecoes", "nao-conformidades"] as const;
+export type RelatorioNaFolha = (typeof RELATORIOS_NA_FOLHA)[number];
+
+/**
+ * PROVISÓRIO: o teto da folha é menor que o do CSV, porque quem monta as
+ * páginas é o navegador. Fecha com a medida da tela.
+ */
+export const LINHAS_NA_FOLHA = 2_000;
+
+export type FolhaDoRelatorio = {
+  cabecalho: {
+    empresa: string;
+    /** "inspeções", "não-conformidades": como em `RELATORIOS_NA_FRASE`. */
+    relatorio: string;
+    /** O lugar do filtro, por extenso, ou a frase de quem não filtrou. */
+    lugar: string;
+    /** Os outros filtros aplicados, já em palavras. */
+    filtros: { rotulo: string; valor: string }[];
+    /** O nome de quem gerou. Nunca CPF nem e-mail. */
+    quemGerou: string;
+    /** Dia e hora de Brasília, do servidor: "25/12/2026 14:03". */
+    geradoEm: string;
+  };
+  /**
+   * Só texto, como veio do dado, sem a proteção de fórmula do CSV: a tela
+   * mostra como texto e nunca como HTML.
+   */
+  colunas: string[];
+  linhas: string[][];
+  /** O papel leva menos colunas que o CSV; este é o número do CSV. */
+  colunasNoCsv: number;
+  /** Quantas o filtro alcança; maior que `linhas.length` quando cortou. */
+  total: number;
+  cortado: boolean;
+  /** A frase do corte, para sair IMPRESSA no alto da folha. */
+  aviso?: string;
+};

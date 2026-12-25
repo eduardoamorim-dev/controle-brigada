@@ -906,6 +906,7 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
       const qual = um(RELATORIOS, d.relatorio);
       campos.alvo = qual ? RELATORIOS_NA_FRASE[qual] : null;
       campos.registros = inteiro(d.linhas);
+      if (d.formato === "impressao") campos.paraImprimir = true;
       break;
     }
     case "auditoria.exportada":
