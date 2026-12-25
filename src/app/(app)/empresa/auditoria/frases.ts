@@ -161,6 +161,7 @@ const FRASES: Record<string, (c: Campos) => string> = {
     `Nova senha provisória gerada para ${pessoa(c.pessoa)}`,
   "pessoa.suspensa": (c) => `Acesso de ${pessoa(c.pessoa)} suspenso`,
   "pessoa.reativada": (c) => `Acesso de ${pessoa(c.pessoa)} reativado`,
+  "pessoa.ficha_aberta": (c) => `Ficha de ${pessoa(c.pessoa)} aberta`,
   "pessoa.acesso_expirado": () =>
     "Um acesso com senha provisória venceu sem ser usado e foi encerrado",
   "pessoa.conta_apagada": () =>

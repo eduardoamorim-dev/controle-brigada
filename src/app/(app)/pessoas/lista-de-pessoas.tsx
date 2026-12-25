@@ -530,6 +530,18 @@ function JanelaDaPessoa({
         <Botao variante="discreto" onClick={aoFechar}>
           Fechar
         </Botao>
+        {/* Só quando o servidor diz que a ficha abre para quem olha: sem
+            isso o link levaria a "não encontrada". Sem pré-carga: abrir a
+            ficha de outra pessoa fica na auditoria. */}
+        {pessoa.temFicha && (
+          <Link
+            href={`/brigada/pessoas/${pessoa.id}`}
+            prefetch={false}
+            className={classesDoBotao({ variante: "secundario" })}
+          >
+            Ver ficha
+          </Link>
+        )}
         {podeMudar && (
           <Botao variante="secundario" onClick={aoMudarCargo}>
             {semCargo(pessoa) ? "Dar cargo" : "Mudar cargo"}
