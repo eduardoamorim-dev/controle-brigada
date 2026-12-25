@@ -76,6 +76,11 @@ async function Conteudo() {
         </p>
       </div>
       <FormularioDaEmpresa />
+      {/* Quem caiu aqui por engano, num aparelho de outra pessoa, precisa de
+          uma saída: é o Sair que tira o que ficou guardado. */}
+      <div className="mt-4">
+        <BotaoSair variante="secundario" />
+      </div>
     </>
   );
 }

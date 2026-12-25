@@ -6,28 +6,22 @@ import { sairSemRedirecionar } from "@/modulos/identidade/acoes";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { apagarTodosOsRascunhos } from "../../(app)/rondas/rascunho";
-import {
-  apagarTodosOsPacotes,
-  temGuarda,
-} from "../../(app)/rondas/sem-sinal/guarda";
-import { apagarMarca } from "../../(app)/rondas/sem-sinal/marca-do-aparelho";
 import { semCair } from "../sem-rede";
+import { limparAparelho } from "./limpar-aparelho";
 
-export function BotaoSair() {
+export function BotaoSair({
+  variante,
+}: {
+  /** Onde a tela já tem a ação principal, o Sair é o secundário. */
+  variante?: "secundario";
+}) {
   const [saindo, iniciar] = useTransition();
   const [falha, setFalha] = useState<string>();
 
   const sair = () =>
     iniciar(async () => {
       setFalha(undefined);
-      // O pacote guardado sai antes de encerrar (a fila fica). Com limite de
-      // tempo, e sem nunca impedir o Sair.
-      if (temGuarda()) {
-        await Promise.race([
-          apagarTodosOsPacotes().catch(() => {}),
-          new Promise((pronto) => setTimeout(pronto, 3000)),
-        ]);
-      }
+      await limparAparelho();
       const { erro } = await semCair<{ erro?: string }>(async () => {
         await sairSemRedirecionar();
         return {};
@@ -36,8 +30,6 @@ export function BotaoSair() {
       if (erro) setFalha(`Você ainda não saiu. ${erro}`);
       else {
         apagarTodosOsRascunhos();
-        // Nada neste aparelho abre sem rede em nome de quem saiu.
-        apagarMarca();
         window.location.assign("/entrar");
       }
     });
@@ -46,6 +38,7 @@ export function BotaoSair() {
     <div className="grid grid-cols-1 gap-4">
       <AvisoDeErro mensagem={falha} />
       <Botao
+        variante={variante}
         tamanho="grande"
         className="w-full"
         carregando={saindo}

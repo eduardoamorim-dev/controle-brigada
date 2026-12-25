@@ -67,8 +67,14 @@ export const chaveDoPacote = (
 ) => `${chaveLocal}:${rondaId}:${pavimentoId}`;
 
 /** Navegador sem IndexedDB (ou com ele bloqueado): não se oferece o modo. */
-export const temGuarda = () =>
-  typeof indexedDB !== "undefined" && indexedDB !== null;
+export const temGuarda = () => {
+  // Há navegador que, com o armazenamento bloqueado, dá erro só de olhar.
+  try {
+    return typeof indexedDB !== "undefined" && indexedDB !== null;
+  } catch {
+    return false;
+  }
+};
 
 let aberto: Promise<IDBDatabase> | undefined;
 
