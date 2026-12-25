@@ -136,8 +136,13 @@ export function AvisoDaFila({
         setEnviando(true);
         let resposta: Awaited<ReturnType<typeof enviarDaFila>>;
         try {
-          // O pedido vai como foi guardado: nada é remontado aqui.
-          resposta = await enviarDaFila(proxima.pedido);
+          // O pedido vai como foi guardado: nada é remontado aqui. A hora
+          // deste aparelho AGORA vai fora dele, lida a cada tentativa: com ela
+          // e a de concluir (no pedido) o servidor sabe quanto tempo passou.
+          resposta = await enviarDaFila(
+            proxima.pedido,
+            new Date().toISOString(),
+          );
         } catch (erro) {
           // A página é de antes de uma atualização: a ação já não existe.
           if (unstable_isUnrecognizedActionError(erro)) {

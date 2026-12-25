@@ -23,7 +23,7 @@ import { pavimentos, podeNa, RECARREGUE } from "./comum";
 import { porEmDia } from "./consulta";
 import { equipamentosDaRonda, estadosNaRonda, fimDoMes } from "./lista";
 import { lerTipo, vigente } from "./modelos";
-import { hojeDasRondas, rondaAberta } from "./regras";
+import { hojeDasRondas, rondaAberta, somarAoMes } from "./regras";
 import { naoConformidade, ronda } from "./schema";
 
 // Ronda sem internet, etapa 1: o que a pessoa leva no aparelho para fazer um
@@ -37,7 +37,12 @@ const INSPECIONAR = "rondas.inspecionar" as const;
 // PROVISÓRIOS, até o dono confirmar.
 /** Um pavimento por pacote, até este tanto de equipamentos. */
 export const EQUIPAMENTOS_POR_PACOTE = 300;
-/** Depois do pacote sair, por quantos dias o servidor aceita o que veio dele. */
+/**
+ * Depois do pacote sair, por quantos dias o servidor aceita o que veio dele.
+ * NÃO passe de 7 sem migração: o banco recusa hora feita mais de 8 dias antes
+ * da chegada (inspecao_feita_antes_da_chegada_ck, na 0032), e erro do banco
+ * faria a fila do aparelho repetir para sempre.
+ */
 export const DIAS_DA_FILA = 7;
 
 /** Sobe quando o formato mudar: a tela joga fora o pacote de outra versão. */
@@ -164,6 +169,45 @@ export function conferirPacote(
     agora.getTime() > diasDepois(pacote.saiuEm, DIAS_DA_FILA) ||
     Date.parse(pedido.comecouEm) > Date.parse(pacote.valeAte);
   if (vencido) throw new RegraDeNegocio(PACOTE_VENCIDO, "pacote_vencido");
+}
+
+/**
+ * Quando a inspeção da fila foi FEITA, ou null se a hora do aparelho não dá
+ * para aceitar (aí vale a da chegada).
+ *
+ * O relógio do aparelho pode estar errado, ou ter sido mexido: a hora que ele
+ * diz não vale nada sozinha. O que se aproveita é o tempo DECORRIDO entre
+ * concluir e enviar, que são duas leituras do mesmo relógio, e por isso não
+ * muda se ele está adiantado ou atrasado. A hora sai do relógio do servidor
+ * menos esse tempo, e só é aceita dentro de uma janela que é toda do
+ * servidor: não antes de o pacote sair (preso no selo, já conferido), não
+ * depois de ele vencer, e dentro do mês da ronda. Mexer no relógio só move a
+ * hora dentro dessa janela; nunca reabre um mês.
+ */
+export function horaEmQueFoiFeita(
+  dados: {
+    /** Do pedido congelado: a hora do aparelho ao concluir. */
+    feitaEm: string | undefined;
+    /** De cada tentativa de envio: a hora do aparelho naquele instante. */
+    agoraDoAparelho: unknown;
+    pacote: Pick<PacoteNoPedido, "saiuEm" | "valeAte">;
+    mes: string;
+  },
+  agora = new Date(),
+): Date | null {
+  const { feitaEm, agoraDoAparelho, pacote, mes } = dados;
+  if (feitaEm === undefined || typeof agoraDoAparelho !== "string") return null;
+  const envio = Date.parse(agoraDoAparelho);
+  const decorrido = envio - Date.parse(feitaEm);
+  // Concluiu depois de enviar: relógio mexido no meio do caminho.
+  if (!Number.isFinite(decorrido) || decorrido < 0) return null;
+  const feita = agora.getTime() - decorrido;
+  const dentro =
+    feita >= Date.parse(pacote.saiuEm) &&
+    feita <= Date.parse(pacote.valeAte) &&
+    feita >= fimDoMes(somarAoMes(mes, -1)).getTime() &&
+    feita < fimDoMes(mes).getTime();
+  return dentro ? new Date(feita) : null;
 }
 
 export async function pacoteDoPavimento(

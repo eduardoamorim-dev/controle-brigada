@@ -31,6 +31,7 @@ import { useRecado } from "@/ui/recado";
 import { BotaoLerQr } from "../../../_ler-qr/botao-ler-qr";
 import { semCair } from "../../../(acesso)/sem-rede";
 import { FiltrosNoEndereco } from "../filtros";
+import { quandoFoiFeita } from "../hora-da-inspecao";
 import {
   apagarRascunho,
   chaveDoRascunho,
@@ -756,6 +757,10 @@ function Linha({
           >
             {situacao}
             {feita?.autor ? ` · ${feita.autor}` : ""}
+            {/* Feita sem sinal: a hora em que foi feita e a em que chegou. */}
+            {feita?.daFila
+              ? ` · ${quandoFoiFeita({ recebidaEm: feita.em, daFila: true, feitaEm: feita.feitaEm })}`
+              : ""}
           </span>
         )}
         {item.recado && (

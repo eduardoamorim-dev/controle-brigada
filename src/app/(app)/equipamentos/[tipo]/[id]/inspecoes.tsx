@@ -15,6 +15,7 @@ import {
   EtiquetaDaGravidade,
   GRAVIDADE_NA_TELA,
 } from "../../../nao-conformidades/textos";
+import { quandoFoiFeita } from "../../../rondas/hora-da-inspecao";
 import { dataPorExtenso } from "../../textos";
 
 export type Rondas = NonNullable<
@@ -64,15 +65,24 @@ export function NaoConformidadesAbertas({
   );
 }
 
+/** A feita sem sinal mostra a hora em que foi feita e a em que chegou. */
+const quando = (i: Rondas["inspecoes"][number]) =>
+  quandoFoiFeita(
+    { recebidaEm: i.salvaEm, daFila: i.daFila, feitaEm: i.feitaEm },
+    (data) => dia.format(data),
+  );
+
+/** A frase da feita sem sinal já tem vírgulas: o resultado vem depois de "·". */
+const quandoEComo = (i: Rondas["inspecoes"][number]) =>
+  `${quando(i)}${i.daFila ? " · " : ", "}${resultado(i.naoConformes)}`;
+
 export function Inspecoes({ inspecoes }: { inspecoes: Rondas["inspecoes"] }) {
   const ultima = inspecoes.find((i) => !i.substituida);
   return (
     <section aria-label="Inspeções" className="min-w-0">
       <h2 className="text-secao">Inspeções</h2>
       {ultima && (
-        <p className="mt-2 text-corpo">
-          Última: {dia.format(ultima.salvaEm)}, {resultado(ultima.naoConformes)}
-        </p>
+        <p className="mt-2 text-corpo">Última: {quandoEComo(ultima)}</p>
       )}
       {inspecoes.length === 0 ? (
         <p className="mt-2 text-corpo">Nenhuma inspeção ainda.</p>
@@ -82,7 +92,7 @@ export function Inspecoes({ inspecoes }: { inspecoes: Rondas["inspecoes"] }) {
             <li key={i.id} className="border-b border-linha last:border-b-0">
               <Link href={`/rondas/inspecoes/${i.id}`} className={LINHA}>
                 <span>
-                  {dia.format(i.salvaEm)}, {resultado(i.naoConformes)}
+                  {quandoEComo(i)}
                   {i.substituida ? " (substituída)" : ""}
                 </span>
                 {i.autor && <span className="text-texto-suave">{i.autor}</span>}

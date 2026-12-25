@@ -197,6 +197,10 @@ export type Campos = {
   ganharam?: number;
   problemas?: number;
   repetida?: boolean;
+  /** Inspeção que veio da fila do aparelho, na volta de um lugar sem sinal. */
+  semSinal?: boolean;
+  /** Na que veio da fila: a hora do aparelho não coube na janela do servidor. */
+  horaNaoAceita?: boolean;
   semInspecao?: number;
   ninguemAbriu?: boolean;
   repeticao?: number;

@@ -174,6 +174,11 @@ export async function pacoteDoPavimento(rondaId: string, pavimentoId: string) {
  */
 export async function enviarDaFila(
   pedido: PedidoDeInspecao,
+  /**
+   * A hora do aparelho neste envio (ISO). Com ela e o `feitaEm` do pedido o
+   * servidor calcula quando a inspeção foi feita. Sem ela, vale a da chegada.
+   */
+  agoraDoAparelho?: string,
 ): Promise<RespostaDaFila<Awaited<ReturnType<typeof salvar>>>> {
   let rondaNova: Awaited<ReturnType<typeof consulta.rondaAbertaDe>> = null;
   const resposta = await semRedirecionar(async (ator, ip) => {
@@ -185,7 +190,7 @@ export async function enviarDaFila(
       throw new RegraDeNegocio(PACOTE_VENCIDO, "pacote_vencido");
     }
     try {
-      const salva = await salvar(ator, pedido, ip);
+      const salva = await salvar(ator, pedido, ip, agoraDoAparelho);
       revalidatePath(PAGINA);
       return salva;
     } catch (erro) {

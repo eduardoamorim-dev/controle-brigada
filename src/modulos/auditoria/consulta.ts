@@ -838,6 +838,9 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
       if (acao === "inspecao.salva") {
         campos.problemas = inteiro(d.naoConformes);
         campos.repetida = Boolean(d.substituida);
+        // Veio da fila do aparelho, na volta de um lugar sem sinal.
+        campos.semSinal = d.origem === "fila";
+        campos.horaNaoAceita = d.horaDoAparelho === "nao_aceita";
       }
       if (i) extra.destino = { tipo: "inspecao", id: i.id };
       break;

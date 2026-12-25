@@ -579,6 +579,10 @@ export async function telaDaRonda(
             ? {
                 id: feita.id,
                 em: feita.salvaEm,
+                // Veio da fila do aparelho (sem sinal). Com `feitaEm`, é
+                // quando foi feita; `em` continua a hora da chegada.
+                daFila: feita.origem === "fila",
+                feitaEm: feita.feitaEm,
                 naoConformes: feita.naoConformes,
                 autor: porPredio.get(i.edificacaoId)?.veNomes
                   ? nomes.get(feita.atorUsuarioId)
@@ -706,7 +710,12 @@ export async function telaDeInspecao(
       .from(prazo)
       .where(and(eq(prazo.equipamentoId, q.id), eq(prazo.ativo, true)));
     const [feita] = await tx
-      .select({ id: inspecao.id, salvaEm: inspecao.salvaEm })
+      .select({
+        id: inspecao.id,
+        salvaEm: inspecao.salvaEm,
+        feitaEm: inspecao.feitaEm,
+        daFila: sql<boolean>`${inspecao.origem} = 'fila'`,
+      })
       .from(inspecao)
       .where(
         and(
@@ -1325,6 +1334,8 @@ export async function inspecoesDoEquipamento(
           .select({
             id: inspecao.id,
             salvaEm: inspecao.salvaEm,
+            feitaEm: inspecao.feitaEm,
+            daFila: sql<boolean>`${inspecao.origem} = 'fila'`,
             naoConformes: inspecao.naoConformes,
             atorUsuarioId: inspecao.atorUsuarioId,
             substituida: sql<boolean>`${inspecao.substituidaPor} is not null`,
@@ -1543,6 +1554,8 @@ export async function inspecaoSalva(ator: Ator, id: string) {
         descricao: descrever(q.tipo, q.atributos),
       },
       em: i.salvaEm,
+      daFila: i.origem === "fila",
+      feitaEm: i.feitaEm,
       autor,
       aberta: i.aberta,
       checklistVersao: i.checklistVersao,
@@ -1712,6 +1725,8 @@ export async function inspecoesDaPessoa(
     .select({
       id: inspecao.id,
       salvaEm: inspecao.salvaEm,
+      feitaEm: inspecao.feitaEm,
+      daFila: sql<boolean>`${inspecao.origem} = 'fila'`,
       mes: ronda.mes,
       edificacaoId: inspecao.edificacaoId,
       unidadeId: edificacao.unidadeId,

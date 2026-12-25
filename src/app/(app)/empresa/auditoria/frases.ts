@@ -308,7 +308,14 @@ const FRASES: Record<string, (c: Campos) => string> = {
       n === 0
         ? "conforme"
         : contado(n, "item não conforme", "itens não conformes");
-    return `${equipamento(c)} inspecionado${c.repetida ? " de novo" : ""}: ${como}`;
+    // "Sem sinal": chegou pela fila do aparelho. Quando a hora do aparelho
+    // não pôde ser aceita, a linha diz, porque aí só existe a da chegada.
+    const origem = c.semSinal
+      ? c.horaNaoAceita
+        ? " (sem sinal, hora do aparelho não aceita)"
+        : " (sem sinal)"
+      : "";
+    return `${equipamento(c)} inspecionado${c.repetida ? " de novo" : ""}${origem}: ${como}`;
   },
   "inspecao.falha_dispensada": (c) =>
     `Problema de ${equipamento(c)} dispensado, sem abrir não-conformidade`,

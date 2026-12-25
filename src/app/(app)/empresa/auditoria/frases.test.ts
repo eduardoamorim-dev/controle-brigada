@@ -62,6 +62,16 @@ const casos: [string, Campos, string][] = [
     "EXT-014 inspecionado de novo: 2 itens não conformes",
   ],
   [
+    "inspecao.salva",
+    { alvo: "EXT-014", problemas: 0, semSinal: true },
+    "EXT-014 inspecionado (sem sinal): conforme",
+  ],
+  [
+    "inspecao.salva",
+    { alvo: "EXT-014", problemas: 0, semSinal: true, horaNaoAceita: true },
+    "EXT-014 inspecionado (sem sinal, hora do aparelho não aceita): conforme",
+  ],
+  [
     "nc.responsavel",
     { pessoa: "Carlos", numero: 12, data: "2026-12-26" },
     "Carlos ficou responsável pela não-conformidade nº 12, até 26/12/2026",

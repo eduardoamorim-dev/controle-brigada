@@ -24,7 +24,7 @@ import { lerListaDeFotos, usarFotos } from "./fotos";
 import { fimDoMes, naRonda, type Ronda } from "./lista";
 import { lerTipo, versao, vigente } from "./modelos";
 import { abrirOuSomar } from "./ncs";
-import { conferirPacote } from "./pacote";
+import { conferirPacote, horaEmQueFoiFeita } from "./pacote";
 import { hojeDasRondas, RESPOSTAS, rondaAberta, somarAoMes } from "./regras";
 import {
   inspecao,
@@ -146,6 +146,11 @@ const forma = z.object({
       selo: z.string().max(64),
     })
     .optional(),
+  /**
+   * Só com `pacote`: a hora do APARELHO ao concluir. Não é gravada como veio:
+   * serve para medir quanto tempo passou até o envio (pacote.ts).
+   */
+  feitaEm: z.iso.datetime().optional(),
 });
 
 export type PedidoDeInspecao = z.input<typeof forma>;
@@ -250,6 +255,12 @@ export function salvarInspecao(
   ator: Ator,
   pedido: PedidoDeInspecao,
   ip: string,
+  /**
+   * Só na fila: a hora do aparelho NESTE envio. Fica fora do pedido de
+   * propósito: muda a cada tentativa, e o pedido tem de chegar sempre igual
+   * para o reenvio responder igual.
+   */
+  agoraDoAparelho?: unknown,
 ): Promise<Salva> {
   exigirEmAlgumLugar(ator, INSPECIONAR);
   const lido = forma.safeParse(pedido);
@@ -359,6 +370,27 @@ export function salvarInspecao(
       recado: "A observação tem até 500 letras.",
     });
 
+    // A hora em que foi feita só existe na fila, e é do servidor: a do
+    // aparelho entra só como tempo decorrido. Fora da janela fica vazia, e a
+    // inspeção entra com a hora da chegada.
+    // O "agora" da conta é o da transação, o mesmo que o banco grava como
+    // hora da chegada: com o relógio do processo, um envio feito na hora
+    // daria uma hora "feita" alguns milésimos depois da chegada.
+    let feitaEm: Date | null = null;
+    if (p.pacote) {
+      const { rows } = await tx.execute<{ agora: Date | string }>(
+        sql`select now() as agora`,
+      );
+      feitaEm = horaEmQueFoiFeita(
+        {
+          feitaEm: p.feitaEm,
+          agoraDoAparelho,
+          pacote: p.pacote,
+          mes: r.mes,
+        },
+        new Date(rows[0].agora),
+      );
+    }
     await tx.insert(inspecao).values({
       id: p.id,
       organizacaoId: atual.organizacaoId,
@@ -385,6 +417,13 @@ export function salvarInspecao(
       // A palavra do navegador não basta: o código lido tem de ser o daqui.
       aberta: p.aberta === "qr" && p.codigoLido === alvo.qr ? "qr" : "lista",
       resumo,
+      origem: p.pacote ? "fila" : "tela",
+      // Cinto e suspensório: a conta já usa o relógio da transação, mas o
+      // banco recusa hora feita depois da chegada, e erro cru faria a fila
+      // do aparelho repetir para sempre. Aqui ela nunca passa de now().
+      feitaEm: feitaEm
+        ? sql`least(${feitaEm.toISOString()}::timestamptz, now())`
+        : null,
     });
 
     const numeros: number[] = [];
@@ -453,6 +492,19 @@ export function salvarInspecao(
       equipamentoId: alvo.id,
       naoConformes: falhas.length,
       substituida: valida?.id,
+      // Só na que veio da fila, para quem investiga depois.
+      ...(p.pacote && {
+        origem: "fila",
+        feitaEm: feitaEm?.toISOString(),
+        // "Não aceita" só quando as duas horas vieram e a conta caiu fora
+        // da janela. Aparelho que não mandou hora (a tela da etapa 1) não
+        // teve hora recusada: a auditoria não se corrige depois.
+        horaDoAparelho: feitaEm
+          ? "aceita"
+          : p.feitaEm !== undefined && typeof agoraDoAparelho === "string"
+            ? "nao_aceita"
+            : "nao_informada",
+      }),
     });
     return { id: p.id, codigo: alvo.codigo, naoConformidades: numeros };
   });

@@ -225,6 +225,13 @@
       "when": 1798168929295,
       "tag": "0031_um_avcb_em_vigor",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798185282378,
+      "tag": "0032_hora_da_inspecao",
+      "breakpoints": true
     }
   ]
 }

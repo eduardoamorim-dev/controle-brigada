@@ -16,6 +16,7 @@ import { EtiquetaDaAta, nomeDaAta } from "../../../atas/textos";
 import { dataPorExtenso } from "../../../equipamentos/textos";
 import Carregando from "../../../loading";
 import { ParteComFalha } from "../../../painel/tentar-de-novo";
+import { quandoFoiFeita } from "../../../rondas/hora-da-inspecao";
 import { EtiquetaDoTreinamento } from "../../../treinamentos/textos";
 import { enderecoDoLugar, quantas } from "../../textos";
 
@@ -333,7 +334,14 @@ async function Conteudo({ id }: { id: Promise<{ id: string }> }) {
                   </Link>
                   <p className="text-texto-suave">
                     {[
-                      dia.format(new Date(i.salvaEm)),
+                      quandoFoiFeita(
+                        {
+                          recebidaEm: i.salvaEm,
+                          daFila: i.daFila,
+                          feitaEm: i.feitaEm,
+                        },
+                        (data) => dia.format(data),
+                      ),
                       i.lugar ?? "Empresa inteira",
                       i.naoConformes > 0
                         ? quantas(
