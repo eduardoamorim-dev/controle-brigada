@@ -74,6 +74,10 @@ export const REGRAS = {
   recusasDaEmpresa: { tipo: "janela", limite: 10, janelaS: 24 * 60 * 60 },
   // Convites por e-mail de uma empresa, por dia.
   convitesDaEmpresa: { tipo: "janela", limite: 100, janelaS: 24 * 60 * 60 },
+  // PROVISÓRIO. Pavimentos guardados no aparelho para a ronda sem sinal, por
+  // pessoa: cada um é uma leitura cara, e folga não falta (uma ronda grande
+  // tem uma ou duas dezenas de pavimentos).
+  pacotesDaRonda: { tipo: "janela", limite: 60, janelaS: 60 * 60 },
 } as const satisfies Record<string, Regra>;
 
 function resumo(valor: string): string {
@@ -188,6 +192,14 @@ export function contadoresDasRecusasDeCpf(quem: Quem): Contador[] {
 export function contadorDosConvitesDaEmpresa(organizacaoId: string): Contador {
   const chave = `convites:${resumo(organizacaoId)}`;
   return { chave, regra: REGRAS.convitesDaEmpresa };
+}
+
+export function contadorDosPacotesDaRonda(quem: {
+  organizacaoId: string;
+  usuarioId: string;
+}): Contador {
+  const chave = `pacotes:${resumo(`${quem.organizacaoId}:${quem.usuarioId}`)}`;
+  return { chave, regra: REGRAS.pacotesDaRonda };
 }
 
 /** Comprovante de uma tentativa contada, para poder devolvê-la. */

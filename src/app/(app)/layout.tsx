@@ -2,6 +2,7 @@ import { unstable_rethrow } from "next/navigation";
 import { cache, type ReactNode, Suspense } from "react";
 import { temAtasParaVer } from "@/modulos/atas/consulta";
 import { exigirContexto } from "@/modulos/identidade/sessao";
+import { chaveLocalDe } from "@/modulos/rondas/pacote";
 import { temTreinamentosParaVer } from "@/modulos/treinamentos/consulta";
 import { Simbolo } from "@/ui/marca";
 import { ProvedorDoMenu } from "@/ui/menu-do-app";
@@ -11,6 +12,7 @@ import { MenuDaConta, ProvedorDaSaida } from "./menu-da-conta";
 import { avisosPorLer } from "./mural/por-ler";
 import { Empresa, Navegacao, RegistrarMenu } from "./navegacao";
 import { resumoDosCargos } from "./pessoas/lugar";
+import { AvisoDaFila } from "./rondas/sem-sinal/aviso-da-fila";
 
 /**
  * Uma leitura do menu que falha não derruba a página: o menu fica com o que
@@ -43,6 +45,8 @@ const dadosDoMenu = cache(async () => {
     ),
   ]);
   return {
+    // Só para separar, neste aparelho, o que é desta conta (ronda sem sinal).
+    aparelho: { chaveLocal: chaveLocalDe(ator), usuarioId: ator.usuarioId },
     grupos: gruposDoMenu(ator, temTreinamentos, temAtas, porLer),
     conta: {
       nome: usuario.nome,
@@ -62,6 +66,12 @@ async function Menu() {
       </div>
     </>
   );
+}
+
+/** As inspeções feitas sem sinal que este aparelho ainda guarda. */
+async function Fila() {
+  const { aparelho } = await dadosDoMenu();
+  return <AvisoDaFila {...aparelho} />;
 }
 
 async function NomeDaEmpresa() {
@@ -132,7 +142,12 @@ export default function LayoutDoApp({ children }: { children: ReactNode }) {
             data-moldura="conteudo"
             className="min-w-0 flex-1 px-pagina pt-topo pb-[calc(var(--margem-topo)+env(safe-area-inset-bottom))]"
           >
-            <ProvedorDeRecado>{children}</ProvedorDeRecado>
+            <ProvedorDeRecado>
+              <Suspense>
+                <Fila />
+              </Suspense>
+              {children}
+            </ProvedorDeRecado>
           </main>
         </div>
         <Suspense>

@@ -20,6 +20,12 @@ import { ItemDoMenu, Menu } from "@/ui/menu";
 import { useMenuDoApp } from "@/ui/menu-do-app";
 import { semCair } from "../(acesso)/sem-rede";
 import { apagarTodosOsRascunhos } from "./rondas/rascunho";
+import {
+  apagarTudoDe,
+  contaAtual,
+  lerFila,
+  temGuarda,
+} from "./rondas/sem-sinal/guarda";
 
 export type Conta = { nome: string; cargos: string; empresa: string };
 
@@ -63,7 +69,12 @@ export function ProvedorDaSaida({ children }: { children: ReactNode }) {
   const [volta, setVolta] = useState<HTMLElement | null>(null);
   // Recarrega a página inteira: navegando por dentro, o Next guardaria
   // escondidas as telas da empresa, com nomes e contatos, depois do logout.
-  const encerrar = (fecharGaveta?: () => void) =>
+  /** Inspeções feitas sem sinal que sair apagaria, à espera do "sim". */
+  const [pendentes, setPendentes] = useState<{
+    quantas: number;
+    fecharGaveta?: () => void;
+  }>();
+  const sair = (fecharGaveta?: () => void) =>
     iniciar(async () => {
       // Sem resposta, a sessão pode continuar aberta: a pessoa precisa saber.
       const { erro } = await semCair<{ erro?: string }>(async () => {
@@ -80,9 +91,30 @@ export function ProvedorDaSaida({ children }: { children: ReactNode }) {
         setFalha(erro);
       } else {
         apagarTodosOsRascunhos();
+        // O pacote e a fila desta conta: nada fica no aparelho depois de sair.
+        const conta = contaAtual();
+        if (conta && temGuarda()) await apagarTudoDe(conta).catch(() => {});
         window.location.assign("/entrar");
       }
     });
+  // Com inspeção guardada e não enviada, sair pergunta antes: ela se perderia.
+  const encerrar = (fecharGaveta?: () => void) => {
+    const conta = contaAtual();
+    if (!conta || !temGuarda()) return sair(fecharGaveta);
+    void lerFila(conta)
+      .then((fila) => fila.filter((i) => i.pedido).length)
+      // Sem conseguir ler, não se sabe: pergunta, em vez de apagar calado.
+      .catch(() => -1)
+      .then((quantas) => {
+        if (quantas === 0) return sair(fecharGaveta);
+        const botao = fecharGaveta && botaoAVista();
+        if (botao) {
+          setVolta(botao);
+          fecharGaveta();
+        }
+        setPendentes({ quantas });
+      });
+  };
 
   return (
     <ContextoDaSaida.Provider value={{ saindo, encerrar }}>
@@ -110,6 +142,41 @@ export function ProvedorDaSaida({ children }: { children: ReactNode }) {
             onClick={() => setFalha(undefined)}
           >
             Continuar no sistema
+          </Botao>
+        </BotoesDoDialogo>
+      </Dialogo>
+      <Dialogo
+        alerta
+        aberto={pendentes !== undefined}
+        aoFechar={() => setPendentes(undefined)}
+        devolverFocoA={volta}
+        titulo={
+          (pendentes?.quantas ?? 0) < 0
+            ? "Pode haver inspeções não enviadas neste aparelho"
+            : pendentes?.quantas === 1
+              ? "Há 1 inspeção não enviada neste aparelho"
+              : `Há ${pendentes?.quantas ?? 0} inspeções não enviadas neste aparelho`
+        }
+        texto="Elas foram feitas sem sinal e ainda não foram salvas no sistema. Sair agora apaga todas deste aparelho, e não dá para recuperar."
+      >
+        <BotoesDoDialogo>
+          <Botao
+            variante="secundario"
+            tamanho="grande"
+            onClick={() => setPendentes(undefined)}
+          >
+            Ficar e enviar antes
+          </Botao>
+          <Botao
+            variante="perigo"
+            tamanho="grande"
+            carregando={saindo}
+            onClick={() => {
+              setPendentes(undefined);
+              sair();
+            }}
+          >
+            Sair e apagar as inspeções
           </Botao>
         </BotoesDoDialogo>
       </Dialogo>

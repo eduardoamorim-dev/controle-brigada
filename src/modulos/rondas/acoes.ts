@@ -3,11 +3,14 @@
 // Toda exportação daqui é um endereço público: cada uma tira a empresa da
 // sessão, e o serviço confere a permissão e o alcance.
 
+import { revalidatePath } from "next/cache";
 import type { EstadoDoFormulario } from "@/modulos/identidade/acoes";
-import { exigirContexto } from "@/modulos/identidade/sessao";
+import { ipDaRequisicao } from "@/modulos/identidade/ip";
+import { exigirContexto, obterSessao } from "@/modulos/identidade/sessao";
 import { agir } from "@/modulos/organizacoes/agir";
 import type { Ator } from "@/modulos/organizacoes/pode";
 import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
+import { carregarContextoDaEmpresa } from "@/modulos/organizacoes/servico";
 import * as consulta from "./consulta";
 import * as distribuicao from "./distribuicao";
 import { enviarFoto as enviar } from "./fotos";
@@ -19,6 +22,12 @@ import {
 import * as justificativas from "./justificativas";
 import * as modelos from "./modelos";
 import * as ncs from "./ncs";
+import {
+  pacoteDoPavimento as montarPacote,
+  PACOTE_VENCIDO,
+  type Recusada,
+  recusaDaFila,
+} from "./pacote";
 import * as pendencias from "./pendencias";
 import * as planejamento from "./planejamento";
 import { BYTES_DA_FOTO } from "./regras";
@@ -104,6 +113,11 @@ export async function salvarInspecao(pedido: PedidoDeInspecao) {
       return await salvar(ator, p, ip);
     } catch (erro) {
       if (erro instanceof JaInspecionado) inspecaoId = erro.inspecaoId;
+      // Código só da fila. Na tela com sinal continua a frase de sempre, em
+      // `erro`: como campo ela não apareceria.
+      if (erro instanceof RegraDeNegocio && erro.campo === "id_recusado") {
+        throw new RegraDeNegocio(erro.message);
+      }
       throw erro;
     }
   });
@@ -111,6 +125,83 @@ export async function salvarInspecao(pedido: PedidoDeInspecao) {
     inspecaoId ? { ...estado, inspecaoId } : estado,
     pedido?.equipamentoId,
   );
+}
+
+export type RespostaDaFila<T> =
+  | { feito: T }
+  | (Recusada & { rondaNova?: { id: string; mes: string } });
+
+/**
+ * Para o que roda com o aparelho voltando do lugar sem sinal: nunca
+ * redireciona, e toda recusa esperada volta com um código. Falha de rede ou
+ * erro do servidor continuam sendo exceção: aí a fila tenta de novo.
+ */
+async function semRedirecionar<T>(
+  operacao: (ator: Ator, ip: string) => Promise<T>,
+): Promise<RespostaDaFila<T>> {
+  const sessao = await obterSessao();
+  // Senha provisória ainda por trocar: também é "entre de novo".
+  if (!sessao || sessao.user.trocarSenha) {
+    return {
+      recusa: "sessao_vencida",
+      erro: "Entre de novo para continuar. O que está guardado neste aparelho não se perde.",
+    };
+  }
+  const contexto = await carregarContextoDaEmpresa(sessao.user.id);
+  if (!contexto) {
+    return { recusa: "sem_permissao", erro: "Você não tem acesso a isto." };
+  }
+  try {
+    return { feito: await operacao(contexto.ator, await ipDaRequisicao()) };
+  } catch (erro) {
+    const recusada = recusaDaFila(erro);
+    if (!recusada) throw erro;
+    return recusada;
+  }
+}
+
+/**
+ * O pavimento inteiro, para guardar no aparelho antes de descer (pacote.ts).
+ * Só o que a pessoa pode inspecionar ali; nenhum nome de pessoa.
+ */
+export async function pacoteDoPavimento(rondaId: string, pavimentoId: string) {
+  return semRedirecionar((ator) => montarPacote(ator, rondaId, pavimentoId));
+}
+
+/**
+ * A inspeção guardada no aparelho, enviada na volta. O pedido é o mesmo de
+ * `salvarInspecao`, com `pacote`, e tem de vir igual a cada tentativa.
+ */
+export async function enviarDaFila(
+  pedido: PedidoDeInspecao,
+): Promise<RespostaDaFila<Awaited<ReturnType<typeof salvar>>>> {
+  let rondaNova: Awaited<ReturnType<typeof consulta.rondaAbertaDe>> = null;
+  const resposta = await semRedirecionar(async (ator, ip) => {
+    if (typeof pedido !== "object" || pedido === null) {
+      throw new RegraDeNegocio("Recarregue a página e tente de novo.");
+    }
+    // O que saiu da fila sempre diz de qual pacote veio.
+    if (!pedido.pacote) {
+      throw new RegraDeNegocio(PACOTE_VENCIDO, "pacote_vencido");
+    }
+    try {
+      const salva = await salvar(ator, pedido, ip);
+      revalidatePath(PAGINA);
+      return salva;
+    } catch (erro) {
+      // Com o ator que já está aqui: buscar a sessão de novo redirecionaria.
+      if (erro instanceof RegraDeNegocio && erro.campo === "ronda_fechada") {
+        rondaNova = await consulta.rondaAbertaDe(
+          ator,
+          String(pedido.equipamentoId),
+        );
+      }
+      throw erro;
+    }
+  });
+  return "recusa" in resposta && rondaNova
+    ? { ...resposta, rondaNova }
+    : resposta;
 }
 
 export async function registrarSemAcesso(

@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Transacao } from "@/db/cliente";
+import { ErroDeBanco } from "@/db/erros";
 import { resumoDe } from "@/modulos/comum/resumo";
 import { anotar } from "@/modulos/equipamentos/comum";
 import type { Tipo } from "@/modulos/equipamentos/regras";
@@ -23,6 +24,7 @@ import { lerListaDeFotos, usarFotos } from "./fotos";
 import { fimDoMes, naRonda, type Ronda } from "./lista";
 import { lerTipo, versao, vigente } from "./modelos";
 import { abrirOuSomar } from "./ncs";
+import { conferirPacote } from "./pacote";
 import { hojeDasRondas, RESPOSTAS, rondaAberta, somarAoMes } from "./regras";
 import {
   inspecao,
@@ -131,6 +133,19 @@ const forma = z.object({
   equipamentoVersao: z.number().int().optional(),
   /** Itens não críticos em que se pediu não-conformidade. */
   abrirNc: z.array(z.string().max(60)).max(30).optional(),
+  /**
+   * Só na inspeção feita sem sinal: de qual pacote ela saiu (pacote.ts).
+   * Entra no resumo do pedido, que a fila do aparelho reenvia igual.
+   */
+  pacote: z
+    .object({
+      pavimentoId: z.guid(),
+      saiuEm: z.iso.datetime(),
+      valeAte: z.iso.datetime(),
+      chaveLocal: z.string().max(64),
+      selo: z.string().max(64),
+    })
+    .optional(),
 });
 
 export type PedidoDeInspecao = z.input<typeof forma>;
@@ -242,14 +257,14 @@ export function salvarInspecao(
   const p = lido.data;
   const resumo = resumoDe("rondas:resumo-da-inspecao", p);
 
-  return naFila(ator, async (tx, atual) => {
+  const gravar = naFila(ator, async (tx, atual) => {
     const [antes] = await tx
       .select()
       .from(inspecao)
       .where(eq(inspecao.id, p.id));
     if (antes) {
       if (antes.atorUsuarioId !== atual.usuarioId) {
-        throw new RegraDeNegocio(RECARREGUE);
+        throw new RegraDeNegocio(RECARREGUE, "id_recusado");
       }
       if (antes.resumo !== resumo)
         throw new RegraDeNegocio(JA_GRAVADA, "ja_gravada");
@@ -269,12 +284,21 @@ export function salvarInspecao(
       };
     }
 
+    // Depois do reenvio, que responde igual mesmo com o pacote já vencido, e
+    // antes de qualquer leitura: pacote de outra conta não aprende nada.
+    if (p.pacote) conferirPacote(atual, { ...p, pacote: p.pacote });
+
     const { r, alvo, pavimento } = await alvoNaRonda(
       tx,
       atual,
       p.rondaId,
       p.equipamentoId,
     );
+    // O pacote é de um pavimento: equipamento que não está nele (mudou de
+    // andar, ou o pacote é de outro) não entra por ele.
+    if (p.pacote && p.pacote.pavimentoId !== pavimento.id) {
+      throw new RegraDeNegocio(SAIU, "saiu_da_ronda");
+    }
     const [valida] = await tx
       .select()
       .from(inspecao)
@@ -431,6 +455,20 @@ export function salvarInspecao(
       substituida: valida?.id,
     });
     return { id: p.id, codigo: alvo.codigo, naoConformidades: numeros };
+  });
+  // O id é sorteado no aparelho. Se já é de uma inspeção que esta pessoa não
+  // enxerga (de outra empresa), a chave primária recusa. A resposta é a mesma
+  // de um id de colega: recusa definitiva, para a fila não repetir para
+  // sempre, e sem dizer onde o id existe.
+  return gravar.catch((erro: unknown) => {
+    if (
+      erro instanceof ErroDeBanco &&
+      erro.code === "23505" &&
+      erro.constraint === "inspecao_pkey"
+    ) {
+      throw new RegraDeNegocio(RECARREGUE, "id_recusado");
+    }
+    throw erro;
   });
 }
 

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
+import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
 
 export type Filtro = {
@@ -22,6 +23,7 @@ export function FiltrosNoEndereco({
 }) {
   const router = useRouter();
   const [mudando, iniciar] = useTransition();
+  const recado = useRecado();
 
   return (
     <div
@@ -34,6 +36,13 @@ export function FiltrosNoEndereco({
           rotulo={f.rotulo}
           value={f.valor}
           onChange={(e) => {
+            // Sem conexão, trocar de endereço derruba a página (o navegador
+            // tenta buscar a outra e mostra a tela de erro dele). O filtro
+            // fica como está até o sinal voltar.
+            if (!navigator.onLine) {
+              recado("Sem conexão: o filtro muda quando o sinal voltar.");
+              return;
+            }
             const busca = new URLSearchParams(window.location.search);
             busca.set(f.nome, e.target.value);
             busca.delete("pagina");

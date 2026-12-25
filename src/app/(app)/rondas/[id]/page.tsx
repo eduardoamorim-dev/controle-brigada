@@ -9,6 +9,7 @@ import {
   FILTROS_DA_RONDA,
   telaDaRonda,
 } from "@/modulos/rondas/consulta";
+import { chaveLocalDe } from "@/modulos/rondas/pacote";
 import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import Carregando from "../../loading";
 import { SemAcesso } from "../../sem-acesso";
@@ -80,6 +81,7 @@ async function Conteudo({
         esperam={esperam}
         temEtiqueta={temEtiqueta}
         usuarioId={ator.usuarioId}
+        chaveLocal={chaveLocalDe(ator)}
         podeDistribuir={pode(ator, "rondas.distribuir")}
         mostrar={mostrar}
         pavimento={pavimento}

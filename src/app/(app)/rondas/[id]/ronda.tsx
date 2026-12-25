@@ -37,6 +37,8 @@ import {
   type Metade,
   pelaMetade,
 } from "../rascunho";
+import { SemSinalNoPavimento, usePacotes } from "../sem-sinal/no-pavimento";
+import { useFila } from "../sem-sinal/use-guardado";
 import { diaEMes, mesPorExtenso, nomeDoMes } from "../textos";
 import { EsperamVoce } from "./esperam";
 
@@ -90,6 +92,7 @@ export function Ronda({
   esperam,
   temEtiqueta,
   usuarioId,
+  chaveLocal,
   podeDistribuir,
   mostrar,
   pavimento,
@@ -99,6 +102,8 @@ export function Ronda({
   esperam: Espera;
   temEtiqueta: boolean;
   usuarioId: string;
+  /** Separa, neste aparelho, o que é desta conta (ronda sem sinal). */
+  chaveLocal: string;
   podeDistribuir: boolean;
   mostrar: keyof typeof MOSTRAR;
   pavimento: string;
@@ -153,6 +158,7 @@ export function Ronda({
             esperam={esperam}
             temEtiqueta={temEtiqueta}
             usuarioId={usuarioId}
+            chaveLocal={chaveLocal}
             mostrar={mostrar}
             pavimento={pavimento}
             pagina={pagina}
@@ -236,6 +242,7 @@ function RondaAberta({
   esperam,
   temEtiqueta,
   usuarioId,
+  chaveLocal,
   mostrar,
   pavimento,
   pagina,
@@ -244,6 +251,7 @@ function RondaAberta({
   esperam: Espera;
   temEtiqueta: boolean;
   usuarioId: string;
+  chaveLocal: string;
   mostrar: keyof typeof MOSTRAR;
   pavimento: string;
   pagina: number;
@@ -251,6 +259,14 @@ function RondaAberta({
   const router = useRouter();
   const recado = useRecado();
   const [metade, setMetade] = useState(() => new Map<string, Metade>());
+  // Ronda sem sinal: o que este aparelho guarda desta conta.
+  const pacotes = usePacotes(chaveLocal, tela.id);
+  const { fila } = useFila(chaveLocal);
+  const naFila = new Map(
+    fila
+      .filter((f) => f.rondaId === tela.id)
+      .map((f) => [f.equipamentoId, f.estado]),
+  );
   const [outro, setOutro] = useState<{ item: Item; grupo: Grupo }>();
   const [pronto, setPronto] = useState<Grupo>();
   const [indo, setIndo] = useState<string>();
@@ -509,6 +525,16 @@ function RondaAberta({
               </Botao>
             )}
           </div>
+          {g.possoInspecionar && (g.livre || g.meu) && (
+            <SemSinalNoPavimento
+              rondaId={tela.id}
+              pavimentoId={g.pavimentoId}
+              pavimento={g.pavimento}
+              pacote={pacotes.get(g.pavimentoId)}
+              fila={fila}
+              usuarioId={usuarioId}
+            />
+          )}
           {itensDe(g).length > 0 && (
             <ul className="border-t border-linha">
               {itensDe(g).map((i) => (
@@ -523,11 +549,16 @@ function RondaAberta({
                       // O que já foi feito se lê; o resto se inspeciona.
                       i.inspecao
                         ? `/rondas/${tela.id}/inspecoes/${i.inspecao.id}`
-                        : g.possoInspecionar
-                          ? enderecoDe(i.id)
-                          : undefined
+                        : // Já feita sem sinal e ainda na fila: não se abre
+                          // outra, que nasceria com outro id.
+                          naFila.has(i.id)
+                          ? undefined
+                          : g.possoInspecionar
+                            ? enderecoDe(i.id)
+                            : undefined
                     }
                     metade={metade.get(i.id)}
+                    guardada={i.inspecao ? undefined : naFila.get(i.id)}
                     aoAbrir={(e) => {
                       if (!i.inspecao) abrir(e, i);
                     }}
@@ -589,19 +620,22 @@ function RondaAberta({
           {!(temEtiqueta && !concluida) && (
             <BotaoLerQr rondaId={tela.id} tipoDaRonda={tela.tipo} />
           )}
-          {/* O principal vem por último, na tela e no teclado. */}
-          <Link
-            href={enderecoDe(proximo.id)}
-            onClick={(e) => itemProximo && abrir(e, itemProximo)}
-            className={classesDoBotao({
-              // Com a ronda concluída, o vermelho já é "Ver rondas"; com
-              // etiqueta colada, é "Ler QR Code".
-              tamanho: concluida || temEtiqueta ? "grande" : "ronda",
-              variante: concluida || temEtiqueta ? "secundario" : "primario",
-            })}
-          >
-            Inspecionar {proximo.codigo}
-          </Link>
+          {/* O principal vem por último, na tela e no teclado. O que já foi
+              feito sem sinal e espera na fila não se oferece de novo. */}
+          {!naFila.has(proximo.id) && (
+            <Link
+              href={enderecoDe(proximo.id)}
+              onClick={(e) => itemProximo && abrir(e, itemProximo)}
+              className={classesDoBotao({
+                // Com a ronda concluída, o vermelho já é "Ver rondas"; com
+                // etiqueta colada, é "Ler QR Code".
+                tamanho: concluida || temEtiqueta ? "grande" : "ronda",
+                variante: concluida || temEtiqueta ? "secundario" : "primario",
+              })}
+            >
+              Inspecionar {proximo.codigo}
+            </Link>
+          )}
           {temEtiqueta && !concluida && (
             <BotaoLerQr rondaId={tela.id} tipoDaRonda={tela.tipo} primario />
           )}
@@ -621,6 +655,14 @@ function RondaAberta({
             onClick={() => {
               if (!outro) return;
               lembrar(chaveDoAviso(tela.id, outro.grupo.pavimentoId), "1");
+              // Sem conexão, navegar derrubaria a página.
+              if (!navigator.onLine) {
+                setOutro(undefined);
+                recado(
+                  "Sem conexão: esta página não consegue abrir outra agora. Fique nela até o sinal voltar.",
+                );
+                return;
+              }
               router.push(enderecoDe(outro.item.id));
               setOutro(undefined);
             }}
@@ -662,11 +704,14 @@ function Linha({
   item,
   href,
   metade,
+  guardada,
   aoAbrir,
 }: {
   item: Item;
   href?: string;
   metade?: { item: number; de: number };
+  /** Feita sem sinal, neste aparelho: ainda na fila, ou parada nela. */
+  guardada?: "pendente" | "recusada" | "vencida";
   aoAbrir: (e: MouseEvent) => void;
 }) {
   const feita = item.inspecao;
@@ -681,6 +726,10 @@ function Linha({
             ? `${feita?.naoConformes ?? 1} não ${feita?.naoConformes === 1 ? "conforme" : "conformes"}`
             : undefined;
   const marcas = [
+    guardada &&
+      (guardada === "pendente"
+        ? "Guardada neste aparelho, ainda não enviada"
+        : "Guardada neste aparelho e não aceita: veja o aviso no alto"),
     metade && `Pela metade, item ${metade.item} de ${metade.de}`,
     item.naoFoiInspecionadoEm &&
       `Não foi inspecionado em ${nomeDoMes(item.naoFoiInspecionadoEm)}`,
