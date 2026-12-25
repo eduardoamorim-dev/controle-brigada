@@ -16,6 +16,8 @@ import {
   type FiltrosDoRelatorio,
   type Relatorio,
   SITUACOES_DA_ATA_NO_RELATORIO,
+  SITUACOES_DA_TURMA_NO_RELATORIO,
+  SITUACOES_DO_CERTIFICADO_NO_RELATORIO,
 } from "@/modulos/relatorios/tipos";
 import { SITUACOES_DA_NC, type SituacaoDaNc } from "@/modulos/rondas/regras";
 import { AvisoDeErro } from "@/ui/aviso";
@@ -23,6 +25,7 @@ import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
 import { Selecao } from "@/ui/selecao";
 import { FiltrosDeLugar } from "../equipamentos/lugar";
+import { SITUACAO_NA_TELA as DA_TURMA } from "../treinamentos/textos";
 import { useEnvio, useRecusa } from "../use-envio";
 
 type Campos = keyof FiltrosDoRelatorio;
@@ -36,6 +39,11 @@ const DA_ATA: Record<(typeof SITUACOES_DA_ATA_NO_RELATORIO)[number], string> = {
   publicada: "Publicada",
   cancelada: "Cancelada",
 };
+// As mesmas palavras do arquivo: quem filtra aqui lê igual na coluna.
+const DO_CERTIFICADO: Record<
+  (typeof SITUACOES_DO_CERTIFICADO_NO_RELATORIO)[number],
+  string
+> = { em_dia: "Em dia", breve: "Vence em 30 dias", vencido: "Vencido" };
 const DA_NC: Record<SituacaoDaNc, string> = {
   aberta: "Aberta",
   em_atendimento: "Em atendimento",
@@ -91,6 +99,29 @@ const RELATORIO: Record<
     situacoes: {
       vazio: "Publicadas e canceladas",
       opcoes: SITUACOES_DA_ATA_NO_RELATORIO.map((s) => [s, DA_ATA[s]]),
+    },
+  },
+  turmas: {
+    titulo: "Turmas de treinamento",
+    texto:
+      "Cada turma, com o instrutor e quantos se inscreveram e estiveram presentes.",
+    periodo: "Realizado",
+    situacoes: {
+      vazio: "Todas",
+      opcoes: SITUACOES_DA_TURMA_NO_RELATORIO.map((s) => [s, DA_TURMA[s]]),
+    },
+  },
+  certificados: {
+    titulo: "Certificados de treinamento",
+    // Sem período: é a situação de hoje. O lugar é o do cargo da pessoa.
+    texto:
+      "O treinamento mais recente de cada pessoa em cada curso, e quando vence.",
+    situacoes: {
+      vazio: "Todas",
+      opcoes: SITUACOES_DO_CERTIFICADO_NO_RELATORIO.map((s) => [
+        s,
+        DO_CERTIFICADO[s],
+      ]),
     },
   },
 };
