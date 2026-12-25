@@ -34,7 +34,11 @@ export async function semCair<E extends EstadoDoFormulario>(
   valores?: EstadoDoFormulario["valores"],
 ): Promise<E> {
   try {
-    return await acao();
+    const resposta = await acao();
+    // Quem grava pode receber a recusa de empresa suspensa num "campo" que
+    // tela nenhuma tem: sobe para o erro geral, que todas mostram.
+    const suspensa = resposta?.campos?.empresa_suspensa;
+    return suspensa ? { ...resposta, erro: suspensa } : resposta;
   } catch (erro) {
     // O redirect do sucesso também chega como erro: esse segue adiante.
     unstable_rethrow(erro);

@@ -22,6 +22,8 @@ export const TAMANHO_DA_OBSERVACAO = 200;
 export const EMPRESA_NAO_ENCONTRADA = "Nenhuma empresa com esse id.";
 export const NADA_FEITO = "Não confirmado. Nada foi feito.";
 export const OBSERVACAO_LONGA = `A observação vai até ${TAMANHO_DA_OBSERVACAO} letras. Nada foi feito.`;
+export const OBSERVACAO_COM_CPF =
+  "A observação não pode ter CPF (nem outro número de 11 dígitos). Nada foi feito.";
 export const MOTIVO_INVALIDO =
   "Escolha um dos números da lista. Nada foi feito.";
 export const EMPRESA_EM_USO =
@@ -103,11 +105,26 @@ async function confirmou(terminal: Terminal, nome: string): Promise<boolean> {
   return certo;
 }
 
-async function observacao(terminal: Terminal): Promise<string | null> {
-  const texto = paraOTerminal(
-    (await terminal.perguntar(PERGUNTA_DA_OBSERVACAO)).trim(),
-    TAMANHO_DA_OBSERVACAO + 1,
+/**
+ * CPF nunca vai para a auditoria, e a linha da plataforma não se apaga pela
+ * aplicação. Pelo formato, sem conferir os dígitos: 11 dígitos, soltos ou com
+ * a pontuação de CPF (ou espaços). Os caracteres que não se veem saem antes.
+ */
+function temCpf(texto: string): boolean {
+  const limpo = texto.normalize("NFKC").replace(/\p{Cf}/gu, "");
+  return /(?<!\d)\d{3}[\s.]{0,3}\d{3}[\s.]{0,3}\d{3}[\s.\p{Pd}/]{0,3}\d{2}(?!\d)/u.test(
+    limpo,
   );
+}
+
+async function observacao(terminal: Terminal): Promise<string | null> {
+  const digitado = (await terminal.perguntar(PERGUNTA_DA_OBSERVACAO)).trim();
+  if (temCpf(digitado)) {
+    // Sem repetir o que foi digitado.
+    terminal.dizer(OBSERVACAO_COM_CPF);
+    return null;
+  }
+  const texto = paraOTerminal(digitado, TAMANHO_DA_OBSERVACAO + 1);
   if (texto.length <= TAMANHO_DA_OBSERVACAO) return texto;
   terminal.dizer(OBSERVACAO_LONGA);
   return null;

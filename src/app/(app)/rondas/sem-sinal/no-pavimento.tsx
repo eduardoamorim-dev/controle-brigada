@@ -6,6 +6,7 @@
 // outra e mostra a tela de erro dele): por isso aqui não há link.
 
 import { CloudOff, Download } from "lucide-react";
+import { unstable_rethrow } from "next/navigation";
 import { useEffect, useState } from "react";
 import { pacoteDoPavimento } from "@/modulos/rondas/acoes";
 import type { PacoteDoPavimento } from "@/modulos/rondas/pacote";
@@ -97,6 +98,8 @@ export function SemSinalNoPavimento({
         setFalha({ texto: resposta.erro });
       }
     } catch (erro) {
+      // O desvio do servidor (entrar, empresa suspensa) não é falha de baixar.
+      unstable_rethrow(erro);
       setFalha({
         texto:
           erro instanceof DOMException

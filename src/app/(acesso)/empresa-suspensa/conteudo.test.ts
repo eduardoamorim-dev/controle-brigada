@@ -9,7 +9,7 @@ import {
   textoDasGuardadas,
 } from "./texto";
 
-// A resposta "suspensa" ainda não é produzida: aqui ela é forçada.
+// A resposta do banco é forçada: a tela é o que se testa aqui.
 const falso = vi.hoisted(() => ({ acesso: vi.fn() }));
 vi.mock("@/modulos/identidade/sessao", () => ({
   exigirUsuario: async () => ({ id: "u1", nome: "Pessoa", email: "" }),

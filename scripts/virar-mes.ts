@@ -3,6 +3,7 @@
 import { Client } from "pg";
 import { virarOMes } from "@/modulos/rondas/ciclo";
 import { descartarSoltas } from "@/modulos/rondas/fotos";
+import { fraseDaVirada } from "@/modulos/rondas/frase-da-virada";
 
 async function main() {
   // Só a lista de ids das empresas vem pelo dono do banco; tudo o mais roda
@@ -26,11 +27,9 @@ async function main() {
   let falhas = 0;
   for (const { id } of ativas) {
     try {
-      const { fechadas, criadas } = await virarOMes(id);
+      const frase = fraseDaVirada(await virarOMes(id));
       await descartarSoltas(id);
-      if (fechadas || criadas) {
-        console.log(`${id}: ${fechadas} fechadas, ${criadas} criadas`);
-      }
+      if (frase) console.log(`${id}: ${frase}`);
     } catch (erro) {
       // Uma empresa com problema não segura as outras.
       falhas += 1;

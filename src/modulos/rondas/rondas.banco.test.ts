@@ -750,10 +750,12 @@ describe("virar o mês", () => {
     expect(await virarOMes(e.ator.organizacaoId, dia)).toEqual({
       fechadas: 1,
       criadas: 1,
+      recuperadas: 0,
     });
     expect(await virarOMes(e.ator.organizacaoId, dia)).toEqual({
       fechadas: 0,
       criadas: 0,
+      recuperadas: 0,
     });
     const { rows } = await comContexto(e.ator, (tx) =>
       tx.execute(sql`select resultado from ronda_item_fechado

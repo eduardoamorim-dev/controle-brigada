@@ -14,7 +14,10 @@ import { importacoes } from "@/modulos/identidade/imports-do-arquivo";
 // que escreve `app.organizacao_id` direto, o `import * as` do banco (o
 // `x.comContexto` não se reconheceria) e um Ator montado à mão, que poria a
 // empresa que quisesse por dentro de `contextoDe`. Não é prova contra quem
-// queira esconder: segura o esquecimento.
+// queira esconder: segura o esquecimento. Passam, por exemplo:
+// `await import("@/db/cliente")`, `const c = comContexto`, `<Ator>x` e trocar a
+// empresa de um Ator depois (`copia.organizacaoId = x`, `Object.assign`) ou
+// espalhar um Ator guardado com outro nome (`{ ...eu, organizacaoId: x }`).
 
 /** "arquivo · função": quantas vezes, e o que vale numa empresa suspensa. */
 const CAMINHOS: Record<string, [number, string]> = {
@@ -105,6 +108,18 @@ function atorFeitoAMao(no: ts.Node): boolean {
   }
   if (ts.isCallExpression(no) && no.expression.getText() === "contextoDe") {
     return no.arguments.some(ts.isObjectLiteralExpression);
+  }
+  // Um Ator espalhado com outra empresa: `{ ...ator, organizacaoId: outro }`.
+  // Reconhecido pelo NOME do que se espalha (`ator`, `contexto.ator`): olhar só
+  // a chave pegaria toda linha montada com `...` para gravar no banco.
+  if (
+    ts.isObjectLiteralExpression(no) &&
+    no.properties.some(
+      (p) => ts.isSpreadAssignment(p) && /ator$/i.test(p.expression.getText()),
+    ) &&
+    no.properties.some((p) => p.name?.getText() === "organizacaoId")
+  ) {
+    return true;
   }
   // Com as permissões e sem `...` de um Ator que já existe: nasceu ali.
   return (
@@ -254,6 +269,8 @@ describe("os caminhos que põem uma empresa sem passar pelo contexto", () => {
     ["Ator por asserção", "function f() { g(x as Ator) }"],
     ["Ator anotado", "function f() { const a: Ator = { organizacaoId } }"],
     ["Ator montado", "function f() { g({ usuarioId, concessoes: [] }) }"],
+    ["outra empresa num Ator", "naFila({ ...ator, organizacaoId: x }, f)"],
+    ["o mesmo, guardado", "const a = { ...ator, organizacaoId }"],
     ["contexto de um montado", "function f() { contextoDe({ usuarioId }) }"],
   ])("pega o que se faz por fora: %s", (_nome, codigo) => {
     expect(caminhosDe("src/x.ts", codigo).length).toBeGreaterThan(0);
@@ -264,6 +281,8 @@ describe("os caminhos que põem uma empresa sem passar pelo contexto", () => {
     "comContexto({ usuarioId: ator.usuarioId, organizacaoId: ator.organizacaoId }, f)",
     "comContexto({ usuarioId }, f)",
     "g({ ...atual, concessoes: await lidas() })",
+    "g({ ...dados, organizacaoId: ator.organizacaoId })",
+    "g({ ...ator, concessoes })",
   ])("não marca o que vem do contexto: %s", (codigo) => {
     expect(caminhosDe("src/x.ts", `function f() { ${codigo} }`)).toEqual([]);
   });
