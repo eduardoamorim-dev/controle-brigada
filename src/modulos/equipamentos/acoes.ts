@@ -2,6 +2,7 @@
 
 import { arvoreDaEdificacao } from "@/modulos/estrutura/consulta";
 import type { EstadoDoFormulario } from "@/modulos/identidade/acoes";
+import { ipDaRequisicao } from "@/modulos/identidade/ip";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { agir as agirCom, texto, textos } from "@/modulos/organizacoes/agir";
 import { AcessoNegado, type Ator } from "@/modulos/organizacoes/pode";
@@ -196,8 +197,9 @@ export async function conferirImportacao(
 ): Promise<EstadoDeEquipamentos> {
   // Sem o `agir` daqui: nada mudou, a página não precisa reler.
   const { ator } = await exigirContexto();
+  const ip = await ipDaRequisicao();
   try {
-    return { previa: await conferirPlanilha(ator, await planilhaDe(f)) };
+    return { previa: await conferirPlanilha(ator, await planilhaDe(f), ip) };
   } catch (erro) {
     if (erro instanceof RegraDeNegocio && erro.campo) {
       return { campos: { [erro.campo]: erro.message } };

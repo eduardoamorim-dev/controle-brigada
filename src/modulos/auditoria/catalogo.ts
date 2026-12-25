@@ -95,6 +95,7 @@ export const ACOES = {
 
   "equipamento.adicionado": de("equipamentos", "Cadastrado"),
   "equipamento.importado": de("equipamentos", "Importado de planilha"),
+  "equipamento.planilha_conferida": de("equipamentos", "Planilha conferida"),
   "equipamento.editado": de("equipamentos", "Editado"),
   "equipamento.servico": de("equipamentos", "Serviço registrado"),
   "equipamento.data_corrigida": de("equipamentos", "Data corrigida"),

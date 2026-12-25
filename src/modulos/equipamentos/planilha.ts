@@ -33,6 +33,8 @@ import {
 export const LINHAS_POR_PLANILHA = 200;
 export const BYTES_DA_PLANILHA = 1_000_000;
 export const IMPORTADOS_POR_PESSOA_POR_DIA = 1_000;
+/** Conferir diz quais códigos já existem na empresa: não pode ser sem fim. */
+export const CONFERENCIAS_POR_PESSOA_POR_DIA = 60;
 /** A tela não precisa de mais do que isto para a pessoa começar a corrigir. */
 export const ERROS_MOSTRADOS = 200;
 

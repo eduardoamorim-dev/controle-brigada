@@ -1,6 +1,7 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
 import { comContexto, type Transacao } from "@/db/cliente";
+import { registrarAuditoria } from "@/modulos/auditoria/registrar";
 import { auditoria } from "@/modulos/auditoria/schema";
 import { contextoDe, naFila } from "@/modulos/organizacoes/equipe";
 import type { Ator } from "@/modulos/organizacoes/pode";
@@ -18,6 +19,7 @@ import {
 } from "./comum";
 import { ArquivoRecusado } from "./csv";
 import {
+  CONFERENCIAS_POR_PESSOA_POR_DIA,
   ERROS_MOSTRADOS,
   type ErroDaPlanilha,
   IMPORTADOS_POR_PESSOA_POR_DIA,
@@ -72,6 +74,47 @@ const previaDe = (lida: Lida, erros: ErroDaPlanilha[]): Previa => ({
   totalDeErros: erros.length,
 });
 
+const DE_HOJE = sql`${auditoria.criadoEm} >= date_trunc('day', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo'`;
+
+/**
+ * Conta e registra uma conferência que respondeu pelo banco. A resposta diz
+ * quais códigos já existem na empresa, também em prédio que a pessoa não vê:
+ * sem freio, daria para listar todos. Recusa depois de 60 no dia.
+ */
+async function registrarConferencia(
+  tx: Transacao,
+  ator: Ator,
+  ip: string,
+  lida: Conferida,
+) {
+  // A trava é da pessoa, não da empresa: duas conferências dela ao mesmo
+  // tempo contam uma depois da outra, e ninguém mais espera.
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`conferir-planilha:${ator.usuarioId}`}, 0))`,
+  );
+  const deHoje = await tx.$count(
+    auditoria,
+    and(
+      eq(auditoria.atorUsuarioId, ator.usuarioId),
+      DE_HOJE,
+      eq(auditoria.acao, "equipamento.planilha_conferida"),
+    ),
+  );
+  if (deHoje >= CONFERENCIAS_POR_PESSOA_POR_DIA) {
+    throw new RegraDeNegocio(
+      `Você já conferiu ${CONFERENCIAS_POR_PESSOA_POR_DIA} planilhas hoje. O limite é por dia: confira as próximas amanhã.`,
+    );
+  }
+  await registrarAuditoria(tx, {
+    organizacaoId: ator.organizacaoId,
+    atorUsuarioId: ator.usuarioId,
+    acao: "equipamento.planilha_conferida",
+    // Sem o nome do arquivo e sem nada do que está escrito nele.
+    dados: { tipo: lida.tipo, localId: lida.localId, linhas: lida.total },
+    ip,
+  });
+}
+
 /** Os que a pessoa importou desde a meia-noite de Brasília. */
 async function importadosHoje(tx: Transacao, ator: Ator): Promise<number> {
   // Pela auditoria, que tem uma linha por lote e índice por autor. Lote de um
@@ -84,7 +127,7 @@ async function importadosHoje(tx: Transacao, ator: Ator): Promise<number> {
     .where(
       and(
         eq(auditoria.atorUsuarioId, ator.usuarioId),
-        sql`${auditoria.criadoEm} >= date_trunc('day', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo'`,
+        DE_HOJE,
         eq(auditoria.acao, "equipamento.importado"),
       ),
     );
@@ -125,16 +168,21 @@ async function conferirNoBanco(tx: Transacao, ator: Ator, lida: Conferida) {
 const juntar = (a: ErroDaPlanilha[], b: ErroDaPlanilha[]) =>
   [...a, ...b].sort((x, y) => x.linha - y.linha);
 
-/** A primeira etapa: lê, confere e conta o que acharia. Não grava. */
+/**
+ * A primeira etapa: lê, confere e conta o que acharia. Não grava equipamento;
+ * só a linha de auditoria da conferência, que é o que o freio do dia conta.
+ */
 export async function conferirPlanilha(
   ator: Ator,
   dados: Planilha,
+  ip: string,
   hoje: Data = hojeEmBrasilia(),
 ): Promise<Previa> {
   exigirEmAlgumLugar(ator, EDITAR);
   const lida = ler(dados, hoje);
   return comContexto(contextoDe(ator), async (tx) => {
     const { erros } = await conferirNoBanco(tx, ator, lida);
+    await registrarConferencia(tx, ator, ip, lida);
     return previaDe(lida, juntar(lida.erros, erros));
   });
 }
@@ -172,7 +220,12 @@ export async function importarPlanilha(
 
     const { onde, erros } = await conferirNoBanco(tx, ator, lida);
     const todos = juntar(lida.erros, erros);
-    if (todos.length > 0) return { previa: previaDe(lida, todos) };
+    if (todos.length > 0) {
+      // Importar com erro responde o mesmo que conferir: conta igual, senão
+      // seria o caminho para conferir sem limite.
+      await registrarConferencia(tx, ator, ip, lida);
+      return { previa: previaDe(lida, todos) };
+    }
 
     const codigos = linhas.map((l) => l.codigo);
     const ids = await inserir(

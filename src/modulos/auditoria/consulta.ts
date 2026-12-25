@@ -225,7 +225,9 @@ async function nomes(tx: Transacao, organizacaoId: string, linhas: Linha[]) {
     l.acao.startsWith("local.") ? l.alvoId : undefined,
     l.acao.startsWith("local.") ? d.de : undefined,
     l.acao.startsWith("local.") ? d.para : undefined,
-    l.acao === "equipamento.adicionado" || l.acao === "equipamento.importado"
+    l.acao === "equipamento.adicionado" ||
+    l.acao === "equipamento.importado" ||
+    l.acao === "equipamento.planilha_conferida"
       ? d.localId
       : undefined,
     l.acao === "equipamento.movido" ? d.para : undefined,
@@ -684,6 +686,7 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
       break;
     case "equipamento.adicionado":
     case "equipamento.importado":
+    case "equipamento.planilha_conferida":
       campos.onde = caminho(d.localId);
       campos.tipo = um(TIPOS, d.tipo) ?? campos.tipo;
       break;

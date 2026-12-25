@@ -230,6 +230,8 @@ const FRASES: Record<string, (c: Campos) => string> = {
 
   "equipamento.adicionado": (c) =>
     `${lote(c, "cadastrado", "cadastrados")} em ${lugar(c.onde)}`,
+  "equipamento.planilha_conferida": (c) =>
+    `Planilha de ${doTipo(c.tipo)} conferida para ${lugar(c.onde)}`,
   "equipamento.importado": (c) =>
     `${lote(c, "importado", "importados")} de planilha para ${lugar(c.onde)}`,
   "equipamento.editado": (c) =>

@@ -132,7 +132,7 @@ const planilha = (localId: string, arquivo: Uint8Array) => ({
   arquivo,
 });
 const conferir = (ator: Ator, localId: string, arquivo: Uint8Array) =>
-  conferirPlanilha(ator, planilha(localId, arquivo), HOJE);
+  conferirPlanilha(ator, planilha(localId, arquivo), ip, HOJE);
 const importar = (
   ator: Ator,
   localId: string,
@@ -530,6 +530,7 @@ describe("importar: quem pode e onde", () => {
         conferirPlanilha(
           e.ator,
           { ...planilha(e.terreo, varios("L", 1)), tipo: "foguete" },
+          ip,
           HOJE,
         ),
       ),
@@ -663,6 +664,98 @@ describe("importar: os tetos", () => {
       20_000,
     );
   }, 120_000);
+});
+
+describe("o freio de conferir", () => {
+  const conferencias = (ator: Ator) =>
+    comContexto(ator, (tx) =>
+      tx
+        .select()
+        .from(auditoria)
+        .where(eq(auditoria.acao, "equipamento.planilha_conferida")),
+    );
+  const CHEIO =
+    "Você já conferiu 60 planilhas hoje. O limite é por dia: confira as próximas amanhã.";
+
+  it("60 por pessoa por dia, uma linha leve por conferência, também com duas juntas", async () => {
+    const e = await empresa();
+    const arquivo = csv("F-1;Água;10;segredo da célula;;");
+    await conferir(e.ator, e.terreo, arquivo);
+    const [linha, ...outras] = await conferencias(e.ator);
+    expect(outras).toEqual([]);
+    expect(linha).toMatchObject({
+      atorUsuarioId: e.ator.usuarioId,
+      alvoId: null,
+      ip,
+    });
+    // Só isto: nada do que está escrito no arquivo.
+    expect(linha.dados).toEqual({
+      tipo: "extintor",
+      localId: e.terreo,
+      linhas: 1,
+    });
+    const trilha = await listarAuditoria(e.ator, { periodo: "tudo" });
+    expect(
+      trilha.itens.find((i) => i.acao === "equipamento.planilha_conferida")
+        ?.campos,
+    ).toMatchObject({ tipo: "extintor", onde: "Sede › Térreo" });
+
+    // O que não chega a responder pelo banco não conta: lugar e arquivo ruins.
+    await recusa(() => conferir(e.ator, randomUUID(), arquivo));
+    await recusa(() => conferir(e.ator, e.terreo, bytes("Código;Local\nA;B")));
+    expect(await conferencias(e.ator)).toHaveLength(1);
+
+    for (let i = 0; i < 57; i++) await conferir(e.ator, e.terreo, arquivo);
+    // Faltam 2: três juntas, só duas passam.
+    const juntas = await Promise.allSettled([
+      conferir(e.ator, e.terreo, arquivo),
+      conferir(e.ator, e.anexo.terreo, arquivo),
+      conferir(e.ator, e.terreo, arquivo),
+    ]);
+    expect(juntas.filter((j) => j.status === "fulfilled")).toHaveLength(2);
+    expect(await conferencias(e.ator)).toHaveLength(60);
+    expect(await recusa(() => conferir(e.ator, e.terreo, arquivo))).toBe(CHEIO);
+
+    // Importar com erro diz o mesmo que conferir: recusa igual, sem prévia.
+    await importar(e.ator, e.terreo, csv("USADO-1;Água;10;;;"));
+    const comErro = csv("USADO-1;Água;10;;;", "F-2;gás;10;;;");
+    expect(await recusa(() => importar(e.ator, e.terreo, comErro))).toBe(CHEIO);
+    // Mas importar arquivo certo não depende deste limite.
+    expect(
+      "ids" in (await importar(e.ator, e.terreo, csv("F-3;Água;10;;;"))),
+    ).toBe(true);
+    expect(await conferencias(e.ator)).toHaveLength(60);
+
+    // O limite é da pessoa, e é do dia.
+    const outra = await pessoaNoPredio(
+      e.ator,
+      ["equipamentos.ver", "equipamentos.editar"],
+      e.matriz,
+      e.predio,
+    );
+    await conferir(outra, e.terreo, arquivo);
+    const dono = new Client({ connectionString: urlDoDono() });
+    await dono.connect();
+    onTestFinished(() => dono.end());
+    await dono.query(
+      "update auditoria set criado_em = criado_em - interval '1 day' where id = $1",
+      [linha.id],
+    );
+    await conferir(e.ator, e.terreo, arquivo);
+    expect(await recusa(() => conferir(e.ator, e.terreo, arquivo))).toBe(CHEIO);
+  }, 60_000);
+
+  it("importar com erro conta como conferência", async () => {
+    const e = await empresa();
+    const comErro = csv("G-1;Água;10;;;", "G-2;gás;10;;;");
+    expect(await importar(e.ator, e.terreo, comErro)).toMatchObject({
+      previa: { totalDeErros: 1 },
+    });
+    expect(await conferencias(e.ator)).toHaveLength(1);
+    // O que grava não conta.
+    await importar(e.ator, e.terreo, csv("G-1;Água;10;;;"));
+    expect(await conferencias(e.ator)).toHaveLength(1);
+  });
 });
 
 describe("as ações da importação", () => {
