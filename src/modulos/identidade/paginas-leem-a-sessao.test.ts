@@ -36,13 +36,32 @@ const SESSAO = "@/modulos/identidade/sessao";
 type Importacao = { de: string; nomes: string[] };
 type Falha = { arquivo: string; regra: "banco" | "sessao"; detalhe: string };
 
-/** Só o que existe em execução: `import type` e `{ type X }` ficam de fora. */
-export function importacoes(texto: string): Importacao[] {
+/**
+ * O alvo como "@/...", venha como vier: caminho relativo até o módulo
+ * ("../../../modulos/x/consulta") é o mesmo arquivo com outro nome.
+ */
+export function alvo(arquivo: string, de: string): string {
+  if (!de.startsWith(".")) return de;
+  const partes = arquivo.split("/").slice(0, -1);
+  for (const parte of de.split("/")) {
+    if (parte === "..") partes.pop();
+    else if (parte !== ".") partes.push(parte);
+  }
+  const inteiro = partes.join("/");
+  return inteiro.startsWith("src/") ? `@/${inteiro.slice(4)}` : inteiro;
+}
+
+/**
+ * Tudo o que traz código de outro arquivo: `import ... from`, `export ...
+ * from`, `import()` dinâmico e `require()`. Só o que existe em execução:
+ * `import type`, `export type` e `{ type X }` ficam de fora. No dinâmico e no
+ * require não dá para saber o nome: conta como o módulo inteiro ("*").
+ */
+export function importacoes(texto: string, arquivo = ""): Importacao[] {
   const achadas: Importacao[] = [];
-  const padrao =
-    /import\s+(type\s+)?([^;'"]*?)\s*from\s*["']([^"']+)["']|import\s*\(\s*["']([^"']+)["']\s*\)|import\s+["']([^"']+)["']/g;
-  for (const m of texto.matchAll(padrao)) {
-    const de = m[3] ?? m[4] ?? m[5];
+  const estatico =
+    /\b(?:import|export)\s+(type\s+)?([^;'"]*?)\s*from\s*["']([^"']+)["']/g;
+  for (const m of texto.matchAll(estatico)) {
     if (m[1]) continue;
     const corpo = m[2] ?? "";
     const chaves = corpo.match(/\{([^}]*)\}/)?.[1];
@@ -58,7 +77,14 @@ export function importacoes(texto: string): Importacao[] {
     if (fora) nomes.push(fora.startsWith("*") ? "*" : "default");
     // `import { type A, type B }`: nada em execução.
     if (chaves !== undefined && nomes.length === 0) continue;
-    achadas.push({ de, nomes });
+    achadas.push({ de: alvo(arquivo, m[3]), nomes });
+  }
+  // import("...") e require("..."), com aspas ou crase sem interpolação, e
+  // `import "..."` só pelo efeito.
+  const solto =
+    /\b(?:import|require)\s*\(\s*["'`]([^"'`$]+)["'`]|\bimport\s+["']([^"']+)["']/g;
+  for (const m of texto.matchAll(solto)) {
+    achadas.push({ de: alvo(arquivo, m[1] ?? m[2]), nomes: ["*"] });
   }
   return achadas;
 }
@@ -76,10 +102,17 @@ export function conferir(
 ): Falha[] {
   const falhas: Falha[] = [];
   for (const [arquivo, texto] of arquivos) {
-    const todas = importacoes(texto);
+    const todas = importacoes(texto, arquivo);
     // (a) Tela não fala com o banco: só os módulos falam, dentro de
     // comContexto. Vale para src/app inteiro, e também para import de tipo.
-    if (/from\s*["']@\/db(\/|["'])|import\s*\(\s*["']@\/db/.test(texto)) {
+    // O tipo conta aqui: procura-se o nome do banco em qualquer forma de
+    // trazer (com `type` também), por alias ou por caminho relativo.
+    const trazidos = [
+      ...texto.matchAll(
+        /\b(?:from|import|require)\s*\(?\s*["'`]([^"'`$]+)["'`]/g,
+      ),
+    ].map((m) => alvo(arquivo, m[1]));
+    if (trazidos.some((de) => de === "@/db" || de.startsWith("@/db/"))) {
       falhas.push({ arquivo, regra: "banco", detalhe: "importa @/db" });
     }
     if (!arquivo.startsWith("src/app/(app)/")) continue;
@@ -198,6 +231,39 @@ describe("as telas leem a sessão antes do banco", () => {
       expect(
         rodar(PAGINA, 'import { type T, ler } from "@/modulos/x/servico";'),
       ).toEqual(["sessao"]);
+    });
+
+    it("por qualquer caminho: dinâmico, export-from, require e relativo", () => {
+      for (const texto of [
+        'const m = await import("@/modulos/x/consulta");',
+        "const m = await import(`@/modulos/x/consulta`);",
+        'export { listar } from "@/modulos/x/consulta";',
+        'export * from "@/modulos/x/consulta";',
+        'const { listar } = require("@/modulos/x/consulta");',
+        'import { listar } from "../../../modulos/x/consulta";',
+        'const m = await import("../../../modulos/x/servico");',
+      ]) {
+        expect([texto, rodar(PAGINA, texto)]).toEqual([texto, ["sessao"]]);
+      }
+      // O banco, por caminho relativo, por require e por export-from.
+      for (const texto of [
+        'import { db } from "../../../db/cliente";',
+        'const { db } = require("@/db/cliente");',
+        'export { db } from "@/db/cliente";',
+      ]) {
+        expect([texto, rodar(PAGINA, texto)]).toEqual([texto, ["banco"]]);
+      }
+      // A sessão por caminho relativo vale como a sessão.
+      expect(
+        rodar(
+          PAGINA,
+          'import { exigirContexto } from "../../../modulos/identidade/sessao";\nimport { listar } from "@/modulos/x/consulta";',
+        ),
+      ).toEqual([]);
+      // Só tipo, por export: nada em execução.
+      expect(
+        rodar(PAGINA, 'export type { Linha } from "@/modulos/x/consulta";'),
+      ).toEqual([]);
     });
 
     it("e o que ela deixa passar, de propósito", () => {
