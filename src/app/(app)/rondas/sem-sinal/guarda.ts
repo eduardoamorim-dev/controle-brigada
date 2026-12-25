@@ -346,6 +346,37 @@ export async function apagarPacotesDeOutrasContas(chaveLocal: string) {
 }
 
 /**
+ * Quantas inspeções ainda têm respostas guardadas e até quando vale a que
+ * vence primeiro. Só números. Serve a quem não entra no sistema, como na
+ * empresa suspensa.
+ */
+export function resumirGuardadas(
+  itens: readonly Pick<NaFila, "pedido" | "filaAte">[],
+) {
+  const comRespostas = itens.filter((i) => i.pedido);
+  const ate = comRespostas
+    .map((i) => i.filaAte)
+    .filter((iso) => !Number.isNaN(Date.parse(iso)))
+    .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+  return { quantas: comRespostas.length, ate };
+}
+
+/**
+ * O resumo do que esta conta tem no aparelho. Não envia nada; faz a limpeza
+ * de sempre do que venceu.
+ */
+export async function resumoDoAparelho(chaveLocal: string) {
+  await limparVencidos().catch(() => {});
+  return resumirGuardadas(await lerFila(chaveLocal));
+}
+
+/**
+ * Todos os pacotes do aparelho (nenhuma conta tem a chave vazia). É o Sair de
+ * uma tela que não sabe a chave da conta. A fila fica.
+ */
+export const apagarTodosOsPacotes = () => apagarPacotesDeOutrasContas("");
+
+/**
  * O que passou do prazo, de qualquer conta. O pacote some: é só leitura, e
  * vencido não serve para começar inspeção. A inspeção da fila que venceu perde
  * as respostas, mas a linha fica à vista até a pessoa dispensar: nenhuma some

@@ -30,6 +30,7 @@ import {
   tirarDaFila,
 } from "./guarda";
 import { apagarMarca, apagarMarcaDeOutraConta } from "./marca-do-aparelho";
+import { destinoDaRecusa, fraseDaSuspensa } from "./recusa";
 import { useConectado, useFila } from "./use-guardado";
 
 // Espera crescente entre as tentativas sem resposta.
@@ -106,7 +107,9 @@ export function AvisoDaFila({
   const { fila, deOutras, falhou } = useFila(chaveLocal);
   const [enviando, setEnviando] = useState(false);
   /** O que parou a fila inteira, e não uma inspeção só. */
-  const [pausa, setPausa] = useState<"sessao" | "atualizado" | "outra">();
+  const [pausa, setPausa] = useState<
+    "sessao" | "atualizado" | "outra" | "suspensa"
+  >();
   const [semResposta, setSemResposta] = useState(false);
   const [aberta, setAberta] = useState(false);
 
@@ -198,13 +201,16 @@ export function AvisoDaFila({
           recado(`${resposta.feito.codigo} enviado e salvo.`);
           continue;
         }
-        if (resposta.recusa === "sessao_vencida") {
-          // A fila fica como está: entrar de novo com a mesma conta a envia.
+        // Antes de marcar como recusada: há recusas que só PARAM a fila.
+        const destino = destinoDaRecusa(resposta.recusa);
+        if (destino === "sessao" || destino === "suspensa") {
+          // A fila fica como está: entrar de novo com a mesma conta, ou a
+          // empresa voltar e a página ser recarregada, a envia.
           parada.current = true;
-          setPausa("sessao");
+          setPausa(destino);
           return;
         }
-        if (resposta.recusa === "outra_conta") {
+        if (destino === "outra") {
           // Esta página ficou aberta com a sessão de outra pessoa: a inspeção
           // continua pendente, para a dona enviar quando entrar.
           parada.current = true;
@@ -281,17 +287,19 @@ export function AvisoDaFila({
   const situacao =
     pendentes.length === 0
       ? undefined
-      : pausa === "sessao"
-        ? "Entre de novo para enviar. O que está guardado não se perde."
-        : pausa === "outra"
-          ? "Outra conta entrou neste aparelho. Recarregue a página e entre com a conta que fez estas inspeções."
-          : pausa === "atualizado"
-            ? "O sistema foi atualizado. Recarregue a página para enviar."
-            : !conectado || semResposta
-              ? "Sem conexão agora. O envio recomeça sozinho quando o sinal voltar, com esta página aberta."
-              : enviando
-                ? "Enviando, uma por vez."
-                : "Esperando para enviar.";
+      : pausa === "suspensa"
+        ? fraseDaSuspensa(pendentes, quando)
+        : pausa === "sessao"
+          ? "Entre de novo para enviar. O que está guardado não se perde."
+          : pausa === "outra"
+            ? "Outra conta entrou neste aparelho. Recarregue a página e entre com a conta que fez estas inspeções."
+            : pausa === "atualizado"
+              ? "O sistema foi atualizado. Recarregue a página para enviar."
+              : !conectado || semResposta
+                ? "Sem conexão agora. O envio recomeça sozinho quando o sinal voltar, com esta página aberta."
+                : enviando
+                  ? "Enviando, uma por vez."
+                  : "Esperando para enviar.";
 
   return (
     <section
