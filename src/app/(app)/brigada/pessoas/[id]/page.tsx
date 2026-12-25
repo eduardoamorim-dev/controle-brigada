@@ -2,6 +2,7 @@ import { Archive, CircleSlash, MailCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { type ReactNode, Suspense } from "react";
 import { ipDaRequisicao } from "@/modulos/identidade/ip";
 import { exigirContexto } from "@/modulos/identidade/sessao";
@@ -126,6 +127,12 @@ function Bloco<T>({
 const linha = "min-w-0 flex-1 basis-64";
 
 async function Conteudo({ id }: { id: Promise<{ id: string }> }) {
+  // Em produção o Next roda esta página duas vezes no mesmo pedido: a passada
+  // de verdade e uma pré-renderização "de execução", que também tem os cookies
+  // e por isso chegava a ler a ficha inteira (e a gravar a abertura) uma
+  // segunda vez. `connection()` só se resolve na passada de verdade: a outra
+  // para aqui, antes de qualquer leitura.
+  await connection();
   const { ator } = await exigirContexto();
   // Null: não existe, é de outra empresa ou quem pede não vê. Tudo igual.
   // O endereço de rede vai para a auditoria: abrir a ficha de outra pessoa
