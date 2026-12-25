@@ -27,6 +27,7 @@ import { gereEm, prediosQueVejo, temRegularizacao, VER } from "./comum";
 import {
   avisaAte,
   CHAVES_DOS_TIPOS,
+  DE_REGULARIDADE,
   DOCUMENTOS_POR_PAGINA,
   nomeDoDocumento,
   SITUACOES,
@@ -43,9 +44,6 @@ const emVigor = and(
   isNull(documento.substituidoPor),
 );
 
-/** Os documentos que dizem que o prédio está regular. */
-const DE_REGULARIDADE: TipoDeDocumento[] = ["avcb", "clcb"];
-
 /**
  * O prédio tem AVCB ou CLCB em vigor. Vencido conta como "tem": o vencimento
  * já é o alerta dele, e um prédio não aparece duas vezes. Pede a tabela
@@ -58,7 +56,7 @@ const comAvcb = (tx: Transacao) =>
     .where(
       and(
         eq(documento.edificacaoId, edificacao.id),
-        inArray(documento.tipo, DE_REGULARIDADE),
+        inArray(documento.tipo, [...DE_REGULARIDADE]),
         emVigor,
       ),
     );

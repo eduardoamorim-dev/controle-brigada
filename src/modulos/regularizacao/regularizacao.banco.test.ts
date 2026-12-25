@@ -20,7 +20,7 @@ import {
   arquivarEdificacao,
   criarEdificacao,
 } from "@/modulos/estrutura/edificacoes";
-import { criarUnidade } from "@/modulos/estrutura/unidades";
+import { arquivarUnidade, criarUnidade } from "@/modulos/estrutura/unidades";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
 import { criarCargo } from "@/modulos/organizacoes/cargos";
 import type { Ator } from "@/modulos/organizacoes/pode";
@@ -1410,6 +1410,12 @@ describe("prédio sem AVCB ou CLCB", () => {
     expect(await recusa(() => op.dispensarAvcb(a.ator, a.anexo, ip))).toBe(
       SEM_ESTE_PREDIO,
     );
+    // Unidade arquivada leva junto os prédios dela: o Galpão sai da lista.
+    await arquivarUnidade(a.ator, a.filialId, true, ip);
+    expect(await faltam(a.ator)).toEqual([]);
+    expect(await recusa(() => op.dispensarAvcb(a.ator, a.galpao, ip))).toBe(
+      SEM_ESTE_PREDIO,
+    );
   });
 
   it("nos Alertas e no Painel: só os prédios que a pessoa vê", async () => {
@@ -1446,5 +1452,43 @@ describe("prédio sem AVCB ou CLCB", () => {
     const semArea = await pessoa(a, ["equipamentos.ver"]);
     expect(await faltam(semArea)).toEqual([]);
     expect((await painel(semArea)).atencao?.documentos).toBeNull();
+  });
+
+  it("registrar AVCB ou CLCB tira a dispensa; laudo não mexe", async () => {
+    const a = await empresa();
+    for (const tipo of ["avcb", "clcb"]) {
+      const predio = tipo === "avcb" ? a.sede : a.anexo;
+      const nome = tipo === "avcb" ? "Sede" : "Anexo";
+      await op.dispensarAvcb(a.ator, predio, ip);
+      expect(
+        await op.registrarDocumento(a.ator, novo(predio), ip),
+      ).not.toHaveProperty("dispensaSaiu");
+      expect((await estado(a.ator))[nome]).toBe("dispensado");
+      const pedido = novo(predio, { tipo });
+      const feito = await op.registrarDocumento(a.ator, pedido, ip);
+      expect(feito.dispensaSaiu).toBe(true);
+      // O mesmo envio de novo não grava outra linha.
+      await op.registrarDocumento(a.ator, pedido, ip);
+      expect(
+        (await registros(a.ator, predio)).filter(
+          (r) => r.acao === "edificacao.avcb_exigido",
+        ),
+      ).toEqual([{ acao: "edificacao.avcb_exigido", dados: null }]);
+      // Arquivado o documento, o prédio falta: não volta a "dispensado".
+      await op.arquivarDocumento(a.ator, feito.id, { versao: 1 }, ip);
+      expect((await estado(a.ator))[nome]).toBe("falta");
+    }
+  });
+
+  it("registrar num prédio sem dispensa não diz nem audita nada", async () => {
+    const a = await empresa();
+    expect(
+      await op.registrarDocumento(a.ator, avcb(a.sede), ip),
+    ).not.toHaveProperty("dispensaSaiu");
+    expect(
+      (await registros(a.ator, a.sede)).filter((r) =>
+        r.acao.startsWith("edificacao.avcb"),
+      ),
+    ).toEqual([]);
   });
 });

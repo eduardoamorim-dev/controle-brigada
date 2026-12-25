@@ -23,6 +23,7 @@ import { GERIR, gereEm, MUDOU, SEM_ESTE, SEM_ESTE_PREDIO, veEm } from "./comum";
 import {
   type CamposDoDocumento,
   CHAVES_DOS_TIPOS,
+  DE_REGULARIDADE,
   DOCUMENTOS_POR_EDIFICACAO,
   DOCUMENTOS_POR_EMPRESA,
   DOCUMENTOS_POR_PESSOA_POR_DIA,
@@ -150,7 +151,7 @@ export async function registrarDocumento(
   dados: NovoDocumento,
   ip: string,
   hoje: Data = hojeEmBrasilia(),
-): Promise<{ id: string }> {
+): Promise<{ id: string; dispensaSaiu?: true }> {
   exigirEmAlgumLugar(ator);
   if (!ehId(dados.chave)) {
     throw new RegraDeNegocio("Recarregue a página e tente de novo.");
@@ -300,6 +301,32 @@ export async function registrarDocumento(
       },
       ip,
     });
+    // Quem registra um AVCB ou CLCB mostrou que o prédio precisa: a dispensa
+    // sai junto. Senão, arquivado o documento, o prédio voltaria a
+    // "dispensado" sem ninguém ver.
+    if (DE_REGULARIDADE.includes(tipo)) {
+      const voltou = await tx
+        .update(edificacao)
+        .set({ avcbDispensadoEm: null, avcbDispensadoPor: null })
+        .where(
+          and(
+            eq(edificacao.id, edificacaoId),
+            isNotNull(edificacao.avcbDispensadoEm),
+          ),
+        )
+        .returning({ id: edificacao.id });
+      if (voltou.length > 0) {
+        await registrarAuditoria(tx, {
+          organizacaoId: ator.organizacaoId,
+          atorUsuarioId: ator.usuarioId,
+          acao: "edificacao.avcb_exigido",
+          alvoTipo: "edificacao",
+          alvoId: voltou[0].id,
+          ip,
+        });
+        return { id, dispensaSaiu: true };
+      }
+    }
     return { id };
   });
 }

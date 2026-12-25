@@ -95,7 +95,7 @@ export async function registrarDocumento(
   f: FormData,
 ) {
   return fazer(f, async (ator, ip) => {
-    const { id } = await operacoes.registrarDocumento(
+    const { id, dispensaSaiu } = await operacoes.registrarDocumento(
       ator,
       {
         ...camposDe(f),
@@ -107,7 +107,12 @@ export async function registrarDocumento(
       },
       ip,
     );
-    return { aviso: "Documento registrado.", id };
+    return {
+      aviso: dispensaSaiu
+        ? "Documento registrado. A dispensa do prédio saiu: ele voltou a ser cobrado por AVCB ou CLCB."
+        : "Documento registrado.",
+      id,
+    };
   });
 }
 
