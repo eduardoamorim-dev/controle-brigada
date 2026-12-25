@@ -12,7 +12,12 @@ import {
   vi,
 } from "vitest";
 import { comContexto } from "@/db/cliente";
-import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
+import {
+  apagarUsuarios,
+  cpfAleatorio,
+  emailAleatorio,
+  ipAleatorio,
+} from "@/db/teste/dados";
 import { urlDaAplicacao, urlDoDono } from "@/db/teste/endereco";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { requisicao } from "@/db/teste/requisicao";
@@ -46,6 +51,7 @@ import {
   MOTIVO_INVALIDO,
   MUDOU_NO_MEIO,
   NADA_FEITO,
+  OBSERVACAO_COM_CPF,
   OBSERVACAO_LONGA,
   RODE_A_VIRADA,
   reativarEmpresa,
@@ -310,6 +316,40 @@ describe("empresas:suspender e empresas:reativar", () => {
     expect(await trilha(e)).toEqual([]);
   });
 
+  it("CPF na observação é recusado, ao suspender e ao reativar, sem gravar nem repetir", async () => {
+    const e = await empresa();
+    const cpf = cpfAleatorio().replace(/\D/g, "");
+    const [a, b, c, d] = [0, 3, 6, 9].map((i) => cpf.slice(i, i + 3));
+    const formas = [
+      cpf,
+      `${a}.${b}.${c}-${d}`,
+      `ligar, cpf ${a} ${b} ${c} ${d}, ontem`,
+      `cpf:${a}.${b}.${c}\u2013${d}`,
+      `${a}\u200b${b}${c}${d}`,
+    ];
+    const recusa = async (respostas: string[], suspendendo: boolean) => {
+      const { t, ditos } = terminal(respostas);
+      const feito = suspendendo
+        ? await suspenderEmpresa(t, dono)
+        : await reativarEmpresa(t, dono, async () => true);
+      expect(feito).toBe(false);
+      expect(ditos.at(-1)).toBe(OBSERVACAO_COM_CPF);
+      // Nem o número nem um pedaço dele volta à tela.
+      expect(ditos.join("\n")).not.toContain(cpf);
+      expect(ditos.join("\n")).not.toContain(`${b}.${c}`);
+    };
+    for (const obs of formas) await recusa([e.id, "1", obs, e.nome], true);
+    expect(await trilha(e)).toEqual([]);
+    // Números que não têm o formato passam: chamado, 10 dígitos e CNPJ.
+    await suspender(
+      e,
+      "chamado 12, 1234567890, 12.345.678/0001-90, 12345678000190",
+    );
+    for (const obs of formas) await recusa([e.id, obs, e.nome], false);
+    expect(await situacao(e)).toBe("suspensa");
+    expect(await trilha(e)).toHaveLength(2);
+  });
+
   // Sem o contexto da empresa o banco altera zero linhas SEM erro.
   it("se o banco não alterar exatamente uma linha, nada se grava", async () => {
     const e = await empresa();
@@ -412,6 +452,44 @@ describe("empresas:suspender e empresas:reativar", () => {
   });
 });
 
+/** Um prédio com um extintor e a ronda dele programada para todo mês. */
+async function comProgramacao(e: Empresa) {
+  const ip = ipAleatorio();
+  const [matriz] = await estruturaDaEmpresa(e.ator);
+  const predio = await criarEdificacao(
+    e.ator,
+    { unidadeId: matriz.id, nome: "Sede", pavimentos: ["Térreo"] },
+    ip,
+  );
+  const [terreo] = await comContexto(contextoDe(e.ator), (tx) =>
+    tx.select().from(local).where(eq(local.edificacaoId, predio.id)),
+  );
+  const { ids } = await adicionarEquipamentos(
+    e.ator,
+    {
+      chave: randomUUID(),
+      tipo: "extintor",
+      quantidade: 1,
+      codigo: "EXT-001",
+      localId: terreo.id,
+      atributos: { agente: "po_abc", carga: "6" },
+    },
+    ip,
+  );
+  await criarProgramacoes(
+    e.ator,
+    {
+      tipos: ["extintor"],
+      unidadeId: matriz.id,
+      edificacaoIds: null,
+      repeticao: 1,
+      dia: null,
+    },
+    ip,
+  );
+  return { predio, ids };
+}
+
 describe("a empresa suspensa", () => {
   it("quem já estava dentro não grava: a fila da empresa relê a situação", async () => {
     const e = await empresa();
@@ -453,30 +531,31 @@ describe("a empresa suspensa", () => {
     expect(await convites.lerConvite(token)).not.toBeNull();
   });
 
+  it("a virada conta à parte as rondas dos meses parados", async () => {
+    const e = await empresa();
+    await comProgramacao(e);
+    const daquiA = (meses: number) => {
+      const d = new Date();
+      d.setUTCDate(15);
+      d.setUTCMonth(d.getUTCMonth() + meses);
+      return d.toISOString().slice(0, 10);
+    };
+    // Três meses sem ninguém: a de agora fica para trás, dois são pulados.
+    expect(await virarOMes(e.id, daquiA(3))).toEqual({
+      fechadas: 1,
+      criadas: 1,
+      recuperadas: 2,
+    });
+    const rondas = await comContexto(contextoDe(e.ator), (tx) =>
+      tx.select().from(ronda),
+    );
+    expect(rondas).toHaveLength(4);
+    expect(rondas.filter((r) => r.fechadaEm === null)).toHaveLength(1);
+  });
+
   it("a tarefa do mês e a limpeza de fotos a pulam", async () => {
     const e = await empresa();
-    const ip = ipAleatorio();
-    const [matriz] = await estruturaDaEmpresa(e.ator);
-    const predio = await criarEdificacao(
-      e.ator,
-      { unidadeId: matriz.id, nome: "Sede", pavimentos: ["Térreo"] },
-      ip,
-    );
-    const [terreo] = await comContexto(contextoDe(e.ator), (tx) =>
-      tx.select().from(local).where(eq(local.edificacaoId, predio.id)),
-    );
-    const { ids } = await adicionarEquipamentos(
-      e.ator,
-      {
-        chave: randomUUID(),
-        tipo: "extintor",
-        quantidade: 1,
-        codigo: "EXT-001",
-        localId: terreo.id,
-        atributos: { agente: "po_abc", carga: "6" },
-      },
-      ip,
-    );
+    const { predio, ids } = await comProgramacao(e);
     await comContexto(contextoDe(e.ator), (tx) =>
       tx.insert(foto).values({
         organizacaoId: e.id,
@@ -488,17 +567,6 @@ describe("a empresa suspensa", () => {
         criadoEm: new Date("2020-01-01"),
       }),
     );
-    await criarProgramacoes(
-      e.ator,
-      {
-        tipos: ["extintor"],
-        unidadeId: matriz.id,
-        edificacaoIds: null,
-        repeticao: 1,
-        dia: null,
-      },
-      ip,
-    );
     const rondas = () =>
       comContexto(contextoDe(e.ator), (tx) => tx.select().from(ronda));
     const antes = (await rondas()).length;
@@ -507,7 +575,11 @@ describe("a empresa suspensa", () => {
     const depois = new Date();
     depois.setUTCMonth(depois.getUTCMonth() + 2);
     const mes = depois.toISOString().slice(0, 10);
-    expect(await virarOMes(e.id, mes)).toEqual({ fechadas: 0, criadas: 0 });
+    expect(await virarOMes(e.id, mes)).toEqual({
+      fechadas: 0,
+      criadas: 0,
+      recuperadas: 0,
+    });
     expect(await descartarSoltas(e.id)).toBe(0);
     expect((await rondas()).length).toBe(antes);
     await reativar(e);

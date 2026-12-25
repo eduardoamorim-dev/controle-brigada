@@ -356,7 +356,9 @@ export async function atrasadoMaisDeUmMes(tx: Transacao, hoje: string) {
 
 /** O comando do dia 1º: uma empresa por vez, um passo por transação. */
 export async function virarOMes(organizacaoId: string, hoje = hojeDasRondas()) {
-  const total = { fechadas: 0, criadas: 0 };
+  // `criadas` são as abertas do mês; as de meses parados, que já nascem
+  // fechadas, contam à parte.
+  const total = { fechadas: 0, criadas: 0, recuperadas: 0 };
   let falta = true;
   while (falta) {
     const passo = await comContexto(
@@ -379,6 +381,8 @@ export async function virarOMes(organizacaoId: string, hoje = hojeDasRondas()) {
     total.fechadas += passo.fechadas;
     total.criadas += passo.criadas;
     falta = passo.falta;
+    // Cada passo que pede outro criou e fechou exatamente uma ronda parada.
+    if (falta) total.recuperadas += 1;
   }
   return total;
 }
