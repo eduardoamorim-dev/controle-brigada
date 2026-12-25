@@ -9,7 +9,7 @@ Sistema de brigada de incêndio e equipamentos preventivos. Leia o `README.md` p
 - A empresa (organização) vem sempre da sessão, por `exigirContexto()`. Nunca aceite id de empresa vindo do navegador.
 - Dado de empresa só se lê ou grava dentro de `comContexto()` (`src/db/cliente.ts`). Tabela nova de empresa tem `organizacao_id` e entra nas regras de isolamento em uma migração.
 - Toda ação confere `pode()` ou `exigir()` (`src/modulos/organizacoes/pode.ts`) com o recurso. Permissão nova entra no catálogo em `permissoes.ts`.
-- A conta da plataforma (`user.super_admin`) nunca tem vínculo com empresa e nunca recebe contexto de empresa. Só o dono do banco põe ou tira a marca; a aplicação não muda essa marca. `pode()` e `exigir()` valem para quem age dentro de uma empresa: o que a conta da plataforma vier a fazer terá guarda própria, que relê a marca no banco, e nunca passa por `exigirContexto()`.
+- A conta da plataforma (`user.super_admin`) nunca tem vínculo com empresa e nunca recebe contexto de empresa. Só o dono do banco põe ou tira a marca; a aplicação não muda essa marca. `pode()` e `exigir()` valem para quem age dentro de uma empresa: o que a conta da plataforma vier a fazer terá guarda própria, que relê a marca no banco, e nunca passa por `exigirContexto()`. Os comandos de `scripts/` que criam ou apagam conta da plataforma usam a conexão do dono do banco (`src/modulos/plataforma`), que nenhuma tela e nenhuma ação importam.
 - Login só pelas ações em `src/modulos/identidade/acoes.ts`. Não crie rota `/api/auth`.
 - As mensagens de entrada nunca revelam se um e-mail ou CPF tem conta.
 - CPF, senha e token nunca vão para log, auditoria, URL nem chave de cache.

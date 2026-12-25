@@ -148,7 +148,13 @@ export type Acao = keyof typeof ACOES;
 /** Gravadas sem empresa: nenhuma empresa as lê. */
 export type AcaoDaPlataforma =
   | "superadmin.senha_redefinida"
-  | "superadmin.cpf_liberado";
+  | "superadmin.cpf_liberado"
+  // As quatro dos comandos da área do super admin (src/modulos/plataforma),
+  // gravadas pela conexão do dono do banco.
+  | "superadmin.criado"
+  | "superadmin.removido"
+  | "superadmin.remocao_recusada"
+  | "plataforma.empresas_listadas";
 
 export const PERIODOS = ["30", "hoje", "7", "12m", "tudo", "datas"] as const;
 export type Periodo = (typeof PERIODOS)[number];

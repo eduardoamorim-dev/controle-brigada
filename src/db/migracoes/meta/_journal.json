@@ -246,6 +246,13 @@
       "when": 1798192370921,
       "tag": "0034_indices_do_instrutor_e_do_lugar",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798223270731,
+      "tag": "0035_leituras_da_plataforma",
+      "breakpoints": true
     }
   ]
 }
