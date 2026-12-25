@@ -986,6 +986,43 @@ describe("pacote do pavimento, para a ronda sem sinal", () => {
       );
     });
 
+    it("hora do envio em formato errado é hora recusada, não hora que faltou", async () => {
+      const u = await empresa();
+      const p = await pacoteDoPavimento(u.ator, u.rondaId, u.terreo);
+      const agora = new Date().toISOString();
+      // Número, com a hora de concluir; objeto, sem ela; texto que não é
+      // data. Nos três o aparelho MANDOU alguma coisa.
+      const numero = daFila(p, u.ids[0], { feitaEm: agora });
+      await salvarInspecao(u.ator, numero, ip, Date.now());
+      const objeto = daFila(p, u.ids[1]);
+      await salvarInspecao(u.ator, objeto, ip, { hora: agora });
+      const texto = daFila(p, u.ids[2], { feitaEm: agora });
+      await salvarInspecao(u.ator, texto, ip, "ontem à tarde");
+      for (const id of [numero.id, objeto.id, texto.id]) {
+        expect(await gravada(id)).toMatchObject({
+          origem: "fila",
+          feita_em: null,
+        });
+      }
+      const cruas = await comoDonoLer(
+        "select alvo_id, dados->>'horaDoAparelho' as hora from auditoria where organizacao_id = $1 and acao = 'inspecao.salva'",
+        [u.ator.organizacaoId],
+      );
+      expect(Object.fromEntries(cruas.map((c) => [c.alvo_id, c.hora]))).toEqual(
+        {
+          [numero.id]: "nao_aceita",
+          [objeto.id]: "nao_aceita",
+          [texto.id]: "nao_aceita",
+        },
+      );
+      const { itens } = await listarAuditoria(u.ator, { area: "rondas" });
+      expect(
+        itens
+          .filter((i) => i.acao === "inspecao.salva")
+          .map((l) => l.campos.horaNaoAceita),
+      ).toEqual([true, true, true]);
+    });
+
     it("enviada na hora em que foi concluída: entra, e a hora feita não passa da chegada", async () => {
       const u = await empresa();
       const p = await pacoteDoPavimento(

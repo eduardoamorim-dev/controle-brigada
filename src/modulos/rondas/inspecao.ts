@@ -496,14 +496,18 @@ export function salvarInspecao(
       ...(p.pacote && {
         origem: "fila",
         feitaEm: feitaEm?.toISOString(),
-        // "Não aceita" só quando as duas horas vieram e a conta caiu fora
-        // da janela. Aparelho que não mandou hora (a tela da etapa 1) não
-        // teve hora recusada: a auditoria não se corrige depois.
+        // "Não informada" é só a AUSÊNCIA: faltou a hora do envio, ou veio
+        // só ela, sem a de concluir (a tela da etapa 1). Quem não mandou hora
+        // não teve hora recusada, e a auditoria não se corrige depois.
+        // Tudo o mais é "não aceita": as duas vieram e a conta caiu fora da
+        // janela, ou a hora do envio veio em formato errado (número, objeto).
+        // Quem investiga distingue "não mandou" de "mandou coisa torta".
         horaDoAparelho: feitaEm
           ? "aceita"
-          : p.feitaEm !== undefined && typeof agoraDoAparelho === "string"
-            ? "nao_aceita"
-            : "nao_informada",
+          : agoraDoAparelho == null ||
+              (p.feitaEm === undefined && typeof agoraDoAparelho === "string")
+            ? "nao_informada"
+            : "nao_aceita",
       }),
     });
     return { id: p.id, codigo: alvo.codigo, naoConformidades: numeros };
