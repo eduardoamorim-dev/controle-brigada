@@ -165,8 +165,18 @@ async function Conteudo({ busca: pedido }: { busca: Busca }) {
                 className="flex flex-wrap items-center justify-between gap-3 border-b border-linha px-pagina py-3"
               >
                 <div className="min-w-0 flex-1 basis-64 wrap-anywhere">
-                  <p className="font-medium">
-                    {p.nome}
+                  {/* Toda linha daqui abre a ficha: a regra de quem vê a pessoa
+                      é a mesma nas duas leituras. Sem pré-carga: abrir a ficha
+                      de outra pessoa fica na auditoria, e listar ou passar o
+                      mouse não é abrir. */}
+                  <p>
+                    <Link
+                      href={`/brigada/pessoas/${p.membroId}`}
+                      prefetch={false}
+                      className="link-sublinhado font-medium"
+                    >
+                      {p.nome}
+                    </Link>
                     {p.euMesmo ? " (você)" : ""}
                   </p>
                   <p className="text-texto-suave">{p.cargo.nome}</p>

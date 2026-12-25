@@ -3,6 +3,7 @@ import "server-only";
 // a pessoa alcança; nome de pessoa só com "Ver as pessoas da brigada" ali.
 import {
   and,
+  count,
   desc,
   eq,
   ilike,
@@ -21,6 +22,7 @@ import { enderecos } from "@/modulos/equipamentos/comum";
 import { hojeEmBrasilia, TIPOS } from "@/modulos/equipamentos/regras";
 import { equipamento, prazo } from "@/modulos/equipamentos/schema";
 import { contextoDe, naFila } from "@/modulos/organizacoes/equipe";
+import type { PessoaVista } from "@/modulos/organizacoes/lugar-do-cargo";
 import type { Permissao } from "@/modulos/organizacoes/permissoes";
 import { type Ator, concessoesPara, pode } from "@/modulos/organizacoes/pode";
 import { EMPRESA_OCUPADA, RegraDeNegocio } from "@/modulos/organizacoes/regra";
@@ -1658,4 +1660,76 @@ export async function telaDeDistribuicao(ator: Ator, rondaId: string) {
       outrasRondas: outras.length,
     };
   });
+}
+
+/**
+ * As inspeções que UMA pessoa fez nas rondas destes meses, para a ficha dela.
+ * Só as dos prédios em que quem pede vê as rondas e vê a brigada: é onde a
+ * tela da ronda mostra o nome de quem fez. A própria pessoa vê as dela onde vê
+ * as rondas. Só as que valem (a substituída não conta). Parte das rondas dos
+ * meses pedidos porque não há índice por quem fez. O que não entra não é
+ * contado. Só aceita pessoa já conferida (`pessoaVista`). Null: quem pede não
+ * vê ronda em prédio nenhum.
+ */
+export async function inspecoesDaPessoa(
+  tx: Transacao,
+  ator: Ator,
+  pessoa: PessoaVista,
+  meses: string[],
+  limite: number,
+) {
+  if (!pode(ator, "rondas.ver")) return null;
+  const veRondas = await alcancadas(tx, ator, "rondas.ver");
+  const veNomes =
+    pessoa.usuarioId === ator.usuarioId
+      ? veRondas
+      : await alcancadas(tx, ator, "brigada.ver");
+  const predios = [...veRondas].filter((id) => veNomes.has(id));
+  if (predios.length === 0 || meses.length === 0) {
+    return {
+      total: 0,
+      porMes: meses.map((mes) => ({ mes, total: 0 })),
+      itens: [],
+    };
+  }
+  const filtro = and(
+    inArray(ronda.mes, meses),
+    eq(inspecao.atorUsuarioId, pessoa.usuarioId),
+    inArray(inspecao.edificacaoId, predios),
+    isNull(inspecao.substituidaPor),
+  );
+  const contadas = new Map(
+    (
+      await tx
+        .select({ mes: ronda.mes, total: count() })
+        .from(inspecao)
+        .innerJoin(ronda, eq(ronda.id, inspecao.rondaId))
+        .where(filtro)
+        .groupBy(ronda.mes)
+    ).map((c) => [c.mes, c.total]),
+  );
+  const itens = await tx
+    .select({
+      id: inspecao.id,
+      salvaEm: inspecao.salvaEm,
+      mes: ronda.mes,
+      edificacaoId: inspecao.edificacaoId,
+      unidadeId: edificacao.unidadeId,
+      codigo: equipamento.codigo,
+      tipo: equipamento.tipo,
+      naoConformes: inspecao.naoConformes,
+    })
+    .from(inspecao)
+    .innerJoin(ronda, eq(ronda.id, inspecao.rondaId))
+    .innerJoin(equipamento, eq(equipamento.id, inspecao.equipamentoId))
+    .innerJoin(edificacao, eq(edificacao.id, inspecao.edificacaoId))
+    .where(filtro)
+    .orderBy(desc(inspecao.salvaEm), inspecao.id)
+    .limit(limite);
+  const porMes = meses.map((mes) => ({ mes, total: contadas.get(mes) ?? 0 }));
+  return {
+    total: porMes.reduce((soma, m) => soma + m.total, 0),
+    porMes,
+    itens,
+  };
 }

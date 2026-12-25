@@ -5,7 +5,7 @@ import type { Ator } from "@/modulos/organizacoes/pode";
 import { atribuicaoCargo } from "@/modulos/organizacoes/schema";
 
 /** Onde a pessoa tem cargo, seja qual for a permissão dele. */
-export const lugaresDosCargos = (tx: Transacao, ator: Ator) =>
+export const lugaresDosCargos = (tx: Transacao, ator: Pick<Ator, "membroId">) =>
   tx
     .select({
       unidadeId: atribuicaoCargo.unidadeId,

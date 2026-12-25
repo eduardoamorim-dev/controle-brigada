@@ -58,6 +58,9 @@ export const ACOES = {
   "pessoa.senha_provisoria_gerada": de("pessoas", "Senha provisória gerada"),
   "pessoa.suspensa": de("pessoas", "Acesso suspenso"),
   "pessoa.reativada": de("pessoas", "Acesso reativado"),
+  // Leitura, não mudança: a ficha junta numa página o que a brigada sabe de
+  // uma pessoa, e fica dito quem a abriu.
+  "pessoa.ficha_aberta": de("pessoas", "Ficha aberta"),
   "pessoa.acesso_expirado": de("pessoas", "Acesso encerrado"),
   "pessoa.conta_apagada": de("pessoas", "Acesso encerrado"),
   "convite.enviado": de("pessoas", "Convite enviado"),

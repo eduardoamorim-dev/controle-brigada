@@ -15,7 +15,7 @@ import { comContexto, type Transacao } from "@/db/cliente";
 import { ehId } from "@/modulos/comum/id";
 import { type Data, hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
-import type { Lugar } from "@/modulos/organizacoes/lugar-do-cargo";
+import type { Lugar, PessoaVista } from "@/modulos/organizacoes/lugar-do-cargo";
 import { type Ator, concessoesPara, pode } from "@/modulos/organizacoes/pode";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
 import { pessoasDaEmpresa } from "@/modulos/treinamentos/comum";
@@ -48,7 +48,11 @@ async function nomesDosLugares(tx: Transacao) {
 }
 
 /** Os vigentes hoje que a pessoa vê: importantes primeiro, o mais novo antes. */
-async function vigentes(tx: Transacao, ator: Ator, hoje: Data) {
+async function vigentes(
+  tx: Transacao,
+  ator: Pick<Ator, "membroId">,
+  hoje: Data,
+) {
   const linhas = await tx
     .select({
       id: aviso.id,
@@ -81,7 +85,7 @@ async function vigentes(tx: Transacao, ator: Ator, hoje: Data) {
 }
 
 /** A última versão que a pessoa leu de cada aviso, e quando. */
-async function minhasLeituras(tx: Transacao, ator: Ator) {
+async function minhasLeituras(tx: Transacao, ator: Pick<Ator, "membroId">) {
   // Agrupado no banco: cada edição relida é uma linha a mais, e o menu pergunta
   // isto em toda página.
   const ultimas = new Map(
@@ -414,4 +418,36 @@ export async function opcoesDoAviso(ator: Ator) {
         .map((p) => ({ id: p.id, nome: p.nome, unidadeId: p.unidadeId })),
     };
   });
+}
+
+/**
+ * Os avisos importantes, vigentes, que UMA pessoa ainda não leu, para a ficha
+ * dela. Quem leu um aviso só aparece para quem cuida dele e vê a brigada no
+ * lugar dele (`fichaDoAviso`): quem não leu segue a mesma regra, aviso a
+ * aviso. A própria pessoa vê os dela, como na pendência do mural. Só aceita
+ * pessoa já conferida (`pessoaVista`). O aviso que não entra não é contado.
+ */
+export async function importantesPorLerDe(
+  tx: Transacao,
+  ator: Ator,
+  pessoa: PessoaVista,
+  hoje: Data = hojeEmBrasilia(),
+) {
+  const dela = { membroId: pessoa.id };
+  const lidos = await minhasLeituras(tx, dela);
+  return (await vigentes(tx, dela, hoje))
+    .filter(
+      (a) =>
+        a.prioridade === "importante" &&
+        !lidos.lidoEm(a) &&
+        (pessoa.id === ator.membroId ||
+          (cuidaDoMural(ator, a) && veQuemLeu(ator, a))),
+    )
+    .map((a) => ({
+      id: a.id,
+      titulo: a.titulo,
+      valeDe: a.valeDe,
+      unidadeId: a.unidadeId,
+      edificacaoId: a.edificacaoId,
+    }));
 }
