@@ -5,6 +5,7 @@ import {
   CalendarClock,
   CalendarX,
   CircleAlert,
+  FileX,
   MessageCircleQuestionMark,
   TriangleAlert,
 } from "lucide-react";
@@ -89,6 +90,23 @@ function partes(
         ],
       };
     }
+    case "sem_documento":
+      return {
+        titulo: "Sem AVCB ou CLCB",
+        // O prédio em Regularização, com o botão de registrar.
+        href: `/regularizacao?edificacaoId=${a.edificacaoId}`,
+        textos: [],
+        lugar: ondeFoiATurma(a.endereco),
+        // Não há data: o documento nem foi registrado.
+        etiquetas: [
+          <span key="s" className="flex flex-wrap items-center gap-2">
+            <Etiqueta tom="critica" icone={FileX}>
+              Falta
+            </Etiqueta>
+            <span className="text-corpo">Documento</span>
+          </span>,
+        ],
+      };
     case "prazo": {
       const prazos = [
         a.vencido && {

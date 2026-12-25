@@ -42,6 +42,7 @@ import { EtiquetaDePrazo } from "../equipamentos/etiqueta-de-prazo";
 import { dataPorExtenso, textoDoPrazo } from "../equipamentos/textos";
 import { FiltrosNoEndereco } from "../rondas/filtros";
 import { useEnvio } from "../use-envio";
+import { SituacaoDoAvcb } from "./avcb";
 import { type Aberta, JanelaDoDocumento } from "./janela";
 
 type Lista = Awaited<ReturnType<typeof listarDocumentos>>;
@@ -247,6 +248,22 @@ export function Documentos({
               ],
             },
           ]}
+        />
+        <SituacaoDoAvcb
+          predios={edificacoes
+            .filter(
+              (e) =>
+                !e.arquivada &&
+                (!filtros.edificacaoId || e.id === filtros.edificacaoId),
+            )
+            .map((e) => ({ ...e, nome: predio(e) }))}
+          umSo={Boolean(filtros.edificacaoId)}
+          aoRegistrar={(edificacaoId, foco) =>
+            setJanela({ o: "registrar", foco, edificacaoId })
+          }
+          aoAgir={() => {
+            agiu.current = true;
+          }}
         />
         <AvisoDeErro mensagem={situacao.recusa} resposta={situacao.estado} />
         {todos.length === 0 ? (
