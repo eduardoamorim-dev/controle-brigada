@@ -49,9 +49,12 @@ const PERGUNTA = {
 /** A janela nasce a cada pedido: uma recusa antiga não aparece na próxima. */
 function Confirmar({
   pedido,
+  foco,
   aoFechar,
 }: {
   pedido: Pedido;
+  /** Para onde o foco volta quando a janela fecha. */
+  foco: HTMLElement | null;
   aoFechar: () => void;
 }) {
   const router = useRouter();
@@ -75,7 +78,7 @@ function Confirmar({
       alerta
       aberto
       aoFechar={aoFechar}
-      devolverFocoA={pedido.foco}
+      devolverFocoA={foco}
       titulo={p.titulo}
       texto={`${pedido.predio.nome}. ${p.texto}`}
     >
@@ -212,6 +215,13 @@ export function SituacaoDoAvcb({
         <Confirmar
           key={`${pedido.predio.id}-${pedido.o}`}
           pedido={pedido}
+          // Depois de uma recusa a linha pode ter saído da lista, com o botão:
+          // o foco vai ao começo do conteúdo, e não se perde.
+          foco={
+            predios.some((p) => p.id === pedido.predio.id)
+              ? pedido.foco
+              : document.querySelector<HTMLElement>("[data-conteudo]")
+          }
           aoFechar={() => setPedido(undefined)}
         />
       )}
