@@ -185,11 +185,14 @@ export function AvisoDaFila({
           estado: "recusada",
           recusa: resposta.recusa,
           // A frase do servidor diz quem inspecionou; nome de outra pessoa
-          // não fica guardado no aparelho.
+          // não fica guardado no aparelho. E a de "id recusado" manda
+          // recarregar, o que aqui não adianta: o caminho são os botões.
           erro:
             resposta.recusa === "ja_inspecionado"
               ? "Outra inspeção deste equipamento já vale nesta ronda."
-              : resposta.erro,
+              : resposta.recusa === "id_recusado"
+                ? "O sistema não aceitou esta inspeção como foi guardada. Responda de novo com sinal, ou descarte."
+                : resposta.erro,
           inspecaoId: resposta.inspecaoId,
           rondaNova: "rondaNova" in resposta ? resposta.rondaNova : undefined,
         });
