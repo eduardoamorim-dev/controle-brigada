@@ -34,6 +34,7 @@ const ASSUNTO: Record<Assunto, string> = {
   rondas: "Rondas",
   respostas: "Respostas",
   treinamentos: "Treinamentos",
+  regularizacao: "Regularização",
 };
 const QUANDO = {
   passou: "Já passou",

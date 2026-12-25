@@ -22,6 +22,7 @@ import { contextoDe } from "@/modulos/organizacoes/equipe";
 import { type Ator, pode } from "@/modulos/organizacoes/pode";
 import { unidade } from "@/modulos/organizacoes/schema";
 import { alcancesDasEdificacoes } from "@/modulos/organizacoes/servico";
+import { temRegularizacao } from "@/modulos/regularizacao/comum";
 import { listarRondas } from "@/modulos/rondas/consulta";
 import { hojeDasRondas, mesDe, somarAoMes } from "@/modulos/rondas/regras";
 import { justificativa, ronda } from "@/modulos/rondas/schema";
@@ -212,6 +213,9 @@ export async function painel(
     (a) => a.linha === "justificativa",
   );
   const problemas = (lista ?? []).filter((a) => a.linha === "problema");
+  const documentos = (lista ?? []).flatMap((a) =>
+    a.linha === "documento" ? [a] : [],
+  );
 
   const fimDoMes = somarDias(`${somarAoMes(mesDe(dasRondas), 1)}-01`, -1);
   const diasDoMes = diasEntre(dasRondas, fimDoMes);
@@ -355,6 +359,8 @@ export async function painel(
         vencidos.length === 0 &&
         semData.length === 0 &&
         foraDoPrazo.length === 0 &&
+        // Documento do prédio vencido também é coisa vencida.
+        !documentos.some((d) => d.vencido) &&
         !rondas.some((r) => r.situacao === "atrasada"),
     },
     seu: meu && {
@@ -386,6 +392,14 @@ export async function painel(
         justificativas: justificativas.length,
         problemas: problemas.length,
       },
+      // Documentos do prédio (AVCB, laudos), pelo prazo de aviso de cada tipo.
+      // Null: sem a área. As linhas dos vencidos vêm no bloco "Vencidos".
+      documentos: temRegularizacao(ator)
+        ? {
+            vencidos: documentos.filter((d) => d.vencido).length,
+            vencendo: documentos.filter((d) => !d.vencido).length,
+          }
+        : null,
     },
     rondas: doMes && rondas,
     /** Null: a parte falhou. `total` é o de todos, para o "Ver todos". */

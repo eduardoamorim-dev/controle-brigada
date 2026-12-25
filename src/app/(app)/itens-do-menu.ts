@@ -4,6 +4,7 @@ import { podeAbrirPessoas } from "@/modulos/organizacoes/pessoas";
 import { type Ator, pode } from "@/modulos/organizacoes/pode";
 import { veOutrasPessoas } from "@/modulos/organograma/regras";
 import { tipoDePainel } from "@/modulos/painel/comece";
+import { temRegularizacao } from "@/modulos/regularizacao/comum";
 import { podeExportarRelatorio } from "@/modulos/relatorios/consulta";
 import { RELATORIOS } from "@/modulos/relatorios/tipos";
 import { podeLerChecklist } from "@/modulos/rondas/consulta";
@@ -71,6 +72,12 @@ export function gruposDoMenu(
           icone: "treinamentos",
         }),
         ...se(temAtas, { href: "/atas", rotulo: "Atas", icone: "atas" }),
+        // Ver ou cuidar dos documentos, em algum lugar.
+        ...se(temRegularizacao(ator), {
+          href: "/regularizacao",
+          rotulo: "Regularização",
+          icone: "regularizacao",
+        }),
         ...se(planejamento && pode(ator, "rondas.planejar"), {
           href: "/rondas/programacao",
           rotulo: "Programação",

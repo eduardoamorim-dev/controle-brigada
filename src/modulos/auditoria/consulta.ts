@@ -42,6 +42,10 @@ import {
   membro,
   unidade,
 } from "@/modulos/organizacoes/schema";
+import {
+  CHAVES_DOS_TIPOS,
+  TIPOS_DE_DOCUMENTO,
+} from "@/modulos/regularizacao/regras";
 import { RELATORIOS, RELATORIOS_NA_FRASE } from "@/modulos/relatorios/tipos";
 import { CONCLUSOES, MOTIVOS_SEM_ACESSO } from "@/modulos/rondas/regras";
 import {
@@ -656,6 +660,16 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
     case "aviso.lido":
       ondeVale();
       break;
+    case "documento.registrado":
+    case "documento.editado":
+    case "documento.arquivado":
+    case "documento.reativado": {
+      // Só o tipo, de uma lista fechada: número e órgão não são gravados.
+      const tipo = CHAVES_DOS_TIPOS.find((t) => t === d.tipo);
+      campos.alvo = tipo ? TIPOS_DE_DOCUMENTO[tipo] : null;
+      ondeVale();
+      break;
+    }
     case "aviso.editado": {
       ondeVale();
       // Só vem quando o aviso mudou de lugar.

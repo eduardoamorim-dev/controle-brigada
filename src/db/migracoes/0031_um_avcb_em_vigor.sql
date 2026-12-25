@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "documento_de_regularizacao_um_em_vigor_uq" ON "documento_de_regularizacao" USING btree ("organizacao_id","edificacao_id","tipo") WHERE "documento_de_regularizacao"."tipo" IN ('avcb', 'clcb') AND "documento_de_regularizacao"."arquivado_em" IS NULL AND "documento_de_regularizacao"."substituido_por" IS NULL;

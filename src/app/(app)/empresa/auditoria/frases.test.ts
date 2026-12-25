@@ -67,6 +67,11 @@ const casos: [string, Campos, string][] = [
     "Carlos ficou responsável pela não-conformidade nº 12, até 26/12/2026",
   ],
   [
+    "documento.registrado",
+    { alvo: "AVCB", onde: "Sede" },
+    "Documento AVCB registrado em Sede",
+  ],
+  [
     "auditoria.exportada",
     { inicio: "2026-11-24", fim: "2026-12-24", registros: 1204 },
     "Auditoria exportada: de 24/11/2026 a 24/12/2026, 1.204 registros",

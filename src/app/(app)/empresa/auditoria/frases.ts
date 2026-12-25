@@ -196,6 +196,14 @@ const FRASES: Record<string, (c: Campos) => string> = {
       : `Aviso do mural editado${em(c.onde)}`,
   "aviso.arquivado": (c) => `Aviso do mural arquivado${em(c.onde)}`,
   "aviso.lido": (c) => `Aviso do mural lido${em(c.onde)}`,
+  "documento.registrado": (c) =>
+    `Documento${c.alvo ? ` ${c.alvo}` : ""} registrado${em(c.onde)}`,
+  "documento.editado": (c) =>
+    `Documento${c.alvo ? ` ${c.alvo}` : ""} editado${em(c.onde)}`,
+  "documento.arquivado": (c) =>
+    `Documento${c.alvo ? ` ${c.alvo}` : ""} arquivado${em(c.onde)}`,
+  "documento.reativado": (c) =>
+    `Documento${c.alvo ? ` ${c.alvo}` : ""} reativado${em(c.onde)}`,
   "ata.criada": (c) => `Rascunho de ${ata(c)} criado${em(c.onde)}`,
   "ata.editada": (c) => `Rascunho de ${ata(c)} editado${em(c.onde)}`,
   "ata.excluida": (c) => `Rascunho de ${ata(c)} excluído${em(c.onde)}`,

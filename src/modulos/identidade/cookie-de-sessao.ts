@@ -24,6 +24,7 @@ export const RENOVAM_O_APARELHO = [
   "/relatorios",
   "/treinamentos",
   "/atas",
+  "/regularizacao",
   "/brigada",
   "/mural",
   "/perfil",

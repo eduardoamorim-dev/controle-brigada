@@ -1,4 +1,5 @@
 import type { Data, Prazo, Tipo } from "@/modulos/equipamentos/regras";
+import type { TipoDeDocumento } from "@/modulos/regularizacao/regras";
 
 // Quais coisas viram alerta, em que grupo e em que ordem. Sem banco: recebe o
 // que foi lido e devolve linhas. O alerta é calculado na hora, não é gravado.
@@ -9,6 +10,7 @@ export const ASSUNTOS = [
   "rondas",
   "respostas",
   "treinamentos",
+  "regularizacao",
 ] as const;
 export type Assunto = (typeof ASSUNTOS)[number];
 
@@ -116,6 +118,20 @@ export type TreinamentoEmAlerta = {
   treinamentoId: string | null;
 };
 
+/** Um documento de regularização do prédio, vencido ou no prazo de aviso. */
+export type DocumentoEmAlerta = {
+  documentoId: string;
+  /** O tipo do documento ("avcb"). Não é `tipo`: esse é o de equipamento. */
+  documento: TipoDeDocumento;
+  numero: string | null;
+  venceEm: Data;
+  vencido: boolean;
+  unidadeId: string;
+  unidade: string;
+  edificacaoId: string;
+  edificacao: string;
+};
+
 export type Alerta = {
   chave: string;
   assunto: Assunto;
@@ -132,6 +148,7 @@ export type Alerta = {
   | ({ linha: "justificativa" } & Justificativa)
   | ({ linha: "problema" } & Problema)
   | ({ linha: "treinamento" } & TreinamentoEmAlerta)
+  | ({ linha: "documento" } & DocumentoEmAlerta)
 );
 
 export type Fontes = {
@@ -241,6 +258,26 @@ export function alertasDeTreinamento(lista: TreinamentoEmAlerta[]): Alerta[] {
 }
 
 /**
+ * Os documentos do prédio. Quem os lê já cortou pelo prazo de aviso de cada
+ * tipo: aqui só se diz se passou ou se está perto.
+ */
+export function alertasDeDocumento(lista: DocumentoEmAlerta[]): Alerta[] {
+  return lista.map((d) => {
+    const quando: Quando = d.vencido ? "passou" : "proximos";
+    return {
+      ...d,
+      linha: "documento",
+      chave: `documento:${d.documentoId}`,
+      assunto: "regularizacao",
+      quando: [quando],
+      grupo: quando,
+      data: d.venceEm,
+      desempate: `${d.edificacao} ${d.documento}`,
+    };
+  });
+}
+
+/**
  * Filtra por assunto e "Quando", e ordena. Com "Quando", vem tudo o que combina
  * em um grupo só: é assim que "5 vencem em até 30 dias" abre 5 linhas, mesmo
  * que uma também tenha outro prazo vencido.
@@ -274,7 +311,8 @@ export function filtrar(
   );
 }
 
-const vence = (a: Alerta) => a.linha === "prazo" || a.linha === "treinamento";
+const vence = (a: Alerta) =>
+  a.linha === "prazo" || a.linha === "treinamento" || a.linha === "documento";
 
 /** "3 vencidos, 2 atrasados, 5 nos próximos 30 dias." */
 export function numerosDosAlertas(lista: Alerta[]) {

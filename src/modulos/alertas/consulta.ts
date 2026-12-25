@@ -16,6 +16,8 @@ import type { Permissao } from "@/modulos/organizacoes/permissoes";
 import { AcessoNegado, type Ator, pode } from "@/modulos/organizacoes/pode";
 import { edificacao, membro, unidade } from "@/modulos/organizacoes/schema";
 import { alcancesDasEdificacoes } from "@/modulos/organizacoes/servico";
+import { documentosQueVencem } from "@/modulos/regularizacao/consulta";
+import { nomeDoDocumento } from "@/modulos/regularizacao/regras";
 import { nomesDosUsuarios } from "@/modulos/rondas/comum";
 import { listarRondas } from "@/modulos/rondas/consulta";
 import { hojeDasRondas, mesDe, somarAoMes } from "@/modulos/rondas/regras";
@@ -35,6 +37,7 @@ import {
   ASSUNTOS,
   type Assunto,
   alertas,
+  alertasDeDocumento,
   alertasDeTreinamento,
   filtrar,
   GRUPOS,
@@ -110,7 +113,20 @@ export async function levantar(
       problemas: await problemasSemDecisao(tx, ator, lugar, ids),
     };
   });
-  return alertas({ ...fontes, rondas }, hoje);
+  // Com tipo de equipamento escolhido, documento sai: ele não tem tipo desses.
+  const documentos = lugar.tipo
+    ? []
+    : await documentosQueVencem(ator, lugar, hoje);
+  return [
+    ...alertas({ ...fontes, rondas }, hoje),
+    ...alertasDeDocumento(
+      documentos.map(({ id, tipo, ...d }) => ({
+        ...d,
+        documentoId: id,
+        documento: tipo,
+      })),
+    ),
+  ];
 }
 
 export type FiltrosDeAlertas = {
@@ -179,6 +195,8 @@ export function temAlertas(ator: Ator) {
       "rondas.ver",
       "rondas.aceitar_justificativa",
       "brigada.treinamentos",
+      "regularizacao.ver",
+      "regularizacao.gerir",
     ] as const
   ).some((p) => pode(ator, p));
 }
@@ -212,9 +230,13 @@ async function doLugar(
       ? daquiPorCargo.has(a.chave)
       : a.linha === "ronda"
         ? daqui.has(a.rondaId)
-        : (!unidadeId || a.unidadeId === unidadeId) &&
-          (!edificacaoId || a.edificacaoId === edificacaoId) &&
-          (!tipo || a.tipo === tipo),
+        : a.linha === "documento"
+          ? !tipo &&
+            (!unidadeId || a.unidadeId === unidadeId) &&
+            (!edificacaoId || a.edificacaoId === edificacaoId)
+          : (!unidadeId || a.unidadeId === unidadeId) &&
+            (!edificacaoId || a.edificacaoId === edificacaoId) &&
+            (!tipo || a.tipo === tipo),
   );
 }
 
@@ -339,7 +361,11 @@ async function emLinhas(
   return alertasDaTela.map(
     (a): LinhaDeAlerta => ({
       ...paraATela(a),
-      endereco: enderecoDe(a),
+      endereco:
+        a.linha === "documento"
+          ? // Quem levantou o documento já conferiu quem vê o prédio.
+            { unidade: a.unidade, edificacao: a.edificacao, caminho: [] }
+          : enderecoDe(a),
       pessoa:
         a.linha === "treinamento"
           ? // Quem levantou o certificado já conferiu quem vê a pessoa.
@@ -446,6 +472,10 @@ export async function listarAlertas(
           // O certificado se acha pela pessoa e pelo curso; o lugar da turma
           // só é lido para a página.
           a.linha === "treinamento" ? `${a.nome} ${a.curso}` : "",
+          // O documento traz o lugar consigo: o prédio é o endereço dele.
+          a.linha === "documento"
+            ? `${nomeDoDocumento({ tipo: a.documento, numero: a.numero })} ${a.unidade} ${a.edificacao}`
+            : "",
           e ? [e.unidade, e.edificacao, ...e.caminho].join(" ") : "",
         ]
           .join(" ")
@@ -463,7 +493,14 @@ export async function listarAlertas(
     );
     const predios = await tx.select().from(edificacao);
     const alcancados = predios.filter((p) =>
-      posso(p.id, "equipamentos.ver", "rondas.ver"),
+      posso(
+        p.id,
+        "equipamentos.ver",
+        "rondas.ver",
+        // Quem só cuida dos documentos também filtra pelo prédio.
+        "regularizacao.ver",
+        "regularizacao.gerir",
+      ),
     );
     const unidades = await tx.select().from(unidade);
     const comPredio = new Set(alcancados.map((p) => p.unidadeId));

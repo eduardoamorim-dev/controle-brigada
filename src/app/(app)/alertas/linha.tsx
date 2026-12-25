@@ -12,6 +12,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { LinhaDeAlerta } from "@/modulos/alertas/consulta";
 import { DO_PRAZO, DO_TIPO, diasEntre } from "@/modulos/equipamentos/regras";
+import { nomeDoDocumento } from "@/modulos/regularizacao/regras";
 import { Etiqueta } from "@/ui/etiqueta";
 import { EtiquetaDePrazo } from "../equipamentos/etiqueta-de-prazo";
 import { textoDoPrazo } from "../equipamentos/textos";
@@ -65,6 +66,25 @@ function partes(
               {textoDoPrazo(situacao, diasEntre(hoje, a.venceEm))}
             </EtiquetaDePrazo>
             <span className="text-corpo">Certificado</span>
+          </span>,
+        ],
+      };
+    }
+    case "documento": {
+      const situacao = a.vencido ? "vencido" : "breve";
+      return {
+        titulo: nomeDoDocumento({ tipo: a.documento, numero: a.numero }),
+        // A lista do prédio: o documento não tem página só dele.
+        href: `/regularizacao?edificacaoId=${a.edificacaoId}`,
+        textos: [],
+        // O documento é do prédio inteiro: unidade e prédio, sem caminho.
+        lugar: ondeFoiATurma(a.endereco),
+        etiquetas: [
+          <span key="d" className="flex flex-wrap items-center gap-2">
+            <EtiquetaDePrazo situacao={situacao}>
+              {textoDoPrazo(situacao, diasEntre(hoje, a.venceEm))}
+            </EtiquetaDePrazo>
+            <span className="text-corpo">Documento</span>
           </span>,
         ],
       };

@@ -6,5 +6,6 @@ export * from "@/modulos/estrutura/schema";
 export * from "@/modulos/identidade/schema";
 export * from "@/modulos/mural/schema";
 export * from "@/modulos/organizacoes/schema";
+export * from "@/modulos/regularizacao/schema";
 export * from "@/modulos/rondas/schema";
 export * from "@/modulos/treinamentos/schema";

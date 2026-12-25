@@ -228,7 +228,7 @@ export function PedeAtencao({
   const u = (href: string) => comUnidade(href, unidadeId);
   const cartoes: { titulo: string; linhas: Numero[] }[] = [];
   if (atencao) {
-    const { prazos, espera } = atencao;
+    const { prazos, espera, documentos } = atencao;
     cartoes.push({
       titulo: "Prazos dos equipamentos",
       linhas: [
@@ -253,6 +253,27 @@ export function PedeAtencao({
         },
       ],
     });
+    // Null: a pessoa não vê os documentos dos prédios.
+    if (documentos) {
+      cartoes.push({
+        titulo: "Documentos dos prédios",
+        linhas: [
+          {
+            n: documentos.vencidos,
+            texto: documentos.vencidos === 1 ? "vencido" : "vencidos",
+            href: u("/alertas?assunto=regularizacao&quando=passou"),
+            critica: true,
+          },
+          {
+            n: documentos.vencendo,
+            // O prazo de aviso é por tipo de documento: sem número aqui.
+            texto:
+              documentos.vencendo === 1 ? "vence em breve" : "vencem em breve",
+            href: u("/alertas?assunto=regularizacao&quando=proximos"),
+          },
+        ],
+      });
+    }
     if (veNcs && ncs && ncs !== "falhou") {
       cartoes.push({
         titulo: "Não-conformidades",

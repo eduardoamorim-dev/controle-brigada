@@ -174,6 +174,7 @@ describe("quem vê a auditoria", () => {
       "Equipamentos",
       "Rondas e checklists",
       "Não-conformidades",
+      "Regularização",
     ]);
     expect(r.pessoas).toBeNull();
     expect(r.itens.length).toBeGreaterThan(0);

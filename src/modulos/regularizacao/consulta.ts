@@ -1,0 +1,312 @@
+import "server-only";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import { comContexto, type Transacao } from "@/db/cliente";
+import { ehId } from "@/modulos/comum/id";
+import { type Data, hojeEmBrasilia } from "@/modulos/equipamentos/regras";
+import { contextoDe } from "@/modulos/organizacoes/equipe";
+import { AcessoNegado, type Ator } from "@/modulos/organizacoes/pode";
+import { edificacao, unidade } from "@/modulos/organizacoes/schema";
+import { gereEm, prediosQueVejo, temRegularizacao, VER } from "./comum";
+import {
+  avisaAte,
+  CHAVES_DOS_TIPOS,
+  DOCUMENTOS_POR_PAGINA,
+  nomeDoDocumento,
+  SITUACOES,
+  type SituacaoDoDocumento,
+  situacaoDoDocumento,
+  type TipoDeDocumento,
+} from "./regras";
+import { documentoDeRegularizacao as documento } from "./schema";
+
+export { temRegularizacao };
+
+const emVigor = and(
+  isNull(documento.arquivadoEm),
+  isNull(documento.substituidoPor),
+);
+
+/**
+ * "Já é aviso" no banco, com o prazo de cada tipo: a mesma conta de
+ * `situacaoDoDocumento`, para a lista, os Alertas e o Painel.
+ */
+const jaAvisa = (hoje: Data) =>
+  or(
+    ...CHAVES_DOS_TIPOS.map((t) =>
+      and(eq(documento.tipo, t), lte(documento.venceEm, avisaAte(t, hoje))),
+    ),
+  );
+
+/** O corte de cada situação, igual ao de `situacaoDoDocumento`. */
+function daSituacao(
+  situacao: SituacaoDoDocumento,
+  hoje: Data,
+): SQL | undefined {
+  switch (situacao) {
+    case "arquivado":
+      return isNotNull(documento.arquivadoEm);
+    case "substituido":
+      return and(
+        isNull(documento.arquivadoEm),
+        isNotNull(documento.substituidoPor),
+      );
+    case "sem_vencimento":
+      return and(emVigor, isNull(documento.venceEm));
+    case "vencido":
+      return and(emVigor, lt(documento.venceEm, hoje));
+    case "breve":
+      return and(emVigor, gte(documento.venceEm, hoje), jaAvisa(hoje));
+    case "em_dia":
+      return and(
+        emVigor,
+        gt(documento.venceEm, hoje),
+        sql`not (${jaAvisa(hoje)})`,
+      );
+  }
+}
+
+export type FiltrosDeDocumentos = {
+  unidadeId?: string;
+  edificacaoId?: string;
+  tipo?: string;
+  /** Uma de SITUACOES, ou "todos". Sem nada: só os em vigor. */
+  situacao?: string;
+  pagina?: number;
+};
+
+export type DocumentoNaLista = {
+  id: string;
+  versao: number;
+  tipo: TipoDeDocumento;
+  numero: string | null;
+  orgao: string | null;
+  emitidoEm: Data | null;
+  venceEm: Data | null;
+  observacao: string | null;
+  situacao: SituacaoDoDocumento;
+  edificacaoId: string;
+  edificacao: string;
+  unidadeId: string;
+  unidade: string;
+  /** A pessoa pode editar, arquivar e reativar este. */
+  gerir: boolean;
+  /** O que entrou no lugar deste. */
+  substituidoPor: { id: string; nome: string } | null;
+};
+
+/**
+ * Os documentos dos prédios que a pessoa vê, com a situação pronta. O corte de
+ * quem vê vai no banco: de prédio fora do alcance nada sai, nem a contagem.
+ */
+export async function listarDocumentos(
+  ator: Ator,
+  filtros: FiltrosDeDocumentos = {},
+  hoje: Data = hojeEmBrasilia(),
+) {
+  if (!temRegularizacao(ator)) throw new AcessoNegado(VER);
+  const id = (v: unknown) => (ehId(v) ? v.toLowerCase() : undefined);
+  const unidadeId = id(filtros.unidadeId);
+  const edificacaoId = id(filtros.edificacaoId);
+  const tipo = CHAVES_DOS_TIPOS.find((t) => t === filtros.tipo);
+  const situacao = SITUACOES.find((s) => s === filtros.situacao);
+  const pagina = Math.min(
+    Math.max(0, Math.trunc(filtros.pagina ?? 0) || 0),
+    100_000,
+  );
+
+  return comContexto(contextoDe(ator), async (tx) => {
+    const novo = alias(documento, "novo");
+    const onde = and(
+      prediosQueVejo(ator),
+      unidadeId ? eq(edificacao.unidadeId, unidadeId) : undefined,
+      edificacaoId ? eq(edificacao.id, edificacaoId) : undefined,
+      tipo ? eq(documento.tipo, tipo) : undefined,
+      situacao
+        ? daSituacao(situacao, hoje)
+        : filtros.situacao === "todos"
+          ? undefined
+          : emVigor,
+    );
+    const [{ total }] = await tx
+      .select({ total: sql<number>`count(*)::int` })
+      .from(documento)
+      .innerJoin(edificacao, eq(edificacao.id, documento.edificacaoId))
+      .where(onde);
+    const linhas = await tx
+      .select({
+        doc: documento,
+        edificacao: edificacao.nome,
+        unidadeId: unidade.id,
+        unidade: unidade.nome,
+        novoTipo: novo.tipo,
+        novoNumero: novo.numero,
+      })
+      .from(documento)
+      .innerJoin(edificacao, eq(edificacao.id, documento.edificacaoId))
+      .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
+      .leftJoin(novo, eq(novo.id, documento.substituidoPor))
+      .where(onde)
+      // Primeiro o que vence antes; sem vencimento, por último. O id desempata:
+      // sem ele a página mudaria conforme o caminho do banco.
+      .orderBy(
+        sql`${documento.venceEm} asc nulls last`,
+        desc(documento.criadoEm),
+        asc(documento.id),
+      )
+      .limit(DOCUMENTOS_POR_PAGINA)
+      .offset(pagina * DOCUMENTOS_POR_PAGINA);
+
+    const itens = linhas.map(({ doc, ...l }): DocumentoNaLista => {
+      const tipo = doc.tipo as TipoDeDocumento;
+      return {
+        id: doc.id,
+        versao: doc.versao,
+        tipo,
+        numero: doc.numero,
+        orgao: doc.orgao,
+        emitidoEm: doc.emitidoEm,
+        venceEm: doc.venceEm,
+        observacao: doc.observacao,
+        situacao: situacaoDoDocumento(
+          {
+            tipo,
+            venceEm: doc.venceEm,
+            substituido: Boolean(doc.substituidoPor),
+            arquivado: Boolean(doc.arquivadoEm),
+          },
+          hoje,
+        ),
+        edificacaoId: doc.edificacaoId,
+        edificacao: l.edificacao,
+        unidadeId: l.unidadeId,
+        unidade: l.unidade,
+        gerir: gereEm(ator, {
+          unidadeId: l.unidadeId,
+          edificacaoId: doc.edificacaoId,
+        }),
+        // O novo é do mesmo prédio: quem vê este vê aquele.
+        substituidoPor:
+          doc.substituidoPor && l.novoTipo
+            ? {
+                id: doc.substituidoPor,
+                nome: nomeDoDocumento({
+                  tipo: l.novoTipo as TipoDeDocumento,
+                  numero: l.novoNumero,
+                }),
+              }
+            : null,
+      };
+    });
+
+    return {
+      itens,
+      total,
+      temMais: (pagina + 1) * DOCUMENTOS_POR_PAGINA < total,
+      edificacoes: await prediosDaPessoa(tx, ator),
+    };
+  });
+}
+
+/** Os prédios em que a pessoa vê documentos, e em quais pode registrar. */
+async function prediosDaPessoa(tx: Transacao, ator: Ator) {
+  const predios = await tx
+    .select({
+      id: edificacao.id,
+      nome: edificacao.nome,
+      unidadeId: unidade.id,
+      unidade: unidade.nome,
+      arquivada: sql<boolean>`${edificacao.arquivadoEm} is not null or ${unidade.arquivadoEm} is not null`,
+    })
+    .from(edificacao)
+    .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
+    .where(prediosQueVejo(ator))
+    .orderBy(unidade.ordem, unidade.nome, edificacao.ordem, edificacao.nome);
+  return predios.map((p) => ({
+    ...p,
+    gerir: gereEm(ator, { unidadeId: p.unidadeId, edificacaoId: p.id }),
+  }));
+}
+
+export type DocumentoQueVence = {
+  id: string;
+  tipo: TipoDeDocumento;
+  numero: string | null;
+  venceEm: Data;
+  vencido: boolean;
+  unidadeId: string;
+  unidade: string;
+  edificacaoId: string;
+  edificacao: string;
+};
+
+/**
+ * Os documentos em vigor vencidos ou já no prazo de aviso do tipo, dos prédios
+ * que a pessoa vê e que não estão arquivados. Para os Alertas e o Painel.
+ */
+export async function documentosQueVencem(
+  ator: Ator,
+  lugar: { unidadeId?: string; edificacaoId?: string } = {},
+  hoje: Data = hojeEmBrasilia(),
+  executor?: Transacao,
+): Promise<DocumentoQueVence[]> {
+  if (!temRegularizacao(ator)) return [];
+  const ler = async (tx: Transacao) => {
+    const linhas = await tx
+      .select({
+        id: documento.id,
+        tipo: documento.tipo,
+        numero: documento.numero,
+        venceEm: documento.venceEm,
+        unidadeId: unidade.id,
+        unidade: unidade.nome,
+        edificacaoId: edificacao.id,
+        edificacao: edificacao.nome,
+      })
+      .from(documento)
+      .innerJoin(edificacao, eq(edificacao.id, documento.edificacaoId))
+      .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
+      .where(
+        and(
+          prediosQueVejo(ator),
+          emVigor,
+          jaAvisa(hoje),
+          // De prédio arquivado não se cobra nada.
+          isNull(edificacao.arquivadoEm),
+          isNull(unidade.arquivadoEm),
+          lugar.unidadeId ? eq(unidade.id, lugar.unidadeId) : undefined,
+          lugar.edificacaoId
+            ? eq(edificacao.id, lugar.edificacaoId)
+            : undefined,
+        ),
+      )
+      .orderBy(documento.venceEm, documento.id);
+    return linhas.flatMap((l) =>
+      l.venceEm
+        ? [
+            {
+              ...l,
+              tipo: l.tipo as TipoDeDocumento,
+              venceEm: l.venceEm,
+              vencido: l.venceEm < hoje,
+            },
+          ]
+        : [],
+    );
+  };
+  return executor ? ler(executor) : comContexto(contextoDe(ator), ler);
+}

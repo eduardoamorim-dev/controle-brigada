@@ -1,0 +1,105 @@
+import { sql } from "drizzle-orm";
+import {
+  check,
+  date,
+  foreignKey,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { edificacao, organizacao } from "@/modulos/organizacoes/schema";
+
+// Documentos de regularização, um por linha, sempre de uma edificação. A
+// migração liga o isolamento por empresa e proíbe apagar: o que sai é
+// arquivado. Toda ligação leva a empresa na chave, como nas outras tabelas.
+//
+// O ANEXO (o arquivo do documento) ainda não existe: o armazenamento não foi
+// decidido. Quando for, entra como tabela própria apontando para cá (um
+// documento, vários arquivos), sem mudar esta.
+
+const momento = (nome: string) => timestamp(nome, { withTimezone: true });
+
+export const documentoDeRegularizacao = pgTable(
+  "documento_de_regularizacao",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizacaoId: uuid("organizacao_id")
+      .notNull()
+      .references(() => organizacao.id, { onDelete: "cascade" }),
+    // Só o prédio: a unidade sai dele, e mover o prédio não mexe aqui.
+    edificacaoId: uuid("edificacao_id").notNull(),
+    tipo: text("tipo").notNull(),
+    numero: text("numero"),
+    orgao: text("orgao"),
+    emitidoEm: date("emitido_em", { mode: "string" }),
+    /** Null: não vence (projeto, ART). */
+    venceEm: date("vence_em", { mode: "string" }),
+    observacao: text("observacao"),
+    /** O documento que entrou no lugar deste. Null: está em vigor. */
+    substituidoPor: uuid("substituido_por"),
+    arquivadoEm: momento("arquivado_em"),
+    // Um uuid por formulário aberto e o resumo do pedido: o mesmo envio de
+    // novo não registra outra vez.
+    chave: uuid("chave").notNull(),
+    envio: text("envio").notNull(),
+    versao: integer("versao").notNull().default(1),
+    criadoEm: momento("criado_em").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("documento_de_regularizacao_org_id_uq").on(t.organizacaoId, t.id),
+    unique("documento_de_regularizacao_chave_uq").on(t.organizacaoId, t.chave),
+    foreignKey({
+      name: "documento_de_regularizacao_edificacao_fk",
+      columns: [t.organizacaoId, t.edificacaoId],
+      foreignColumns: [edificacao.organizacaoId, edificacao.id],
+    }),
+    foreignKey({
+      name: "documento_de_regularizacao_substituido_fk",
+      columns: [t.organizacaoId, t.substituidoPor],
+      foreignColumns: [t.organizacaoId, t.id],
+    }),
+    // Pela edificação se lista e se confere a chave estrangeira; pelo
+    // vencimento, os alertas; pelo substituto, a volta ao arquivar.
+    index("documento_de_regularizacao_edificacao_idx").on(
+      t.organizacaoId,
+      t.edificacaoId,
+    ),
+    index("documento_de_regularizacao_vence_idx").on(
+      t.organizacaoId,
+      t.venceEm,
+    ),
+    index("documento_de_regularizacao_substituido_idx").on(
+      t.organizacaoId,
+      t.substituidoPor,
+    ),
+    // A defesa da regra "um AVCB (e um CLCB) em vigor por prédio": se a
+    // lógica errar, o banco recusa em vez de guardar dois valendo.
+    uniqueIndex("documento_de_regularizacao_um_em_vigor_uq")
+      .on(t.organizacaoId, t.edificacaoId, t.tipo)
+      .where(
+        sql`${t.tipo} IN ('avcb', 'clcb') AND ${t.arquivadoEm} IS NULL AND ${t.substituidoPor} IS NULL`,
+      ),
+    check(
+      "documento_de_regularizacao_tipo_ck",
+      sql`${t.tipo} IN ('avcb', 'clcb', 'pscip', 'art', 'laudo', 'atestado_de_brigada', 'outro')`,
+    ),
+    // Os tamanhos também aqui: a regra do servidor não é a única porta.
+    check(
+      "documento_de_regularizacao_tamanhos_ck",
+      sql`char_length(${t.numero}) <= 60 AND char_length(${t.orgao}) <= 120 AND char_length(${t.observacao}) <= 500`,
+    ),
+    check(
+      "documento_de_regularizacao_datas_ck",
+      sql`${t.emitidoEm} IS NULL OR ${t.venceEm} IS NULL OR ${t.venceEm} > ${t.emitidoEm}`,
+    ),
+    check(
+      "documento_de_regularizacao_substituido_ck",
+      sql`${t.substituidoPor} IS NULL OR ${t.substituidoPor} <> ${t.id}`,
+    ),
+  ],
+);

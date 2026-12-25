@@ -13,6 +13,7 @@ export const AREAS = {
   equipamentos: { nome: "Equipamentos", permissao: "equipamentos.ver" },
   rondas: { nome: "Rondas e checklists", permissao: "rondas.ver" },
   nc: { nome: "Não-conformidades", permissao: "nao_conformidades.ver" },
+  regularizacao: { nome: "Regularização", permissao: "regularizacao.ver" },
   auditoria: { nome: "Auditoria", permissao: null },
 } as const satisfies Record<
   string,
@@ -82,6 +83,10 @@ export const ACOES = {
   "aviso.arquivado": de("pessoas", "Aviso do mural"),
   "aviso.lido": de("pessoas", "Aviso lido"),
 
+  "documento.registrado": de("regularizacao", "Documento registrado"),
+  "documento.editado": de("regularizacao", "Documento editado"),
+  "documento.arquivado": de("regularizacao", "Documento arquivado"),
+  "documento.reativado": de("regularizacao", "Documento reativado"),
   "ata.criada": de("pessoas", "Ata"),
   "ata.editada": de("pessoas", "Ata"),
   "ata.excluida": de("pessoas", "Ata"),
