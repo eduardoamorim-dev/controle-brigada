@@ -34,10 +34,13 @@ export async function registrarAuditoria(
  * ficha várias vezes: a primeira do dia fica, as outras não gravam nem falham.
  * Dois pedidos no mesmo instante (a mesma visita lida duas vezes, dois cliques)
  * não gravam duas: uma trava do banco, por empresa, quem agiu, alvo e ação, põe
- * o segundo para esperar o primeiro terminar, e aí ele já enxerga a linha. A
- * trava vale até o fim da transação de quem chama. São dois comandos porque a
- * conferência tem de começar DEPOIS de a trava ser dada: num comando só, ela
- * olharia o banco como estava antes da espera.
+ * o segundo para esperar o primeiro terminar, e aí ele já enxerga a linha.
+ *
+ * A trava vale até o fim da transação de quem chama, e por isso custa: chame
+ * no FIM da transação. E ela só é pega quando ainda não há linha de hoje: a
+ * primeira conferência é sem trava, e do segundo pedido do dia em diante é só
+ * essa leitura. Conferir de novo depois da trava é o que fecha a corrida; tem
+ * de ser outro comando, porque no mesmo ele olharia o banco de antes da espera.
  */
 export async function registrarUmaVezPorDia(
   tx: Transacao,
@@ -49,6 +52,17 @@ export async function registrarUmaVezPorDia(
   > &
     Pick<RegistroDeAuditoria, "ip">,
 ): Promise<void> {
+  const jaTemHoje = sql`
+    select 1 from ${auditoria} ja
+     where ja.organizacao_id = ${r.organizacaoId}::uuid
+       and ja.alvo_id = ${r.alvoId}
+       and ja.acao = ${r.acao}
+       and ja.ator_usuario_id = ${r.atorUsuarioId}
+       and ja.criado_em >= date_trunc(
+             'day', now() at time zone 'America/Sao_Paulo'
+           ) at time zone 'America/Sao_Paulo'`;
+  const { rows } = await tx.execute(sql`${jaTemHoje} limit 1`);
+  if (rows.length > 0) return;
   // Só os ids e o nome da ação entram na chave; o banco guarda só o número.
   const chave = [r.organizacaoId, r.atorUsuarioId, r.alvoId, r.acao].join("|");
   await tx.execute(
@@ -59,13 +73,5 @@ export async function registrarUmaVezPorDia(
       (organizacao_id, ator_usuario_id, acao, alvo_tipo, alvo_id, ip)
     select ${r.organizacaoId}::uuid, ${r.atorUsuarioId}, ${r.acao},
            ${r.alvoTipo}, ${r.alvoId}, ${r.ip ?? null}
-     where not exists (
-       select 1 from ${auditoria} ja
-        where ja.organizacao_id = ${r.organizacaoId}::uuid
-          and ja.alvo_id = ${r.alvoId}
-          and ja.acao = ${r.acao}
-          and ja.ator_usuario_id = ${r.atorUsuarioId}
-          and ja.criado_em >= date_trunc(
-                'day', now() at time zone 'America/Sao_Paulo'
-              ) at time zone 'America/Sao_Paulo')`);
+     where not exists (${jaTemHoje})`);
 }

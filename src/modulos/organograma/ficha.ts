@@ -102,19 +102,6 @@ export async function fichaDoBrigadista(
       }
     };
 
-    if (p.id !== ator.membroId) {
-      await bloco("auditoria", (sp) =>
-        registrarUmaVezPorDia(sp, {
-          organizacaoId: ator.organizacaoId,
-          atorUsuarioId: ator.usuarioId,
-          acao: "pessoa.ficha_aberta",
-          alvoTipo: "membro",
-          alvoId: p.id,
-          ip,
-        }),
-      );
-    }
-
     const cargos = await bloco("cargos", (sp) => cargosDaPessoa(sp, ator, p));
     const certificadosDela = await bloco("certificados", async (sp) =>
       (await certificados(sp, ator, hoje, p.id))
@@ -175,6 +162,21 @@ export async function fichaDoBrigadista(
             .join(" > ") || null;
     const comLugar = <T extends Lugar>(itens: T[]) =>
       itens.map((i) => ({ ...i, lugar: lugar(i) }));
+
+    // Por último: a gravação pega uma trava que dura até o fim da transação,
+    // e aqui já não falta leitura nenhuma.
+    if (p.id !== ator.membroId) {
+      await bloco("auditoria", (sp) =>
+        registrarUmaVezPorDia(sp, {
+          organizacaoId: ator.organizacaoId,
+          atorUsuarioId: ator.usuarioId,
+          acao: "pessoa.ficha_aberta",
+          alvoTipo: "membro",
+          alvoId: p.id,
+          ip,
+        }),
+      );
+    }
 
     return {
       pessoa: {
