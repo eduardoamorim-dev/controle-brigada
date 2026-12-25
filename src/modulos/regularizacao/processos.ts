@@ -192,8 +192,9 @@ export async function abrirProcesso(
 
 /**
  * O processo, para mexer nele: quem não vê o prédio ouve o mesmo que ouviria de
- * um que não existe; quem vê e não cuida ouve que não tem permissão. De prédio
- * arquivado não se mexe.
+ * um que não existe; quem vê e não cuida ouve que não tem permissão. Prédio
+ * arquivado não trava: é preciso poder encerrar e arquivar o processo de um
+ * prédio que saiu de uso. Só abrir processo novo nele é recusado.
  */
 async function achar(tx: Transacao, ator: Ator, id: string) {
   const [achado] = await tx

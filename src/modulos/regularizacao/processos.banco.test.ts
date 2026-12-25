@@ -317,7 +317,18 @@ describe("processo de regularização", () => {
 
   it("prédio arquivado não recebe processo, e os tetos contam os arquivados", async () => {
     const a = await empresa();
+    // O que já existia se encerra e se arquiva mesmo com o prédio fora de uso.
+    const { id } = await op.abrirProcesso(a.ator, novo(a.anexo), ip);
     await arquivarEdificacao(a.ator, a.anexo, true, ip);
+    expect(
+      await op.atualizarProcesso(
+        a.ator,
+        id,
+        { versao: 1, situacao: "encerrado" },
+        ip,
+      ),
+    ).toEqual({ mudou: true });
+    await op.arquivarProcesso(a.ator, id, { versao: 2 }, ip);
     expect(
       await recusa(() => op.abrirProcesso(a.ator, novo(a.anexo), ip)),
     ).toMatch(/arquivada/);
