@@ -201,6 +201,12 @@ export type Campos = {
   semSinal?: boolean;
   /** Na que veio da fila: a hora do aparelho não coube na janela do servidor. */
   horaNaoAceita?: boolean;
+  /**
+   * Na que veio da fila: foi preenchida na página que abre sem rede e sem
+   * conferir a sessão. Quem enviou é a conta da linha; quem preencheu, o
+   * sistema não conferiu.
+   */
+  semSessao?: boolean;
   semInspecao?: number;
   ninguemAbriu?: boolean;
   repeticao?: number;

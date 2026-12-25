@@ -15,6 +15,70 @@ describe("proxy", () => {
   });
 });
 
+describe("o que é igual para todos: service worker e página da ronda sem sinal", () => {
+  // Como o navegador abre uma página: conta logada, aparelho conhecido.
+  const logada = (caminho: string) =>
+    proxy(
+      new NextRequest(`http://localhost:3000${caminho}`, {
+        headers: {
+          accept: "text/html",
+          cookie: "brigada.session_token=x.y; brigada.aparelho=abc",
+        },
+      }),
+    );
+
+  it.each([
+    "/sw.js",
+    "/rondas/sem-sinal",
+  ])("%s abre sem sessão, sem desvio e sem cookie", (caminho) => {
+    const resposta = abrir(caminho);
+    expect(resposta.status).toBe(200);
+    expect(resposta.headers.get("location")).toBeNull();
+    expect(resposta.headers.get("set-cookie")).toBeNull();
+  });
+
+  it.each([
+    "/sw.js",
+    "/rondas/sem-sinal",
+  ])("%s com sessão e aparelho conhecido responde igual: sem cookie", (caminho) => {
+    // O controle: a mesma conta, em /rondas, recebe o cookie do aparelho.
+    expect(logada("/rondas").headers.get("set-cookie")).toContain(
+      "brigada.aparelho=abc",
+    );
+    const resposta = logada(caminho);
+    expect(resposta.status).toBe(200);
+    expect(resposta.headers.get("location")).toBeNull();
+    expect(resposta.headers.get("set-cookie")).toBeNull();
+  });
+
+  it.each([
+    "/sw.jsx",
+    "/sw.js/x",
+    "/sw.js/",
+    "/SW.js",
+    "/rondas/sw.js",
+    "/sw.js.map",
+    "/rondas",
+    "/rondas/sem-sinal/x",
+    "/rondas/sem-sinal/",
+    "/rondas/sem-sinalx",
+    "/rondas/Sem-Sinal",
+    "/rondas/sem-sinal.html",
+  ])("só o endereço exato: %s continua indo para a entrada", (caminho) => {
+    expect(abrir(caminho).headers.get("location")).toBe(
+      "http://localhost:3000/entrar",
+    );
+  });
+
+  it("os vizinhos, com sessão, continuam como área logada: recebem o cookie do aparelho", () => {
+    for (const caminho of ["/rondas/sem-sinal/x", "/rondas/sem-sinalx"]) {
+      expect(logada(caminho).headers.get("set-cookie"), caminho).toContain(
+        "brigada.aparelho=abc",
+      );
+    }
+  });
+});
+
 describe("etiqueta lida sem conta aberta", () => {
   const volta = (caminho: string) =>
     abrir(caminho).cookies.get("brigada.volta");

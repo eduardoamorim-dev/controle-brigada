@@ -1,0 +1,122 @@
+import { describe, expect, it } from "vitest";
+import {
+  abertaHaTempoDemais,
+  apagarMarca,
+  apagarMarcaDeOutraConta,
+  DIAS_COM_A_PAGINA_ABERTA,
+  lerMarca,
+  porMarca,
+} from "./marca-do-aparelho";
+
+const CHAVE = "brigada:sem-sinal:marca";
+const AGORA = Date.parse("2026-12-27T12:00:00Z");
+const amanha = "2026-12-28T23:59:59Z";
+const depois = "2026-12-29T23:59:59Z";
+
+function gaveta(inicio: Record<string, string> = {}) {
+  const dados = new Map(Object.entries(inicio));
+  return {
+    dados,
+    getItem: (k: string) => dados.get(k) ?? null,
+    setItem: (k: string, v: string) => void dados.set(k, v),
+    removeItem: (k: string) => void dados.delete(k),
+  };
+}
+
+describe("a marca do aparelho", () => {
+  it("guarda só a chave, o usuário e a validade", () => {
+    const g = gaveta();
+    const nova = { chaveLocal: "a", usuarioId: "u1", ate: amanha };
+    expect(porMarca({ ...nova, nome: "Fulana" } as typeof nova, AGORA, g)).toBe(
+      true,
+    );
+    expect(JSON.parse(g.dados.get(CHAVE) ?? "")).toEqual(nova);
+    expect(lerMarca(AGORA, g)).toEqual(nova);
+  });
+
+  it("vencida some e não vale", () => {
+    const g = gaveta();
+    porMarca({ chaveLocal: "a", usuarioId: "u1", ate: amanha }, AGORA, g);
+    expect(lerMarca(Date.parse(depois), g)).toBeNull();
+    expect(g.dados.has(CHAVE)).toBe(false);
+  });
+
+  it("estragada some e não vale", () => {
+    for (const cru of [
+      '{"chaveLocal":"a"}',
+      "[]",
+      "null",
+      '{"chaveLocal":1,"usuarioId":"u","ate":"x"}',
+    ]) {
+      const g = gaveta({ [CHAVE]: cru });
+      expect(lerMarca(AGORA, g)).toBeNull();
+    }
+    expect(lerMarca(AGORA, gaveta({ [CHAVE]: "{não é json" }))).toBeNull();
+  });
+
+  it("da mesma conta fica a validade mais longa", () => {
+    const g = gaveta();
+    porMarca({ chaveLocal: "a", usuarioId: "u1", ate: depois }, AGORA, g);
+    porMarca({ chaveLocal: "a", usuarioId: "u1", ate: amanha }, AGORA, g);
+    expect(lerMarca(AGORA, g)?.ate).toBe(depois);
+  });
+
+  it("de outra conta a antiga é substituída, sem herdar a validade", () => {
+    const g = gaveta();
+    porMarca({ chaveLocal: "a", usuarioId: "u1", ate: depois }, AGORA, g);
+    porMarca({ chaveLocal: "b", usuarioId: "u2", ate: amanha }, AGORA, g);
+    expect(lerMarca(AGORA, g)).toEqual({
+      chaveLocal: "b",
+      usuarioId: "u2",
+      ate: amanha,
+    });
+  });
+
+  it("outra conta entrando apaga a marca; a mesma conta não", () => {
+    const g = gaveta();
+    porMarca({ chaveLocal: "a", usuarioId: "u1", ate: amanha }, AGORA, g);
+    apagarMarcaDeOutraConta("a", AGORA, g);
+    expect(lerMarca(AGORA, g)).not.toBeNull();
+    apagarMarcaDeOutraConta("b", AGORA, g);
+    expect(lerMarca(AGORA, g)).toBeNull();
+  });
+
+  it("apagar tira a marca, e sem gaveta nada quebra", () => {
+    const g = gaveta();
+    porMarca({ chaveLocal: "a", usuarioId: "u1", ate: amanha }, AGORA, g);
+    apagarMarca(g);
+    expect(g.dados.has(CHAVE)).toBe(false);
+    expect(lerMarca(AGORA, undefined)).toBeNull();
+    expect(
+      porMarca(
+        { chaveLocal: "a", usuarioId: "u1", ate: amanha },
+        AGORA,
+        undefined,
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("página aberta há tempo demais", () => {
+  const DIA = 24 * 60 * 60 * 1000;
+  const T0 = 1_800_000_000_000;
+
+  it("dentro do prazo continua trabalhando", () => {
+    expect(abertaHaTempoDemais(T0, T0)).toBe(false);
+    expect(
+      abertaHaTempoDemais(T0, T0 + DIAS_COM_A_PAGINA_ABERTA * DIA - 1),
+    ).toBe(false);
+  });
+
+  it("no prazo e depois dele, para", () => {
+    expect(abertaHaTempoDemais(T0, T0 + DIAS_COM_A_PAGINA_ABERTA * DIA)).toBe(
+      true,
+    );
+    expect(abertaHaTempoDemais(T0, T0 + 30 * DIA)).toBe(true);
+  });
+
+  it("relógio que andou para trás, ou hora ilegível, também para", () => {
+    expect(abertaHaTempoDemais(T0, T0 - 1)).toBe(true);
+    expect(abertaHaTempoDemais(Number.NaN, T0)).toBe(true);
+  });
+});

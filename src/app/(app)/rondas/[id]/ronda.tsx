@@ -39,6 +39,7 @@ import {
   pelaMetade,
 } from "../rascunho";
 import { SemSinalNoPavimento, usePacotes } from "../sem-sinal/no-pavimento";
+import { RegistrarSemSinal } from "../sem-sinal/registrar";
 import { useFila } from "../sem-sinal/use-guardado";
 import { diaEMes, mesPorExtenso, nomeDoMes } from "../textos";
 import { EsperamVoce } from "./esperam";
@@ -115,6 +116,9 @@ export function Ronda({
 
   return (
     <>
+      {/* A página da ronda é onde se guarda o pavimento: é daqui que o
+          aparelho passa a abrir a ronda sem rede (só na publicação). */}
+      <RegistrarSemSinal />
       <CabecalhoDaPagina
         titulo={nome}
         caminho={[{ href: "/rondas", rotulo: "Rondas" }]}

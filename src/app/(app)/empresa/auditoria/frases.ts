@@ -310,10 +310,14 @@ const FRASES: Record<string, (c: Campos) => string> = {
         : contado(n, "item não conforme", "itens não conformes");
     // "Sem sinal": chegou pela fila do aparelho. Quando a hora do aparelho
     // não pôde ser aceita, a linha diz, porque aí só existe a da chegada.
+    // "Sem conferir a conta": preenchida na página que abre sem rede e sem
+    // sessão. Quem enviou é a pessoa da linha; quem preencheu não foi conferido.
     const origem = c.semSinal
-      ? c.horaNaoAceita
-        ? " (sem sinal, hora do aparelho não aceita)"
-        : " (sem sinal)"
+      ? ` (${[
+          "sem sinal",
+          ...(c.semSessao ? ["preenchida sem conferir a conta"] : []),
+          ...(c.horaNaoAceita ? ["hora do aparelho não aceita"] : []),
+        ].join(", ")})`
       : "";
     return `${equipamento(c)} inspecionado${c.repetida ? " de novo" : ""}${origem}: ${como}`;
   },

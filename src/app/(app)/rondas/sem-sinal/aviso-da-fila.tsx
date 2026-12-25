@@ -20,6 +20,7 @@ import { mesPorExtenso } from "../textos";
 import {
   aoMudar,
   definirConta,
+  esperaConfirmacao,
   lerFila,
   limparVencidos,
   mudarNaFila,
@@ -27,6 +28,7 @@ import {
   temGuarda,
   tirarDaFila,
 } from "./guarda";
+import { apagarMarca, apagarMarcaDeOutraConta } from "./marca-do-aparelho";
 import { useConectado, useFila } from "./use-guardado";
 
 // Espera crescente entre as tentativas sem resposta.
@@ -73,6 +75,21 @@ const quando = (iso: string) =>
     minute: "2-digit",
   }).format(new Date(iso));
 
+/** O que a inspeção diz, em uma linha, para a dona conferir antes de enviar. */
+function resumoDasRespostas(pedido: NonNullable<NaFila["pedido"]>) {
+  const nao = pedido.respostas.filter(
+    (r) => r.resposta === "nao_se_aplica",
+  ).length;
+  const sim = pedido.respostas.length - nao;
+  return [
+    conta(sim, "item conforme", "itens conformes"),
+    nao > 0 && conta(nao, "não se aplica", "não se aplicam"),
+    pedido.observacao && `Observação: ${pedido.observacao}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 const conta = (n: number, um: string, varios: string) =>
   `${n} ${n === 1 ? um : varios}`;
 
@@ -95,6 +112,8 @@ export function AvisoDaFila({
   // O Sair precisa saber de quem é o que apaga.
   useEffect(() => {
     definirConta(chaveLocal);
+    // Uma conta por aparelho, a última que entrou: a marca de outra some.
+    apagarMarcaDeOutraConta(chaveLocal);
     return () => definirConta(undefined);
   }, [chaveLocal]);
 
@@ -129,8 +148,9 @@ export function AvisoDaFila({
     const umaPorVez = async () => {
       await limparVencidos().catch(() => {});
       for (;;) {
+        // O que foi feito na página sem sessão espera a dona confirmar.
         const proxima = (await lerFila(chaveLocal)).find(
-          (i) => i.estado === "pendente" && i.pedido,
+          (i) => i.estado === "pendente" && i.pedido && !esperaConfirmacao(i),
         );
         if (!proxima?.pedido) return;
         setEnviando(true);
@@ -183,6 +203,8 @@ export function AvisoDaFila({
           // continua pendente, para a dona enviar quando entrar.
           parada.current = true;
           setPausa("outra");
+          // A sessão desta página não é da conta marcada neste aparelho.
+          apagarMarca();
           return;
         }
         // Recusada: fica na fila, marcada, até a pessoa decidir.
@@ -242,7 +264,10 @@ export function AvisoDaFila({
     };
   }, [esvaziar]);
 
-  const pendentes = fila.filter((i) => i.estado === "pendente");
+  const confirmar = fila.filter(esperaConfirmacao);
+  const pendentes = fila.filter(
+    (i) => i.estado === "pendente" && !esperaConfirmacao(i),
+  );
   const decidir = fila.filter((i) => i.estado !== "pendente");
 
   if (fila.length === 0 && deOutras === 0 && !falhou) return null;
@@ -272,6 +297,16 @@ export function AvisoDaFila({
           <span>
             Não deu para ler o que está guardado neste aparelho. Recarregue a
             página.
+          </span>
+        )}
+        {confirmar.length > 0 && (
+          <span className="font-semibold">
+            {conta(
+              confirmar.length,
+              "inspeção foi feita neste aparelho sem conferir quem era",
+              "inspeções foram feitas neste aparelho sem conferir quem era",
+            )}
+            . Veja a lista e confirme as que são suas: só então são enviadas.
           </span>
         )}
         {pendentes.length > 0 && (
@@ -382,6 +417,19 @@ function Guardadas({
     }
   };
 
+  /** A dona diz que a inspeção é dela: a fila passa a poder enviar. */
+  const confirmar = async (item: NaFila) => {
+    setOcupado(true);
+    setFalha(undefined);
+    try {
+      await mudarNaFila(item.id, { confirmadaEm: new Date().toISOString() });
+    } catch {
+      setFalha("Não deu para confirmar neste aparelho. Tente de novo.");
+    } finally {
+      setOcupado(false);
+    }
+  };
+
   /**
    * As respostas viram o rascunho de sempre e a tela de inspecionar, com
    * sinal, conclui. O id é NOVO: o antigo pode ter ficado gravado no servidor.
@@ -456,8 +504,28 @@ function Guardadas({
               <p className="text-corpo text-texto-suave">
                 Concluída em {quando(item.concluidaEm)}, neste aparelho
               </p>
-              {item.estado === "pendente" && (
+              {item.estado === "pendente" && !esperaConfirmacao(item) && (
                 <p className="text-corpo">Ainda não enviada.</p>
+              )}
+              {esperaConfirmacao(item) && item.pedido && (
+                <>
+                  <p className="text-corpo text-atencao">
+                    Feita sem sinal, numa página aberta sem conferir quem estava
+                    com o aparelho. Se foi você, confirme; se não, descarte.
+                  </p>
+                  <p className="text-corpo wrap-anywhere">
+                    {resumoDasRespostas(item.pedido)}
+                  </p>
+                  <BotoesDoDialogo>
+                    <Botao
+                      carregando={ocupado && neste === undefined}
+                      disabled={ocupado}
+                      onClick={() => void confirmar(item)}
+                    >
+                      Fui eu: enviar
+                    </Botao>
+                  </BotoesDoDialogo>
+                </>
               )}
               {item.estado === "vencida" && (
                 <p className="text-corpo text-critico">

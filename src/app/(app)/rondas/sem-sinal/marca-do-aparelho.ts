@@ -1,0 +1,131 @@
+// A marca do aparelho: diz, SEM servidor, de que conta é o que está guardado
+// para usar sem sinal. Quem a põe é a página da ronda, com a sessão conferida,
+// ao guardar um pavimento. Quem a lê é a página sem sessão, que abre sem rede.
+//
+// Não é sessão: nunca vai ao servidor, e o servidor não confia nela. Só deixa
+// ler o pacote e escrever na fila daquela conta, neste aparelho. Leva só o
+// necessário: nada de nome, e-mail ou empresa por extenso. Uma conta por
+// aparelho, a última que entrou.
+
+export type MarcaDoAparelho = {
+  /** Opaca, por pessoa e empresa: a chave do que a tela guarda. */
+  chaveLocal: string;
+  /** Para a página de verdade achar os rascunhos da pessoa. */
+  usuarioId: string;
+  /** Vale até o pacote mais novo vencer (ISO). */
+  ate: string;
+};
+
+const CHAVE = "brigada:sem-sinal:marca";
+
+type Gaveta = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+/** O `localStorage`, ou nada onde ele não existe ou está bloqueado. */
+function gaveta(): Gaveta | undefined {
+  try {
+    return typeof localStorage === "undefined" ? undefined : localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+const texto = (v: unknown): v is string => typeof v === "string" && v !== "";
+
+/** A marca que vale agora. Vencida ou estragada: some, e a resposta é nada. */
+export function lerMarca(
+  agora = Date.now(),
+  onde = gaveta(),
+): MarcaDoAparelho | null {
+  if (!onde) return null;
+  try {
+    const cru = onde.getItem(CHAVE);
+    if (!cru) return null;
+    const m: unknown = JSON.parse(cru);
+    if (
+      typeof m === "object" &&
+      m !== null &&
+      "chaveLocal" in m &&
+      "usuarioId" in m &&
+      "ate" in m &&
+      texto(m.chaveLocal) &&
+      texto(m.usuarioId) &&
+      texto(m.ate) &&
+      Date.parse(m.ate) > agora
+    ) {
+      return { chaveLocal: m.chaveLocal, usuarioId: m.usuarioId, ate: m.ate };
+    }
+    onde.removeItem(CHAVE);
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Põe a marca desta conta. Da mesma conta, fica a validade mais longa (o
+ * pacote mais novo); de outra conta, a antiga é substituída. Devolve se
+ * gravou: o aparelho pode não deixar.
+ */
+export function porMarca(
+  nova: MarcaDoAparelho,
+  agora = Date.now(),
+  onde = gaveta(),
+): boolean {
+  if (!onde) return false;
+  try {
+    const antiga = lerMarca(agora, onde);
+    const ate =
+      antiga?.chaveLocal === nova.chaveLocal &&
+      Date.parse(antiga.ate) > Date.parse(nova.ate)
+        ? antiga.ate
+        : nova.ate;
+    onde.setItem(
+      CHAVE,
+      JSON.stringify({
+        chaveLocal: nova.chaveLocal,
+        usuarioId: nova.usuarioId,
+        ate,
+      }),
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function apagarMarca(onde = gaveta()) {
+  try {
+    onde?.removeItem(CHAVE);
+  } catch {
+    // Sem o que fazer: o aparelho não deixou.
+  }
+}
+
+/**
+ * Outra conta entrou neste aparelho: a marca de quem veio antes some, para o
+ * aparelho nunca abrir sem rede em nome de quem não é o último que entrou.
+ */
+export function apagarMarcaDeOutraConta(
+  chaveLocal: string,
+  agora = Date.now(),
+  onde = gaveta(),
+) {
+  const marca = lerMarca(agora, onde);
+  if (marca && marca.chaveLocal !== chaveLocal) apagarMarca(onde);
+}
+
+/**
+ * Quantos dias a página sem sessão trabalha aberta sem ser recarregada. Uma
+ * aba que nunca fecha fica na versão em que abriu, e um conserto na página
+ * não chega a ela. O service worker tem o mesmo prazo para a cópia guardada.
+ */
+export const DIAS_COM_A_PAGINA_ABERTA = 7;
+
+/** A página foi aberta há tempo demais para continuar trabalhando? */
+export function abertaHaTempoDemais(abertaEm: number, agora: number): boolean {
+  // Relógio que andou para trás também não serve: na dúvida, recusa.
+  const decorrido = agora - abertaEm;
+  return !(
+    decorrido >= 0 && decorrido < DIAS_COM_A_PAGINA_ABERTA * 24 * 60 * 60 * 1000
+  );
+}

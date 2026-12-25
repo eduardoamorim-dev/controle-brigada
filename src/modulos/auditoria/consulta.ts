@@ -841,6 +841,10 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
         // Veio da fila do aparelho, na volta de um lugar sem sinal.
         campos.semSinal = d.origem === "fila";
         campos.horaNaoAceita = d.horaDoAparelho === "nao_aceita";
+        // Só existe na que veio da fila; pela tela o valor é ignorado na gravação.
+        if (d.origem === "fila" && d.semSessao === true) {
+          campos.semSessao = true;
+        }
       }
       if (i) extra.destino = { tipo: "inspecao", id: i.id };
       break;

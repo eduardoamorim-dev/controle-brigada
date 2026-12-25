@@ -6,6 +6,7 @@ import { sairSemRedirecionar } from "@/modulos/identidade/acoes";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { apagarTodosOsRascunhos } from "../../(app)/rondas/rascunho";
+import { apagarMarca } from "../../(app)/rondas/sem-sinal/marca-do-aparelho";
 import { semCair } from "../sem-rede";
 
 export function BotaoSair() {
@@ -23,6 +24,8 @@ export function BotaoSair() {
       if (erro) setFalha(`Você ainda não saiu. ${erro}`);
       else {
         apagarTodosOsRascunhos();
+        // Nada neste aparelho abre sem rede em nome de quem saiu.
+        apagarMarca();
         window.location.assign("/entrar");
       }
     });

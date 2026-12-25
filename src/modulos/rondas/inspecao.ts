@@ -151,6 +151,15 @@ const forma = z.object({
    * serve para medir quanto tempo passou até o envio (pacote.ts).
    */
   feitaEm: z.iso.datetime().optional(),
+  /**
+   * Só com `pacote`: a inspeção foi preenchida na página que abre sem rede e
+   * SEM conferir a sessão (/rondas/sem-sinal). O aparelho só sabia de quem era
+   * o pacote guardado, não quem estava com ele na mão. O servidor não tem como
+   * conferir isso e não muda regra nenhuma por causa disso: só anota na
+   * auditoria, para quem investiga depois. Só o valor `true`: ausente é o
+   * normal, e qualquer outra coisa é pedido torto.
+   */
+  semSessao: z.literal(true).optional(),
 });
 
 export type PedidoDeInspecao = z.input<typeof forma>;
@@ -508,6 +517,8 @@ export function salvarInspecao(
               (p.feitaEm === undefined && typeof agoraDoAparelho === "string")
             ? "nao_informada"
             : "nao_aceita",
+        // Só quando o aparelho disse: a ausência não se anota.
+        ...(p.semSessao && { semSessao: true }),
       }),
     });
     return { id: p.id, codigo: alvo.codigo, naoConformidades: numeros };

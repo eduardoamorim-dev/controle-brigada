@@ -72,6 +72,28 @@ const casos: [string, Campos, string][] = [
     "EXT-014 inspecionado (sem sinal, hora do aparelho não aceita): conforme",
   ],
   [
+    "inspecao.salva",
+    { alvo: "EXT-014", problemas: 0, semSinal: true, semSessao: true },
+    "EXT-014 inspecionado (sem sinal, preenchida sem conferir a conta): conforme",
+  ],
+  [
+    "inspecao.salva",
+    {
+      alvo: "EXT-014",
+      problemas: 1,
+      semSinal: true,
+      semSessao: true,
+      horaNaoAceita: true,
+    },
+    "EXT-014 inspecionado (sem sinal, preenchida sem conferir a conta, hora do aparelho não aceita): 1 item não conforme",
+  ],
+  [
+    // Sem a marca de fila a outra não aparece: pela tela ela não existe.
+    "inspecao.salva",
+    { alvo: "EXT-014", problemas: 0, semSessao: true },
+    "EXT-014 inspecionado: conforme",
+  ],
+  [
     "nc.responsavel",
     { pessoa: "Carlos", numero: 12, data: "2026-12-26" },
     "Carlos ficou responsável pela não-conformidade nº 12, até 26/12/2026",

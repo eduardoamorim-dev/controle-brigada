@@ -46,3 +46,6 @@ next-env.d.ts
 # pastas do Maestri e do Claude nesta máquina
 .maestri/
 .claude/settings.local.json
+
+# service worker da ronda sem sinal: gerado no build (scripts/gerar-sw.ts)
+/public/sw.js

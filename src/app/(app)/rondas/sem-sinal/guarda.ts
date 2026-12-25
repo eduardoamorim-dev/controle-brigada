@@ -47,7 +47,18 @@ export type NaFila = {
   inspecaoId?: string;
   /** Em "ronda fechada": onde gravar no mês novo, se houver. */
   rondaNova?: { id: string; mes: string };
+  /**
+   * Preenchida na página sem sessão, que abre sem o servidor conferir quem
+   * é. Não é enviada sozinha: a dona, logada, confirma ou descarta.
+   */
+  semSessao?: boolean;
+  /** Quando a dona, logada, disse que a inspeção é dela (hora do aparelho). */
+  confirmadaEm?: string;
 };
+
+/** Feita sem conferir quem era, e a dona ainda não disse que é dela. */
+export const esperaConfirmacao = (i: NaFila) =>
+  i.estado === "pendente" && Boolean(i.semSessao) && !i.confirmadaEm;
 
 export const chaveDoPacote = (
   chaveLocal: string,
@@ -166,6 +177,16 @@ export async function lerPacote(
   return achado?.pacote;
 }
 
+/** Todos os pacotes desta conta neste aparelho, de qualquer ronda. */
+export async function pacotesDe(chaveLocal: string) {
+  const todos = await transacao<PacoteGuardado[]>("readonly", (l) =>
+    l.pacotes.index("dono").getAll(chaveLocal),
+  );
+  return todos
+    .map((p) => p.pacote)
+    .filter((p) => (p.versao as number) === VERSAO_QUE_A_TELA_LE);
+}
+
 /** O formato de pacote que esta tela sabe ler. */
 const VERSAO_QUE_A_TELA_LE = 2;
 
@@ -259,6 +280,31 @@ export async function apagarTudoDe(chaveLocal: string) {
         c.continue();
       };
     }
+    tx.oncomplete = () => certo();
+    tx.onerror = () => errado(tx.error);
+    tx.onabort = () => errado(tx.error ?? new Error("interrompido"));
+  });
+  avisar();
+}
+
+/**
+ * Só os pacotes desta conta. A fila fica: é o Sair sem rede, em que a sessão
+ * não encerra e as inspeções por enviar não podem se perder.
+ */
+export async function apagarPacotesDe(chaveLocal: string) {
+  const b = await banco();
+  await new Promise<void>((certo, errado) => {
+    const tx = b.transaction([PACOTES], "readwrite");
+    const cursor = tx
+      .objectStore(PACOTES)
+      .index("dono")
+      .openCursor(IDBKeyRange.only(chaveLocal));
+    cursor.onsuccess = () => {
+      const c = cursor.result;
+      if (!c) return;
+      c.delete();
+      c.continue();
+    };
     tx.oncomplete = () => certo();
     tx.onerror = () => errado(tx.error);
     tx.onabort = () => errado(tx.error ?? new Error("interrompido"));

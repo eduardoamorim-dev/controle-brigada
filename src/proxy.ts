@@ -21,6 +21,9 @@ const PUBLICAS = [
   "/convite",
 ];
 
+/** Abrem antes de qualquer olhada no cookie e nunca levam cookie. */
+const IGUAIS_PARA_TODOS = ["/sw.js", "/rondas/sem-sinal"];
+
 /**
  * Primeira barreira, barata: sem cookie de sessão, nem chega a montar a
  * página. Não é a verificação de verdade — o cookie pode ser falso ou estar
@@ -33,6 +36,21 @@ const PUBLICAS = [
  */
 export function proxy(requisicao: NextRequest) {
   const { pathname } = requisicao.nextUrl;
+  // O service worker da ronda sem sinal: um arquivo fixo, igual para todos e
+  // sem dado nenhum. Passa antes de qualquer olhada no cookie, para a resposta
+  // ser a mesma com e sem sessão e nunca levar cookie. Precisa abrir sem
+  // sessão: é por ele que um aparelho recebe a versão que desliga e limpa o
+  // que ficou guardado, mesmo depois de a pessoa ter saído. Só este endereço
+  // exato.
+  //
+  // A página da ronda sem sinal passa do mesmo jeito, por decisão de revisão
+  // de segurança: ela fica guardada no aparelho e tem de ser igual, byte a
+  // byte, para qualquer pessoa. Debaixo de /rondas ela receberia o cookie do
+  // aparelho de quem estivesse logado. O custo aceito: sem sessão e com rede
+  // ela abre direto, como abriria sem rede. Ela não traz dado do servidor nem
+  // fala com ele (pagina-sem-sessao.test.ts segura isso). Só o endereço
+  // exato: /rondas/sem-sinal/qualquer-coisa continua atrás da barreira.
+  if (IGUAIS_PARA_TODOS.includes(pathname)) return NextResponse.next();
   if (PUBLICAS.includes(pathname) || pathname === "/")
     return NextResponse.next();
 

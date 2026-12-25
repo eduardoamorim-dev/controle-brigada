@@ -1023,6 +1023,84 @@ describe("pacote do pavimento, para a ronda sem sinal", () => {
       ).toEqual([true, true, true]);
     });
 
+    it("preenchida na página sem sessão: entra igual, e só a auditoria anota", async () => {
+      const u = await empresa();
+      const p = await pacoteDoPavimento(u.ator, u.rondaId, u.terreo);
+      const agora = new Date().toISOString();
+      const marcada = daFila(p, u.ids[0], { feitaEm: agora, semSessao: true });
+      const comum = daFila(p, u.ids[1], { feitaEm: agora });
+      const resposta = await salvarInspecao(u.ator, marcada, ip, agora);
+      await salvarInspecao(u.ator, comum, ip, agora);
+      // Nenhuma regra muda: a marcada é gravada como qualquer outra da fila.
+      const [a, b] = [await gravada(marcada.id), await gravada(comum.id)];
+      expect(a).toMatchObject({ origem: "fila" });
+      expect(a.feita_em).not.toBeNull();
+      expect(b).toMatchObject({ origem: "fila" });
+      expect(b.feita_em).not.toBeNull();
+
+      // Só a auditoria anota, e só na que disse: a ausência não vira "false".
+      const cruas = await comoDonoLer(
+        "select alvo_id, dados ? 'semSessao' as tem, dados->>'semSessao' as valor from auditoria where organizacao_id = $1 and acao = 'inspecao.salva'",
+        [u.ator.organizacaoId],
+      );
+      expect(
+        Object.fromEntries(cruas.map((c) => [c.alvo_id, [c.tem, c.valor]])),
+      ).toEqual({ [marcada.id]: [true, "true"], [comum.id]: [false, null] });
+      const { itens } = await listarAuditoria(u.ator, { area: "rondas" });
+      const salvas = itens.filter((i) => i.acao === "inspecao.salva");
+      expect(salvas).toHaveLength(2);
+      expect(salvas.filter((l) => l.campos.semSessao)).toHaveLength(1);
+
+      // A marca faz parte do pedido congelado: o reenvio igual responde igual
+      // e não grava de novo; o mesmo id SEM a marca (ou com ela posta depois)
+      // é outro pedido e é recusado, sem trocar o que a auditoria disse.
+      expect(await salvarInspecao(u.ator, marcada, ip, agora)).toEqual(
+        resposta,
+      );
+      const { semSessao: _tirada, ...semAMarca } = marcada;
+      expect(await codigo(() => salvarInspecao(u.ator, semAMarca, ip))).toBe(
+        "ja_gravada",
+      );
+      expect(
+        await codigo(() =>
+          salvarInspecao(u.ator, { ...comum, semSessao: true }, ip),
+        ),
+      ).toBe("ja_gravada");
+      const depois = await comoDonoLer(
+        "select count(*)::int as n from auditoria where organizacao_id = $1 and acao = 'inspecao.salva'",
+        [u.ator.organizacaoId],
+      );
+      expect(depois[0].n).toBe(2);
+    });
+
+    it("a marca de sem sessão só vale como `true` e só com pacote", async () => {
+      const u = await empresa();
+      const p = await pacoteDoPavimento(u.ator, u.rondaId, u.terreo);
+      // Valor torto: o pedido inteiro é recusado, sem gravar.
+      for (const torto of [false, "sim", 1, null]) {
+        const pedido = {
+          ...daFila(p, u.ids[0]),
+          semSessao: torto,
+        } as unknown as PedidoDeInspecao;
+        // Recusado na conferência do pedido, antes de haver promessa.
+        expect(() => salvarInspecao(u.ator, pedido, ip)).toThrow(RECARREGUE);
+      }
+      expect(await gravadas(u.ator, u.ids[0])).toBe(0);
+
+      // Pela tela (sem pacote) a marca não quer dizer nada: entra como tela,
+      // e a auditoria não a anota.
+      const { pacote: _fora, ...pelaTela } = daFila(p, u.ids[1], {
+        semSessao: true,
+      });
+      await salvarInspecao(u.ator, pelaTela, ip);
+      expect(await gravada(pelaTela.id)).toMatchObject({ origem: "tela" });
+      const cruas = await comoDonoLer(
+        "select dados ? 'semSessao' as tem, dados ? 'origem' as fila from auditoria where organizacao_id = $1 and acao = 'inspecao.salva'",
+        [u.ator.organizacaoId],
+      );
+      expect(cruas).toEqual([{ tem: false, fila: false }]);
+    });
+
     it("enviada na hora em que foi concluída: entra, e a hora feita não passa da chegada", async () => {
       const u = await empresa();
       const p = await pacoteDoPavimento(

@@ -21,14 +21,31 @@ import { useMenuDoApp } from "@/ui/menu-do-app";
 import { semCair } from "../(acesso)/sem-rede";
 import { apagarTodosOsRascunhos } from "./rondas/rascunho";
 import {
+  apagarPacotesDe,
   apagarTudoDe,
   contaAtual,
   lerFila,
   temGuarda,
 } from "./rondas/sem-sinal/guarda";
+import { apagarMarca } from "./rondas/sem-sinal/marca-do-aparelho";
 
 /** Quanto o Sair espera o aparelho apagar o que guardou (ms). */
 const PRAZO_PARA_APAGAR = 3000;
+
+/**
+ * Com prazo: um aparelho que nunca responde não pode deixar o Sair girando
+ * para sempre. Passou do prazo, ou falhou, vale como "não apagou".
+ */
+const noPrazo = (apagar: Promise<void>) =>
+  Promise.race([
+    apagar.then(
+      () => true,
+      () => false,
+    ),
+    new Promise<boolean>((ok) =>
+      setTimeout(() => ok(false), PRAZO_PARA_APAGAR),
+    ),
+  ]);
 
 export type Conta = { nome: string; cargos: string; empresa: string };
 
@@ -86,31 +103,30 @@ export function ProvedorDaSaida({ children }: { children: ReactNode }) {
       // hora, e um aviso de "não deu para apagar" não chegaria a aparecer.
       const conta = contaAtual();
       const temOQueApagar = Boolean(conta && temGuarda());
-      // Sem conexão a sessão não encerra. Avisar antes de apagar: senão a
-      // pessoa ficaria no sistema sem o pacote e sem como guardar outro.
-      if (temOQueApagar && !mesmoSemApagar && !navigator.onLine) {
+      // A marca do aparelho sai primeiro, e sempre: depois de pedir para
+      // sair, a página sem sessão não abre mais nada em nome desta conta.
+      apagarMarca();
+      // Sem conexão a sessão não encerra no servidor, mas o aparelho fica
+      // limpo: saem a marca e os pacotes. A fila fica guardada, porque a
+      // conta continua aberta e as inspeções por enviar não podem se perder.
+      if (!navigator.onLine && conta && temOQueApagar) {
+        const apagou = await noPrazo(apagarPacotesDe(conta));
         const botao = fecharGaveta && botaoAVista();
         if (botao) {
           setVolta(botao);
           fecharGaveta();
         }
         setFalha(
-          "Sem conexão: não dá para sair agora. Nada foi apagado deste aparelho.",
+          apagou
+            ? "Sem conexão: a sua conta continua aberta neste aparelho e no servidor até vencer. O que estava guardado para usar sem sinal foi apagado daqui; as inspeções ainda não enviadas continuam guardadas. Saia de novo quando tiver sinal."
+            : "Sem conexão: a sua conta continua aberta neste aparelho e no servidor até vencer, e este aparelho não deixou apagar o que estava guardado para usar sem sinal. Saia de novo quando tiver sinal.",
         );
         return;
       }
       if (conta && temOQueApagar && !mesmoSemApagar) {
         // Com prazo: um aparelho que nunca responde não pode deixar o Sair
         // girando para sempre. Passou do prazo, vale como "não apagou".
-        const apagou = await Promise.race([
-          apagarTudoDe(conta).then(
-            () => true,
-            () => false,
-          ),
-          new Promise<boolean>((ok) =>
-            setTimeout(() => ok(false), PRAZO_PARA_APAGAR),
-          ),
-        ]);
+        const apagou = await noPrazo(apagarTudoDe(conta));
         if (!apagou) {
           const botao = fecharGaveta && botaoAVista();
           if (botao) {
@@ -142,7 +158,8 @@ export function ProvedorDaSaida({ children }: { children: ReactNode }) {
   // Com inspeção guardada e não enviada, sair pergunta antes: ela se perderia.
   const encerrar = (fecharGaveta?: () => void) => {
     const conta = contaAtual();
-    if (!conta || !temGuarda()) return sair(fecharGaveta);
+    // Sem conexão não se pergunta da fila: ela não é apagada nesse caminho.
+    if (!conta || !temGuarda() || !navigator.onLine) return sair(fecharGaveta);
     void lerFila(conta)
       .then((fila) => fila.filter((i) => i.pedido).length)
       // Sem conseguir ler, não se sabe: pergunta, em vez de apagar calado.
