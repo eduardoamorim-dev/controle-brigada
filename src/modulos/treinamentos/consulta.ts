@@ -92,22 +92,83 @@ const minhaTurma = (tx: Transacao, ator: Ator) =>
  * a permissão na empresa inteira.
  */
 function turmasQueLeio(tx: Transacao, ator: Ator) {
+  const lugares = pelosLugares(ator);
+  if (lugares === "todas") return undefined;
+  return or(minhaTurma(tx, ator), ...lugares);
+}
+
+/**
+ * Só a parte do lugar de `leEm`: as turmas que a pessoa lê por ter brigada.ver
+ * ou brigada.treinamentos onde elas ficam. "todas": tem uma das duas na
+ * empresa inteira.
+ */
+function pelosLugares(ator: Ator) {
   const concessoes = [
     ...concessoesPara(ator, "brigada.ver"),
     ...concessoesPara(ator, "brigada.treinamentos"),
   ];
-  if (concessoes.some((c) => !c.unidadeId)) return undefined;
-  return or(
-    minhaTurma(tx, ator),
-    ...concessoes.map((c) =>
-      and(
-        eq(treinamento.unidadeId, c.unidadeId as string),
-        c.edificacaoId
-          ? eq(treinamento.edificacaoId, c.edificacaoId)
-          : undefined,
-      ),
+  if (concessoes.some((c) => !c.unidadeId)) return "todas" as const;
+  return concessoes.map((c) =>
+    and(
+      eq(treinamento.unidadeId, c.unidadeId as string),
+      c.edificacaoId ? eq(treinamento.edificacaoId, c.edificacaoId) : undefined,
     ),
   );
+}
+
+/**
+ * As turmas em que UMA pessoa está na lista, para a ficha dela. Só as turmas
+ * em que quem pede vê a linha dela na lista de presença, que é a regra de
+ * `fichaDoTreinamento` (`vistos`): cuida da turma ou a lê pelo lugar, ou a
+ * conduz enquanto está aberta; a própria pessoa vê todas as dela. Quem chama
+ * já conferiu que quem pede vê a pessoa. A turma que não entra não é contada.
+ */
+export async function turmasDaPessoa(
+  tx: Transacao,
+  ator: Ator,
+  membroId: string,
+  limite: number,
+) {
+  const lugares = pelosLugares(ator);
+  const vejoALinha =
+    membroId === ator.membroId || lugares === "todas"
+      ? undefined
+      : or(
+          ...lugares,
+          and(
+            eq(treinamento.instrutorId, ator.membroId),
+            eq(treinamento.situacao, "aberto"),
+          ),
+        );
+  const filtro = and(eq(participacao.membroId, membroId), vejoALinha);
+  const [{ total }] = await tx
+    .select({ total: count() })
+    .from(participacao)
+    .innerJoin(treinamento, eq(treinamento.id, participacao.treinamentoId))
+    .where(filtro);
+  const itens = await tx
+    .select({
+      id: treinamento.id,
+      tipo: tipoDeTreinamento.nome,
+      data: treinamento.data,
+      situacao: treinamento.situacao,
+      unidadeId: treinamento.unidadeId,
+      edificacaoId: treinamento.edificacaoId,
+      presenca: participacao.presenca,
+    })
+    .from(participacao)
+    .innerJoin(treinamento, eq(treinamento.id, participacao.treinamentoId))
+    .innerJoin(tipoDeTreinamento, eq(tipoDeTreinamento.id, treinamento.tipoId))
+    .where(filtro)
+    .orderBy(desc(treinamento.data), treinamento.id)
+    .limit(limite);
+  return {
+    total,
+    itens: itens.map((t) => ({
+      ...t,
+      presenca: t.presenca as Presenca | null,
+    })),
+  };
 }
 
 export async function listarTreinamentos(
@@ -323,6 +384,8 @@ export async function certificados(
   tx: Transacao,
   ator: Ator,
   hoje: Data,
+  /** Só os desta pessoa (a ficha dela). */
+  soMembroId?: string,
 ): Promise<Certificado[]> {
   // Sem o laço aninhado: com a estatística velha, 50 mil participações
   // levavam mais de 3 s.
@@ -349,6 +412,7 @@ export async function certificados(
         and(
           eq(participacao.presenca, "presente"),
           eq(treinamento.situacao, "fechado"),
+          soMembroId ? eq(participacao.membroId, soMembroId) : undefined,
         ),
       )
       // Entre dois do mesmo dia, o que dura mais (sem validade antes de todos).

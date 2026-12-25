@@ -57,6 +57,27 @@ async function nomesDosLugares(tx: Transacao) {
 const temAlcance = (ator: Ator) =>
   pode(ator, "brigada.atas") || pode(ator, "brigada.ver");
 
+/** A regra de `vejoAAta`, em SQL, com a ata em `a` e o papel em `eu`. */
+const vejoNoBanco = (ator: Ator) => sql`(
+      ${alcancaNoBanco(ator, "brigada.atas")}
+      or (a.situacao <> 'rascunho' and (
+        eu.participo or eu.respondo or ${alcancaNoBanco(ator, "brigada.ver")}
+      ))
+    )`;
+
+/** O papel de quem pede em cada ata `a`, para `vejoNoBanco`. */
+const euNaAta = (ator: Ator) => sql`
+      cross join lateral (
+        select exists (
+            select 1 from ${ataParticipante} p
+             where p.ata_id = a.id and p.membro_id = ${ator.membroId}
+          ) as participo,
+          exists (
+            select 1 from ${ataDeliberacao} d
+             where d.ata_id = a.id and d.responsavel_id = ${ator.membroId}
+          ) as respondo
+      ) eu`;
+
 export type FiltrosDeAtas = {
   situacao?: string;
   /** Só as em que a pessoa está na lista. */
@@ -73,28 +94,12 @@ export async function listarAtas(ator: Ator, filtros: FiltrosDeAtas = {}) {
   const desde = paginaDe(filtros?.pagina) * ATAS_POR_PAGINA;
   const situacao = SITUACOES_DA_ATA.find((s) => s === filtros?.situacao);
   return comContexto(contextoDe(ator), async (tx) => {
-    // A mesma regra de `vejoAAta`, em SQL.
-    const vejo = sql`(
-      ${alcancaNoBanco(ator, "brigada.atas")}
-      or (a.situacao <> 'rascunho' and (
-        eu.participo or eu.respondo or ${alcancaNoBanco(ator, "brigada.ver")}
-      ))
-    )`;
-    const filtro = sql`${vejo}
+    const filtro = sql`${vejoNoBanco(ator)}
       and ${situacao ? sql`a.situacao = ${situacao}` : sql`true`}
       and ${filtros?.meus ? sql`eu.participo` : sql`true`}`;
     const de = sql`
       from ${ata} a
-      cross join lateral (
-        select exists (
-            select 1 from ${ataParticipante} p
-             where p.ata_id = a.id and p.membro_id = ${ator.membroId}
-          ) as participo,
-          exists (
-            select 1 from ${ataDeliberacao} d
-             where d.ata_id = a.id and d.responsavel_id = ${ator.membroId}
-          ) as respondo
-      ) eu
+      ${euNaAta(ator)}
       cross join lateral (
         select eu.participo and a.situacao = 'publicada' and not exists (
             select 1 from ${ataAssinatura} s
@@ -475,4 +480,58 @@ export async function atasParaAssinar(ator: Ator) {
       pendentes: linhas.map(({ total: _, ...a }) => a),
     };
   });
+}
+
+/**
+ * As atas de que UMA pessoa participa, para a ficha dela. Só as atas que quem
+ * pede vê (a regra de `vejoAAta`, a mesma da lista), e quem chama já conferiu
+ * que quem pede vê a pessoa: é o que a lista de participantes de
+ * `fichaDaAta` mostra. Se ela assinou, só para quem cuida daquela ata e para a
+ * própria pessoa, como lá; para os outros vem null, que não é "não assinou".
+ * Sem o texto. A ata que não entra não é contada.
+ */
+export async function atasDaPessoa(
+  tx: Transacao,
+  ator: Ator,
+  membroId: string,
+  limite: number,
+) {
+  const de = sql`
+      from ${ataParticipante} dela
+      join ${ata} a on a.id = dela.ata_id
+      ${euNaAta(ator)}
+      where dela.membro_id = ${membroId} and ${vejoNoBanco(ator)}`;
+  const { rows } = await tx.execute(sql`
+    select a.id, a.numero, a.data, a.titulo, a.situacao,
+           a.versao_do_texto as "versaoDoTexto",
+           a.unidade_id as "unidadeId", a.edificacao_id as "edificacaoId",
+           (select max(s.versao_do_texto)::int from ${ataAssinatura} s
+             where s.ata_id = a.id and s.membro_id = ${membroId}) as ultima,
+           count(*) over ()::int as total
+    ${de}
+    order by a.data desc, a.criado_em desc, a.id
+    limit ${limite}`);
+  const lidas = rows as {
+    id: string;
+    numero: number | null;
+    data: Data;
+    titulo: string;
+    situacao: SituacaoDaAta;
+    versaoDoTexto: number;
+    unidadeId: string | null;
+    edificacaoId: string | null;
+    ultima: number | null;
+    total: number;
+  }[];
+  return {
+    total: lidas[0]?.total ?? 0,
+    itens: lidas.map(({ total: _total, ultima, versaoDoTexto, ...a }) => ({
+      ...a,
+      /** Null: quem pede não cuida desta ata; não é para dizer "não assinou". */
+      assinou:
+        membroId === ator.membroId || cuidaDasAtas(ator, a)
+          ? (assinou(ultima, versaoDoTexto) ?? ("nao" as const))
+          : null,
+    })),
+  };
 }

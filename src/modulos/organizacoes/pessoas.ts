@@ -152,6 +152,30 @@ const VEEM_CONTATO = [
   "empresa.atribuir",
 ] as const;
 
+/** Vê e-mail e CPF mascarado na lista de Pessoas. */
+export const veContatos = (ator: Ator): boolean =>
+  VEEM_CONTATO.some((p) => pode(ator, p, {}));
+
+/**
+ * O e-mail de UMA pessoa, para a ficha dela, pela regra da lista: só para quem
+ * vê contatos, e só de quem entra por e-mail (a conta por CPF tem um endereço
+ * interno, que não é contato). Quem chama já conferiu que quem pede vê a
+ * pessoa. O CPF não sai daqui.
+ */
+export async function emailDaPessoa(
+  tx: Transacao,
+  ator: Ator,
+  membroId: string,
+): Promise<string | null> {
+  if (!veContatos(ator)) return null;
+  const [m] = await tx
+    .select({ email: user.email, acesso: user.tipoConta })
+    .from(membro)
+    .innerJoin(user, eq(user.id, membro.usuarioId))
+    .where(eq(membro.id, membroId));
+  return m?.acesso === "email" ? m.email : null;
+}
+
 /** O par vem de uma atribuição gravada, que o banco já conferiu (FK composta). */
 function lugarDo(c: { unidadeId: string | null; edificacaoId: string | null }) {
   const { unidadeId, edificacaoId } = c;
@@ -208,7 +232,7 @@ export async function listarEquipe(ator: Ator): Promise<Pessoa[]> {
 
 /** A mesma lista, dentro de uma transação de quem chama (o relatório). */
 export async function equipeNa(tx: Transacao, ator: Ator): Promise<Pessoa[]> {
-  const contatos = VEEM_CONTATO.some((p) => pode(ator, p, {}));
+  const contatos = veContatos(ator);
   // Quem só suspende precisa da lista, mas não dos contatos.
   const suspende = pode(ator, "empresa.remover", {});
   if (!contatos && !suspende && !podeAbrirPessoas(ator)) {

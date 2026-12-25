@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { Transacao } from "@/db/cliente";
 import { user } from "@/modulos/identidade/schema";
 import {
@@ -28,6 +28,8 @@ export type PessoaDaEmpresa = {
   usuarioId: string;
   nome: string;
   suspensa: boolean;
+  /** Cadastrada, ainda não entrou pela primeira vez. */
+  convidada: boolean;
   lugares: Lugar[];
   /** A própria, ou quem a pessoa já vê em Pessoas com brigada.ver. */
   vejo: boolean;
@@ -38,6 +40,8 @@ export type PessoaDaEmpresa = {
 export async function pessoasDaEmpresa(
   tx: Transacao,
   ator: Ator,
+  /** Só esta pessoa, com a mesma conta: a ficha dela não lê a empresa toda. */
+  soMembroId?: string,
 ): Promise<Map<string, PessoaDaEmpresa>> {
   const membros = await tx
     .select({
@@ -49,7 +53,12 @@ export async function pessoasDaEmpresa(
     })
     .from(membro)
     .innerJoin(user, eq(user.id, membro.usuarioId))
-    .where(eq(membro.organizacaoId, ator.organizacaoId));
+    .where(
+      and(
+        eq(membro.organizacaoId, ator.organizacaoId),
+        soMembroId ? eq(membro.id, soMembroId) : undefined,
+      ),
+    );
   const lugares = new Map<string, Lugar[]>();
   for (const a of await tx
     .select({
@@ -57,7 +66,8 @@ export async function pessoasDaEmpresa(
       unidadeId: atribuicaoCargo.unidadeId,
       edificacaoId: atribuicaoCargo.edificacaoId,
     })
-    .from(atribuicaoCargo)) {
+    .from(atribuicaoCargo)
+    .where(soMembroId ? eq(atribuicaoCargo.membroId, soMembroId) : undefined)) {
     const dela = lugares.get(a.membroId);
     if (dela) dela.push(a);
     else lugares.set(a.membroId, [a]);
@@ -77,6 +87,7 @@ export async function pessoasDaEmpresa(
           usuarioId: m.usuarioId,
           nome: m.nome ?? m.daConta,
           suspensa: m.situacao === "suspenso",
+          convidada: m.situacao === "convidado",
           lugares: dela,
           vejo: eu || veTodos || nela("brigada.ver"),
           acompanho: eu || cuidaDeTodos || nela("brigada.treinamentos"),

@@ -309,3 +309,29 @@ export async function pessoasDoLugar(ator: Ator, filtro: FiltroDoLugar = {}) {
     };
   });
 }
+
+/**
+ * Os cargos de UMA pessoa, para a ficha dela: só os que quem pede vê, pela
+ * mesma conta da árvore e das páginas (`vejoNoBanco`). O cargo que vale só em
+ * outro lugar não sai.
+ */
+export async function cargosDaPessoa(
+  tx: Transacao,
+  ator: Ator,
+  membroId: string,
+) {
+  const { rows } = await tx.execute(sql`
+      select c.id, c.nome,
+             ac.unidade_id as "unidadeId", ac.edificacao_id as "edificacaoId"
+        from ${atribuicaoCargo} ac
+        join ${cargo} c on c.id = ac.cargo_id
+       where ac.membro_id = ${membroId} and ${vejoNoBanco(ator)}
+       order by c.nome, c.id, ac.unidade_id nulls first,
+                ac.edificacao_id nulls first`);
+  return rows as {
+    id: string;
+    nome: string;
+    unidadeId: string | null;
+    edificacaoId: string | null;
+  }[];
+}
