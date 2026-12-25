@@ -462,6 +462,15 @@ async function semear(
       chave: novo(),
     });
   }
+  await s("processo_de_regularizacao", {
+    id: novo(),
+    edificacao_id: edificacao,
+    tipo: "avcb",
+    protocolado_em: "2025-01-02",
+    situacao: "concluido",
+    arquivado_em: agora,
+    chave: novo(),
+  });
   // As tabelas que não saem também levam marca.
   await s("checklist_rascunho", {
     tipo: "hidrante",
