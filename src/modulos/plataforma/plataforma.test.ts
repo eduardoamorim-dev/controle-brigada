@@ -93,7 +93,9 @@ describe("só os roteiros do servidor usam a conexão do dono", () => {
     );
     expect(deFora.length).toBeGreaterThan(100);
     expect(deFora.filter(usam)).toEqual([]);
-  });
+    // Lê e interpreta todos os arquivos de src, e roda junto com o resto da
+    // suíte: com a máquina cheia, os 5 segundos de sempre não bastam.
+  }, 30_000);
 
   it("os roteiros usam (senão a varredura não enxerga import nenhum)", () => {
     expect(varrer("scripts").filter(usam).sort()).toEqual([

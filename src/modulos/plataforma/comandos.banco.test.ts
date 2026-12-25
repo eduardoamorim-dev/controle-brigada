@@ -18,10 +18,13 @@ import {
   SENHA,
 } from "@/modulos/identidade/teste/apoio";
 import {
+  ATE_INVALIDO,
   AVISO_DA_ULTIMA,
   criarSuperAdmin,
   JA_TEM_CONTA,
+  LEITURAS_ESCONDIDAS,
   LINHAS_POR_VEZ,
+  lerAte,
   lerAuditoriaDaPlataforma,
   listarEmpresas,
   NAO_E_SUPER_ADMIN,
@@ -247,6 +250,8 @@ describe("superadmin:criar", () => {
     ["caractere de escape", "ma\u001b[2Kria@exemplo.test"],
     ["aspas", 'ma"ria@exemplo.test'],
     ["duas arrobas", "a@b@exemplo.test"],
+    ["dois pontos seguidos no domínio", "a@x..test"],
+    ["domínio começando em ponto", "a@.x.test"],
   ])("não cria com e-mail que não serve: %s", async (_nome, email) => {
     const { t, ditos, emSegredo } = terminal([
       "Maria",
@@ -612,12 +617,17 @@ describe("superadmin:remover", () => {
     expect(await removerSuperAdmin(t, dono)).toBe(false);
     expect(ditos.at(-1)).toBe(TEM_VINCULO);
     expect(await contaDe(comVinculo)).toMatchObject({ id });
-    // Recusa depois de provar: fica na trilha. A conta é marcada, então o
-    // e-mail dela entra.
+    // Recusa depois de provar: fica na trilha, com o id do alvo.
     expect((await trilhaDe(quem)).at(-1)).toMatchObject({
       acao: "superadmin.remocao_recusada",
       alvo_id: id,
-      dados: { origem: "comando no servidor", conta: comVinculo, por: quem },
+      // Só o id: o e-mail é também o de uma pessoa de empresa.
+    });
+    // Os dados inteiros, e não "pelo menos estes": um e-mail a mais tem de
+    // reprovar.
+    expect((await trilhaDe(quem)).at(-1)?.dados).toEqual({
+      origem: "comando no servidor",
+      por: quem,
     });
     expect(
       await ler("select 1 from membro where usuario_id = $1", [id]),
@@ -696,9 +706,7 @@ describe("superadmin:remover, a última conta", () => {
           ? [eu]
           : texto.includes("from public.membro")
             ? [{ n: 0 }]
-            : texto.includes("super_admin and id <>")
-              ? [{ n: 0 }]
-              : [];
+            : [];
         return { rows: linhas, rowCount: linhas.length };
       },
     } as Dono;
@@ -781,6 +789,90 @@ describe("superadmin:remover, a última conta", () => {
     expect(apagou()).toBe(false);
   });
 
+  // Duas pessoas se removendo ao mesmo tempo contavam uma à outra como "sobra
+  // alguma", e a plataforma ficava sem nenhuma, sem aviso. No banco dos testes
+  // há sempre outras contas marcadas, então aqui se prova a trava: a segunda
+  // remoção ESPERA a primeira fechar, e o que ela lê depois não tem a conta
+  // apagada.
+  it("uma remoção espera a outra: a segunda só conta as contas depois que a primeira fecha", async () => {
+    // Três: as duas que se removem e uma que fica, para a segunda remoção não
+    // cair no aviso da última, e para se ver que a trava pega também quem não
+    // está no pedido.
+    const [a, b, c] = [
+      await superAdmin(),
+      await superAdmin(),
+      await superAdmin(),
+    ];
+    const { id: idDeA } = await contaDe(a);
+    const { id: idDeB } = await contaDe(b);
+    const { id: idDeC } = await contaDe(c);
+    const primeira = await abrirDono(urlDoDono());
+    const segunda = await abrirDono(urlDoDono());
+    let soltar = () => {};
+    const porteira = new Promise<void>((r) => {
+      soltar = r;
+    });
+    let chegou = () => {};
+    const noCommit = new Promise<void>((r) => {
+      chegou = r;
+    });
+    const parada: Dono = {
+      async query<T>(sql: string, valores?: unknown[]) {
+        if (sql === "commit") {
+          chegou();
+          await porteira;
+        }
+        return (primeira as Dono).query<T>(sql, valores);
+      },
+    };
+    const travadas: string[] = [];
+    const vigiada: Dono = {
+      async query<T>(sql: string, valores?: unknown[]) {
+        const r = await (segunda as Dono).query<T>(sql, valores);
+        if (sql.includes("for update of u")) {
+          travadas.push(...(r.rows as { id: string }[]).map((l) => l.id));
+        }
+        return r;
+      },
+    };
+    try {
+      const [{ pid }] = (
+        await segunda.query<{ pid: number }>("select pg_backend_pid() as pid")
+      ).rows;
+      const um = removerSuperAdmin(
+        terminal([a, a, a, DA_PLATAFORMA]).t,
+        parada,
+      );
+      await noCommit;
+      const dois = removerSuperAdmin(
+        terminal([b, b, b, DA_PLATAFORMA]).t,
+        vigiada,
+      );
+      // A segunda fica presa na trava enquanto a primeira não fecha.
+      await vi.waitFor(
+        async () => {
+          const [linha] = await ler<{ wait_event_type: string | null }>(
+            "select wait_event_type from pg_stat_activity where pid = $1",
+            [pid],
+          );
+          expect(linha.wait_event_type).toBe("Lock");
+        },
+        { timeout: 5_000, interval: 25 },
+      );
+      expect(travadas).toEqual([]);
+      soltar();
+      expect(await um).toBe(true);
+      expect(await dois).toBe(true);
+      expect(travadas).toContain(idDeB);
+      expect(travadas).toContain(idDeC);
+      expect(travadas).not.toContain(idDeA);
+    } finally {
+      soltar();
+      await primeira.end();
+      await segunda.end();
+    }
+  }, 20_000);
+
   it("havendo outra conta marcada, não pergunta nada a mais", async () => {
     // No banco de verdade dos testes há outras: remover a si mesmo segue
     // direto, sem o aviso.
@@ -797,16 +889,158 @@ describe("auditoria:plataforma", () => {
   function listas(ditos: string[]) {
     const i = ditos.indexOf(TITULO_DO_DONO);
     const j = ditos.indexOf(TITULO_DAS_OUTRAS);
-    expect(i).toBe(1);
+    // Antes vêm as três perguntas.
+    expect(i).toBe(3);
     expect(j).toBeGreaterThan(i);
+    const escondidas = ditos[j - 1] === LEITURAS_ESCONDIDAS;
+    const fim = escondidas ? j - 1 : j;
     return {
-      doDono: ditos.slice(i + 1, j - 1),
-      contagemDoDono: ditos[j - 1],
+      doDono: ditos.slice(i + 1, fim - 1),
+      contagemDoDono: ditos[fim - 1],
       outras: ditos.slice(j + 1, -1),
       contagemDasOutras: ditos.at(-1) ?? "",
     };
   }
-  const CONTAGEM = /^\d+ linhas?( \(o máximo por vez\).*)?\.$/;
+  const CONTAGEM =
+    /^(\d+ linhas?\.|\d+ linhas \(o máximo por vez\)\. Para ver as anteriores, .*)$/;
+
+  /** Uma leitura pelo comando, com as três respostas. */
+  async function lida(dias = "", ate = "", leituras = "") {
+    const { t, ditos } = terminal([dias, ate, leituras]);
+    expect(await lerAuditoriaDaPlataforma(t, dono)).toBe(true);
+    return { ...listas(ditos), ditos };
+  }
+  /** A marca que o rodapé de uma lista deu, se ela encheu. */
+  const marcaDe = (contagem: string) =>
+    /"Até quando": (\S+)$/.exec(contagem)?.[1];
+
+  it("leituras e listagens ficam fora da lista do dono, a tela diz isso, e aparecem a pedido", async () => {
+    const marca = `l${randomUUID().slice(0, 8)}`;
+    await dono.query(
+      "insert into auditoria (organizacao_id, acao) values (null, $1)",
+      [`ato.${marca}`],
+    );
+    // Mais leituras e listagens do que cabem numa lista.
+    await dono.query(
+      `insert into auditoria (organizacao_id, acao)
+       select null, case g % 2 when 0 then 'plataforma.auditoria_lida'
+                                    else 'plataforma.empresas_listadas' end
+         from generate_series(1, $1::int) g`,
+      [LINHAS_POR_VEZ + 5],
+    );
+    const padrao = await lida();
+    expect(padrao.ditos).toContain(LEITURAS_ESCONDIDAS);
+    expect(padrao.doDono.join("\n")).toContain(`ato.${marca}`);
+    expect(padrao.doDono.join("\n")).not.toMatch(
+      /plataforma\.(auditoria_lida|empresas_listadas)/,
+    );
+
+    const tudo = await lida("", "", "s");
+    expect(tudo.ditos).not.toContain(LEITURAS_ESCONDIDAS);
+    expect(tudo.doDono.join("\n")).toContain("plataforma.auditoria_lida");
+    expect(tudo.doDono.join("\n")).toContain("plataforma.empresas_listadas");
+    // Com elas, o ato saiu do alto; a marca do rodapé o alcança.
+    expect(tudo.doDono.join("\n")).not.toContain(`ato.${marca}`);
+    const marcaDoRodape = marcaDe(tudo.contagemDoDono);
+    expect(marcaDoRodape).toBeDefined();
+    const antes = await lida("", marcaDoRodape, "s");
+    expect(antes.doDono.join("\n")).toContain(`ato.${marca}`);
+  });
+
+  it("na lista das outras nada é escondido pelo nome: quem escolhe o nome é a aplicação", async () => {
+    const marca = `n${randomUUID().slice(0, 8)}`;
+    await app.query(
+      `insert into auditoria (organizacao_id, acao, alvo_id)
+       values (null, 'plataforma.auditoria_lida', $1),
+              (null, 'plataforma.empresas_listadas', $1)`,
+      [marca],
+    );
+    const { outras } = await lida();
+    expect(outras.filter((l) => l.includes(marca))).toHaveLength(2);
+  });
+
+  // O ponto que faria a continuação perder linhas em silêncio: o banco guarda
+  // microssegundos, e uma data do JavaScript só milissegundos. A marca é
+  // texto do banco, de ponta a ponta.
+  it("linhas a um microssegundo uma da outra, e várias no mesmo instante, saem todas, uma vez cada, andando pela marca", async () => {
+    const marca = `u${randomUUID().slice(0, 8)}`;
+    const total = LINHAS_POR_VEZ * 2 + 50;
+    await dono.query(
+      `insert into auditoria (organizacao_id, acao, criado_em)
+       select null, $1 || g,
+              -- De três em três no mesmo instante; o resto a 1 µs.
+              date_trunc('milliseconds', now() - interval '1 hour')
+                + make_interval(secs => (g / 3) * 0.000001)
+         from generate_series(1, $2::int) g`,
+      [`${marca}.`, total],
+    );
+    const vistas: string[] = [];
+    let ate = "";
+    for (let volta = 0; volta < 30; volta++) {
+      const { doDono, contagemDoDono } = await lida("", ate);
+      for (const l of doDono) {
+        const achada = new RegExp(`acao="${marca}\\.(\\d+)"`).exec(l);
+        if (achada) vistas.push(achada[1]);
+      }
+      const proxima = marcaDe(contagemDoDono);
+      if (!proxima) break;
+      expect(proxima).toMatch(
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z\/[0-9a-f-]{36}$/,
+      );
+      ate = proxima;
+    }
+    expect(vistas).toHaveLength(total);
+    expect(new Set(vistas).size).toBe(total);
+  });
+
+  it('um dia em "até quando" mostra até o fim dele, e os dias contam para trás a partir dele', async () => {
+    const marca = `d${randomUUID().slice(0, 8)}`;
+    await dono.query(
+      `insert into auditoria (organizacao_id, acao, criado_em) values
+         (null, $1, '2020-03-10 23:59:59.999999+00'),
+         (null, $2, '2020-03-11 00:00:00+00'),
+         (null, $3, '2020-03-01 12:00:00+00')`,
+      [`fim.${marca}`, `seguinte.${marca}`, `longe.${marca}`],
+    );
+    const { doDono } = await lida("5", "2020-03-10");
+    expect(doDono.join("\n")).toContain(`fim.${marca}`);
+    expect(doDono.join("\n")).not.toContain(`seguinte.${marca}`);
+    expect(doDono.join("\n")).not.toContain(`longe.${marca}`);
+    const maisDias = await lida("30", "2020-03-10");
+    expect(maisDias.doDono.join("\n")).toContain(`longe.${marca}`);
+  });
+
+  it('o "até quando" que não se entende não vira "agora": nada é lido nem gravado', async () => {
+    for (const ruim of [
+      "ontem",
+      "2026-02-30",
+      "2026-13-01",
+      "2026-12-24T10:00:00Z",
+      "2026-12-24T10:00:00.123Z/00000000-0000-0000-0000-000000000000",
+      "2026-12-24T25:00:00.000000Z/00000000-0000-0000-0000-000000000000",
+      "2026-02-30T10:00:00.000000Z/00000000-0000-0000-0000-000000000000",
+      "2026-12-24'; drop",
+    ]) {
+      const { t, ditos } = terminal(["", ruim]);
+      expect(await lerAuditoriaDaPlataforma(t, dono), ruim).toBe(false);
+      expect(ditos.at(-1), ruim).toBe(ATE_INVALIDO);
+      // Duas perguntas e a recusa: nenhuma lista.
+      expect(ditos, ruim).toHaveLength(3);
+    }
+  });
+
+  it("a marca volta para o banco com os microssegundos que saíram dele", () => {
+    const id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    expect(lerAte(`2026-12-24T10:11:12.123456Z/${id}`)).toEqual({
+      ate: "2026-12-24T10:11:12.123456Z",
+      ateId: id,
+    });
+    expect(lerAte("")).toEqual({ ate: null, ateId: null });
+    expect(lerAte("2026-12-31")).toEqual({
+      ate: "2027-01-01T00:00:00.000Z",
+      ateId: null,
+    });
+  });
 
   it("a linha que a APLICAÇÃO forja, igual à do comando, sai na lista das outras e nunca na do dono", async () => {
     const marca = `f${randomUUID().slice(0, 8)}`;

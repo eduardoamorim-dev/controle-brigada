@@ -63,6 +63,7 @@ pnpm auditoria:plataforma   # mostra a auditoria que não é de empresa nenhuma
 - **Cada pessoa tem a sua conta.** Conta que já existe não vira super admin.
 - **O que é feito deixa linha na auditoria da plataforma:** criar, remover, listar, ler a própria auditoria, e a tentativa de remover que chega à senha e é recusada. O que para antes (um e-mail que não serve, uma confirmação não digitada) não grava nada.
 - **`auditoria:plataforma` mostra duas listas:** o que o dono do banco gravou (estes comandos) e o resto (o que a aplicação gravou, como `superadmin:senha` e `superadmin:liberar-cpf`, e as linhas antigas). Quem diz qual é qual é o banco. A aplicação consegue escrever na segunda lista o que quiser: uma linha dela, sozinha, não prova nada.
+- **Na lista do dono, as leituras da trilha e as listagens de empresas não aparecem**, a não ser que se peça (última pergunta do comando); elas continuam gravadas. Cada lista mostra até 200 linhas; o rodapé dá uma marca para colar em "Até quando" e ver as anteriores. Os dias contam para trás a partir do "até". Um dia escrito no "até" vale até o fim dele em UTC (21h no horário de Brasília), e as horas da lista também são UTC.
 - **Saem com código 0 quando fizeram e 1 quando recusaram** ou não fizeram nada.
 
 ### Links em desenvolvimento

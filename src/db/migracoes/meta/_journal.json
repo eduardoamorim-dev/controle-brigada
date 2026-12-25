@@ -260,6 +260,13 @@
       "when": 1798227732540,
       "tag": "0036_quem_gravou_a_auditoria",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798230678535,
+      "tag": "0037_leitura_da_trilha_com_ate",
+      "breakpoints": true
     }
   ]
 }

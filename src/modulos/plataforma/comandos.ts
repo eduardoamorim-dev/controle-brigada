@@ -81,7 +81,9 @@ const email = (digitado: string) => digitado.trim().toLowerCase();
 export function emailServe(endereco: string): boolean {
   return (
     endereco.length <= 254 &&
-    /^[^\s@"'<>\\]+@[^\s@"'<>\\]+\.[^\s@"'<>\\.]+$/.test(endereco) &&
+    // O domínio é feito de pedaços separados por UM ponto, nenhum vazio:
+    // "a@x..test" e "a@.x.test" não servem.
+    /^[^\s@"'<>\\]+@(?:[^\s@"'<>\\.]+\.)+[^\s@"'<>\\.]+$/.test(endereco) &&
     paraOTerminal(endereco, 254) === endereco &&
     !endereco.endsWith(".invalid")
   );
@@ -227,16 +229,20 @@ export async function removerSuperAdmin(
   // o aviso de que esta é a última conta e confirmou.
   const tentar = (aceitaZero: boolean) =>
     emTransacao<Fim>(dono, async () => {
-      // As duas contas travadas até o fim: quem prova é super admin NESTA hora,
-      // e ninguém tira a marca dele nem mexe no alvo no meio. Em ordem de id,
-      // para duas remoções cruzadas não se travarem uma à outra.
+      // Travadas até o fim: as duas contas do pedido E TODAS as de super
+      // admin. Quem prova é super admin NESTA hora, ninguém mexe no alvo no
+      // meio, e o "sobra alguma?" não muda debaixo dos pés: sem travar as
+      // outras, duas pessoas se removendo ao mesmo tempo contavam uma à outra
+      // e a plataforma ficava sem nenhuma, sem aviso. Numa consulta SÓ e em
+      // ordem de id: travar as duas primeiro e o resto depois deixaria duas
+      // remoções presas uma na outra.
       const { rows } = await dono.query<Conta>(
         `select u.id, u.email, u.super_admin,
               (select a.password from public.account a
                 where a.user_id = u.id and a.provider_id = 'credential'
                 limit 1) as hash
          from public."user" u
-        where u.email = any($1::text[])
+        where u.super_admin or u.email = any($1::text[])
         order by u.id
           for update of u`,
         [[alvo, meu]],
@@ -293,8 +299,10 @@ export async function removerSuperAdmin(
           recusa: {
             acao: "superadmin.remocao_recusada",
             atorUsuarioId: quem.id,
+            // Só o id: a conta é também de uma pessoa de empresa, e o e-mail
+            // dela não vai para uma linha que nenhuma empresa lê nem apaga.
             alvoId: conta.id,
-            dados: { conta: conta.email, por: quem.email },
+            dados: { por: quem.email },
           },
         };
       }
@@ -304,13 +312,13 @@ export async function removerSuperAdmin(
       // esperando alguém digitar), e a tentativa recomeça do zero, com a senha
       // conferida de novo. Só se sabe disto depois de provar: antes, o comando
       // não diz nada sobre conta nenhuma.
-      if (!aceitaZero) {
-        const { rows: outras } = await dono.query<{ n: number }>(
-          `select count(*)::int as n from public."user"
-          where super_admin and id <> $1`,
-          [conta.id],
-        );
-        if (outras[0].n === 0) return { feito: false, ultima: true };
+      // "Sobra alguma?" sai das linhas já travadas acima: depois de esperar
+      // outra remoção, a conta que ela apagou não vem mais.
+      if (
+        !aceitaZero &&
+        !rows.some((c) => c.super_admin && c.id !== conta.id)
+      ) {
+        return { feito: false, ultima: true };
       }
 
       // Sessões, senha, aparelhos conhecidos e links pendentes vão junto, pelas
@@ -387,7 +395,10 @@ export async function listarEmpresas(
 export const LINHAS_POR_VEZ = 200;
 
 type LinhaDaTrilha = {
+  id: string;
   criado_em: Date;
+  /** O mesmo instante em texto (UTC), com os microssegundos do banco. */
+  instante: string;
   acao: string | null;
   alvo_tipo: string | null;
   alvo_id: string | null;
@@ -402,13 +413,61 @@ export const TITULO_DO_DONO =
   "== Gravado pelo dono do banco (os comandos do servidor) ==";
 export const TITULO_DAS_OUTRAS =
   "== Gravado pela aplicação, ou de antes de o banco anotar quem grava. A aplicação consegue escrever aqui o que quiser: uma linha destas, sozinha, não prova nada. ==";
+export const LEITURAS_ESCONDIDAS =
+  "As leituras desta trilha e as listagens de empresas não aparecem aqui; responda s na última pergunta para vê-las.";
+export const ATE_INVALIDO =
+  'Não entendi o "até quando": deixe vazio, escreva um dia (AAAA-MM-DD) ou cole a marca do rodapé. Nada foi lido.';
+
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const MARCA = new RegExp(
+  `^(\\d{4}-\\d{2}-\\d{2})T(\\d{2}:\\d{2}:\\d{2}\\.\\d{6})Z/(${UUID})$`,
+);
+
+/** O dia existe no calendário? (2026-02-30 não existe.) */
+function diaExiste(dia: string): boolean {
+  const data = new Date(`${dia}T00:00:00Z`);
+  return !Number.isNaN(data.getTime()) && data.toISOString().startsWith(dia);
+}
+
+/**
+ * De onde a leitura começa a andar para trás: nada (agora), um dia inteiro
+ * ("2026-12-24": tudo até o fim dele, em UTC) ou a marca do rodapé (o instante
+ * e o id da última linha mostrada). `null` quando não é nenhum dos três: o
+ * que não se entende não vira "agora".
+ */
+export function lerAte(
+  digitado: string,
+): { ate: string | null; ateId: string | null } | null {
+  if (digitado === "") return { ate: null, ateId: null };
+  const marca = MARCA.exec(digitado);
+  if (marca) {
+    const [, dia, hora, id] = marca;
+    // Tem de existir: o banco quebraria com um 30 de fevereiro ou uma hora 25.
+    if (!diaExiste(dia) || Number.isNaN(Date.parse(`${dia}T${hora}Z`))) {
+      return null;
+    }
+    return { ate: `${dia}T${hora}Z`, ateId: id };
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(digitado) && diaExiste(digitado)) {
+    const seguinte = new Date(`${digitado}T00:00:00Z`);
+    seguinte.setUTCDate(seguinte.getUTCDate() + 1);
+    // Sem id: "antes da meia-noite do dia seguinte".
+    return { ate: seguinte.toISOString(), ateId: null };
+  }
+  return null;
+}
 
 /**
  * Mostra a auditoria da plataforma (as linhas sem empresa), mais nova
- * primeiro, pela função fechada da 0036, em duas listas: o que o DONO do
+ * primeiro, pela função fechada da 0037, em duas listas: o que o DONO do
  * banco gravou, e o resto. Quem diz qual é qual é o banco (um gatilho anota
  * quem gravou cada linha), e cada lista tem o seu limite: linhas da
  * aplicação, por muitas que sejam, não tiram do alto as do dono.
+ *
+ * As próprias leituras e as listagens de empresas ficam fora da lista do dono,
+ * a não ser que se peça: senão, com o tempo, tiravam da tela os atos de
+ * verdade. Para ver além das 200 linhas, o rodapé de cada lista dá uma marca,
+ * que se cola em "Até quando". Os dias contam para trás a partir do "até".
  *
  * Tudo o que vem do banco é texto de outra pessoa: cada campo sai limpo e
  * entre aspas (`campo`). Cada leitura deixa uma linha na trilha.
@@ -425,14 +484,38 @@ export async function lerAuditoriaDaPlataforma(
     terminal.dizer("Informe um número de dias, de 1 a 9999.");
     return false;
   }
+  const corte = lerAte(
+    (
+      await terminal.perguntar(
+        "Até quando? (Enter = agora; um dia AAAA-MM-DD; ou a marca do rodapé): ",
+      )
+    ).trim(),
+  );
+  if (!corte) {
+    terminal.dizer(ATE_INVALIDO);
+    return false;
+  }
+  const comLeituras =
+    (
+      await terminal.perguntar(
+        "Mostrar também as leituras desta trilha e as listagens de empresas? (s/N): ",
+      )
+    )
+      .trim()
+      .toLowerCase() === "s";
+
   const ler = async (doDono: boolean) =>
     (
       await dono.query<LinhaDaTrilha>(
-        `select criado_em, acao, alvo_tipo, alvo_id, ator_usuario_id,
+        `select id, criado_em,
+                to_char(criado_em at time zone 'UTC',
+                        'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as instante,
+                acao, alvo_tipo, alvo_id, ator_usuario_id,
                 origem, conta, por, gravado_por
            from public.plataforma_auditoria(
-                  now() - make_interval(days => $1::int), $2::int, $3::boolean)`,
-        [dias, LINHAS_POR_VEZ, doDono],
+                  coalesce($2::timestamptz, now()) - make_interval(days => $1::int),
+                  $2::timestamptz, $3::uuid, $4::int, $5::boolean, $6::boolean)`,
+        [dias, corte.ate, corte.ateId, LINHAS_POR_VEZ, doDono, comLeituras],
       )
     ).rows;
   const { doDono, outras } = await emTransacao(dono, async () => {
@@ -462,15 +545,17 @@ export async function lerAuditoriaDaPlataforma(
         ].join("  "),
       );
     }
+    const ultima = linhas.at(-1);
     terminal.dizer(
-      linhas.length === LINHAS_POR_VEZ
-        ? `${linhas.length} linhas (o máximo por vez): pode haver mais antigas; peça menos dias.`
+      linhas.length === LINHAS_POR_VEZ && ultima
+        ? `${linhas.length} linhas (o máximo por vez). Para ver as anteriores, rode de novo e cole em "Até quando": ${ultima.instante}/${ultima.id}`
         : linhas.length === 1
           ? "1 linha."
           : `${linhas.length} linhas.`,
     );
   };
   mostrar(TITULO_DO_DONO, doDono);
+  if (!comLeituras) terminal.dizer(LEITURAS_ESCONDIDAS);
   mostrar(TITULO_DAS_OUTRAS, outras);
   return true;
 }
