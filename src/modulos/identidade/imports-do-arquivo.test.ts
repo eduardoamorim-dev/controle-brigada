@@ -87,11 +87,79 @@ describe("o que a busca no texto não via", () => {
     expect(comTipos(`type W = typeof import(${D});`)).toEqual(["@/db/cliente"]);
   });
 
-  it("tela lida com nome de .ts (quem chama nem sempre sabe a extensão)", () => {
-    const texto = `import { db } from ${D};\nexport const A = () => <p>oi</p>;`;
-    expect(importacoes(texto, "src/x/y.ts").map((i) => i.de)).toEqual([
+  // A extensão de verdade manda: com ela, o arquivo é lido de um jeito só.
+  const TELA = `import { db } from ${D};\nexport const A = () => <p>oi</p>;`;
+
+  it("tela com nome .tsx é lida; com nome .ts não se lê, e não se tenta o outro jeito", () => {
+    expect(importacoes(TELA, "src/x/y.tsx").map((i) => i.de)).toEqual([
       "@/db/cliente",
     ]);
+    expect(importacoes(TELA, "src/x/y.ts").map((i) => i.de)).toContain(
+      NAO_LIDO,
+    );
+  });
+
+  it("sem extensão no nome, lê dos dois jeitos e vale o que não deu erro", () => {
+    for (const arquivo of ["", "src/x/y"]) {
+      expect(importacoes(TELA, arquivo).map((i) => i.de)).toEqual([
+        "@/db/cliente",
+      ]);
+    }
+    // E o caminho relativo continua resolvido pela pasta do nome.
+    expect(
+      importacoes(`import a from "./vizinho";`, "src/x/y").map((i) => i.de),
+    ).toEqual(["@/x/vizinho"]);
+  });
+
+  // Lido como .ts, isto é uma troca de tipo, um import() e uma comparação
+  // com uma expressão regular; lido como .tsx, é uma etiqueta com o import()
+  // escrito como TEXTO dentro dela, dividida por `g`. As duas leituras não
+  // têm erro e discordam.
+  const DOS_DOIS_JEITOS = `const x = <a>b; import(${D}) </a>/g;`;
+
+  it("arquivo que se lê de dois jeitos com imports diferentes: a extensão decide, e sem ela é não lido", () => {
+    const de = (arquivo: string) =>
+      importacoes(DOS_DOIS_JEITOS, arquivo)
+        .map((i) => i.de)
+        .sort();
+    expect(de("src/x/y.ts")).toEqual(["@/db/cliente"]);
+    expect(de("src/x/y.tsx")).toEqual([]);
+    expect(de("src/x/y")).toContain(NAO_LIDO);
+    expect(de("")).toContain(NAO_LIDO);
+  });
+
+  it("a leitura guardada não vaza: texto, nome ou pedido diferente dá resposta própria, e mexer na lista recebida não muda a seguinte", () => {
+    const um = `import { db } from ${D};`;
+    const outro = `import { db } from "@/modulos/x/consulta";`;
+    const primeira = importacoes(um, "src/x/y.ts");
+    primeira[0].de = "estragado";
+    primeira[0].nomes.push("estragado");
+    primeira.push({ de: "a mais", nomes: [] });
+    expect(importacoes(um, "src/x/y.ts")).toEqual([
+      { de: "@/db/cliente", nomes: ["db"] },
+    ]);
+    // Mesmo nome, outro texto.
+    expect(importacoes(outro, "src/x/y.ts").map((i) => i.de)).toEqual([
+      "@/modulos/x/consulta",
+    ]);
+    // Mesmo texto, outro nome (o caminho relativo depende do nome).
+    const relativo = `import a from "./vizinho";`;
+    expect(importacoes(relativo, "src/x/y.ts")[0].de).toBe("@/x/vizinho");
+    expect(importacoes(relativo, "src/z/y.ts")[0].de).toBe("@/z/vizinho");
+    // Mesmo texto e nome, com e sem os de tipo.
+    const tipo = `import type { T } from ${D};`;
+    expect(importacoes(tipo, "src/x/y.ts")).toEqual([]);
+    expect(importacoes(tipo, "src/x/y.ts", { comTipos: true })).toHaveLength(1);
+    expect(importacoes(tipo, "src/x/y.ts")).toEqual([]);
+  });
+
+  it("lido de dois jeitos com os MESMOS imports, não há o que marcar", () => {
+    const texto = `import { db } from ${D};\nexport const A = [1].map((n) => n < 2);`;
+    for (const arquivo of ["src/x/y.ts", "src/x/y.tsx", "src/x/y", ""]) {
+      expect(importacoes(texto, arquivo).map((i) => i.de)).toEqual([
+        "@/db/cliente",
+      ]);
+    }
   });
 
   it("em arquivo .ts, <T>valor é troca de tipo e não tela", () => {

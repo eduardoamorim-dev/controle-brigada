@@ -143,9 +143,11 @@ export function conferirSemSessao(
       falhas.push({ arquivo, motivo: "fala com o servidor", caminho });
       continue;
     }
-    // "@/x/y" → "src/x/y.ts": é a forma que o leitor de imports espera para
-    // resolver caminho relativo ("./vizinho").
-    const noDisco = `${arquivo.replace("@/", "src/")}.ts`;
+    // "@/x/y" → "src/x/y": é a forma que o leitor de imports espera para
+    // resolver caminho relativo ("./vizinho"). SEM extensão, de propósito:
+    // aqui não se sabe se o arquivo é .ts ou .tsx, e nome sem extensão faz o
+    // leitor ler dos dois jeitos e acusar o arquivo em que eles discordam.
+    const noDisco = arquivo.replace("@/", "src/");
     for (const { de } of importacoes(texto, noDisco)) {
       fila.push({ arquivo: de, caminho: [...caminho, de] });
     }
@@ -288,6 +290,16 @@ describe("a regra, em exemplos", () => {
       );
     });
 
+    it("arquivo que se lê de dois jeitos (.ts e .tsx) com imports diferentes é falha: aqui não se sabe a extensão", () => {
+      // Como .ts, há um import() do banco; como .tsx, ele é texto dentro de
+      // uma etiqueta, e não há import nenhum. As duas leituras não dão erro.
+      expect(
+        naGuarda(`const x = <a>b; import("@/db/cliente") </a>/g;`),
+      ).toContain(
+        "import que não dá para ler: @/app/(app)/rondas/sem-sinal/guarda",
+      );
+    });
+
     it("import comentado não conta, e o de verdade na linha seguinte conta", () => {
       expect(
         naGuarda(
@@ -415,35 +427,47 @@ describe("a página da ronda sem sinal não lê sessão, banco nem chama ação"
     ).toBe(naPasta.length);
   });
 
-  it("nada proibido no caminho dos imports, a partir da página e dos layouts", () => {
-    expect(conferirSemSessao(raizes(), ler)).toEqual([]);
-  });
+  // Lê e interpreta dezenas de arquivos, e a suíte roda muitos testes ao
+  // mesmo tempo: com a máquina cheia, os 5 segundos de sempre não bastam.
+  const TEMPO_DA_VARREDURA = 30_000;
 
-  it("a varredura chega mesmo nos arquivos: um import proibido plantado em qualquer um deles é pego", () => {
-    // Sem isto, "nenhuma falha" poderia ser só a varredura parando cedo. O
-    // plantio é na leitura, em memória: o arquivo no disco não muda.
-    const lidos: string[] = [];
-    conferirSemSessao(raizes(), (arquivo) => {
-      const texto = ler(arquivo);
-      if (texto !== null) lidos.push(arquivo);
-      return texto;
-    });
-    expect(lidos).toContain("@/app/rondas/sem-sinal/page");
-    // A página não é uma casca vazia: ela traz a tela e o que a tela usa.
-    expect(lidos.length).toBeGreaterThan(5);
-    expect(lidos.some((a) => a.startsWith("@/app/(app)/rondas/"))).toBe(true);
+  it(
+    "nada proibido no caminho dos imports, a partir da página e dos layouts",
+    () => {
+      expect(conferirSemSessao(raizes(), ler)).toEqual([]);
+    },
+    TEMPO_DA_VARREDURA,
+  );
 
-    for (const alvo of lidos) {
-      const falhas = conferirSemSessao(raizes(), (arquivo) => {
+  it(
+    "a varredura chega mesmo nos arquivos: um import proibido plantado em qualquer um deles é pego",
+    () => {
+      // Sem isto, "nenhuma falha" poderia ser só a varredura parando cedo. O
+      // plantio é na leitura, em memória: o arquivo no disco não muda.
+      const lidos: string[] = [];
+      conferirSemSessao(raizes(), (arquivo) => {
         const texto = ler(arquivo);
-        return arquivo === alvo && texto !== null
-          ? `${texto}\nimport { db } from "@/db/cliente";\n`
-          : texto;
+        if (texto !== null) lidos.push(arquivo);
+        return texto;
       });
-      expect(
-        falhas.map((f) => f.motivo),
-        alvo,
-      ).toEqual(["banco"]);
-    }
-  });
+      expect(lidos).toContain("@/app/rondas/sem-sinal/page");
+      // A página não é uma casca vazia: ela traz a tela e o que a tela usa.
+      expect(lidos.length).toBeGreaterThan(5);
+      expect(lidos.some((a) => a.startsWith("@/app/(app)/rondas/"))).toBe(true);
+
+      for (const alvo of lidos) {
+        const falhas = conferirSemSessao(raizes(), (arquivo) => {
+          const texto = ler(arquivo);
+          return arquivo === alvo && texto !== null
+            ? `${texto}\nimport { db } from "@/db/cliente";\n`
+            : texto;
+        });
+        expect(
+          falhas.map((f) => f.motivo),
+          alvo,
+        ).toEqual(["banco"]);
+      }
+    },
+    TEMPO_DA_VARREDURA,
+  );
 });

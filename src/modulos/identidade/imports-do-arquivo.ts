@@ -68,30 +68,86 @@ function errosDeLeitura(fonte: ts.SourceFile): number {
  * no require não dá para saber o nome: conta como o módulo inteiro ("*").
  *
  * `import(` ou `require(` com argumento que não seja um texto simples vem
- * com o alvo NAO_LIDO; arquivo com erro de escrita traz um NAO_LIDO a mais.
+ * com o alvo NAO_LIDO; arquivo com erro de escrita, ou que se lê de dois
+ * jeitos com imports diferentes, traz um NAO_LIDO a mais.
  */
 export function importacoes(
   texto: string,
   arquivo = "",
   { comTipos = false } = {},
 ): Importacao[] {
-  // Em arquivo .ts, `<T>valor` é troca de tipo; em .tsx, é tela. O nome diz
-  // por qual começar, mas quem chama nem sempre sabe a extensão de verdade:
-  // se a leitura dá erro de um jeito, vale a do outro. Com erro nos dois,
-  // fica a primeira, e o arquivo sai marcado como não lido (no fim).
-  const tipos = /\.ts$/.test(arquivo)
-    ? [ts.ScriptKind.TS, ts.ScriptKind.TSX]
-    : [ts.ScriptKind.TSX, ts.ScriptKind.TS];
-  const lidas = tipos.map((tipo) =>
+  // O mesmo arquivo com o mesmo texto dá sempre a mesma resposta, e há teste
+  // que repete a varredura inteira dezenas de vezes trocando um arquivo só.
+  // A chave leva o texto inteiro: texto diferente nunca aproveita leitura
+  // de outro.
+  const chave = `${comTipos ? 1 : 0}\u0000${arquivo}\u0000${texto}`;
+  let lidas = JA_LIDAS.get(chave);
+  if (!lidas) {
+    lidas = ler(texto, arquivo, comTipos);
+    JA_LIDAS.set(chave, lidas);
+  }
+  // Uma cópia: quem recebe pode mexer na lista sem estragar a guardada.
+  return lidas.map((i) => ({ de: i.de, nomes: [...i.nomes] }));
+}
+
+const JA_LIDAS = new Map<string, Importacao[]>();
+
+function ler(texto: string, arquivo: string, comTipos: boolean): Importacao[] {
+  // Em arquivo .ts, `<T>valor` é troca de tipo; em .tsx, é tela. Quem diz
+  // qual é o caso é a EXTENSÃO DE VERDADE do arquivo:
+  //   - nome terminado em .ts ou .tsx: lê-se desse jeito, e só desse. Se der
+  //     erro, o arquivo sai marcado como não lido; não se tenta o outro;
+  //   - nome sem extensão (quem chama não sabe qual é): lê-se dos DOIS
+  //     jeitos. Um só sem erro: vale esse. Os dois sem erro e com os mesmos
+  //     imports: tanto faz. Os dois sem erro e com imports DIFERENTES: não
+  //     dá para saber qual é o certo, e sai marcado como não lido. Dá para
+  //     escrever um arquivo assim de propósito: um import() que, lido como
+  //     tela, vira texto dentro de uma etiqueta.
+  const tipos = /\.tsx$/.test(arquivo)
+    ? [ts.ScriptKind.TSX]
+    : /\.ts$/.test(arquivo)
+      ? [ts.ScriptKind.TS]
+      : [ts.ScriptKind.TSX, ts.ScriptKind.TS];
+  // Os dois jeitos só leem diferente onde há um "<" (etiqueta de tela ou
+  // troca de tipo). Sem nenhum no texto, a segunda leitura seria igual à
+  // primeira, e não se faz.
+  const jeitos = texto.includes("<") ? tipos : tipos.slice(0, 1);
+  const lidas = jeitos.map((tipo) =>
     ts.createSourceFile(
       arquivo || "arquivo.tsx",
       texto,
       ts.ScriptTarget.Latest,
-      true,
+      // Sem guardar o pai de cada nó: só se desce pela árvore.
+      false,
       tipo,
     ),
   );
-  const fonte = lidas.find((f) => errosDeLeitura(f) === 0) ?? lidas[0];
+  const colhidas = lidas.map((fonte) => ({
+    limpa: errosDeLeitura(fonte) === 0,
+    achadas: colher(fonte, arquivo, comTipos),
+  }));
+  const limpas = colhidas.filter((c) => c.limpa);
+  const naoLido: Importacao = { de: NAO_LIDO, nomes: ["*"] };
+  // Arquivo que o TypeScript não leu inteiro de jeito nenhum: o que vem
+  // depois do erro pode ter sido lido de outro jeito. Não se aprova.
+  if (limpas.length === 0) return [...colhidas[0].achadas, naoLido];
+  const chave = (achadas: Importacao[]) =>
+    JSON.stringify(achadas.map((i) => [i.de, [...i.nomes].sort()]).sort());
+  if (
+    limpas.length === 2 &&
+    chave(limpas[0].achadas) !== chave(limpas[1].achadas)
+  ) {
+    return [...limpas[0].achadas, naoLido];
+  }
+  return limpas[0].achadas;
+}
+
+/** Os imports de uma árvore já lida. */
+function colher(
+  fonte: ts.SourceFile,
+  arquivo: string,
+  comTipos: boolean,
+): Importacao[] {
   const achadas: Importacao[] = [];
   const pegar = (de: string | undefined, nomes: string[]) =>
     achadas.push({
@@ -168,9 +224,5 @@ export function importacoes(
     ts.forEachChild(no, visitar);
   };
   visitar(fonte);
-
-  // Arquivo que o TypeScript não leu inteiro: o que vem depois do erro pode
-  // ter sido lido de outro jeito. Não se aprova.
-  if (errosDeLeitura(fonte) > 0) pegar(undefined, ["*"]);
   return achadas;
 }
