@@ -1,19 +1,25 @@
 "use client";
 
-import { Download } from "lucide-react";
-import { useRef, useState } from "react";
+import { Download, Printer } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import {
   DO_TIPO,
   SITUACOES,
   type Situacao,
   TIPOS,
 } from "@/modulos/equipamentos/regras";
+import type { EstadoDoFormulario } from "@/modulos/identidade/acoes";
 import {
+  type EstadoDaFolha,
   type EstadoDoRelatorio,
   exportarRelatorio,
+  prepararFolha,
 } from "@/modulos/relatorios/acoes";
 import {
   type FiltrosDoRelatorio,
+  type FolhaDoRelatorio,
+  LINHAS_NA_FOLHA,
+  RELATORIOS_NA_FOLHA,
   type Relatorio,
   SITUACOES_DA_ATA_NO_RELATORIO,
   SITUACOES_DA_TURMA_NO_RELATORIO,
@@ -27,6 +33,7 @@ import { Selecao } from "@/ui/selecao";
 import { FiltrosDeLugar } from "../equipamentos/lugar";
 import { SITUACAO_NA_TELA as DA_TURMA } from "../treinamentos/textos";
 import { useEnvio, useRecusa } from "../use-envio";
+import { FolhaNoPapel } from "./folha";
 
 type Campos = keyof FiltrosDoRelatorio;
 
@@ -170,13 +177,49 @@ export function CartaoDoRelatorio({
     },
   );
 
-  const { estado, enviando, enviar, limpar } = envio;
+  // A folha de impressão sai da mesma porta do CSV (outra ação, o mesmo
+  // limite por hora e a mesma trilha). Fica na memória da página: imprimir de
+  // novo ou virar o papel não chama o servidor outra vez.
+  const temFolha = (RELATORIOS_NA_FOLHA as readonly string[]).includes(qual);
+  const [folha, setFolha] = useState<FolhaDoRelatorio | null>(null);
+  const [deitada, setDeitada] = useState(true);
+  // Conta os pedidos de impressão: a janela só abre depois de a folha estar
+  // desenhada, por isso o pedido passa por um efeito.
+  const [pedidos, setPedidos] = useState(0);
+  const envioDaFolha = useEnvio<EstadoDaFolha>(
+    (_, dados) => prepararFolha(qual, JSON.parse(String(dados.get("filtros")))),
+    (r) => {
+      // Sem linha nenhuma não há o que imprimir.
+      if (r.cabecalho && r.colunas && r.linhas?.length) {
+        setFolha(r as FolhaDoRelatorio);
+        setPedidos((n) => n + 1);
+      } else {
+        setFolha(null);
+      }
+    },
+  );
+  useEffect(() => {
+    if (pedidos > 0) window.print();
+  }, [pedidos]);
+
+  // O resultado embaixo é sempre o do último botão usado.
+  const [ultimo, setUltimo] = useState<"csv" | "folha">("csv");
+  const daFolha = ultimo === "folha";
+  const estado: EstadoDoFormulario & { aviso?: string } = daFolha
+    ? envioDaFolha.estado
+    : envio.estado;
+  // Um por vez: o servidor recusaria o segundo, e os filtros ficam travados.
+  const enviando = envio.enviando || envioDaFolha.enviando;
   // O botão desabilitado no envio perde o foco: volta para ele.
   const voltar = useRecusa(envio);
+  const voltarDaFolha = useRecusa(envioDaFolha);
 
   const mudar = (mudancas: FiltrosDoRelatorio) => {
     setFiltros((antes) => ({ ...antes, ...mudancas }));
-    limpar();
+    envio.limpar();
+    envioDaFolha.limpar();
+    // A folha guardada era dos filtros de antes.
+    setFolha(null);
   };
   const campos = estado.campos ?? {};
   const naTela: Campos[] = [
@@ -189,7 +232,7 @@ export function CartaoDoRelatorio({
     estado.erro ??
     Object.entries(campos).find(([c]) => !naTela.includes(c as Campos))?.[1];
 
-  function exportar() {
+  function exportar(paraImprimir: boolean) {
     const ruins: typeof incompletas = {};
     for (const nome of ["de", "ate"] as const) {
       const campo = formulario.current?.elements.namedItem(nome);
@@ -201,7 +244,13 @@ export function CartaoDoRelatorio({
     if (Object.keys(ruins).length > 0) return;
     const dados = new FormData();
     dados.set("filtros", JSON.stringify(filtros));
-    enviar(dados);
+    setUltimo(paraImprimir ? "folha" : "csv");
+    if (paraImprimir) {
+      setFolha(null);
+      envioDaFolha.enviar(dados);
+    } else {
+      envio.enviar(dados);
+    }
   }
 
   return (
@@ -212,8 +261,12 @@ export function CartaoDoRelatorio({
       className="flex min-w-0 flex-col gap-4 rounded-cartao border border-linha bg-painel p-cartao shadow-cartao wrap-anywhere"
       onSubmit={(e) => {
         e.preventDefault();
-        voltar(e.currentTarget.querySelector("button[type=submit]"));
-        exportar();
+        // O formulário tem dois botões: quem enviou diz qual saída é.
+        const botao = (e.nativeEvent as SubmitEvent).submitter;
+        const paraImprimir =
+          botao instanceof HTMLButtonElement && botao.value === "folha";
+        (paraImprimir ? voltarDaFolha : voltar)(botao);
+        exportar(paraImprimir);
       }}
     >
       <div>
@@ -286,25 +339,91 @@ export function CartaoDoRelatorio({
       <div className="mt-auto grid gap-3">
         <AvisoDeErro mensagem={solta} resposta={estado} />
         <output className="block text-corpo">
-          {estado.linhas === 0 && <p>Nada bate com esses filtros.</p>}
-          {!!estado.linhas && (
+          {!daFolha && envio.estado.linhas === 0 && (
+            <p>Nada bate com esses filtros.</p>
+          )}
+          {!daFolha && !!envio.estado.linhas && (
             <p>
-              Arquivo baixado com {numero.format(estado.linhas)}{" "}
-              {estado.linhas === 1 ? "linha" : "linhas"}.
+              Arquivo baixado com {numero.format(envio.estado.linhas)}{" "}
+              {envio.estado.linhas === 1 ? "linha" : "linhas"}.
+            </p>
+          )}
+          {daFolha && envioDaFolha.estado.linhas?.length === 0 && (
+            <p>Nada bate com esses filtros.</p>
+          )}
+          {daFolha && folha && (
+            <p>
+              Folha pronta com {numero.format(folha.linhas.length)}{" "}
+              {folha.linhas.length === 1 ? "linha" : "linhas"}
+              {folha.colunasNoCsv > folha.colunas.length &&
+                `, resumida: o CSV traz todas as ${folha.colunasNoCsv} colunas`}
+              .
             </p>
           )}
           {estado.aviso && <p className="text-atencao">{estado.aviso}</p>}
         </output>
-        <Botao
-          type="submit"
-          variante="secundario"
-          tamanho="grande"
-          carregando={enviando}
-          className="w-full md:w-auto md:justify-self-start"
-        >
-          <Download className="size-5 shrink-0" aria-hidden="true" />
-          Exportar CSV
-        </Botao>
+        {daFolha && folha && (
+          <div className="grid gap-3 rounded-controle border border-linha p-3">
+            <Selecao
+              rotulo="Papel"
+              value={deitada ? "deitada" : "em-pe"}
+              onChange={(e) => setDeitada(e.target.value === "deitada")}
+            >
+              <option value="deitada">A4 deitado (paisagem)</option>
+              <option value="em-pe">A4 em pé (retrato)</option>
+            </Selecao>
+            <Botao
+              variante="secundario"
+              tamanho="grande"
+              className="w-full md:w-auto md:justify-self-start"
+              onClick={() => setPedidos((n) => n + 1)}
+            >
+              <Printer className="size-5 shrink-0" aria-hidden="true" />
+              Imprimir de novo
+            </Botao>
+            <p className="text-corpo text-texto-suave">
+              Na janela de impressão, escolha “Salvar como PDF” para guardar o
+              arquivo. Feita para o Chrome e o Edge. No Safari a folha pode sair
+              em pé e com o cabeçalho só na primeira página: escolha a
+              orientação na própria janela de impressão.
+            </p>
+            <FolhaNoPapel folha={folha} deitada={deitada} />
+          </div>
+        )}
+        <div className="flex flex-wrap gap-3">
+          <Botao
+            type="submit"
+            value="csv"
+            variante="secundario"
+            tamanho="grande"
+            carregando={envio.enviando}
+            disabled={envioDaFolha.enviando}
+            className="w-full md:w-auto"
+          >
+            <Download className="size-5 shrink-0" aria-hidden="true" />
+            Exportar CSV
+          </Botao>
+          {temFolha && (
+            <Botao
+              type="submit"
+              value="folha"
+              variante="secundario"
+              tamanho="grande"
+              carregando={envioDaFolha.enviando}
+              disabled={envio.enviando}
+              className="w-full md:w-auto"
+            >
+              <Printer className="size-5 shrink-0" aria-hidden="true" />
+              Imprimir ou salvar em PDF
+            </Botao>
+          )}
+        </div>
+        {temFolha && (
+          <p className="text-corpo text-texto-suave">
+            A folha de impressão leva as colunas principais e até{" "}
+            {numero.format(LINHAS_NA_FOLHA)} linhas. O CSV traz tudo.
+          </p>
+        )}
       </div>
     </form>
   );
