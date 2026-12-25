@@ -33,7 +33,7 @@ import { Selecao } from "@/ui/selecao";
 import { FiltrosDeLugar } from "../equipamentos/lugar";
 import { SITUACAO_NA_TELA as DA_TURMA } from "../treinamentos/textos";
 import { useEnvio, useRecusa } from "../use-envio";
-import { FolhaNoPapel } from "./folha";
+import { FolhaNoPapel, useVezNoPapel } from "./folha";
 
 type Campos = keyof FiltrosDoRelatorio;
 
@@ -147,6 +147,9 @@ function baixar(nome: string, conteudo: string) {
 
 const numero = new Intl.NumberFormat("pt-BR");
 
+/** Relatórios de poucas colunas, que já abrem com o papel em pé. */
+const CABEM_EM_PE: Relatorio[] = ["certificados", "pessoas"];
+
 export function CartaoDoRelatorio({
   qual,
   edificacoes,
@@ -182,7 +185,8 @@ export function CartaoDoRelatorio({
   // novo ou virar o papel não chama o servidor outra vez.
   const temFolha = (RELATORIOS_NA_FOLHA as readonly string[]).includes(qual);
   const [folha, setFolha] = useState<FolhaDoRelatorio | null>(null);
-  const [deitada, setDeitada] = useState(true);
+  // Poucas colunas cabem em pé; as tabelas largas pedem o papel deitado.
+  const [deitada, setDeitada] = useState(!CABEM_EM_PE.includes(qual));
   // Conta os pedidos de impressão: a janela só abre depois de a folha estar
   // desenhada, por isso o pedido passa por um efeito.
   const [pedidos, setPedidos] = useState(0);
@@ -192,14 +196,23 @@ export function CartaoDoRelatorio({
       // Sem linha nenhuma não há o que imprimir.
       if (r.cabecalho && r.colunas && r.linhas?.length) {
         setFolha(r as FolhaDoRelatorio);
-        setPedidos((n) => n + 1);
+        imprimir();
       } else {
         setFolha(null);
       }
     },
   );
+  // Só a folha de um cartão vai ao papel de cada vez: o último que pediu.
+  const [minhaVez, pedirVez] = useVezNoPapel(qual);
+  function imprimir() {
+    pedirVez();
+    setPedidos((n) => n + 1);
+  }
   useEffect(() => {
-    if (pedidos > 0) window.print();
+    if (pedidos === 0) return;
+    // Um instante depois: os outros cartões já tiraram a folha deles do papel.
+    const espera = setTimeout(() => window.print(), 0);
+    return () => clearTimeout(espera);
   }, [pedidos]);
 
   // O resultado embaixo é sempre o do último botão usado.
@@ -376,7 +389,7 @@ export function CartaoDoRelatorio({
               variante="secundario"
               tamanho="grande"
               className="w-full md:w-auto md:justify-self-start"
-              onClick={() => setPedidos((n) => n + 1)}
+              onClick={imprimir}
             >
               <Printer className="size-5 shrink-0" aria-hidden="true" />
               Imprimir de novo
@@ -387,7 +400,7 @@ export function CartaoDoRelatorio({
               em pé e com o cabeçalho só na primeira página: escolha a
               orientação na própria janela de impressão.
             </p>
-            <FolhaNoPapel folha={folha} deitada={deitada} />
+            {minhaVez && <FolhaNoPapel folha={folha} deitada={deitada} />}
           </div>
         )}
         <div className="flex flex-wrap gap-3">
@@ -420,8 +433,8 @@ export function CartaoDoRelatorio({
         </div>
         {temFolha && (
           <p className="text-corpo text-texto-suave">
-            A folha de impressão leva as colunas principais e até{" "}
-            {numero.format(LINHAS_NA_FOLHA)} linhas. O CSV traz tudo.
+            A folha de impressão leva até {numero.format(LINHAS_NA_FOLHA)}{" "}
+            linhas e pode resumir as colunas. O CSV traz tudo.
           </p>
         )}
       </div>
