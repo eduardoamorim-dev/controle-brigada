@@ -312,6 +312,39 @@ export async function apagarPacotesDe(chaveLocal: string) {
   avisar();
 }
 
+/** O pacote guardado é de outra conta, e não desta? Sem dono legível, é. */
+export const deOutraConta = (guardado: unknown, chaveLocal: string) =>
+  (guardado as { chaveLocal?: unknown } | null)?.chaveLocal !== chaveLocal;
+
+/**
+ * Os pacotes de TODAS as outras contas. Uma conta por aparelho, a última que
+ * entrou: quem entra não vê o pacote da anterior, mas ele ficava guardado até
+ * vencer. A fila das outras contas fica: inspeção feita não se perde calada,
+ * e só a dona dela consegue enviar.
+ */
+export async function apagarPacotesDeOutrasContas(chaveLocal: string) {
+  const b = await banco();
+  let apagados = 0;
+  await new Promise<void>((certo, errado) => {
+    const tx = b.transaction([PACOTES], "readwrite");
+    const cursor = tx.objectStore(PACOTES).openCursor();
+    cursor.onsuccess = () => {
+      const c = cursor.result;
+      if (!c) return;
+      if (deOutraConta(c.value, chaveLocal)) {
+        c.delete();
+        apagados += 1;
+      }
+      c.continue();
+    };
+    tx.oncomplete = () => certo();
+    tx.onerror = () => errado(tx.error);
+    tx.onabort = () => errado(tx.error ?? new Error("interrompido"));
+  });
+  if (apagados > 0) avisar();
+  return apagados;
+}
+
 /**
  * O que passou do prazo, de qualquer conta. O pacote some: é só leitura, e
  * vencido não serve para começar inspeção. A inspeção da fila que venceu perde

@@ -19,6 +19,7 @@ import { chaveDoRascunho, guardarRascunho, type Rascunho } from "../rascunho";
 import { mesPorExtenso } from "../textos";
 import {
   aoMudar,
+  apagarPacotesDeOutrasContas,
   definirConta,
   esperaConfirmacao,
   lerFila,
@@ -114,6 +115,11 @@ export function AvisoDaFila({
     definirConta(chaveLocal);
     // Uma conta por aparelho, a última que entrou: a marca de outra some.
     apagarMarcaDeOutraConta(chaveLocal);
+    // E o pacote de outra conta sai do aparelho na hora, não só quando vence.
+    // Falhar aqui não pode derrubar a página: ele continua invisível e vence.
+    if (temGuarda()) {
+      void apagarPacotesDeOutrasContas(chaveLocal).catch(() => {});
+    }
     return () => definirConta(undefined);
   }, [chaveLocal]);
 
