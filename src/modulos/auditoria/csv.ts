@@ -15,8 +15,13 @@ const celula = (valor: string) => {
   return `"${texto.replaceAll('"', '""')}"`;
 };
 
-/** Separado por ";", com a marca que o Excel pede para os acentos. */
+/** A marca que o Excel pede para os acentos: uma vez, no começo do arquivo. */
+export const MARCA_UTF8 = "\uFEFF";
+
+/** Uma linha, separada por ";". Para quem escreve o arquivo aos poucos. */
+export const linhaCsv = (linha: string[]) =>
+  `${linha.map(celula).join(";")}\r\n`;
+
 export function montarCsv(linhas: string[][]): string {
-  const corpo = linhas.map((l) => l.map(celula).join(";")).join("\r\n");
-  return `\uFEFF${corpo}\r\n`;
+  return MARCA_UTF8 + (linhas.map(linhaCsv).join("") || "\r\n");
 }

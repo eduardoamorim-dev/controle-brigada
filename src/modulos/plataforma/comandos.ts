@@ -40,6 +40,7 @@ type AcaoDosComandos = Extract<
   | "plataforma.auditoria_lida"
   | "plataforma.empresa_suspensa"
   | "plataforma.empresa_reativada"
+  | "plataforma.dados_exportados"
 >;
 
 type Registro = {

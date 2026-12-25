@@ -101,6 +101,7 @@ describe("só os roteiros do servidor usam a conexão do dono", () => {
     expect(varrer("scripts").filter(usam).sort()).toEqual([
       "scripts/auditoria-da-plataforma.ts",
       "scripts/criar-superadmin.ts",
+      "scripts/exportar-empresa.ts",
       "scripts/listar-empresas.ts",
       "scripts/reativar-empresa.ts",
       "scripts/remover-superadmin.ts",

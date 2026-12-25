@@ -32,6 +32,7 @@ export const ACOES = {
   // Gravadas pela plataforma (o dono do banco), sem autor e sem motivo.
   "empresa.suspensa": de("estrutura", "Empresa suspensa"),
   "empresa.reativada": de("estrutura", "Empresa reativada"),
+  "empresa.dados_exportados": de("estrutura", "Dados da empresa exportados"),
   "unidade.criada": de("estrutura", "Lugar criado"),
   "unidade.renomeada": de("estrutura", "Lugar editado"),
   "unidade.arquivada": de("estrutura", "Lugar arquivado"),
@@ -166,7 +167,8 @@ export type AcaoDaPlataforma =
   | "plataforma.auditoria_lida"
   // Sem empresa: é onde fica o motivo.
   | "plataforma.empresa_suspensa"
-  | "plataforma.empresa_reativada";
+  | "plataforma.empresa_reativada"
+  | "plataforma.dados_exportados";
 
 export const PERIODOS = ["30", "hoje", "7", "12m", "tudo", "datas"] as const;
 export type Periodo = (typeof PERIODOS)[number];
