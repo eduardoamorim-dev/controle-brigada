@@ -37,6 +37,7 @@ export function abrirTerminal() {
         process.stdout.write("\n");
       }
     },
+    encerrado: leitor.encerrado,
     dizer: (recado) => console.log(recado),
   };
 

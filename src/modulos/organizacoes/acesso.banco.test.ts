@@ -12,7 +12,7 @@ import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
 import { pacoteDoPavimento } from "@/modulos/rondas/acoes";
 import { destinoDepoisDeEntrar, responderEtiqueta } from "../etiquetas/destino";
 import { contextoDe } from "./equipe";
-import { EMPRESA_SUSPENSA, ROTA_DA_SUSPENSA } from "./regra";
+import { EMPRESA_SUSPENSA_NO_APARELHO, ROTA_DA_SUSPENSA } from "./regra";
 import { membro } from "./schema";
 import { acessoAEmpresa, criarOrganizacao } from "./servico";
 
@@ -156,7 +156,7 @@ describe("o que a pessoa alcança", () => {
     expect(await destinoDepoisDeEntrar(c.id)).toBe(ROTA_DA_SUSPENSA);
     expect(await pacoteDoPavimento(randomUUID(), randomUUID())).toEqual({
       recusa: "empresa_suspensa",
-      erro: EMPRESA_SUSPENSA,
+      erro: EMPRESA_SUSPENSA_NO_APARELHO,
     });
     expect((await perfilDe(c.id))?.empresa).toBeNull();
   });

@@ -15,7 +15,10 @@ import {
 } from "@/modulos/identidade/limite";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
 import { AcessoNegado, type Ator, pode } from "@/modulos/organizacoes/pode";
-import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
+import {
+  EMPRESA_SUSPENSA_NO_APARELHO,
+  RegraDeNegocio,
+} from "@/modulos/organizacoes/regra";
 import { edificacao } from "@/modulos/organizacoes/schema";
 import { alcanceDaEdificacao } from "@/modulos/organizacoes/servico";
 import { type Item, itensQueValem } from "./checklists";
@@ -447,9 +450,14 @@ export function recusaDaFila(erro: unknown): Recusada | null {
   }
   if (!(erro instanceof RegraDeNegocio)) return null;
   const inspecaoId = (erro as { inspecaoId?: unknown }).inspecaoId;
+  const recusa = COM_CODIGO.find((c) => c === erro.campo) ?? "recusada";
   return {
-    recusa: COM_CODIGO.find((c) => c === erro.campo) ?? "recusada",
-    erro: erro.message,
+    recusa,
+    // A fila da empresa lança a frase de formulário; no aparelho vale a outra.
+    erro:
+      recusa === "empresa_suspensa"
+        ? EMPRESA_SUSPENSA_NO_APARELHO
+        : erro.message,
     ...(typeof inspecaoId === "string" && { inspecaoId }),
   };
 }

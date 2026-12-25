@@ -31,6 +31,7 @@ import { caixaDeSaida } from "@/modulos/notificacoes/memoria";
 import * as convites from "@/modulos/organizacoes/convites";
 import { CAMPOS } from "@/modulos/organizacoes/dados-da-empresa";
 import { contextoDe, naFila } from "@/modulos/organizacoes/equipe";
+import { EMPRESA_SUSPENSA_NO_APARELHO } from "@/modulos/organizacoes/regra";
 import { organizacao } from "@/modulos/organizacoes/schema";
 import {
   acessoAEmpresa,
@@ -41,6 +42,7 @@ import { virarOMes } from "@/modulos/rondas/ciclo";
 import { descartarSoltas } from "@/modulos/rondas/fotos";
 import { recusaDaFila } from "@/modulos/rondas/pacote";
 import { criarProgramacoes } from "@/modulos/rondas/planejamento";
+import { hojeDasRondas, mesDe, somarAoMes } from "@/modulos/rondas/regras";
 import { foto, ronda } from "@/modulos/rondas/schema";
 import { lerAuditoriaDaPlataforma, listarEmpresas } from "./comandos";
 import { abrirDono, type Dono } from "./dono";
@@ -323,6 +325,8 @@ describe("empresas:suspender e empresas:reativar", () => {
     const formas = [
       cpf,
       `${a}.${b}.${c}-${d}`,
+      `${a}-${b}-${c}-${d}`,
+      `${a}\u2013${b}.${c} ${d}`,
       `ligar, cpf ${a} ${b} ${c} ${d}, ontem`,
       `cpf:${a}.${b}.${c}\u2013${d}`,
       `${a}\u200b${b}${c}${d}`,
@@ -498,7 +502,14 @@ describe("a empresa suspensa", () => {
     const erro = await naFila(e.ator, async () => feito()).catch((x) => x);
     expect(feito).not.toHaveBeenCalled();
     // Com o código que PARA a fila do aparelho, em vez de recusar o item.
-    expect(recusaDaFila(erro)).toMatchObject({ recusa: "empresa_suspensa" });
+    // O formulário mostra a frase neutra; o aparelho, a que fala do que está
+    // guardado nele. As palavras estão aqui: trocar as duas não passa.
+    expect(erro.message).toBe("O acesso da empresa está suspenso.");
+    expect(recusaDaFila(erro)).toEqual({
+      recusa: "empresa_suspensa",
+      erro: EMPRESA_SUSPENSA_NO_APARELHO,
+    });
+    expect(EMPRESA_SUSPENSA_NO_APARELHO).toContain("neste aparelho");
     await reativar(e);
     await naFila(e.ator, async () => feito());
     expect(feito).toHaveBeenCalledOnce();
@@ -534,14 +545,11 @@ describe("a empresa suspensa", () => {
   it("a virada conta à parte as rondas dos meses parados", async () => {
     const e = await empresa();
     await comProgramacao(e);
-    const daquiA = (meses: number) => {
-      const d = new Date();
-      d.setUTCDate(15);
-      d.setUTCMonth(d.getUTCMonth() + meses);
-      return d.toISOString().slice(0, 10);
-    };
+    // Pelo mês das RONDAS (Brasília), e não o UTC: perto da virada do mês os
+    // dois diferem, e a conta saía com um mês a mais.
+    const daquiATres = `${somarAoMes(mesDe(hojeDasRondas()), 3)}-15`;
     // Três meses sem ninguém: a de agora fica para trás, dois são pulados.
-    expect(await virarOMes(e.id, daquiA(3))).toEqual({
+    expect(await virarOMes(e.id, daquiATres)).toEqual({
       fechadas: 1,
       criadas: 1,
       recuperadas: 2,

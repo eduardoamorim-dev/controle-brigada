@@ -18,6 +18,8 @@ export type Terminal = {
   perguntar(pergunta: string): Promise<string>;
   /** Sem mostrar o que é digitado. */
   perguntarEmSegredo(pergunta: string): Promise<string>;
+  /** A entrada acabou (Ctrl+C ou Ctrl+D): quem demora deve parar. */
+  encerrado?(): boolean;
   dizer(recado: string): void;
 };
 

@@ -22,6 +22,7 @@
     "superadmin:remover": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/remover-superadmin.ts",
     "empresas:suspender": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/suspender-empresa.ts",
     "empresas:reativar": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/reativar-empresa.ts",
+    "empresas:exportar": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/exportar-empresa.ts",
     "empresas:listar": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/listar-empresas.ts",
     "auditoria:plataforma": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/auditoria-da-plataforma.ts",
     "superadmin:liberar-cpf": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/liberar-cpf.ts",

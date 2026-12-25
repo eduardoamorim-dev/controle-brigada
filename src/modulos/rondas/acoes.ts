@@ -9,7 +9,10 @@ import { ipDaRequisicao } from "@/modulos/identidade/ip";
 import { exigirContexto, obterSessao } from "@/modulos/identidade/sessao";
 import { agir } from "@/modulos/organizacoes/agir";
 import type { Ator } from "@/modulos/organizacoes/pode";
-import { EMPRESA_SUSPENSA, RegraDeNegocio } from "@/modulos/organizacoes/regra";
+import {
+  EMPRESA_SUSPENSA_NO_APARELHO,
+  RegraDeNegocio,
+} from "@/modulos/organizacoes/regra";
 import { acessoAEmpresa } from "@/modulos/organizacoes/servico";
 import * as consulta from "./consulta";
 import * as distribuicao from "./distribuicao";
@@ -151,7 +154,7 @@ async function semRedirecionar<T>(
   // Código próprio: não é recusa da inspeção, que continua boa. A fila tem de
   // PARAR, e não marcar o item como recusado.
   if (acesso.situacao === "suspensa") {
-    return { recusa: "empresa_suspensa", erro: EMPRESA_SUSPENSA };
+    return { recusa: "empresa_suspensa", erro: EMPRESA_SUSPENSA_NO_APARELHO };
   }
   if (acesso.situacao === "sem_empresa") {
     return { recusa: "sem_permissao", erro: "Você não tem acesso a isto." };

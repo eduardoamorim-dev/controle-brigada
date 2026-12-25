@@ -52,11 +52,11 @@ type Empresa = {
 const dia = (d: Date) => d.toISOString().slice(0, 10);
 
 /** Põe a empresa no contexto do banco, até o fim da transação. */
-const entrarNaEmpresa = (dono: Dono, id: string) =>
+export const entrarNaEmpresa = (dono: Dono, id: string) =>
   dono.query("select set_config('app.organizacao_id', $1, true)", [id]);
 
 /** Pergunta o id e mostra o que é a empresa. Null: não há o que fazer. */
-async function escolher(
+export async function escolher(
   terminal: Terminal,
   dono: Dono,
 ): Promise<Empresa | null> {
@@ -94,7 +94,10 @@ async function escolher(
 }
 
 /** A pessoa digita o nome mostrado; espaços nas pontas não contam. */
-async function confirmou(terminal: Terminal, nome: string): Promise<boolean> {
+export async function confirmou(
+  terminal: Terminal,
+  nome: string,
+): Promise<boolean> {
   const digitado = (
     await terminal.perguntar("Para confirmar, digite o nome da empresa: ")
   ).trim();
@@ -112,7 +115,7 @@ async function confirmou(terminal: Terminal, nome: string): Promise<boolean> {
  */
 function temCpf(texto: string): boolean {
   const limpo = texto.normalize("NFKC").replace(/\p{Cf}/gu, "");
-  return /(?<!\d)\d{3}[\s.]{0,3}\d{3}[\s.]{0,3}\d{3}[\s.\p{Pd}/]{0,3}\d{2}(?!\d)/u.test(
+  return /(?<!\d)\d{3}[\s.\p{Pd}]{0,3}\d{3}[\s.\p{Pd}]{0,3}\d{3}[\s.\p{Pd}/]{0,3}\d{2}(?!\d)/u.test(
     limpo,
   );
 }

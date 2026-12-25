@@ -14,8 +14,10 @@ export function criarLeitor(
     terminal: true,
     historySize: 0,
   });
+  let encerrado = false;
   const fim = new Promise<never>((_, recusar) => {
     leitor.once("close", () => {
+      encerrado = true;
       const erro = new Error("entrada encerrada");
       erro.name = "EntradaEncerrada";
       recusar(erro);
@@ -26,6 +28,8 @@ export function criarLeitor(
   return {
     perguntar: (pergunta: string) =>
       Promise.race([leitor.question(pergunta), fim]),
+    // Fora de uma pergunta, o Ctrl+C só fecha o leitor, sem parar o processo.
+    encerrado: () => encerrado,
     fechar: () => leitor.close(),
   };
 }

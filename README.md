@@ -56,6 +56,7 @@ pnpm superadmin:remover     # APAGA uma conta de super admin
 pnpm empresas:listar        # lista as empresas (data, id, nome e se está suspensa)
 pnpm empresas:suspender     # para uma empresa: ninguém dela entra
 pnpm empresas:reativar      # devolve o acesso e roda a virada do mês
+pnpm empresas:exportar      # grava os dados de uma empresa numa pasta de CSVs
 pnpm auditoria:plataforma   # mostra a auditoria que não é de empresa nenhuma
 ```
 
@@ -64,6 +65,9 @@ pnpm auditoria:plataforma   # mostra a auditoria que não é de empresa nenhuma
 - **`superadmin:remover` APAGA a conta** (sessões, senha e aparelhos vão junto); não tira só a marca. Quem remove prova quem é, com o próprio e-mail de super admin e a senha. Se for a última conta de super admin, o comando avisa e pede uma confirmação a mais.
 - **Suspender não apaga nada.** Ninguém da empresa entra (cai numa tela de acesso suspenso), convites dela não são aceitos, a virada do mês a pula e o que estiver guardado sem sinal nos aparelhos espera (até 7 dias). O comando pede o id, mostra a empresa, pede o motivo (uma lista fechada e uma observação curta, sem dado de pessoa) e o nome digitado. O motivo só é lido em `auditoria:plataforma`; a empresa vê que foi suspensa e reativada pelo suporte, sem motivo.
 - **Reativar** devolve tudo e roda `rondas:virar-mes` (precisa das variáveis da aplicação): os meses parados aparecem como não feitos, até 12 meses para trás.
+- **Exportar os dados** (`empresas:exportar`) serve também para a empresa suspensa. Pede o id, mostra os Masters ativos, quem pediu (lista fechada), a pasta e o nome digitado. Grava um CSV por tabela e um `LEIAME.txt`; CPF mascarado; fotos só em lista. A exportação fica registrada na trilha da plataforma e na auditoria da empresa.
+  - **A pasta:** escolha uma do seu próprio usuário, em disco cifrado, fora de pasta sincronizada com a nuvem (no Windows as permissões que o comando pede não valem). Pasta dentro de repositório git é recusada. Não rode junto de uma migração: a leitura a faria esperar.
+  - **Para entregar**, compacte com [7-Zip](https://www.7-zip.org), no formato 7z, com AES-256 e os nomes dos arquivos cifrados: `7z a -t7z -mhe=on -p exportacao.7z <pasta>`. O `-p` sem nada faz o programa **perguntar** a senha; nunca a escreva na linha de comando, que fica no histórico. A partir da versão 24.09 o que se digita ali **aparece na tela** e não é pedido de novo: esteja sozinho, confira o que digitou, abra o arquivo uma vez para testar a senha e limpe o terminal. Depois **apague a pasta aberta** (e esvazie a lixeira). Mande o arquivo por um canal com link que expira e a senha por **outro** canal. Sobra de uma queda de energia fica com `.incompleta` no nome: apague.
 - **Cada pessoa tem a sua conta.** Conta que já existe não vira super admin.
 - **O que é feito deixa linha na auditoria da plataforma:** criar, remover, listar, ler a própria auditoria, e a tentativa de remover que chega à senha e é recusada. O que para antes (um e-mail que não serve, uma confirmação não digitada) não grava nada.
 - **`auditoria:plataforma` mostra duas listas:** o que o dono do banco gravou (estes comandos) e o resto (o que a aplicação gravou, como `superadmin:senha` e `superadmin:liberar-cpf`, e as linhas antigas). Quem diz qual é qual é o banco. A aplicação consegue escrever na segunda lista o que quiser: uma linha dela, sozinha, não prova nada.
@@ -113,6 +117,7 @@ Com a chave preenchida, o `pnpm dev` envia e-mails de verdade.
 | `pnpm empresas:listar` | Lista as empresas, no servidor |
 | `pnpm empresas:suspender` | Suspende uma empresa, no servidor |
 | `pnpm empresas:reativar` | Reativa uma empresa suspensa, no servidor |
+| `pnpm empresas:exportar` | Exporta os dados de uma empresa, no servidor |
 | `pnpm auditoria:plataforma` | Mostra a auditoria da plataforma, no servidor |
 
 ## Rondas: virar o mês e fotos
