@@ -945,6 +945,58 @@ describe("empresas:exportar", () => {
     expect((await trilha(a)).length).toBe(antes.length + 2);
   }, 60_000);
 
+  // Se apagar também falha, nenhuma frase pode dizer que a pasta saiu.
+  it.each([
+    ["na leitura", "Falhou na tabela organizacao (58030). A pasta"],
+    ["na trilha", "Falhou (58030). A pasta"],
+    ["no commit", "Falhou ao confirmar o registro (58030). A pasta"],
+    ["interrompida", "Interrompido. A pasta"],
+  ])(
+    "sem conseguir apagar, %s: diz que a pasta ficou",
+    async (onde, comeco) => {
+      const destino = pasta();
+      let registrando = false;
+      const quebrado: Dono = {
+        async query<T>(sql: string, valores?: unknown[]) {
+          if (sql.includes("'empresa.dados_exportados'")) registrando = true;
+          const caiu =
+            (onde === "na leitura" && sql.startsWith("declare")) ||
+            (onde === "na trilha" &&
+              sql.includes("insert into public.auditoria")) ||
+            (onde === "no commit" && registrando && sql === "commit");
+          const resposta = caiu
+            ? undefined
+            : await (dono as Dono).query<T>(sql, valores);
+          if (!resposta) {
+            registrando = false;
+            throw Object.assign(new Error("caiu"), { code: "58030" });
+          }
+          return resposta;
+        },
+      };
+      const { t, ditos } = terminal(respostas(a, destino));
+      const remover = vi.fn(async () => {
+        throw new Error("arquivo em uso");
+      });
+      const erro = await exportarEmpresa(
+        t,
+        quebrado,
+        () => onde === "interrompida",
+        remover,
+      ).then(
+        () => ditos.at(-1) ?? "",
+        (x: Error) => x.message,
+      );
+      const [sobrou] = readdirSync(destino);
+      const caminho = path.join(destino, sobrou);
+      expect(erro.startsWith(comeco), erro).toBe(true);
+      expect(erro).toContain(`CONTINUA no disco: apague ${caminho}`);
+      expect(erro).not.toMatch(/foi apagada|Nada foi exportado/);
+      expect(ditos).toContain(`Não consegui apagar. Apague à mão: ${caminho}`);
+    },
+    60_000,
+  );
+
   it("interrompida no meio: apaga o que fez e não registra", async () => {
     const destino = pasta();
     const antes = await trilha(a);

@@ -393,6 +393,8 @@ export async function exportarEmpresa(
   dono: Dono,
   /** Verdadeiro quando quem roda mandou parar (Ctrl+C). */
   parar: () => boolean = () => false,
+  /** Trocado só no teste, para o apagar falhar. */
+  remover: typeof rm = rm,
 ): Promise<boolean> {
   const empresa = await escolher(terminal, dono);
   if (!empresa) return false;
@@ -427,11 +429,14 @@ export async function exportarEmpresa(
   // No Windows o modo não vale: por isso a pasta do próprio usuário.
   await mkdir(parcial, { mode: 0o700 });
 
+  /** Falso: ficou no disco, e nenhuma frase depois pode dizer que saiu. */
   const apagar = async () => {
     try {
-      await rm(parcial, { recursive: true, force: true });
+      await remover(parcial, { recursive: true, force: true });
+      return true;
     } catch {
       terminal.dizer(`Não consegui apagar. Apague à mão: ${parcial}`);
+      return false;
     }
   };
   const conferirParada = () => {
@@ -491,18 +496,28 @@ export async function exportarEmpresa(
     );
     return true;
   } catch (erro) {
-    await apagar();
+    const apagou = await apagar();
+    const sobra = `A pasta com os dados CONTINUA no disco: apague ${parcial}.`;
     if (erro instanceof Interrompida) {
-      terminal.dizer(INTERROMPIDA);
+      terminal.dizer(apagou ? INTERROMPIDA : `Interrompido. ${sobra}`);
       return false;
     }
-    if (erro instanceof RecusaDoComando) throw erro;
+    if (erro instanceof RecusaDoComando) {
+      if (apagou) throw erro;
+      // A frase da leitura termina em "Nada foi exportado".
+      throw new RecusaDoComando(
+        `${erro.message.replace(" Nada foi exportado.", "")} ${sobra}`,
+      );
+    }
     // Disco cheio, sem permissão, trilha recusada: só o código.
     const codigo = comCodigo((erro as { code?: unknown })?.code);
+    if (confirmando) {
+      throw new RecusaDoComando(
+        `Falhou ao confirmar o registro${codigo}. ${apagou ? "A pasta foi apagada e nada foi entregue" : sobra.replace(/\.$/, "")}, mas o registro da exportação pode ter sido gravado: confira com pnpm auditoria:plataforma.`,
+      );
+    }
     throw new RecusaDoComando(
-      confirmando
-        ? `Falhou ao confirmar o registro${codigo}. A pasta foi apagada e nada foi entregue, mas o registro da exportação pode ter sido gravado: confira com pnpm auditoria:plataforma.`
-        : `Falhou${codigo}. Nada foi exportado.`,
+      `Falhou${codigo}. ${apagou ? "Nada foi exportado." : sobra}`,
     );
   }
 }
