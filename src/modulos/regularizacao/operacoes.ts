@@ -132,6 +132,41 @@ const emVigor = (edificacaoId: string, tipo: string) =>
     isNull(documento.substituidoPor),
   );
 
+/**
+ * Quem registra ou reativa um AVCB ou CLCB mostrou que o prédio precisa: a
+ * dispensa sai junto, na mesma transação. Senão, arquivado o documento, o
+ * prédio voltaria a "dispensado" sem ninguém ver. Diz se havia o que tirar.
+ */
+async function tirarDispensa(
+  tx: Transacao,
+  ator: Ator,
+  tipo: TipoDeDocumento,
+  edificacaoId: string,
+  ip: string,
+): Promise<boolean> {
+  if (!DE_REGULARIDADE.includes(tipo)) return false;
+  const voltou = await tx
+    .update(edificacao)
+    .set({ avcbDispensadoEm: null, avcbDispensadoPor: null })
+    .where(
+      and(
+        eq(edificacao.id, edificacaoId),
+        isNotNull(edificacao.avcbDispensadoEm),
+      ),
+    )
+    .returning({ id: edificacao.id });
+  if (voltou.length === 0) return false;
+  await registrarAuditoria(tx, {
+    organizacaoId: ator.organizacaoId,
+    atorUsuarioId: ator.usuarioId,
+    acao: "edificacao.avcb_exigido",
+    alvoTipo: "edificacao",
+    alvoId: voltou[0].id,
+    ip,
+  });
+  return true;
+}
+
 const DE_HOJE = sql`${auditoria.criadoEm} >= date_trunc('day', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo'`;
 
 export type NovoDocumento = Partial<
@@ -301,31 +336,8 @@ export async function registrarDocumento(
       },
       ip,
     });
-    // Quem registra um AVCB ou CLCB mostrou que o prédio precisa: a dispensa
-    // sai junto. Senão, arquivado o documento, o prédio voltaria a
-    // "dispensado" sem ninguém ver.
-    if (DE_REGULARIDADE.includes(tipo)) {
-      const voltou = await tx
-        .update(edificacao)
-        .set({ avcbDispensadoEm: null, avcbDispensadoPor: null })
-        .where(
-          and(
-            eq(edificacao.id, edificacaoId),
-            isNotNull(edificacao.avcbDispensadoEm),
-          ),
-        )
-        .returning({ id: edificacao.id });
-      if (voltou.length > 0) {
-        await registrarAuditoria(tx, {
-          organizacaoId: ator.organizacaoId,
-          atorUsuarioId: ator.usuarioId,
-          acao: "edificacao.avcb_exigido",
-          alvoTipo: "edificacao",
-          alvoId: voltou[0].id,
-          ip,
-        });
-        return { id, dispensaSaiu: true };
-      }
+    if (await tirarDispensa(tx, ator, tipo, edificacaoId, ip)) {
+      return { id, dispensaSaiu: true };
     }
     return { id };
   });
@@ -458,7 +470,7 @@ export async function reativarDocumento(
   id: string,
   dados: { versao: number },
   ip: string,
-): Promise<void> {
+): Promise<{ dispensaSaiu?: true }> {
   exigirEmAlgumLugar(ator);
   if (!ehId(id)) throw new RegraDeNegocio(SEM_ESTE);
   return naFila(ator, async (tx, ator) => {
@@ -494,6 +506,8 @@ export async function reativarDocumento(
       dados: { tipo: atual.tipo, edificacaoId: atual.edificacaoId },
       ip,
     });
+    const saiu = await tirarDispensa(tx, ator, tipo, atual.edificacaoId, ip);
+    return saiu ? { dispensaSaiu: true } : {};
   });
 }
 

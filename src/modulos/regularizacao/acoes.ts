@@ -28,6 +28,9 @@ export type EstadoDaRegularizacao = EstadoDoFormulario & {
 
 const PAGINA = "/regularizacao";
 
+const A_DISPENSA_SAIU =
+  "A dispensa do prédio saiu: ele voltou a ser cobrado por AVCB ou CLCB.";
+
 const RECUSAS: Record<string, EstadoDaRegularizacao["recusa"]> = {
   [MUDOU]: "versao",
   [SEM_ESTE]: "indisponivel",
@@ -109,7 +112,7 @@ export async function registrarDocumento(
     );
     return {
       aviso: dispensaSaiu
-        ? "Documento registrado. A dispensa do prédio saiu: ele voltou a ser cobrado por AVCB ou CLCB."
+        ? `Documento registrado. ${A_DISPENSA_SAIU}`
         : "Documento registrado.",
       id,
     };
@@ -151,13 +154,17 @@ export async function reativarDocumento(
   f: FormData,
 ) {
   return fazer(f, async (ator, ip) => {
-    await operacoes.reativarDocumento(
+    const { dispensaSaiu } = await operacoes.reativarDocumento(
       ator,
       texto(f, "id"),
       { versao: inteiro(f, "versao") },
       ip,
     );
-    return { aviso: "Documento reativado." };
+    return {
+      aviso: dispensaSaiu
+        ? `Documento reativado. ${A_DISPENSA_SAIU}`
+        : "Documento reativado.",
+    };
   });
 }
 

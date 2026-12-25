@@ -1491,4 +1491,31 @@ describe("prédio sem AVCB ou CLCB", () => {
       ),
     ).toEqual([]);
   });
+
+  it("reativar AVCB ou CLCB também tira a dispensa; laudo não", async () => {
+    const a = await empresa();
+    for (const [tipo, predio, nome, sai] of [
+      ["avcb", a.sede, "Sede", true],
+      ["clcb", a.anexo, "Anexo", true],
+      ["laudo", a.galpao, "Galpão", false],
+    ] as const) {
+      const { id } = await op.registrarDocumento(
+        a.ator,
+        novo(predio, { tipo }),
+        ip,
+      );
+      await op.arquivarDocumento(a.ator, id, { versao: 1 }, ip);
+      await op.dispensarAvcb(a.ator, predio, ip);
+      expect(await op.reativarDocumento(a.ator, id, { versao: 2 }, ip)).toEqual(
+        sai ? { dispensaSaiu: true } : {},
+      );
+      expect(
+        (await registros(a.ator, predio)).filter(
+          (r) => r.acao === "edificacao.avcb_exigido",
+        ),
+      ).toEqual(sai ? [{ acao: "edificacao.avcb_exigido", dados: null }] : []);
+      await op.arquivarDocumento(a.ator, id, { versao: 3 }, ip);
+      expect((await estado(a.ator))[nome]).toBe(sai ? "falta" : "dispensado");
+    }
+  });
 });
