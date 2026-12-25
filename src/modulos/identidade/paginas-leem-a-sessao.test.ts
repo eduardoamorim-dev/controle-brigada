@@ -1,7 +1,12 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { alvo, importacoes } from "./imports-do-arquivo";
+import {
+  alvo,
+  importacoes,
+  NAO_LIDO,
+  semComentarios,
+} from "./imports-do-arquivo";
 
 // Regra do CLAUDE.md: toda página da área logada obtém a sessão ANTES de
 // qualquer leitura do banco. O Next roda cada página uma segunda vez, numa
@@ -54,13 +59,23 @@ export function conferir(
     // comContexto. Vale para src/app inteiro, e também para import de tipo.
     // O tipo conta aqui: procura-se o nome do banco em qualquer forma de
     // trazer (com `type` também), por alias ou por caminho relativo.
+    // Sem os comentários: um comentário entre `import(` e o texto escondia
+    // o import inteiro.
     const trazidos = [
-      ...texto.matchAll(
+      ...semComentarios(texto).matchAll(
         /\b(?:from|import|require)\s*\(?\s*["'`]([^"'`$]+)["'`]/g,
       ),
     ].map((m) => alvo(arquivo, m[1]));
     if (trazidos.some((de) => de === "@/db" || de.startsWith("@/db/"))) {
       falhas.push({ arquivo, regra: "banco", detalhe: "importa @/db" });
+    }
+    // `import(variavel)`: não dá para saber o que traz, e pode ser o banco.
+    if (todas.some((i) => i.de === NAO_LIDO)) {
+      falhas.push({
+        arquivo,
+        regra: "banco",
+        detalhe: "import() ou require() que não dá para ler pelo texto",
+      });
     }
     if (!arquivo.startsWith("src/app/(app)/")) continue;
     // No navegador não há leitura: o que o componente de cliente importa de
@@ -166,6 +181,48 @@ describe("as telas leem a sessão antes do banco", () => {
       expect(rodar(PAGINA, 'const m = await import("@/db/schema");')).toEqual([
         "banco",
       ]);
+    });
+
+    it("comentário no meio do import não esconde o import", () => {
+      // Os furos que a revisão de segurança achou no leitor (T-113b).
+      for (const texto of [
+        `import {\n  db, // don't\n} from "@/db/cliente";`,
+        `import {\n  db, /* "x" */\n} from "@/db/cliente";`,
+        `const m = await import(/* webpackChunkName: "x" */ "@/db/cliente");`,
+        `const m = await import(\n  // o banco\n  "@/db/cliente",\n);`,
+      ]) {
+        expect(rodar("src/app/entrar/page.tsx", texto), texto).toEqual([
+          "banco",
+        ]);
+      }
+      // E a leitura sem sessão, com comentário dentro das chaves.
+      expect(
+        rodar(
+          PAGINA,
+          `import {\n  listar, // don't\n} from "@/modulos/x/consulta";`,
+        ),
+      ).toEqual(["sessao"]);
+    });
+
+    it("import que não dá para ler pelo texto é falha, não aprovação", () => {
+      for (const texto of [
+        `const n = "@/db/cliente";\nconst m = await import(n);`,
+        `const m = require(caminho);`,
+        `const m = await import("./" + nome);`,
+      ]) {
+        expect(rodar("src/app/entrar/page.tsx", texto), texto).toEqual([
+          "banco",
+        ]);
+      }
+    });
+
+    it("import comentado não conta", () => {
+      expect(
+        rodar(
+          "src/app/entrar/page.tsx",
+          `// import { db } from "@/db/cliente";\n/* const m = import(n); */\nexport const A = 1;`,
+        ),
+      ).toEqual([]);
     });
 
     it("página logada que importa uma leitura sem a sessão", () => {

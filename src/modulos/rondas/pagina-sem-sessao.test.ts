@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { importacoes } from "../identidade/imports-do-arquivo";
+import { importacoes, NAO_LIDO } from "../identidade/imports-do-arquivo";
 
 // A página da ronda sem sinal (/rondas/sem-sinal) fica guardada no aparelho
 // pelo service worker e abre SEM rede e SEM conferir a sessão. Por isso ela
@@ -64,6 +64,19 @@ const ESPECIAIS = [
   "default",
 ];
 
+/**
+ * Jeitos de falar com o servidor sem importar nada. A página guardada não
+ * fala com o servidor: nem para ler, nem para enviar. Para isto não há
+ * segunda trava em lugar nenhum (o build não percebe): só esta regra de
+ * texto, em todo arquivo do projeto que a página alcança.
+ *
+ * O que ela NÃO pega: a chamada escondida atrás de outro nome
+ * (`const f = globalThis["fe" + "tch"]`) e a que mora dentro de um pacote.
+ * Pega descuido, não má intenção: essa é da revisão.
+ */
+const FALA_COM_O_SERVIDOR =
+  /\b(?:fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource)\b/;
+
 /** `"use server"` no alto do arquivo ou dentro de uma função. */
 const TEM_ACAO = /^\s*["']use server["'];?\s*$/m;
 
@@ -88,6 +101,15 @@ export function conferirSemSessao(
     if (vistos.has(arquivo)) continue;
     vistos.add(arquivo);
 
+    // `import(variavel)`, `require(conta)`: o que não se lê não se aprova.
+    if (arquivo === NAO_LIDO) {
+      falhas.push({
+        arquivo: caminho.at(-2) ?? arquivo,
+        motivo: "import que não dá para ler",
+        caminho,
+      });
+      continue;
+    }
     if (ehPacote(arquivo)) {
       const proibido = PACOTES_PROIBIDOS.find(
         (p) => arquivo === p || arquivo.startsWith(`${p}/`),
@@ -111,6 +133,13 @@ export function conferirSemSessao(
     }
     if (TEM_ACAO.test(texto)) {
       falhas.push({ arquivo, motivo: "ação do servidor", caminho });
+      continue;
+    }
+    // No texto CRU, com os comentários: se o tirador de comentários errar
+    // (ele não entende tudo), a regra não fica cega. O preço é pequeno: num
+    // arquivo alcançado, nem comentário escreve a palavra `fetch`.
+    if (FALA_COM_O_SERVIDOR.test(texto)) {
+      falhas.push({ arquivo, motivo: "fala com o servidor", caminho });
       continue;
     }
     // "@/x/y" → "src/x/y.ts": é a forma que o leitor de imports espera para
@@ -172,6 +201,104 @@ describe("a regra, em exemplos", () => {
     expect(motivos({ "@/app/rondas/sem-sinal/page": linha })).toEqual([
       esperado,
     ]);
+  });
+
+  // Os quatro furos que a revisão de segurança achou na primeira versão
+  // (T-113-sentinela.md), cada um plantado num arquivo que a página alcança.
+  describe("os quatro furos da primeira versão", () => {
+    const naGuarda = (texto: string) =>
+      motivos({
+        "@/app/rondas/sem-sinal/page": `import { abrir } from "@/app/(app)/rondas/sem-sinal/guarda";`,
+        "@/app/(app)/rondas/sem-sinal/guarda": texto,
+      });
+
+    it.each([
+      [
+        "comentário de linha com apóstrofo dentro das chaves",
+        `import {\n  comContexto, // don't\n} from "@/db/cliente";`,
+      ],
+      [
+        "comentário de bloco com aspas dentro das chaves",
+        `import {\n  comContexto, /* "x" */\n} from "@/db/cliente";`,
+      ],
+      [
+        "comentário com ponto e vírgula dentro das chaves",
+        `import {\n  comContexto, // a; b\n} from "@/db/cliente";`,
+      ],
+      [
+        "import dinâmico com comentário antes do texto",
+        `const m = import(/* webpackChunkName: "x" */ "@/db/cliente");`,
+      ],
+      [
+        "import dinâmico com comentário de linha antes do texto",
+        `const m = import(\n  // o banco\n  "@/db/cliente",\n);`,
+      ],
+    ])("1 e 2. %s", (_nome, texto) => {
+      expect(naGuarda(texto)).toEqual(["banco: @/db/cliente"]);
+    });
+
+    it.each([
+      [
+        "import por variável",
+        `const n = "@/db/cliente";\nconst m = import(n);`,
+      ],
+      [
+        "require por variável",
+        `const n = "@/db/cliente";\nconst m = require(n);`,
+      ],
+      [
+        "crase com conta dentro",
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: é o texto de um arquivo de exemplo
+        "const m = import(`@/db/${'cliente'}`);",
+      ],
+      ["texto somado", `const m = import("@/db/" + "cliente");`],
+    ])("3. %s: o que não se lê é falha", (_nome, texto) => {
+      expect(naGuarda(texto)).toEqual([
+        "import que não dá para ler: @/app/(app)/rondas/sem-sinal/guarda",
+      ]);
+    });
+
+    it.each([
+      ["fetch", `await fetch("/rondas/x", { method: "POST" });`],
+      ["fetch com espaço", `await fetch ("/rondas/x");`],
+      ["window.fetch", `await window.fetch("/x");`],
+      ["fetch guardado em outro nome", `const f = fetch;`],
+      ["fetch com interrogação", `await fetch?.("/x");`],
+      ["XMLHttpRequest", `const x = new XMLHttpRequest();`],
+      ["sendBeacon", `navigator.sendBeacon("/x", dados);`],
+      ["WebSocket", `const s = new WebSocket("wss://x");`],
+      ["EventSource", `const e = new EventSource("/x");`],
+    ])("4. chamada direta ao servidor: %s", (_nome, texto) => {
+      expect(naGuarda(texto)).toEqual([
+        "fala com o servidor: @/app/(app)/rondas/sem-sinal/guarda",
+      ]);
+    });
+
+    it("nome parecido não é chamada; a palavra num comentário é", () => {
+      expect(
+        naGuarda(
+          `const refetch = (x: number) => x;\nconst prefetchado = refetch(1);\nexport const abrir = () => prefetchado;`,
+        ),
+      ).toEqual([]);
+      // A regra lê o texto cru, de propósito: não depende de tirar
+      // comentários direito.
+      expect(naGuarda(`// aqui não se usa fetch\nexport const a = 1;`)).toEqual(
+        ["fala com o servidor: @/app/(app)/rondas/sem-sinal/guarda"],
+      );
+    });
+
+    it("import comentado não conta, e o de verdade na linha seguinte conta", () => {
+      expect(
+        naGuarda(
+          `// import { db } from "@/db/cliente";\n/* import x from "@/modulos/rondas/consulta"; */\nexport const abrir = () => 1;`,
+        ),
+      ).toEqual([]);
+      expect(
+        naGuarda(
+          `// só um comentário: "aspas' soltas\nimport { db } from "@/db/cliente";`,
+        ),
+      ).toEqual(["banco: @/db/cliente"]);
+    });
   });
 
   it("recusa ação do servidor, mesmo três arquivos adiante", () => {
