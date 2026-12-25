@@ -2,8 +2,16 @@ import "@/db/teste/ambiente";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { Client } from "pg";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { comContexto, type Transacao } from "@/db/cliente";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { comContexto, db, type Transacao } from "@/db/cliente";
 import {
   apagarUsuarios,
   cpfAleatorio,
@@ -23,6 +31,7 @@ import {
   criarEdificacao,
 } from "@/modulos/estrutura/edificacoes";
 import { local } from "@/modulos/estrutura/schema";
+import { REGRAS } from "@/modulos/identidade/limite";
 import { fichaDoAviso, importantesPorLerDe } from "@/modulos/mural/consulta";
 import * as mural from "@/modulos/mural/operacoes";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
@@ -34,6 +43,7 @@ import {
   listarEquipe,
 } from "@/modulos/organizacoes/pessoas";
 import type { Ator } from "@/modulos/organizacoes/pode";
+import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import {
   atribuicaoCargo,
   cargo,
@@ -838,6 +848,70 @@ describe("cada bloco segue a tela do módulo de origem", () => {
   });
 });
 
+// O freio das fichas é por pessoa e por minuto, e os testes abrem muitas com
+// a mesma: cada um começa com os contadores zerados. O teste do freio enche o
+// dele dentro do próprio teste.
+beforeEach(async () => {
+  await db.execute(
+    sql`delete from tentativa_entrada where chave like 'fichas:%'`,
+  );
+});
+
+describe("o freio das fichas", () => {
+  const { limite } = REGRAS.fichasDoBrigadista;
+  const tentar = (quem: Ator, membroId: string) =>
+    abrir(quem, membroId).then(
+      (f) => (f ? "abriu" : "nada"),
+      (erro: unknown) =>
+        erro instanceof RegraDeNegocio
+          ? `${erro.campo}: ${erro.message}`
+          : "outro erro",
+    );
+  const RECUSA =
+    /^muitas_fichas: Você abriu fichas demais em pouco tempo\. Tente de novo em \d+ (segundos?|minutos?)\.$/;
+
+  it("muitas de uma vez: passam as do limite, as outras ouvem a frase, e não sobra nada pela metade", async () => {
+    const a = await empresa();
+    const ana = await pessoa(a, "Ana", ["equipamentos.ver"], a.sede.id);
+    const respostas = await Promise.all(
+      Array.from({ length: limite + 12 }, () => tentar(a.ator, ana.membroId)),
+    );
+    expect(respostas.filter((r) => r === "abriu")).toHaveLength(limite);
+    const recusas = respostas.filter((r) => r !== "abriu");
+    expect(recusas).toHaveLength(12);
+    for (const r of recusas) expect(r).toMatch(RECUSA);
+    // A recusada não leu nem gravou: uma linha de auditoria, a das que abriram.
+    expect(
+      await comContexto(a.ator, (tx) =>
+        tx.$count(auditoria, eq(auditoria.acao, "pessoa.ficha_aberta")),
+      ),
+    ).toBe(1);
+    // Segue recusando depois, na mesma janela.
+    expect(await tentar(a.ator, ana.membroId)).toMatch(RECUSA);
+  });
+
+  it("é de quem pede: a colega abre; e conta a própria, a que não abre e a que não existe", async () => {
+    const a = await empresa();
+    const ana = await pessoa(a, "Ana", ["equipamentos.ver"], a.sede.id);
+    const chefe = await pessoa(a, "Chefe", ["brigada.ver"], a.sede.id);
+    for (let i = 0; i < limite - 3; i++) {
+      expect(await tentar(a.ator, ana.membroId)).toBe("abriu");
+    }
+    // A própria ficha, id que não existe e id de outra empresa: três vagas.
+    expect(await tentar(a.ator, a.ator.membroId)).toBe("abriu");
+    expect(await tentar(a.ator, randomUUID())).toBe("nada");
+    expect(await tentar(a.ator, e.ator.membroId)).toBe("nada");
+    expect(await tentar(a.ator, ana.membroId)).toMatch(RECUSA);
+    // Quem não existe também ouve a recusa: o freio vem antes de olhar.
+    expect(await tentar(a.ator, randomUUID())).toMatch(RECUSA);
+    // Id torto não é leitura: não conta e não é recusado.
+    expect(await tentar(a.ator, "nao-e-id")).toBe("nada");
+    // A colega e a mesma pessoa em outra empresa têm o contador delas.
+    expect(await tentar(chefe, ana.membroId)).toBe("abriu");
+    expect(await tentar(ana, ana.membroId)).toBe("abriu");
+  });
+});
+
 describe("a abertura fica na auditoria", () => {
   const aberturas = (de: Empresa) =>
     comContexto(de.ator, (tx) =>
@@ -1100,15 +1174,45 @@ describe("massa", () => {
                'massa'
           from inspecao i, generate_series(1, 30000)
          where i.id = ${feita}`);
-      await tx.execute(sql`analyze`);
     });
+    // As estatísticas da carga, pelo DONO das tabelas: pedido pelo papel do
+    // app, o `analyze` é recusado com um aviso e não faz nada, e o plano das
+    // leituras ficava ao acaso da limpeza automática do banco. Só as tabelas
+    // carregadas aqui: o banco da rodada é de todos os arquivos de teste.
+    const dono = new Client({ connectionString: urlDoDono() });
+    await dono.connect();
+    try {
+      await dono.query(
+        "analyze treinamento, participacao, ata, ata_participante, aviso, inspecao",
+      );
+      const { rows } = await dono.query(
+        `select count(*)::int as n from pg_stat_user_tables
+          where relname in ('treinamento', 'participacao', 'ata',
+                            'ata_participante', 'aviso', 'inspecao')
+            and last_analyze is not null`,
+      );
+      // Se um dia o analyze voltar a não valer, o teste diz, em vez de medir
+      // com plano ao acaso.
+      expect(rows[0].n).toBe(6);
+    } finally {
+      await dono.end();
+    }
+    // O que se mede é o custo da leitura, não a folga da máquina: com a bateria
+    // inteira rodando, uma leitura sozinha pode esperar a vez. Fica a mais
+    // rápida de cinco, e a recusa diz todos os tempos.
     const medir = async (quem: Ator, rotulo: string) => {
-      await abrir(quem, p.membroId);
-      const inicio = performance.now();
-      const f = await abrir(quem, p.membroId);
-      const ms = Math.round(performance.now() - inicio);
-      console.log(`[ficha] ${rotulo}: ${ms} ms`);
-      expect(ms).toBeLessThan(1_000);
+      let f = await abrir(quem, p.membroId);
+      const tempos: number[] = [];
+      for (let i = 0; i < 5; i++) {
+        const inicio = performance.now();
+        f = await abrir(quem, p.membroId);
+        tempos.push(Math.round(performance.now() - inicio));
+      }
+      console.log(`[ficha] ${rotulo}: ${tempos.join(", ")} ms`);
+      expect(
+        Math.min(...tempos),
+        `${rotulo}: tempos em ms ${tempos.join(", ")}`,
+      ).toBeLessThan(1_000);
       return f;
     };
     const f = await medir(m.ator, "quem vê tudo, pessoa com 500 de cada");

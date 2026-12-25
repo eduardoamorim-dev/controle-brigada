@@ -8,6 +8,7 @@ import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { listarAuditoria } from "@/modulos/auditoria/consulta";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
 import { auditoria } from "@/modulos/auditoria/schema";
+import { REGRAS } from "@/modulos/identidade/limite";
 import { criarCargo } from "./cargos";
 import {
   dadosDaEmpresa,
@@ -15,6 +16,7 @@ import {
   editarDadosDaEmpresa,
 } from "./dados-da-empresa";
 import type { Ator } from "./pode";
+import { RegraDeNegocio } from "./regra";
 import { atribuicaoCargo, membro, organizacao, unidade } from "./schema";
 import { carregarContextoDaEmpresa, criarOrganizacao } from "./servico";
 
@@ -260,5 +262,87 @@ describe("dados da empresa", () => {
     );
     expect(vistas).toEqual([{ nome: "Empresa B" }]);
     expect((await dadosDaEmpresa(a)).nome).toBe("Empresa A");
+  });
+});
+
+describe("o freio dos dados da empresa", () => {
+  const { limite } = REGRAS.dadosDaEmpresa;
+  const RECUSA =
+    /^muitas_gravacoes: Você gravou os dados da empresa vezes demais em pouco tempo\. Tente de novo em \d+ (segundos?|minutos?)\.$/;
+  const gravar = (quem: Ator, nome: string, versao: string) =>
+    editarDadosDaEmpresa(quem, { nome, versao }, ip).then(
+      (r) => (r.mudou ? "gravou" : "igual"),
+      (erro: unknown) =>
+        erro instanceof RegraDeNegocio && erro.campo
+          ? `${erro.campo}: ${erro.message}`
+          : (erro as Error).message,
+    );
+  const nomeDe = (dono: Ator) =>
+    comContexto(dono, async (tx) => {
+      const [o] = await tx
+        .select({ nome: organizacao.nome })
+        .from(organizacao)
+        .where(eq(organizacao.id, dono.organizacaoId));
+      return o.nome;
+    });
+  const edicoes = (dono: Ator) =>
+    comContexto(dono, (tx) =>
+      tx.$count(auditoria, eq(auditoria.acao, "empresa.dados_editados")),
+    );
+
+  it("em laço: dez gravam, a seguinte ouve a frase e não muda nada; a colega segue", async () => {
+    const dono = await empresa("Laço 0");
+    const colega = await pessoa(dono, ["empresa.dados"]);
+    for (let i = 1; i <= limite; i++) {
+      const { versao } = await dadosDaEmpresa(dono);
+      expect(await gravar(dono, `Laço ${i}`, versao)).toBe("gravou");
+    }
+    const { versao } = await dadosDaEmpresa(dono);
+    expect(await gravar(dono, "Laço a mais", versao)).toMatch(RECUSA);
+    expect(await nomeDe(dono)).toBe(`Laço ${limite}`);
+    expect(await edicoes(dono)).toBe(limite);
+    // O freio é de quem grava: a colega, com a mesma permissão, grava.
+    expect(await gravar(colega, "Da colega", versao)).toBe("gravou");
+    expect(await nomeDe(dono)).toBe("Da colega");
+  });
+
+  it("muitas de uma vez: só as do limite chegam à fila, e uma grava", async () => {
+    const dono = await empresa("Juntas 0");
+    const { versao } = await dadosDaEmpresa(dono);
+    const respostas = await Promise.all(
+      Array.from({ length: limite + 8 }, (_, i) =>
+        gravar(dono, `Juntas ${i + 1}`, versao),
+      ),
+    );
+    const freadas = respostas.filter((r) => RECUSA.test(r));
+    expect(freadas).toHaveLength(8);
+    // Das que passaram, uma grava e as outras releem: a regra de antes.
+    const passaram = respostas.filter((r) => !RECUSA.test(r));
+    expect(passaram.filter((r) => r === "gravou")).toHaveLength(1);
+    expect(passaram.filter((r) => r === EMPRESA_MUDOU)).toHaveLength(
+      limite - 1,
+    );
+    expect(await edicoes(dono)).toBe(1);
+  });
+
+  it("só conta quem pode e mandou nome válido; o mesmo nome conta", async () => {
+    const dono = await empresa("Conta 0");
+    const semPermissao = await pessoa(dono, ["brigada.ver"]);
+    const { versao } = await dadosDaEmpresa(dono);
+    // Nada disto gasta vaga: recusa antes do freio.
+    for (let i = 0; i < limite + 2; i++) {
+      expect(await gravar(dono, "x", versao)).toBe(
+        "nome: Informe o nome da empresa.",
+      );
+      expect(await gravar(semPermissao, "Outro", versao)).toBe(
+        "Você não tem permissão para fazer isso.",
+      );
+    }
+    // Gravar o mesmo nome não muda nada, mas ocupa a fila: conta.
+    for (let i = 0; i < limite; i++) {
+      expect(await gravar(dono, "Conta 0", versao)).toBe("igual");
+    }
+    expect(await gravar(dono, "Conta 1", versao)).toMatch(RECUSA);
+    expect(await nomeDe(dono)).toBe("Conta 0");
   });
 });

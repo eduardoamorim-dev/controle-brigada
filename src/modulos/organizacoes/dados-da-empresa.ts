@@ -4,6 +4,11 @@ import { eq } from "drizzle-orm";
 import { comContexto } from "@/db/cliente";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
 import { temControle } from "@/modulos/identidade/caracteres";
+import {
+  contadorDosDadosDaEmpresa,
+  descreverEspera,
+  reservarTentativa,
+} from "@/modulos/identidade/limite";
 import { contextoDe, naFila } from "./equipe";
 import { type Ator, exigir } from "./pode";
 import { RegraDeNegocio } from "./regra";
@@ -18,6 +23,9 @@ const EDITAR = "empresa.dados";
 
 export const EMPRESA_MUDOU =
   "Os dados da empresa mudaram enquanto você editava. Recarregue a página para ver como ficaram.";
+
+/** O campo da recusa do freio. */
+export const MUITAS_GRAVACOES = "muitas_gravacoes";
 
 export type Dados = { nome: string };
 const CAMPOS = ["nome"] as const satisfies readonly (keyof Dados)[];
@@ -73,6 +81,16 @@ export async function editarDadosDaEmpresa(
 ): Promise<{ mudou: boolean } & Dados> {
   exigir(ator, EDITAR, {});
   const novos = ler(dados);
+  // O freio vem antes da fila de gravação da empresa, e só conta quem pode
+  // editar e mandou um nome válido. Conta toda tentativa, grave ou não: a que
+  // não grava também ocupa a fila.
+  const freio = await reservarTentativa(contadorDosDadosDaEmpresa(ator));
+  if (!freio.liberado) {
+    throw new RegraDeNegocio(
+      `Você gravou os dados da empresa vezes demais em pouco tempo. Tente de novo em ${descreverEspera(freio.espera)}.`,
+      MUITAS_GRAVACOES,
+    );
+  }
   return naFila(ator, async (tx, ator) => {
     // De novo, com as permissões lidas já na fila.
     exigir(ator, EDITAR, {});

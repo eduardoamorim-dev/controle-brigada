@@ -78,6 +78,13 @@ export const REGRAS = {
   // pessoa: cada um é uma leitura cara, e folga não falta (uma ronda grande
   // tem uma ou duas dezenas de pavimentos).
   pacotesDaRonda: { tipo: "janela", limite: 60, janelaS: 60 * 60 },
+  // PROVISÓRIO. Fichas de brigadista abertas por uma pessoa: cada uma são
+  // várias leituras, e sessenta de uma vez seguraram o servidor por segundos.
+  // Trinta por minuto sobra para quem percorre a lista clicando.
+  fichasDoBrigadista: { tipo: "janela", limite: 30, janelaS: 60 },
+  // PROVISÓRIO. Gravações dos dados da empresa por uma pessoa: o nome muda
+  // raramente, e cada tentativa entra na fila de gravação da empresa.
+  dadosDaEmpresa: { tipo: "janela", limite: 10, janelaS: 60 * 60 },
 } as const satisfies Record<string, Regra>;
 
 function resumo(valor: string): string {
@@ -200,6 +207,18 @@ export function contadorDosPacotesDaRonda(quem: {
 }): Contador {
   const chave = `pacotes:${resumo(`${quem.organizacaoId}:${quem.usuarioId}`)}`;
   return { chave, regra: REGRAS.pacotesDaRonda };
+}
+
+type DaEmpresa = { organizacaoId: string; usuarioId: string };
+
+export function contadorDasFichas(quem: DaEmpresa): Contador {
+  const chave = `fichas:${resumo(`${quem.organizacaoId}:${quem.usuarioId}`)}`;
+  return { chave, regra: REGRAS.fichasDoBrigadista };
+}
+
+export function contadorDosDadosDaEmpresa(quem: DaEmpresa): Contador {
+  const chave = `dados-da-empresa:${resumo(`${quem.organizacaoId}:${quem.usuarioId}`)}`;
+  return { chave, regra: REGRAS.dadosDaEmpresa };
 }
 
 /** Comprovante de uma tentativa contada, para poder devolvê-la. */
