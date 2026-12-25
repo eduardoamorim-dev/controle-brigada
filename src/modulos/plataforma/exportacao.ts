@@ -438,6 +438,9 @@ export async function exportarEmpresa(
     if (parar()) throw new Interrompida();
   };
 
+  // Daqui em diante um erro não diz se o rastro ficou: o banco pode ter
+  // confirmado e a resposta ter se perdido.
+  let confirmando = false;
   try {
     const arquivos = await gravarArquivos(dono, empresa.id, parcial, parar);
     const guia = await arquivoNovo(parcial, "LEIAME.txt");
@@ -470,6 +473,8 @@ export async function exportarEmpresa(
           quantas: linhas,
         },
       });
+      // Último passo da transação: o que falhar agora é o `commit`.
+      confirmando = true;
     });
     try {
       await rename(parcial, final);
@@ -493,8 +498,11 @@ export async function exportarEmpresa(
     }
     if (erro instanceof RecusaDoComando) throw erro;
     // Disco cheio, sem permissão, trilha recusada: só o código.
+    const codigo = comCodigo((erro as { code?: unknown })?.code);
     throw new RecusaDoComando(
-      `Falhou${comCodigo((erro as { code?: unknown })?.code)}. Nada foi exportado.`,
+      confirmando
+        ? `Falhou ao confirmar o registro${codigo}. A pasta foi apagada e nada foi entregue, mas o registro da exportação pode ter sido gravado: confira com pnpm auditoria:plataforma.`
+        : `Falhou${codigo}. Nada foi exportado.`,
     );
   }
 }

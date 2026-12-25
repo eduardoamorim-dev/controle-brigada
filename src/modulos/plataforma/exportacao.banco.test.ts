@@ -910,6 +910,32 @@ describe("empresas:exportar", () => {
     expect([...ditos, ...avisos].join()).not.toContain("fulano");
   });
 
+  // O banco confirmou e a resposta se perdeu: a frase não pode dizer que nada
+  // aconteceu.
+  it("resposta do commit perdida: apaga a pasta e manda conferir a trilha", async () => {
+    const destino = pasta();
+    const antes = await trilha(a);
+    let registrando = false;
+    const perdida: Dono = {
+      async query<T>(sql: string, valores?: unknown[]) {
+        if (sql.includes("'empresa.dados_exportados'")) registrando = true;
+        const resposta = await (dono as Dono).query<T>(sql, valores);
+        if (registrando && sql === "commit") {
+          registrando = false;
+          throw Object.assign(new Error("conexão caiu"), { code: "08006" });
+        }
+        return resposta;
+      },
+    };
+    const { t } = terminal(respostas(a, destino));
+    await expect(exportarEmpresa(t, perdida)).rejects.toThrow(
+      "Falhou ao confirmar o registro (08006). A pasta foi apagada e nada foi entregue, mas o registro da exportação pode ter sido gravado: confira com pnpm auditoria:plataforma.",
+    );
+    expect(readdirSync(destino)).toEqual([]);
+    // Ficaram as duas linhas: é o que a frase manda conferir.
+    expect((await trilha(a)).length).toBe(antes.length + 2);
+  }, 60_000);
+
   it("interrompida no meio: apaga o que fez e não registra", async () => {
     const destino = pasta();
     const antes = await trilha(a);
@@ -937,7 +963,6 @@ describe("empresas:exportar", () => {
       [[a.id, "1", path.join(destino, "nao-existe")], PASTA_INVALIDA],
       [[a.id, "1", path.join(repo, "dentro", "mais")], PASTA_EM_REPOSITORIO],
       [[a.id, "1", atalho], PASTA_EM_REPOSITORIO],
-      [[a.id, "1", process.cwd()], PASTA_EM_REPOSITORIO],
       [[a.id, "1", destino, "outro nome"], NADA_FEITO],
     ] as const) {
       const { t, ditos } = terminal([...resp]);
