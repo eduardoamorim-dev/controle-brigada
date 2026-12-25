@@ -281,6 +281,13 @@
       "when": 1798236051817,
       "tag": "0039_suspensao_da_empresa",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798238377142,
+      "tag": "0040_processo_de_regularizacao",
+      "breakpoints": true
     }
   ]
 }

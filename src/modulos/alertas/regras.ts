@@ -134,6 +134,7 @@ export type DocumentoEmAlerta = {
 
 /** Um prédio sem AVCB nem CLCB em vigor, e sem dispensa. */
 export type PredioSemDocumentoEmAlerta = {
+  processoEmAndamento: boolean;
   unidadeId: string;
   unidade: string;
   edificacaoId: string;

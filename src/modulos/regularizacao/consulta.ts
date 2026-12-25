@@ -30,12 +30,19 @@ import {
   DE_REGULARIDADE,
   DOCUMENTOS_POR_PAGINA,
   nomeDoDocumento,
+  PROCESSOS_POR_PAGINA,
   SITUACOES,
+  SITUACOES_ABERTAS,
   type SituacaoDoDocumento,
+  type SituacaoDoProcesso,
   situacaoDoDocumento,
   type TipoDeDocumento,
+  type TipoDeProcesso,
 } from "./regras";
-import { documentoDeRegularizacao as documento } from "./schema";
+import {
+  documentoDeRegularizacao as documento,
+  processoDeRegularizacao as processo,
+} from "./schema";
 
 export { temRegularizacao };
 
@@ -102,6 +109,107 @@ function daSituacao(
 
 /** Como o prédio está quanto ao AVCB ou CLCB. */
 export type SituacaoDoAvcb = "tem" | "falta" | "dispensado";
+
+const emAberto = inArray(processo.situacao, [...SITUACOES_ABERTAS]);
+
+export type ProcessoNaLista = {
+  id: string;
+  versao: number;
+  tipo: TipoDeProcesso;
+  situacao: SituacaoDoProcesso;
+  protocolo: string | null;
+  orgao: string | null;
+  protocoladoEm: Data | null;
+  edificacaoId: string;
+  edificacao: string;
+  unidadeId: string;
+  unidade: string;
+  /** A pessoa pode mudar e arquivar este. */
+  gerir: boolean;
+  arquivado: boolean;
+};
+
+export type FiltrosDeProcessos = {
+  unidadeId?: string;
+  edificacaoId?: string;
+  /** "todos" traz também os arquivados. */
+  situacao?: string;
+  pagina?: number;
+};
+
+/**
+ * Os processos dos prédios que a pessoa vê, os em aberto primeiro. O corte de
+ * quem vê vai no banco, como nos documentos.
+ */
+export async function listarProcessos(
+  ator: Ator,
+  filtros: FiltrosDeProcessos = {},
+) {
+  if (!temRegularizacao(ator)) throw new AcessoNegado(VER);
+  const id = (v: unknown) => (ehId(v) ? v.toLowerCase() : undefined);
+  const unidadeId = id(filtros.unidadeId);
+  const edificacaoId = id(filtros.edificacaoId);
+  const pagina = Math.min(
+    Math.max(0, Math.trunc(filtros.pagina ?? 0) || 0),
+    100_000,
+  );
+  return comContexto(contextoDe(ator), async (tx) => {
+    const onde = and(
+      prediosQueVejo(ator),
+      unidadeId ? eq(edificacao.unidadeId, unidadeId) : undefined,
+      edificacaoId ? eq(edificacao.id, edificacaoId) : undefined,
+      filtros.situacao === "todos" ? undefined : isNull(processo.arquivadoEm),
+    );
+    const [{ total }] = await tx
+      .select({ total: sql<number>`count(*)::int` })
+      .from(processo)
+      .innerJoin(edificacao, eq(edificacao.id, processo.edificacaoId))
+      .where(onde);
+    const linhas = await tx
+      .select({
+        p: processo,
+        edificacao: edificacao.nome,
+        unidadeId: unidade.id,
+        unidade: unidade.nome,
+      })
+      .from(processo)
+      .innerJoin(edificacao, eq(edificacao.id, processo.edificacaoId))
+      .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
+      .where(onde)
+      .orderBy(
+        sql`(${processo.arquivadoEm} is null and ${emAberto}) desc`,
+        desc(processo.criadoEm),
+        asc(processo.id),
+      )
+      .limit(PROCESSOS_POR_PAGINA)
+      .offset(pagina * PROCESSOS_POR_PAGINA);
+    const itens = linhas.map(
+      ({ p, ...l }): ProcessoNaLista => ({
+        id: p.id,
+        versao: p.versao,
+        tipo: p.tipo as TipoDeProcesso,
+        situacao: p.situacao as SituacaoDoProcesso,
+        protocolo: p.protocolo,
+        orgao: p.orgao,
+        protocoladoEm: p.protocoladoEm,
+        edificacaoId: p.edificacaoId,
+        edificacao: l.edificacao,
+        unidadeId: l.unidadeId,
+        unidade: l.unidade,
+        gerir: gereEm(ator, {
+          unidadeId: l.unidadeId,
+          edificacaoId: p.edificacaoId,
+        }),
+        arquivado: Boolean(p.arquivadoEm),
+      }),
+    );
+    return {
+      itens,
+      total,
+      temMais: (pagina + 1) * PROCESSOS_POR_PAGINA < total,
+    };
+  });
+}
 
 export type FiltrosDeDocumentos = {
   unidadeId?: string;
@@ -274,6 +382,8 @@ async function prediosDaPessoa(tx: Transacao, ator: Ator) {
 }
 
 export type PredioSemAvcb = {
+  /** Há processo em elaboração ou em análise, de qualquer tipo. */
+  processoEmAndamento: boolean;
   unidadeId: string;
   unidade: string;
   edificacaoId: string;
@@ -297,6 +407,16 @@ export async function prediosSemAvcb(
         unidade: unidade.nome,
         edificacaoId: edificacao.id,
         edificacao: edificacao.nome,
+        processoEmAndamento: sql<boolean>`exists (${tx
+          .select({ um: sql`1` })
+          .from(processo)
+          .where(
+            and(
+              eq(processo.edificacaoId, edificacao.id),
+              emAberto,
+              isNull(processo.arquivadoEm),
+            ),
+          )})`,
       })
       .from(edificacao)
       .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))

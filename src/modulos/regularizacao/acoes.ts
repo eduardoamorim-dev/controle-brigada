@@ -10,6 +10,7 @@ import type { Ator } from "@/modulos/organizacoes/pode";
 import { MUDOU, SEM_ESTE, SEM_ESTE_PREDIO } from "./comum";
 import * as consulta from "./consulta";
 import * as operacoes from "./operacoes";
+import * as processos from "./processos";
 
 export type EstadoDaRegularizacao = EstadoDoFormulario & {
   /**
@@ -35,6 +36,8 @@ const RECUSAS: Record<string, EstadoDaRegularizacao["recusa"]> = {
   [MUDOU]: "versao",
   [SEM_ESTE]: "indisponivel",
   [SEM_ESTE_PREDIO]: "indisponivel",
+  [processos.SEM_ESTE_PROCESSO]: "indisponivel",
+  [processos.JA_ENVIADO]: "ja_registrado",
 };
 
 /** Os campos de texto como vieram, para a tela não perder o que foi digitado. */
@@ -200,4 +203,68 @@ export async function exigirAvcb(
     await operacoes.exigirAvcb(ator, texto(f, "edificacaoId"), ip);
     return { aviso: "Este prédio voltou a ser cobrado por AVCB ou CLCB." };
   });
+}
+
+const camposDoProcesso = (f: FormData) => ({
+  protocolo: texto(f, "protocolo"),
+  orgao: texto(f, "orgao"),
+  protocoladoEm: texto(f, "protocoladoEm"),
+});
+
+/** Campos: `chave`, `edificacaoId`, `tipo`, `protocolo`, `orgao`, `protocoladoEm`. */
+export async function abrirProcesso(_: EstadoDaRegularizacao, f: FormData) {
+  return fazer(f, async (ator, ip) => {
+    const { id } = await processos.abrirProcesso(
+      ator,
+      {
+        ...camposDoProcesso(f),
+        chave: texto(f, "chave"),
+        edificacaoId: texto(f, "edificacaoId"),
+        tipo: texto(f, "tipo"),
+      },
+      ip,
+    );
+    return { aviso: "Processo aberto.", id };
+  });
+}
+
+/** Campos: `id`, `versao`, `situacao`, `protocolo`, `orgao`, `protocoladoEm`. */
+export async function atualizarProcesso(_: EstadoDaRegularizacao, f: FormData) {
+  return fazer(f, async (ator, ip) => {
+    const { mudou } = await processos.atualizarProcesso(
+      ator,
+      texto(f, "id"),
+      {
+        ...camposDoProcesso(f),
+        versao: inteiro(f, "versao"),
+        situacao: texto(f, "situacao"),
+      },
+      ip,
+    );
+    return { aviso: mudou ? "Processo salvo." : "Nada mudou." };
+  });
+}
+
+/** Campos: `id` e `versao`. */
+export async function arquivarProcesso(_: EstadoDaRegularizacao, f: FormData) {
+  return fazer(f, async (ator, ip) => {
+    await processos.arquivarProcesso(
+      ator,
+      texto(f, "id"),
+      { versao: inteiro(f, "versao") },
+      ip,
+    );
+    return { aviso: "Processo arquivado." };
+  });
+}
+
+/** A página seguinte dos processos, com os mesmos filtros. */
+export async function listarMaisProcessos(
+  filtros: consulta.FiltrosDeProcessos,
+) {
+  const { ator } = await exigirContexto();
+  return consulta.listarProcessos(
+    ator,
+    typeof filtros === "object" && filtros !== null ? filtros : {},
+  );
 }

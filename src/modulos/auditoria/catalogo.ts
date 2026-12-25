@@ -93,6 +93,9 @@ export const ACOES = {
   "documento.editado": de("regularizacao", "Documento editado"),
   "documento.arquivado": de("regularizacao", "Documento arquivado"),
   "documento.reativado": de("regularizacao", "Documento reativado"),
+  "processo.aberto": de("regularizacao", "Processo aberto"),
+  "processo.editado": de("regularizacao", "Processo alterado"),
+  "processo.arquivado": de("regularizacao", "Processo arquivado"),
   "edificacao.avcb_dispensado": de(
     "regularizacao",
     "Prédio dispensado de AVCB",

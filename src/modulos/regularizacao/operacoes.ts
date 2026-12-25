@@ -72,7 +72,7 @@ export class JaRegistrado extends RegraDeNegocio {
 
 const proximaVersao = sql`${documento.versao} + 1`;
 
-function exigirEmAlgumLugar(ator: Ator) {
+export function exigirEmAlgumLugar(ator: Ator) {
   if (!ator.concessoes.some((c) => c.permissao === GERIR)) {
     throw new AcessoNegado(GERIR);
   }
@@ -90,7 +90,7 @@ function campos(
 }
 
 /** O prédio, com a unidade dele e se algum dos dois está arquivado. */
-async function predio(tx: Transacao, id: string) {
+export async function predio(tx: Transacao, id: string) {
   const [achado] = await tx
     .select({
       id: edificacao.id,
@@ -167,7 +167,7 @@ async function tirarDispensa(
   return true;
 }
 
-const DE_HOJE = sql`${auditoria.criadoEm} >= date_trunc('day', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo'`;
+export const DE_HOJE = sql`${auditoria.criadoEm} >= date_trunc('day', now() at time zone 'America/Sao_Paulo') at time zone 'America/Sao_Paulo'`;
 
 export type NovoDocumento = Partial<
   Record<keyof CamposDoDocumento, unknown>
