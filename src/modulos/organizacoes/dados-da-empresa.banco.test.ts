@@ -309,11 +309,28 @@ describe("o freio dos dados da empresa", () => {
   it("muitas de uma vez: só as do limite chegam à fila, e uma grava", async () => {
     const dono = await empresa("Juntas 0");
     const { versao } = await dadosDaEmpresa(dono);
-    const respostas = await Promise.all(
-      Array.from({ length: limite + 8 }, (_, i) =>
-        gravar(dono, `Juntas ${i + 1}`, versao),
+    // Em levas de seis, e não as dezoito de uma vez: cada chamada junta pede
+    // uma conexão, e com a bateria inteira rodando o servidor não tem dez
+    // sobrando (a chamada que não conecta não é freada nem grava, e a conta
+    // saía errada). A segunda leva atravessa o limite com as seis juntas.
+    const respostas: string[] = [];
+    for (let leva = 0; leva < 3; leva++) {
+      respostas.push(
+        ...(await Promise.all(
+          Array.from({ length: 6 }, (_, i) =>
+            gravar(dono, `Juntas ${leva * 6 + i + 1}`, versao),
+          ),
+        )),
+      );
+    }
+    expect(limite + 8).toBe(18);
+    // Nenhuma resposta fora das três esperadas: erro de conexão aparece aqui,
+    // com o texto dele, e não como recusa a menos.
+    expect(
+      respostas.filter(
+        (r) => r !== "gravou" && r !== EMPRESA_MUDOU && !RECUSA.test(r),
       ),
-    );
+    ).toEqual([]);
     const freadas = respostas.filter((r) => RECUSA.test(r));
     expect(freadas).toHaveLength(8);
     // Das que passaram, uma grava e as outras releem: a regra de antes.

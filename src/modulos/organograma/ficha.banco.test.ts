@@ -865,7 +865,7 @@ describe("o freio das fichas", () => {
       (erro: unknown) =>
         erro instanceof RegraDeNegocio
           ? `${erro.campo}: ${erro.message}`
-          : "outro erro",
+          : `outro erro: ${(erro as Error).message}`,
     );
   const RECUSA =
     /^muitas_fichas: Você abriu fichas demais em pouco tempo\. Tente de novo em \d+ (segundos?|minutos?)\.$/;
@@ -873,9 +873,18 @@ describe("o freio das fichas", () => {
   it("muitas de uma vez: passam as do limite, as outras ouvem a frase, e não sobra nada pela metade", async () => {
     const a = await empresa();
     const ana = await pessoa(a, "Ana", ["equipamentos.ver"], a.sede.id);
-    const respostas = await Promise.all(
-      Array.from({ length: limite + 12 }, () => tentar(a.ator, ana.membroId)),
-    );
+    // Em levas de sete, e não as 42 de uma vez: cada chamada junta pede uma
+    // conexão, e com a bateria inteira rodando o servidor não tem dez
+    // sobrando. A quinta leva atravessa o limite com as sete juntas.
+    const respostas: string[] = [];
+    for (let leva = 0; leva < 6; leva++) {
+      respostas.push(
+        ...(await Promise.all(
+          Array.from({ length: 7 }, () => tentar(a.ator, ana.membroId)),
+        )),
+      );
+    }
+    expect(limite + 12).toBe(42);
     expect(respostas.filter((r) => r === "abriu")).toHaveLength(limite);
     const recusas = respostas.filter((r) => r !== "abriu");
     expect(recusas).toHaveLength(12);
@@ -1208,7 +1217,10 @@ describe("massa", () => {
         f = await abrir(quem, p.membroId);
         tempos.push(Math.round(performance.now() - inicio));
       }
-      console.log(`[ficha] ${rotulo}: ${tempos.join(", ")} ms`);
+      // Direto na saída, e não por console.log: o vitest cala o console dos
+      // testes que passam quando quem roda é um agente, e estes tempos são
+      // para ficar à vista em toda rodada.
+      process.stdout.write(`[ficha] ${rotulo}: ${tempos.join(", ")} ms\n`);
       expect(
         Math.min(...tempos),
         `${rotulo}: tempos em ms ${tempos.join(", ")}`,
