@@ -201,7 +201,7 @@ export async function enderecos(
 
 export type Pedido = {
   chave: string;
-  acao: "adicionar" | "servico" | "mover";
+  acao: "adicionar" | "servico" | "mover" | "importar";
   /** O local pedido; null no serviço. */
   destinoId: string | null;
   /** Tudo o que foi pedido, já lido e sempre montado na mesma ordem. */

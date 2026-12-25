@@ -40,6 +40,13 @@ const casos: [string, Campos, string][] = [
     "40 equipamentos movidos para Prédio A › 2º andar",
   ],
   [
+    "empresa.dados_editados",
+    { de: "Acme", para: "Acme Brasil" },
+    "A empresa Acme passou a se chamar Acme Brasil",
+  ],
+  // Registro antigo, de quando os valores não eram guardados.
+  ["empresa.dados_editados", {}, "Dados da empresa editados"],
+  [
     "equipamento.adicionado",
     { alvo: "EXT-014", onde: "Prédio A › 1º andar" },
     "EXT-014 cadastrado em Prédio A › 1º andar",

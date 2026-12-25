@@ -1,4 +1,4 @@
-import { Printer } from "lucide-react";
+import { FileUp, Printer } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -41,8 +41,17 @@ async function Conteudo({ busca }: { busca: Busca }) {
       <CabecalhoDaPagina
         titulo="Equipamentos"
         secundario={<BotaoLerQr noCabecalho />}
-        mais={
-          pode(ator, "equipamentos.etiquetas")
+        mais={[
+          ...(pode(ator, "equipamentos.editar")
+            ? [
+                {
+                  rotulo: "Importar planilha",
+                  icone: <FileUp aria-hidden="true" />,
+                  href: "/equipamentos/importar",
+                },
+              ]
+            : []),
+          ...(pode(ator, "equipamentos.etiquetas")
             ? [
                 {
                   rotulo: "Imprimir etiquetas",
@@ -50,8 +59,8 @@ async function Conteudo({ busca }: { busca: Busca }) {
                   href: "/equipamentos/etiquetas",
                 },
               ]
-            : []
-        }
+            : []),
+        ]}
       />
       <div className="mt-secao grid grid-cols-1 gap-secao">
         {edificacoes.length > 1 && (

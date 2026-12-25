@@ -70,7 +70,7 @@ export async function editarDadosDaEmpresa(
   ator: Ator,
   dados: { nome: string; versao: string },
   ip: string,
-): Promise<{ mudou: boolean }> {
+): Promise<{ mudou: boolean } & Dados> {
   exigir(ator, EDITAR, {});
   const novos = ler(dados);
   return naFila(ator, async (tx, ator) => {
@@ -84,7 +84,8 @@ export async function editarDadosDaEmpresa(
       throw new RegraDeNegocio(EMPRESA_MUDOU);
     }
     const mudaram = CAMPOS.filter((c) => novos[c] !== atual[c]);
-    if (mudaram.length === 0) return { mudou: false };
+    // Com o que ficou gravado: a tela troca "  Acme  " pelo nome limpo.
+    if (mudaram.length === 0) return { mudou: false, ...novos };
     const gravadas = await tx
       .update(organizacao)
       .set(novos)
@@ -98,10 +99,14 @@ export async function editarDadosDaEmpresa(
       acao: "empresa.dados_editados",
       alvoTipo: "organizacao",
       alvoId: ator.organizacaoId,
-      // Só quais campos mudaram, sem os valores.
-      dados: { campos: mudaram },
+      // O nome da empresa não é segredo: fica o antes e o depois do que mudou.
+      dados: {
+        campos: mudaram,
+        antes: Object.fromEntries(mudaram.map((c) => [c, atual[c]])),
+        depois: Object.fromEntries(mudaram.map((c) => [c, novos[c]])),
+      },
       ip,
     });
-    return { mudou: true };
+    return { mudou: true, ...novos };
   });
 }

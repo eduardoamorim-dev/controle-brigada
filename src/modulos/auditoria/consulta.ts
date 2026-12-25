@@ -225,7 +225,9 @@ async function nomes(tx: Transacao, organizacaoId: string, linhas: Linha[]) {
     l.acao.startsWith("local.") ? l.alvoId : undefined,
     l.acao.startsWith("local.") ? d.de : undefined,
     l.acao.startsWith("local.") ? d.para : undefined,
-    l.acao === "equipamento.adicionado" ? d.localId : undefined,
+    l.acao === "equipamento.adicionado" || l.acao === "equipamento.importado"
+      ? d.localId
+      : undefined,
     l.acao === "equipamento.movido" ? d.para : undefined,
     ...(l.acao === "equipamento.movido" ? ids(d.de) : []),
     l.acao === "equipamento.voltou_ao_uso" ? d.de : undefined,
@@ -457,8 +459,11 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
       }
       break;
     case "unidade.reordenadas":
-    // Só diz que mudou: os valores não são gravados.
+      break;
     case "empresa.dados_editados":
+      // Os registros antigos só dizem que mudou.
+      campos.de = texto(objeto(d.antes).nome) ?? null;
+      campos.para = texto(objeto(d.depois).nome) ?? null;
       break;
     case "edificacao.criada":
     case "edificacao.arquivada":
@@ -678,6 +683,7 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
       ondeVale();
       break;
     case "equipamento.adicionado":
+    case "equipamento.importado":
       campos.onde = caminho(d.localId);
       campos.tipo = um(TIPOS, d.tipo) ?? campos.tipo;
       break;

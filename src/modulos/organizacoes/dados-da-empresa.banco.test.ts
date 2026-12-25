@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import { comContexto } from "@/db/cliente";
 import { emailAleatorio, ipAleatorio } from "@/db/teste/dados";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
+import { listarAuditoria } from "@/modulos/auditoria/consulta";
+import { registrarAuditoria } from "@/modulos/auditoria/registrar";
 import { auditoria } from "@/modulos/auditoria/schema";
 import { criarCargo } from "./cargos";
 import {
@@ -80,7 +82,7 @@ const registros = (ator: Ator) =>
   );
 
 describe("dados da empresa", () => {
-  it("quem pode muda o nome, com auditoria sem os valores", async () => {
+  it("quem pode muda o nome, e a auditoria guarda o antes e o depois", async () => {
     const dono = await empresa("Metalúrgica Antiga");
     const lido = await dadosDaEmpresa(dono);
     expect(lido.nome).toBe("Metalúrgica Antiga");
@@ -90,16 +92,47 @@ describe("dados da empresa", () => {
         { nome: "  Metalúrgica   Nova ", versao: lido.versao },
         ip,
       ),
-    ).toEqual({ mudou: true });
+    ).toEqual({ mudou: true, nome: "Metalúrgica Nova" });
     expect((await dadosDaEmpresa(dono)).nome).toBe("Metalúrgica Nova");
     expect((await atorDe(dono.usuarioId)).organizacao.nome).toBe(
       "Metalúrgica Nova",
     );
     const gravados = await registros(dono);
+    // Só isto, e o nome como ficou gravado, não como foi digitado.
     expect(gravados).toEqual([
-      { dados: { campos: ["nome"] }, autor: dono.usuarioId },
+      {
+        dados: {
+          campos: ["nome"],
+          antes: { nome: "Metalúrgica Antiga" },
+          depois: { nome: "Metalúrgica Nova" },
+        },
+        autor: dono.usuarioId,
+      },
     ]);
-    expect(JSON.stringify(gravados)).not.toContain("Metalúrgica");
+    // E a trilha mostra os dois.
+    const trilha = await listarAuditoria(dono, { periodo: "tudo" });
+    expect(
+      trilha.itens.find((i) => i.acao === "empresa.dados_editados")?.campos,
+    ).toMatchObject({ de: "Metalúrgica Antiga", para: "Metalúrgica Nova" });
+  });
+
+  it("registro antigo, sem os valores, continua legível", async () => {
+    const dono = await empresa("Antes da mudança");
+    await comContexto(dono, (tx) =>
+      registrarAuditoria(tx, {
+        organizacaoId: dono.organizacaoId,
+        atorUsuarioId: dono.usuarioId,
+        acao: "empresa.dados_editados",
+        alvoTipo: "organizacao",
+        alvoId: dono.organizacaoId,
+        dados: { campos: ["nome"] },
+        ip,
+      }),
+    );
+    const trilha = await listarAuditoria(dono, { periodo: "tudo" });
+    expect(
+      trilha.itens.find((i) => i.acao === "empresa.dados_editados")?.campos,
+    ).toMatchObject({ de: null, para: null });
   });
 
   it("a ficha velha recusa; o mesmo nome não grava nem audita", async () => {
@@ -121,10 +154,11 @@ describe("dados da empresa", () => {
     expect(
       await editarDadosDaEmpresa(
         dono,
-        { nome: "Padaria Central", versao: atual.versao },
+        // Com espaços a mais: é o mesmo nome, e volta limpo para a tela.
+        { nome: "  Padaria   Central ", versao: atual.versao },
         ip,
       ),
-    ).toEqual({ mudou: false });
+    ).toEqual({ mudou: false, nome: "Padaria Central" });
     expect(await registros(dono)).toHaveLength(1);
   });
 
@@ -185,7 +219,7 @@ describe("dados da empresa", () => {
     expect((await dadosDaEmpresa(inteira)).versao).toBe(versao);
     expect(
       await editarDadosDaEmpresa(inteira, { nome: "Clínica", versao }, ip),
-    ).toEqual({ mudou: false });
+    ).toEqual({ mudou: false, nome: "Clínica" });
     // Com a permissão, grava; perdida enquanto esperava, não grava mais.
     const pode = await pessoa(dono, ["empresa.dados"]);
     await comContexto(dono, (tx) =>

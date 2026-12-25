@@ -370,6 +370,14 @@ export function recadoDoCadastro(
     : `${quantidade} ${varios} ${adicionado}s.`;
 }
 
+export function recadoDaImportacao(tipo: Tipo, quantidade: number): string {
+  const { um, varios, feminino } = DO_TIPO[tipo];
+  const importado = feminino ? "importada" : "importado";
+  return quantidade === 1
+    ? `1 ${um} ${importado}.`
+    : `${quantidade} ${varios} ${importado}s.`;
+}
+
 // ---------------------------------------------------------------- códigos
 
 /** Só ASCII, para o banco e o JavaScript concordarem sobre maiúsculas. */
