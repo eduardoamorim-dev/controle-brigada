@@ -70,10 +70,19 @@ export type ArquivoDoRelatorio = {
 };
 
 /**
- * Os que têm folha para imprimir (o navegador salva em PDF). PROVISÓRIO: só
- * estes dois, por enquanto; os outros saem só em CSV.
+ * Os que têm folha para imprimir (o navegador salva em PDF). Hoje são todos;
+ * a lista fica à parte para um relatório novo só ganhar folha depois de ter as
+ * colunas do papel escolhidas.
  */
-export const RELATORIOS_NA_FOLHA = ["inspecoes", "nao-conformidades"] as const;
+export const RELATORIOS_NA_FOLHA = [
+  "inspecoes",
+  "nao-conformidades",
+  "turmas",
+  "certificados",
+  "atas",
+  "equipamentos",
+  "pessoas",
+] as const satisfies readonly Relatorio[];
 export type RelatorioNaFolha = (typeof RELATORIOS_NA_FOLHA)[number];
 
 /**
