@@ -43,7 +43,7 @@ export function FormularioDaEmpresa({
     }
   }
   const formulario = useRef<HTMLFormElement>(null);
-  const { estado, enviando, enviar } = useEnvio<EstadoDaEquipe>(
+  const { estado, recusa, enviando, enviar } = useEnvio<EstadoDaEquipe>(
     salvarDadosDaEmpresa,
     (r) => {
       if (r.aviso) recado(r.aviso);
@@ -97,7 +97,9 @@ export function FormularioDaEmpresa({
               : `Outra pessoa salvou os dados enquanto você editava. O nome gravado agora é "${dados.nome}". O que você digitou continua no campo: salve de novo para trocar, ou use o nome gravado.`
             : conflito === "resolvido"
               ? undefined
-              : estado.erro
+              : // Recusa que não é do campo do nome (o freio de gravações vem
+                // com um "campo" que o formulário não tem) aparece aqui.
+                (estado.erro ?? (estado.campos?.nome ? undefined : recusa))
         }
         resposta={mudouLa ? dados.versao : estado}
       />
