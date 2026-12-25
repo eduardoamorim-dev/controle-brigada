@@ -1171,7 +1171,7 @@ describe("auditoria:plataforma", () => {
     // As aspas de dentro saem escapadas: o campo `conta` vai até a aspa que
     // não tem barra antes, e o `por` de verdade vem depois.
     expect(linha).toContain(
-      `conta="a@exemplo.test  por=\\"chefe@exemplo.test\\"  gravou=\\"brigada_dono\\""  por="fim\\\\"  gravou=`,
+      `conta="a@exemplo.test  por=\\"chefe@exemplo.test\\"  gravou=\\"brigada_dono\\""  por="fim\\\\"  motivo=-  gravou=`,
     );
     // Lida do jeito que as aspas mandam, a linha tem um `por` só.
     const campos = [...linha.matchAll(/(\w+)=(?:"(?:[^"\\]|\\.)*"|-)/g)].map(
@@ -1184,6 +1184,7 @@ describe("auditoria:plataforma", () => {
       "origem",
       "conta",
       "por",
+      "motivo",
       "gravou",
     ]);
   });

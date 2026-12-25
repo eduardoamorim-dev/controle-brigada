@@ -8,7 +8,7 @@ import { comContexto, type Transacao } from "@/db/cliente";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
 import { equipamentoEvento } from "@/modulos/equipamentos/schema";
 import { travarEquipe } from "@/modulos/organizacoes/equipe";
-import { membro } from "@/modulos/organizacoes/schema";
+import { membro, organizacao } from "@/modulos/organizacoes/schema";
 import {
   equipamentosDaRonda,
   estadosNaRonda,
@@ -363,6 +363,16 @@ export async function virarOMes(organizacaoId: string, hoje = hojeDasRondas()) {
       { usuarioId: "sistema", organizacaoId },
       async (tx) => {
         await travarEquipe(tx, organizacaoId);
+        // Suspensa não tem ronda aberta nem fechada pela tarefa. Lido já na
+        // fila: quem suspende espera a mesma fila. Ao reativar, a tarefa
+        // recupera os meses (até MESES_PARA_TRAS), como "não feito".
+        const [empresa] = await tx
+          .select({ suspensaDesde: organizacao.suspensaDesde })
+          .from(organizacao)
+          .where(eq(organizacao.id, organizacaoId));
+        if (empresa?.suspensaDesde) {
+          return { fechadas: 0, criadas: 0, falta: false };
+        }
         return emDia(tx, hoje);
       },
     );

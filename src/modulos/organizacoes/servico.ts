@@ -252,7 +252,9 @@ export async function contaDaPlataforma(usuarioId: string): Promise<boolean> {
  * suspensa e fosse tratado como sem empresa iria para "criar empresa", que o
  * recusa e o devolve ao painel, em círculo.
  *
- * "suspensa" ainda não é produzida: a suspensão chega na migração seguinte.
+ * "suspensa" é a empresa parada pela plataforma (`organizacao.suspensa_desde`):
+ * ninguém dela recebe o contexto. Sessões abertas não se derrubam; isto é
+ * lido do banco a cada pedido.
  */
 export type AcessoAEmpresa =
   | { situacao: "ativa"; contexto: ContextoDaEmpresa }
@@ -287,6 +289,7 @@ export async function acessoAEmpresa(
         membroId: membro.id,
         organizacaoId: organizacao.id,
         nome: organizacao.nome,
+        suspensaDesde: organizacao.suspensaDesde,
       })
       .from(membro)
       .innerJoin(organizacao, eq(organizacao.id, membro.organizacaoId))
@@ -347,6 +350,13 @@ export async function acessoAEmpresa(
       };
     },
   );
+  if (vinculo.suspensaDesde) {
+    return {
+      situacao: "suspensa",
+      empresa: contexto.organizacao,
+      ehMaster: contexto.ehMaster,
+    };
+  }
   return { situacao: "ativa", contexto };
 }
 

@@ -29,6 +29,9 @@ const de = <const A extends Area>(area: A, filtro: string) => ({
 export const ACOES = {
   "empresa.criada": de("estrutura", "Empresa criada"),
   "empresa.dados_editados": de("estrutura", "Dados da empresa editados"),
+  // Gravadas pela plataforma (o dono do banco), sem autor e sem motivo.
+  "empresa.suspensa": de("estrutura", "Empresa suspensa"),
+  "empresa.reativada": de("estrutura", "Empresa reativada"),
   "unidade.criada": de("estrutura", "Lugar criado"),
   "unidade.renomeada": de("estrutura", "Lugar editado"),
   "unidade.arquivada": de("estrutura", "Lugar arquivado"),
@@ -160,7 +163,10 @@ export type AcaoDaPlataforma =
   | "superadmin.removido"
   | "superadmin.remocao_recusada"
   | "plataforma.empresas_listadas"
-  | "plataforma.auditoria_lida";
+  | "plataforma.auditoria_lida"
+  // Sem empresa: é onde fica o motivo.
+  | "plataforma.empresa_suspensa"
+  | "plataforma.empresa_reativada";
 
 export const PERIODOS = ["30", "hoje", "7", "12m", "tudo", "datas"] as const;
 export type Periodo = (typeof PERIODOS)[number];

@@ -38,21 +38,25 @@ type AcaoDosComandos = Extract<
   | "superadmin.remocao_recusada"
   | "plataforma.empresas_listadas"
   | "plataforma.auditoria_lida"
+  | "plataforma.empresa_suspensa"
+  | "plataforma.empresa_reativada"
 >;
 
 type Registro = {
   acao: AcaoDosComandos;
   atorUsuarioId: string | null;
+  /** Sem dizer, o alvo é uma conta. */
+  alvoTipo?: "organizacao";
   alvoId?: string;
   /**
    * `conta` e `por` são e-mails, e só de conta da plataforma: nunca e-mail de
    * pessoa de empresa, nunca CPF. São as chaves que a leitura mostra (0035).
    */
-  dados: { conta?: string; por?: string; quantas?: number };
+  dados: { conta?: string; por?: string; quantas?: number; motivo?: string };
 };
 
 /** Linha de auditoria da plataforma: sem empresa. */
-async function auditar(dono: Dono, r: Registro) {
+export async function auditar(dono: Dono, r: Registro) {
   await dono.query(
     `insert into public.auditoria
        (organizacao_id, ator_usuario_id, acao, alvo_tipo, alvo_id, dados)
@@ -60,7 +64,7 @@ async function auditar(dono: Dono, r: Registro) {
     [
       r.atorUsuarioId,
       r.acao,
-      r.alvoId ? "usuario" : null,
+      r.alvoId ? (r.alvoTipo ?? "usuario") : null,
       r.alvoId ?? null,
       JSON.stringify({ origem: ORIGEM, ...r.dados }),
     ],
@@ -371,7 +375,10 @@ export async function listarEmpresas(
       id: string;
       nome: string;
       criado_em: Date;
-    }>("select id, nome, criado_em from public.plataforma_empresas()");
+      suspensa_desde: Date | null;
+    }>(
+      "select id, nome, criado_em, suspensa_desde from public.plataforma_empresas()",
+    );
     await auditar(dono, {
       acao: "plataforma.empresas_listadas",
       atorUsuarioId: null,
@@ -381,7 +388,11 @@ export async function listarEmpresas(
   });
   for (const e of empresas) {
     terminal.dizer(
-      `${e.criado_em.toISOString().slice(0, 10)}  ${e.id}  ${paraOTerminal(e.nome)}`,
+      `${e.criado_em.toISOString().slice(0, 10)}  ${e.id}  ${paraOTerminal(e.nome)}${
+        e.suspensa_desde
+          ? `  [suspensa desde ${e.suspensa_desde.toISOString().slice(0, 10)}]`
+          : ""
+      }`,
     );
   }
   terminal.dizer(
@@ -407,6 +418,7 @@ type LinhaDaTrilha = {
   conta: string | null;
   por: string | null;
   gravado_por: string | null;
+  motivo: string | null;
 };
 
 export const TITULO_DO_DONO =
@@ -516,7 +528,7 @@ export async function lerAuditoriaDaPlataforma(
                 to_char(criado_em at time zone 'UTC',
                         'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as instante,
                 acao, alvo_tipo, alvo_id, ator_usuario_id,
-                origem, conta, por, gravado_por
+                origem, conta, por, gravado_por, motivo
            from public.plataforma_auditoria(
                   coalesce($2::timestamptz, now()) - make_interval(days => $1::int),
                   $2::timestamptz, $3::uuid, $4::int, $5::boolean, $6::boolean)`,
@@ -546,6 +558,7 @@ export async function lerAuditoriaDaPlataforma(
           `origem=${campo(l.origem, 40)}`,
           `conta=${campo(l.conta, 80)}`,
           `por=${campo(l.por, 80)}`,
+          `motivo=${campo(l.motivo, 240)}`,
           `gravou=${campo(l.gravado_por, 40)}`,
         ].join("  "),
       );

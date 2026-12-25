@@ -366,7 +366,15 @@ function comConvite<T>(
     if (naFila) await travarEquipe(tx, visto.organizacaoId);
     // De novo, já na fila: pode ter sido aceito ou cancelado.
     const [atual] = await tx.select().from(convite).where(vale);
-    if (!atual || !(await quemConvidouAindaPode(tx, atual))) return null;
+    if (!atual) return null;
+    // Empresa suspensa: o link não vale, para quem só olha e para quem aceita,
+    // com a mesma resposta de qualquer link que não vale.
+    const [empresa] = await tx
+      .select({ suspensaDesde: organizacao.suspensaDesde })
+      .from(organizacao)
+      .where(eq(organizacao.id, atual.organizacaoId));
+    if (!empresa || empresa.suspensaDesde) return null;
+    if (!(await quemConvidouAindaPode(tx, atual))) return null;
     return operacao(tx, atual);
   });
 }

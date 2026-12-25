@@ -36,6 +36,9 @@ export const organizacao = pgTable("organizacao", {
   id: uuid("id").primaryKey().defaultRandom(),
   nome: text("nome").notNull(),
   criadoEm,
+  // Preenchida quer dizer SUSPENSA pela plataforma. Só o dono do banco grava:
+  // a aplicação não tem UPDATE nesta coluna (migração 0039).
+  suspensaDesde: timestamp("suspensa_desde", { withTimezone: true }),
 });
 
 export const unidade = pgTable(

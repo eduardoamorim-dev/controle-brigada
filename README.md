@@ -53,13 +53,17 @@ A área do super admin ainda não tem tela. O que existe roda no servidor, num t
 ```bash
 pnpm superadmin:criar       # cria uma conta de super admin
 pnpm superadmin:remover     # APAGA uma conta de super admin
-pnpm empresas:listar        # lista as empresas (data, id e nome)
+pnpm empresas:listar        # lista as empresas (data, id, nome e se está suspensa)
+pnpm empresas:suspender     # para uma empresa: ninguém dela entra
+pnpm empresas:reativar      # devolve o acesso e roda a virada do mês
 pnpm auditoria:plataforma   # mostra a auditoria que não é de empresa nenhuma
 ```
 
 - **Precisam de `DATABASE_URL_MIGRACAO` no ambiente:** rodam com a conexão do dono do banco, a mesma das migrações, e recusam a da aplicação. Nenhuma tela e nenhuma ação usam essa conexão.
 - **Perguntam tudo e não aceitam argumento.** A senha é digitada sem aparecer na tela, e nunca vai em argumento, variável, saída nem auditoria.
 - **`superadmin:remover` APAGA a conta** (sessões, senha e aparelhos vão junto); não tira só a marca. Quem remove prova quem é, com o próprio e-mail de super admin e a senha. Se for a última conta de super admin, o comando avisa e pede uma confirmação a mais.
+- **Suspender não apaga nada.** Ninguém da empresa entra (cai numa tela de acesso suspenso), convites dela não são aceitos, a virada do mês a pula e o que estiver guardado sem sinal nos aparelhos espera (até 7 dias). O comando pede o id, mostra a empresa, pede o motivo (uma lista fechada e uma observação curta, sem dado de pessoa) e o nome digitado. O motivo só é lido em `auditoria:plataforma`; a empresa vê que foi suspensa e reativada pelo suporte, sem motivo.
+- **Reativar** devolve tudo e roda `rondas:virar-mes` (precisa das variáveis da aplicação): os meses parados aparecem como não feitos, até 12 meses para trás.
 - **Cada pessoa tem a sua conta.** Conta que já existe não vira super admin.
 - **O que é feito deixa linha na auditoria da plataforma:** criar, remover, listar, ler a própria auditoria, e a tentativa de remover que chega à senha e é recusada. O que para antes (um e-mail que não serve, uma confirmação não digitada) não grava nada.
 - **`auditoria:plataforma` mostra duas listas:** o que o dono do banco gravou (estes comandos) e o resto (o que a aplicação gravou, como `superadmin:senha` e `superadmin:liberar-cpf`, e as linhas antigas). Quem diz qual é qual é o banco. A aplicação consegue escrever na segunda lista o que quiser: uma linha dela, sozinha, não prova nada.
@@ -107,6 +111,8 @@ Com a chave preenchida, o `pnpm dev` envia e-mails de verdade.
 | `pnpm superadmin:criar` | Cria uma conta de super admin, no servidor, com a conexão do dono do banco |
 | `pnpm superadmin:remover` | Apaga uma conta de super admin, no servidor; quem remove prova com a senha |
 | `pnpm empresas:listar` | Lista as empresas, no servidor |
+| `pnpm empresas:suspender` | Suspende uma empresa, no servidor |
+| `pnpm empresas:reativar` | Reativa uma empresa suspensa, no servidor |
 | `pnpm auditoria:plataforma` | Mostra a auditoria da plataforma, no servidor |
 
 ## Rondas: virar o mês e fotos
