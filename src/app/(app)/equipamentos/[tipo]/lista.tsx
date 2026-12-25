@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import {
   type ReactNode,
   useEffect,
@@ -220,7 +220,9 @@ export function Lista({
           });
         }
         setFalha(undefined);
-      } catch {
+      } catch (erro) {
+        // O desvio do servidor (entrar, empresa suspensa) não é falta de rede.
+        unstable_rethrow(erro);
         if (vale) setFalha(SEM_REDE);
       }
       if (vale) setProcurando(false);
@@ -448,7 +450,8 @@ export function Lista({
           naLista,
         });
       }
-    } catch {
+    } catch (erro) {
+      unstable_rethrow(erro);
       if (vale()) setFalha(SEM_REDE);
     }
     if (vale()) setMarcando(false);

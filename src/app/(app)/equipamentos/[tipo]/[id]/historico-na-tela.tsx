@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { maisHistorico } from "@/modulos/equipamentos/acoes";
 import type { Evento } from "@/modulos/equipamentos/consulta";
@@ -62,7 +63,9 @@ export function Historico({
           paginas: pagina,
           temMais: r.temMais,
         });
-      } catch {
+      } catch (erro) {
+        // O desvio do servidor (entrar, empresa suspensa) não é falta de rede.
+        unstable_rethrow(erro);
         setFalha(
           "Não deu para falar com o sistema. Confira a internet e tente de novo.",
         );
