@@ -6,9 +6,10 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { db } from "@/db/cliente";
 import { env } from "@/env";
+import { ROTA_DA_SUSPENSA } from "@/modulos/organizacoes/regra";
 import {
+  acessoAEmpresa,
   type ContextoDaEmpresa,
-  carregarContextoDaEmpresa,
 } from "@/modulos/organizacoes/servico";
 import { lerTokens, renovarUsoDoAparelho } from "./aparelho";
 import { auth } from "./auth";
@@ -89,7 +90,8 @@ export type ContextoAtual = ContextoDaEmpresa & { usuario: UsuarioAtual };
  */
 export const exigirContexto = cache(async (): Promise<ContextoAtual> => {
   const usuario = await exigirUsuario();
-  const contexto = await carregarContextoDaEmpresa(usuario.id);
-  if (!contexto) redirect("/comecar");
-  return { ...contexto, usuario };
+  const acesso = await acessoAEmpresa(usuario.id);
+  if (acesso.situacao === "suspensa") redirect(ROTA_DA_SUSPENSA);
+  if (acesso.situacao === "sem_empresa") redirect("/comecar");
+  return { ...acesso.contexto, usuario };
 });

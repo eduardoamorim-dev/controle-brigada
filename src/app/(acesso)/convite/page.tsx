@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { obterSessao } from "@/modulos/identidade/sessao";
-import { carregarContextoDaEmpresa } from "@/modulos/organizacoes/servico";
+import { acessoAEmpresa } from "@/modulos/organizacoes/servico";
 import { EntradaSuave } from "@/ui/entrada-suave";
 import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import { Carregando } from "../carregando-link";
@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Aceitar convite" };
 async function ComSessao() {
   const sessao = await obterSessao();
   const comEmpresa = sessao
-    ? Boolean(await carregarContextoDaEmpresa(sessao.user.id))
+    ? (await acessoAEmpresa(sessao.user.id)).situacao !== "sem_empresa"
     : false;
   return <Convite logado={Boolean(sessao)} comEmpresa={comEmpresa} />;
 }

@@ -49,9 +49,9 @@ vi.mock("@/db/cliente", () => ({
   },
 }));
 vi.mock("@/modulos/organizacoes/servico", () => ({
-  carregarContextoDaEmpresa: async () => {
+  acessoAEmpresa: async () => {
     passos.ordem.push("banco");
-    return null;
+    return { situacao: "sem_empresa" };
   },
 }));
 vi.mock("./aparelho", () => ({

@@ -235,7 +235,7 @@ export type ContextoDaEmpresa = {
  * empresas: não cria empresa, não aceita convite e não recebe contexto. A
  * página de quem está sem empresa pergunta aqui para não mostrar a ela um
  * formulário que o servidor recusa. É só conforto de tela: quem impede é
- * `criarOrganizacao`, `aceitarConvite`, `carregarContextoDaEmpresa` e o banco.
+ * `criarOrganizacao`, `aceitarConvite`, `acessoAEmpresa` e o banco.
  * Lida do banco, não da sessão.
  */
 export async function contaDaPlataforma(usuarioId: string): Promise<boolean> {
@@ -247,15 +247,33 @@ export async function contaDaPlataforma(usuarioId: string): Promise<boolean> {
 }
 
 /**
+ * O que a pessoa alcança, em três respostas com NOME, para nenhum chamador
+ * tratar "suspensa" como "sem empresa" sem querer: quem é de uma empresa
+ * suspensa e fosse tratado como sem empresa iria para "criar empresa", que o
+ * recusa e o devolve ao painel, em círculo.
+ *
+ * "suspensa" ainda não é produzida: a suspensão chega na migração seguinte.
+ */
+export type AcessoAEmpresa =
+  | { situacao: "ativa"; contexto: ContextoDaEmpresa }
+  | {
+      situacao: "suspensa";
+      empresa: { id: string; nome: string };
+      /** O Master vê, a mais, que deve falar com o suporte. */
+      ehMaster: boolean;
+    }
+  | { situacao: "sem_empresa" };
+
+/**
  * Descobre em qual empresa a pessoa está e o que ela pode fazer lá.
  * Devolve null para quem ainda não pertence a nenhuma empresa.
  *
  * O alcance vem sempre daqui, calculado a partir da sessão. Nenhuma tela
  * ou ação aceita "id da empresa" vindo do navegador.
  */
-export async function carregarContextoDaEmpresa(
+export async function acessoAEmpresa(
   usuarioId: string,
-): Promise<ContextoDaEmpresa | null> {
+): Promise<AcessoAEmpresa> {
   // Primeiro, só com a identidade da pessoa: em quais empresas ela está?
   //
   // A conta da plataforma (super admin) NUNCA recebe contexto de empresa,
@@ -285,10 +303,10 @@ export async function carregarContextoDaEmpresa(
     return linha;
   });
 
-  if (!vinculo) return null;
+  if (!vinculo) return { situacao: "sem_empresa" };
 
   // Depois, dentro da empresa: quais cargos e permissões ela tem?
-  return comContexto(
+  const contexto = await comContexto(
     { usuarioId, organizacaoId: vinculo.organizacaoId },
     async (tx) => {
       const atribuicoes = await tx
@@ -329,6 +347,19 @@ export async function carregarContextoDaEmpresa(
       };
     },
   );
+  return { situacao: "ativa", contexto };
+}
+
+/**
+ * O contexto só de empresa ATIVA, ou null. SÓ PARA OS TESTES, que montam uma
+ * empresa e querem o contexto dela: o resto do sistema usa `acessoAEmpresa` e
+ * decide o que fazer com cada resposta (caminhos-sem-contexto.test.ts segura).
+ */
+export async function carregarContextoDaEmpresa(
+  usuarioId: string,
+): Promise<ContextoDaEmpresa | null> {
+  const acesso = await acessoAEmpresa(usuarioId);
+  return acesso.situacao === "ativa" ? acesso.contexto : null;
 }
 
 /** O que o membro pode agora, lido do banco. A transação já está na empresa. */

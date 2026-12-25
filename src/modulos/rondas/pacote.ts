@@ -408,6 +408,8 @@ export type RecusaDaFila =
   /** Pode vir `rondaNova`, se há onde salvar no mês novo. */
   | "ronda_fechada"
   | "sem_permissao"
+  /** A empresa foi suspensa: a fila para e espera; o item não é recusado. */
+  | "empresa_suspensa"
   /** Qualquer outra regra: mostrar o `erro` e não tentar de novo. */
   | "recusada";
 
