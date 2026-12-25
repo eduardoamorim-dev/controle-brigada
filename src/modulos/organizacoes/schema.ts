@@ -207,6 +207,15 @@ export const atribuicaoCargo = pgTable(
   },
   (t) => [
     index("atribuicao_membro_idx").on(t.membroId),
+    // Sem um índice que comece pela empresa, a árvore da brigada, as pessoas
+    // de um lugar e "quem tem este cargo" liam as atribuições de TODAS as
+    // empresas e descartavam as dos outros. Um índice só serve as quatro
+    // consultas: outro, por cargo, foi medido e não acrescenta.
+    index("atribuicao_lugar_idx").on(
+      t.organizacaoId,
+      t.unidadeId,
+      t.edificacaoId,
+    ),
     foreignKey({
       name: "atribuicao_cargo_membro_fk",
       columns: [t.organizacaoId, t.membroId],

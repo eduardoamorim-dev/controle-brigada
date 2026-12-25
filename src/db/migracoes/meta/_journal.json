@@ -239,6 +239,13 @@
       "when": 1798189698918,
       "tag": "0033_conta_da_plataforma_sem_vinculo",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798192370921,
+      "tag": "0034_indices_do_instrutor_e_do_lugar",
+      "breakpoints": true
     }
   ]
 }

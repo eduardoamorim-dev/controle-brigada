@@ -81,6 +81,12 @@ export const treinamento = pgTable(
     unique("treinamento_org_id_uq").on(t.organizacaoId, t.id),
     unique("treinamento_chave_uq").on(t.organizacaoId, t.chave),
     index("treinamento_data_idx").on(t.organizacaoId, t.data, t.id),
+    // "Esta pessoa é instrutora de algum treinamento?": o menu pergunta em
+    // toda página, e a chave abaixo procura o mesmo par ao apagar um membro.
+    // Só as linhas com instrutor da casa: as outras nunca são procuradas.
+    index("treinamento_instrutor_idx")
+      .on(t.organizacaoId, t.instrutorId)
+      .where(sql`${t.instrutorId} IS NOT NULL`),
     foreignKey({
       name: "treinamento_tipo_fk",
       columns: [t.organizacaoId, t.tipoId],
