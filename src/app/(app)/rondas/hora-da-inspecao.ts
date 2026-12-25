@@ -37,6 +37,10 @@ export function quandoFoiFeita(
   comum: (data: Date) => string = diaEHora,
 ): string {
   if (!i.daFila) return comum(new Date(i.recebidaEm));
-  if (!i.feitaEm) return `${diaEHora(i.recebidaEm)} · sem sinal`;
-  return `${diaEHora(i.feitaEm)} · sem sinal · recebida em ${diaEHora(i.recebidaEm)}`;
+  const recebida = diaEHora(i.recebidaEm);
+  if (!i.feitaEm) return `${recebida} · sem sinal`;
+  const feita = diaEHora(i.feitaEm);
+  // Feita e recebida no mesmo minuto: repetir a mesma hora não diz nada.
+  if (feita === recebida) return `${feita} · sem sinal`;
+  return `${feita} · sem sinal · recebida em ${recebida}`;
 }
