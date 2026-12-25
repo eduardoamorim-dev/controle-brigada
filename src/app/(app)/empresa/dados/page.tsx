@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { exigirContexto } from "@/modulos/identidade/sessao";
-import { dadosDaEmpresa } from "@/modulos/organizacoes/dados-da-empresa";
+import {
+  dadosDaEmpresa,
+  EMPRESA_MUDOU,
+} from "@/modulos/organizacoes/dados-da-empresa";
 import { pode } from "@/modulos/organizacoes/pode";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { EntradaSuave } from "@/ui/entrada-suave";
@@ -21,7 +24,9 @@ async function Conteudo() {
     <EntradaSuave>
       <CabecalhoDaPagina titulo="Dados da empresa" />
       <LimparAoSair>
-        <FormularioDaEmpresa dados={dados} />
+        {/* A frase é do servidor: a tela reconhece por ela a recusa que pede
+            releitura, sem copiar o texto. */}
+        <FormularioDaEmpresa dados={dados} recusaDeMudanca={EMPRESA_MUDOU} />
       </LimparAoSair>
     </EntradaSuave>
   );

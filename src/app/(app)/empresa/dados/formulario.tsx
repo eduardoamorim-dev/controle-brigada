@@ -14,28 +14,52 @@ import { useEnvio } from "../../use-envio";
 
 export function FormularioDaEmpresa({
   dados,
+  recusaDeMudanca,
 }: {
   dados: { nome: string; versao: string };
+  /** A frase com que o servidor recusa quando outra pessoa gravou antes. */
+  recusaDeMudanca: string;
 }) {
   const router = useRouter();
   const recado = useRecado();
   const [nome, setNome] = useState(dados.nome);
-  // Os dados mudaram no servidor (por esta gravação ou pela de outra pessoa):
-  // o campo passa a mostrar o que ficou lá.
+  /**
+   * Outra pessoa gravou antes. "relendo": a página foi buscar como ficou.
+   * "lido": chegou, e o que a pessoa digitou continua no campo para ela
+   * decidir. "resolvido": ela ficou com o nome gravado, e a recusa antiga não
+   * tem mais o que dizer.
+   */
+  const [conflito, setConflito] = useState<"relendo" | "lido" | "resolvido">();
+  // Os dados mudaram no servidor. Depois da gravação desta tela, o campo
+  // mostra o que ficou lá. Depois de uma recusa, não: apagar o que a pessoa
+  // digitou seria perder o trabalho dela.
   const [lida, setLida] = useState(dados.versao);
   if (lida !== dados.versao) {
     setLida(dados.versao);
-    setNome(dados.nome);
+    if (conflito === "relendo") setConflito("lido");
+    else {
+      setNome(dados.nome);
+      setConflito(undefined);
+    }
   }
   const formulario = useRef<HTMLFormElement>(null);
   const { estado, enviando, enviar } = useEnvio<EstadoDaEquipe>(
     salvarDadosDaEmpresa,
     (r) => {
       if (r.aviso) recado(r.aviso);
+      setConflito(undefined);
       // A versão nova vem com a página; o nome do menu, também.
       router.refresh();
     },
+    (r) => {
+      // Relê sozinha: a versão nova vem com a página, e salvar de novo vale.
+      if (r.erro === recusaDeMudanca) {
+        setConflito("relendo");
+        router.refresh();
+      } else setConflito(undefined);
+    },
   );
+  const mudouLa = conflito === "lido";
   // O campo e o botão desabilitam no envio e o foco se perde. Na volta ele
   // vai ao campo recusado ou, sem recusa de campo, ao botão.
   const semResposta = useRef(estado);
@@ -62,7 +86,18 @@ export function FormularioDaEmpresa({
         enviar(envio);
       }}
     >
-      <AvisoDeErro mensagem={estado.erro} resposta={estado} />
+      <AvisoDeErro
+        mensagem={
+          mudouLa
+            ? dados.nome === nome.trim()
+              ? `Outra pessoa salvou os dados enquanto você editava, com o mesmo nome que você digitou: "${dados.nome}". Nada mais a fazer.`
+              : `Outra pessoa salvou os dados enquanto você editava. O nome gravado agora é "${dados.nome}". O que você digitou continua no campo: salve de novo para trocar, ou use o nome gravado.`
+            : conflito === "resolvido"
+              ? undefined
+              : estado.erro
+        }
+        resposta={mudouLa ? dados.versao : estado}
+      />
       <Campo
         rotulo="Nome da empresa"
         name="nome"
@@ -74,10 +109,27 @@ export function FormularioDaEmpresa({
         disabled={enviando}
         onChange={(e) => setNome(e.target.value)}
       />
-      <div>
+      <div className="flex flex-wrap gap-3">
         <Botao type="submit" tamanho="grande" carregando={enviando}>
           Salvar
         </Botao>
+        {mudouLa && dados.nome !== nome.trim() && (
+          <Botao
+            variante="secundario"
+            tamanho="grande"
+            disabled={enviando}
+            onClick={() => {
+              setNome(dados.nome);
+              setConflito("resolvido");
+              // O botão some: o foco vai ao campo.
+              formulario.current
+                ?.querySelector<HTMLElement>("input[name=nome]")
+                ?.focus();
+            }}
+          >
+            Usar o nome gravado
+          </Botao>
+        )}
       </div>
     </form>
   );
