@@ -1754,7 +1754,7 @@ describe("folha de impressão", () => {
       (await folhaDoRelatorio(f.ator, "inspecoes", filtros, ip)).cabecalho
         .filtros;
     expect(await periodo({})).toEqual([
-      { rotulo: "Período (dia da inspeção)", valor: "Todo o período" },
+      { rotulo: "Período (recebida em)", valor: "Todo o período" },
     ]);
     expect((await periodo({ de: "2026-03-01" }))[0].valor).toBe(
       "a partir de 01/03/2026",
@@ -1997,6 +1997,64 @@ describe("folha de impressão", () => {
       dePessoas.cabecalho.lugar,
       dePessoas.linhas,
     ]).toEqual([[], "Lugar não encontrado", []]);
+  });
+
+  it("inspeção feita sem sinal: o papel segue com as mesmas colunas, e o cabeçalho diz quantas são", async () => {
+    const e = await empresa();
+    await planejar(e);
+    await inspecionar(e, [e.sede.equipamento, e.anexo.equipamento]);
+    const colunas = [
+      "Data",
+      "Código",
+      "Tipo",
+      "Edificação",
+      "Pavimento",
+      "Resultado",
+      "Itens não conformes",
+      "Quem fez",
+    ];
+    const periodo = {
+      rotulo: "Período (recebida em)",
+      valor: "Todo o período",
+    };
+    const antes = await confereAFolha(e.ator, "inspecoes");
+    expect(antes.colunas).toEqual(colunas);
+    expect(antes.cabecalho.filtros).toEqual([periodo]);
+    // Uma das duas veio da fila, feita uma hora antes de chegar.
+    const dono = new Client({ connectionString: urlDoDono() });
+    await dono.connect();
+    onTestFinished(() => dono.end());
+    const marcar = (equipamento: string) =>
+      dono.query(
+        `update inspecao set origem = 'fila', feita_em = criado_em - interval '1 hour'
+          where equipamento_id = $1`,
+        [equipamento],
+      );
+    await marcar(e.sede.equipamento);
+    const depois = await confereAFolha(e.ator, "inspecoes");
+    expect(depois.colunas).toEqual(colunas);
+    expect(depois.colunasNoCsv).toBe(17);
+    expect(depois.cabecalho.filtros).toEqual([
+      periodo,
+      {
+        rotulo: "Sem sinal",
+        valor:
+          "1 inspeção desta folha foi feita sem sinal: a data mostrada é a de chegada ao sistema; a hora em que foi feita está no CSV.",
+      },
+    ]);
+    await marcar(e.anexo.equipamento);
+    const asDuas = await folhaDoRelatorio(e.ator, "inspecoes", {}, ip);
+    expect(asDuas.cabecalho.filtros[1].valor).toBe(
+      "2 inspeções desta folha foram feitas sem sinal: a data mostrada é a de chegada ao sistema; a hora em que foi feita está no CSV.",
+    );
+    // Conta só as que estão na folha: com o filtro de um prédio, uma.
+    const soASede = await folhaDoRelatorio(
+      e.ator,
+      "inspecoes",
+      { edificacaoId: e.sede.id },
+      ip,
+    );
+    expect(soASede.cabecalho.filtros[1].valor).toMatch(/^1 inspeção desta/);
   });
 
   it("outra empresa não leva nada daqui, nem pelo filtro de lugar", async () => {

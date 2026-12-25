@@ -1248,7 +1248,9 @@ async function lugarPorExtenso(
 
 /** O dia que o período filtra em cada um; quem não tem período não aparece. */
 const DO_PERIODO: Partial<Record<RelatorioNaFolha, string>> = {
-  inspecoes: "Período (dia da inspeção)",
+  // O período das inspeções filtra pela CHEGADA ao servidor, e a coluna
+  // "Data" do papel é essa. Quando foi feita, se veio sem sinal, está no CSV.
+  inspecoes: "Período (recebida em)",
   "nao-conformidades": "Período (abertura)",
   atas: "Período (dia da reunião)",
   turmas: "Período (dia do treinamento)",
@@ -1282,6 +1284,29 @@ function filtrosPorExtenso(qual: RelatorioNaFolha, f: FiltrosDoRelatorio) {
       ? [{ rotulo: "Tipo de equipamento", valor: nomeDoTipo(f.tipo as Tipo) }]
       : []),
     ...(situacao ? [{ rotulo: "Situação", valor: situacao }] : []),
+  ];
+}
+
+/**
+ * O papel de inspeções não leva as colunas de "sem sinal" (ele ficou como foi
+ * revisado). Em vez de uma marca por linha, o cabeçalho diz quantas das que
+ * estão na folha vieram sem sinal, para ninguém ler a data de chegada como a
+ * hora em que a inspeção foi feita.
+ */
+function semSinalNaFolha(tabela: Tabela) {
+  const coluna = tabela.colunas.indexOf("Sem sinal");
+  const quantas =
+    coluna < 0 ? 0 : tabela.linhas.filter((l) => l[coluna] === "Sim").length;
+  if (quantas === 0) return [];
+  return [
+    {
+      rotulo: "Sem sinal",
+      valor: `${
+        quantas === 1
+          ? "1 inspeção desta folha foi feita sem sinal"
+          : `${numero.format(quantas)} inspeções desta folha foram feitas sem sinal`
+      }: a data mostrada é a de chegada ao sistema; a hora em que foi feita está no CSV.`,
+    },
   ];
 }
 
@@ -1328,7 +1353,10 @@ export async function folhaDoRelatorio(
           empresa: noPapel(daEmpresa?.nome ?? ""),
           relatorio: RELATORIOS_NA_FRASE[naFolha],
           lugar: noPapel(await lugarPorExtenso(tx, ator, naFolha, aplicados)),
-          filtros: filtrosPorExtenso(naFolha, aplicados),
+          filtros: [
+            ...filtrosPorExtenso(naFolha, aplicados),
+            ...(naFolha === "inspecoes" ? semSinalNaFolha(tabela) : []),
+          ],
           quemGerou: noPapel(nomes.get(ator.usuarioId) ?? ""),
           geradoEm: `${diaDe(agora)} ${horaDe.format(agora)}`,
         },
