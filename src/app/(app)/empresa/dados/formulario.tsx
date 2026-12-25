@@ -47,6 +47,9 @@ export function FormularioDaEmpresa({
     salvarDadosDaEmpresa,
     (r) => {
       if (r.aviso) recado(r.aviso);
+      // O nome como ficou gravado, sem os espaços a mais. Vem também no
+      // "Nada mudou.", quando a versão é a mesma e a página não traria nada.
+      if (r.valores?.nome) setNome(r.valores.nome);
       setConflito(undefined);
       // A versão nova vem com a página; o nome do menu, também.
       router.refresh();

@@ -229,6 +229,8 @@ export function Ficha({
                   carregando={voltar.enviando}
                   onClick={(e) => {
                     if (ficha.localArquivado) {
+                      // A recusa antiga não fica na frente desta janela.
+                      acoes.avisarQueNaoGravou();
                       return setEscolher(e.currentTarget);
                     }
                     antesDeVoltar(e.currentTarget);
@@ -365,6 +367,7 @@ export function Ficha({
           item={ficha}
           edificacoes={janelas.edificacoes}
           foco={escolher}
+          aoNaoGravar={acoes.avisarQueNaoGravou}
           aoFechar={() => setEscolher(undefined)}
         />
       )}

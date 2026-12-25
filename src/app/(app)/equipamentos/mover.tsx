@@ -11,7 +11,7 @@ import {
   type LocalEscolhido,
 } from "../escolher-local";
 import { BuscaDeLocal } from "./busca-de-local";
-import { DialogoDeEquipamento, useChave } from "./dialogo";
+import { DialogoDeEquipamento, recusaTardia, useChave } from "./dialogo";
 import { locaisParaVoltar } from "./locais";
 import { contar } from "./tipos";
 
@@ -142,8 +142,13 @@ export function DialogoDeMover({
 export function DialogoDeVolta({
   item,
   edificacoes,
+  aoNaoGravar,
   ...janela
-}: Base & { item: Item }) {
+}: Base & {
+  item: Item;
+  /** A recusa chegou depois de a janela fechar: a página mostra a frase. */
+  aoNaoGravar?: (frase: string) => void;
+}) {
   const [local, setLocal] = useState<LocalEscolhido | null>(null);
   const [tentou, setTentou] = useState(0);
   return (
@@ -153,6 +158,11 @@ export function DialogoDeVolta({
       texto="O lugar onde ele ficava está arquivado. Escolha outro."
       botao="Voltar ao uso"
       acao={voltarAoUso}
+      aoNaoGravar={recusaTardia(
+        aoNaoGravar,
+        "A volta ao uso não foi gravada.",
+        "Não deu para saber se a volta ao uso foi gravada. Confira a situação dele antes de tentar de novo.",
+      )}
       campos={() => ({
         id: item.id,
         versao: String(item.versao),
