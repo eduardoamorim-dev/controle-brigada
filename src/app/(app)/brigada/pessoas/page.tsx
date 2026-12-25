@@ -1,4 +1,4 @@
-import { CircleSlash, MailCheck, Search, Users } from "lucide-react";
+import { Archive, CircleSlash, MailCheck, Search, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -70,6 +70,15 @@ async function Conteudo({ busca: pedido }: { busca: Busca }) {
           Quem tem cargo dado exatamente neste lugar.
           {arvore.veOutrasPessoas ? "" : " Você vê só os seus cargos."}
         </p>
+        {/* A mesma marca da árvore: quem chega pelo endereço também precisa
+            saber que o lugar saiu de uso. */}
+        {no?.arquivado && (
+          <p>
+            <Etiqueta tom="neutra" icone={Archive}>
+              Lugar arquivado
+            </Etiqueta>
+          </p>
+        )}
         <div className="grid gap-3 md:max-w-[35rem]">
           {/* Formulário comum, por GET: a busca fica no endereço, sem script.
               Nome de pessoa não é CPF nem e-mail. */}
