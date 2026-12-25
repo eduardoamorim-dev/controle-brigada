@@ -906,7 +906,8 @@ const DO_CERTIFICADO_NA_LINHA: Record<SituacaoDoCertificado, string> = {
  * PROVISÓRIO: a pessoa entra por um cargo dado num lugar em que quem pede vê a
  * brigada E gera relatório, como no relatório de pessoas; o cargo que vem de
  * cima não a põe no arquivo de quem gera só num prédio, nem a própria pessoa
- * entra sem isso. O filtro de lugar olha esse mesmo cargo.
+ * entra sem isso. O filtro de lugar olha esse mesmo cargo. Quem não tem cargo
+ * nenhum sai só para quem vê e gera na empresa inteira.
  */
 async function certificados(
   tx: Transacao,
@@ -922,12 +923,19 @@ async function certificados(
     DO_CERTIFICADO.every((p) => podeAli(ator, p, lugar)) &&
     (!f.unidadeId || lugar.unidadeId === f.unidadeId) &&
     (!f.edificacaoId || lugar.edificacaoId === f.edificacaoId);
+  const tudo = DO_CERTIFICADO.every((p) =>
+    podeAli(ator, p, { unidadeId: null, edificacaoId: null }),
+  );
+  const pedido = Boolean(f.unidadeId || f.edificacaoId);
   const linhas = (await certificadosDaEmpresa(tx, ator, hojeEmBrasilia()))
     .flatMap((c) => {
       const p = gente.get(c.membroId);
       if (!p || p.suspensa || c.tipoArquivado) return [];
       // Ver a brigada no lugar do cargo é ver a pessoa: não há outra conta.
-      if (!p.lugares.some(entra)) return [];
+      // Quem ficou sem cargo nenhum só sai para quem vê e gera na empresa
+      // inteira, e sem filtro de lugar, como no relatório de pessoas.
+      const semCargo = p.lugares.length === 0 && tudo && !pedido;
+      if (!semCargo && !p.lugares.some(entra)) return [];
       if (situacao && c.situacao !== situacao) return [];
       return [{ ...c, nome: p.nome }];
     })

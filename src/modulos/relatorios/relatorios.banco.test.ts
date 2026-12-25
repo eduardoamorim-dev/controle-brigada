@@ -1323,6 +1323,51 @@ describe("relatório de treinamentos", () => {
     expect(await quem(com(ana, ve, gera))).toEqual(["Beto"]);
   });
 
+  it("certificados: quem ficou sem cargo só sai para quem vê e gera na empresa inteira", async () => {
+    // Uma pessoa com certificado e sem cargo nenhum: a tela "Situação das
+    // pessoas" a mostra a quem vê a brigada toda.
+    const semCargo = await pessoa(t, ["equipamentos.ver"], undefined, "Zeca");
+    const { id } = await treinos.criarTreinamento(
+      t.ator,
+      {
+        chave: randomUUID(),
+        tipoId: brigada,
+        data: ontem,
+        cargaHoraria: 4,
+        instrutorNome: "Bombeiro",
+        participantes: [semCargo.membroId],
+      },
+      ip,
+    );
+    await treinos.marcarPresenca(
+      t.ator,
+      { id, membroIds: [semCargo.membroId], presenca: "presente" },
+      ip,
+    );
+    await treinos.fecharTreinamento(t.ator, { id }, ip);
+    await comContexto(t.ator, (tx) =>
+      tx
+        .delete(atribuicaoCargo)
+        .where(eq(atribuicaoCargo.membroId, semCargo.membroId)),
+    );
+    const quem = async (ator: Ator, filtros = {}) =>
+      (await celulas(ator, "certificados", filtros)).map(
+        (l) => l.split(";")[0],
+      );
+    const veEGera = await pessoa(t, TIRA);
+    expect(await quem(veEGera)).toContain("Zeca");
+    // Com filtro de lugar ela não é de lugar nenhum.
+    expect(await quem(veEGera, { unidadeId: t.unidadeId })).not.toContain(
+      "Zeca",
+    );
+    // Quem vê e gera só num prédio não a leva.
+    expect(await quem(await doPredio(t, t.sede.id))).not.toContain("Zeca");
+    // Ver a brigada toda e gerar só num prédio também não.
+    const ve = await pessoa(t, ["brigada.ver", "relatorios.exportar"]);
+    const gera = await pessoa(t, ["relatorios.gerar"], t.sede.id);
+    expect(await quem(com(ve, gera))).not.toContain("Zeca");
+  });
+
   it("outra empresa não leva turma nem certificado daqui, nem pelo filtro de lugar", async () => {
     const b = await empresa();
     for (const qual of ["turmas", "certificados"] as const) {
