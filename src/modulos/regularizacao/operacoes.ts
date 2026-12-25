@@ -538,6 +538,22 @@ async function mudarDispensa(
     }
     if (!gereEm(ator, lugar)) throw new AcessoNegado(GERIR);
     if (achado.arquivado) throw new RegraDeNegocio(SEM_ESTE_PREDIO);
+    // Com AVCB ou CLCB em vigor não há o que dispensar: a tela nem oferece, e
+    // quem pede está vendo uma tela velha.
+    if (
+      dispensar &&
+      (await tx.$count(
+        documento,
+        and(
+          eq(documento.edificacaoId, id),
+          inArray(documento.tipo, [...DE_REGULARIDADE]),
+          isNull(documento.arquivadoEm),
+          isNull(documento.substituidoPor),
+        ),
+      )) > 0
+    ) {
+      throw new RegraDeNegocio(MUDOU);
+    }
     const gravadas = await tx
       .update(edificacao)
       .set({
