@@ -423,8 +423,13 @@ const MARCA = new RegExp(
   `^(\\d{4}-\\d{2}-\\d{2})T(\\d{2}:\\d{2}:\\d{2}\\.\\d{6})Z/(${UUID})$`,
 );
 
-/** O dia existe no calendário? (2026-02-30 não existe.) */
+/**
+ * O dia existe no calendário (2026-02-30 não existe) e cabe na conta? O ano
+ * 0000 o banco não aceita, e o dia seguinte a 9999-12-31 tem cinco algarismos:
+ * os dois quebrariam a consulta em vez de sair com a frase pronta.
+ */
 function diaExiste(dia: string): boolean {
+  if (dia.startsWith("0000") || dia.startsWith("9999")) return false;
   const data = new Date(`${dia}T00:00:00Z`);
   return !Number.isNaN(data.getTime()) && data.toISOString().startsWith(dia);
 }
@@ -487,7 +492,7 @@ export async function lerAuditoriaDaPlataforma(
   const corte = lerAte(
     (
       await terminal.perguntar(
-        "Até quando? (Enter = agora; um dia AAAA-MM-DD; ou a marca do rodapé): ",
+        "Até quando? (Enter = agora; um dia AAAA-MM-DD (UTC); ou a marca do rodapé): ",
       )
     ).trim(),
   );
