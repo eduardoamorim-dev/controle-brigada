@@ -352,6 +352,61 @@
   }
 }
 
+/* Impressão de um relatório: só a folha. A tabela fica solta no corpo (sem
+   flex, grade nem rolagem em volta), que é o que deixa o navegador partir as
+   linhas entre as páginas e repetir o cabeçalho em cada uma. */
+@media print {
+  body:has(> .folha-de-relatorio) > :not(.folha-de-relatorio) {
+    display: none;
+  }
+  body > .folha-de-relatorio {
+    display: block;
+    font-size: 9pt;
+    line-height: 1.3;
+  }
+  :root:has(> body > .folha-de-relatorio),
+  body:has(> .folha-de-relatorio) {
+    color-scheme: light;
+    background: transparent;
+  }
+  .folha-de-relatorio table {
+    width: 100%;
+    border-collapse: collapse;
+    /* Larguras iguais e texto que quebra: coluna nenhuma estoura o papel. */
+    table-layout: fixed;
+  }
+  .folha-de-relatorio thead {
+    display: table-header-group;
+  }
+  .folha-de-relatorio th,
+  .folha-de-relatorio td {
+    border-bottom: 0.2mm solid var(--texto);
+    padding: 1mm 1.5mm;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+  /* Uma linha nunca fica metade numa página e metade na outra. */
+  .folha-de-relatorio tr {
+    break-inside: avoid;
+  }
+  .folha-de-relatorio .folha-cabecalho {
+    font-weight: 400;
+    padding-bottom: 2mm;
+  }
+  .folha-de-relatorio .folha-titulo {
+    font-size: 12pt;
+    font-weight: 600;
+  }
+  /* Sem cor de fundo: o navegador só imprime fundo se a pessoa pedir. */
+  .folha-de-relatorio .folha-aviso {
+    font-weight: 600;
+    border: 0.4mm solid var(--texto);
+    padding: 1mm 1.5mm;
+    margin: 1mm 0;
+  }
+}
+
 /* Impressão das etiquetas: só as folhas, nas medidas do papel. O tamanho da
    página vem junto das folhas, porque muda com o papel escolhido. */
 @media print {

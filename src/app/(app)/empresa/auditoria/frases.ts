@@ -169,7 +169,11 @@ const FRASES: Record<string, (c: Campos) => string> = {
   "convite.enviado": (c) =>
     `Convite enviado para ${pessoa(c.pessoa)}, ${comCargo(c.cargo)}${em(c.onde)}`,
   "convite.reenviado": (c) => `${convite(c.pessoa)} enviado de novo`,
-  "relatorio.exportado": (c) => `Relatório de ${c.alvo ?? "dados"} exportado`,
+  // A folha de impressão grava a mesma ação do CSV, com `paraImprimir`.
+  "relatorio.exportado": (c) =>
+    c.paraImprimir === true
+      ? `Relatório de ${c.alvo ?? "dados"} preparado para impressão`
+      : `Relatório de ${c.alvo ?? "dados"} exportado`,
   "treinamento.tipo_criado": (c) =>
     `Tipo de treinamento ${c.alvo ?? ""} criado`,
   "treinamento.tipo_editado": (c) =>

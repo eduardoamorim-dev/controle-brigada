@@ -54,7 +54,12 @@ import {
   pode,
 } from "@/modulos/organizacoes/pode";
 import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
-import { edificacao, membro, unidade } from "@/modulos/organizacoes/schema";
+import {
+  edificacao,
+  membro,
+  organizacao,
+  unidade,
+} from "@/modulos/organizacoes/schema";
 import { nomesDosUsuarios } from "@/modulos/rondas/comum";
 import {
   GRAVIDADES,
@@ -74,8 +79,13 @@ import {
 import {
   type ArquivoDoRelatorio,
   type FiltrosDoRelatorio,
+  type FolhaDoRelatorio,
+  LINHAS_NA_FOLHA,
   RELATORIOS,
+  RELATORIOS_NA_FOLHA,
+  RELATORIOS_NA_FRASE,
   type Relatorio,
+  type RelatorioNaFolha,
   SITUACOES_DA_ATA_NO_RELATORIO,
   SITUACOES_DA_TURMA_NO_RELATORIO,
   SITUACOES_DO_CERTIFICADO_NO_RELATORIO,
@@ -974,16 +984,25 @@ const LEITURAS = {
 const numero = new Intl.NumberFormat("pt-BR");
 
 /**
- * Lê, monta o CSV e grava a auditoria na mesma transação: não sai arquivo sem
- * registro.
+ * A porta única dos relatórios, para o CSV e para a folha de impressão: a
+ * permissão, os filtros, o limite por hora, a trava, a leitura pelo alcance de
+ * quem pede e a auditoria, tudo na mesma transação. Não sai relatório sem
+ * registro, e uma saída não tem como mostrar o que a outra esconde nem passar
+ * sem o freio: as duas só existem por cima disto.
  */
-export async function exportarRelatorio(
+async function gerar<T>(
   ator: Ator,
   qual: Relatorio,
   filtros: FiltrosDoRelatorio,
   ip: string,
-  { teto = LINHAS_POR_ARQUIVO } = {},
-): Promise<ArquivoDoRelatorio> {
+  teto: number,
+  formato: "csv" | "impressao",
+  montar: (
+    tx: Transacao,
+    tabela: Tabela,
+    aplicados: FiltrosDoRelatorio,
+  ) => T | Promise<T>,
+): Promise<T> {
   if (!RELATORIOS.includes(qual)) {
     throw new RegraDeNegocio("Este relatório não existe.");
   }
@@ -991,6 +1010,7 @@ export async function exportarRelatorio(
   if (falta) throw new AcessoNegado(falta);
   const aplicados = lerFiltros(qual, filtros);
   return comContexto(contextoDe(ator), async (tx) => {
+    // CSV e folha somam no mesmo limite: as duas gravam esta mesma ação.
     const conferirCota = async () => {
       const recentes = await tx.$count(
         auditoria,
@@ -1020,34 +1040,224 @@ export async function exportarRelatorio(
       );
     }
     await conferirCota();
-    const { colunas, linhas, total } = await LEITURAS[qual](
-      tx,
-      ator,
-      aplicados,
-      teto,
-    );
+    const tabela = await LEITURAS[qual](tx, ator, aplicados, teto);
     await registrarAuditoria(tx, {
       organizacaoId: ator.organizacaoId,
       atorUsuarioId: ator.usuarioId,
       acao: "relatorio.exportado",
       alvoTipo: "relatorio",
-      // Os filtros aplicados e as contagens; nada do que vai no arquivo.
+      // Os filtros aplicados e as contagens; nada do que vai no arquivo. O
+      // formato só aparece na folha: linha sem ele é CSV, como as antigas.
       dados: {
         relatorio: qual,
         ...aplicados,
-        linhas: linhas.length,
-        total,
+        linhas: tabela.linhas.length,
+        total: tabela.total,
+        ...(formato === "impressao" && { formato }),
       },
       ip,
     });
+    return montar(tx, tabela, aplicados);
+  });
+}
+
+const avisoDoCorte = ({ linhas, total }: Tabela) =>
+  total > linhas.length
+    ? `Saíram as primeiras ${numero.format(linhas.length)} linhas de ${numero.format(total)}; ficaram de fora ${numero.format(total - linhas.length)}. Use os filtros para pegar o restante.`
+    : undefined;
+
+/** O relatório em CSV. */
+export async function exportarRelatorio(
+  ator: Ator,
+  qual: Relatorio,
+  filtros: FiltrosDoRelatorio,
+  ip: string,
+  { teto = LINHAS_POR_ARQUIVO } = {},
+): Promise<ArquivoDoRelatorio> {
+  return gerar(ator, qual, filtros, ip, teto, "csv", (_tx, tabela) => {
+    const aviso = avisoDoCorte(tabela);
     return {
       arquivo: `${qual}-${hojeEmBrasilia()}.csv`,
-      conteudo: montarCsv([colunas, ...linhas]),
-      linhas: linhas.length,
-      total,
-      ...(total > linhas.length && {
-        aviso: `Saíram as primeiras ${numero.format(linhas.length)} linhas de ${numero.format(total)}; ficaram de fora ${numero.format(total - linhas.length)}. Use os filtros para pegar o restante.`,
-      }),
+      conteudo: montarCsv([tabela.colunas, ...tabela.linhas]),
+      linhas: tabela.linhas.length,
+      total: tabela.total,
+      ...(aviso && { aviso }),
     };
   });
+}
+
+// A FOLHA DE IMPRESSÃO. O navegador é quem salva em PDF; daqui sai o que a
+// folha mostra. PROVISÓRIO, até o dono decidir; em cada um a mais restritiva:
+// 4. só inspeções e não-conformidades têm folha;
+// 5. a folha pede o mesmo que o CSV e soma no mesmo limite por hora;
+// 6. o teto é de LINHAS_NA_FOLHA linhas, com o corte dito na própria folha;
+// 7. o papel leva as colunas de NO_PAPEL, e não todas: A4 não comporta;
+// 8. sai o nome de quem gerou; CPF e e-mail, nunca.
+// Numeração de páginas, assinatura, anexos e cópia guardada ficam de fora.
+
+/** Pelo NOME da coluna do CSV: se uma mudar lá, a folha acusa em vez de errar. */
+const NO_PAPEL: Record<RelatorioNaFolha, readonly string[]> = {
+  inspecoes: [
+    "Data",
+    "Código",
+    "Tipo",
+    "Edificação",
+    "Pavimento",
+    "Resultado",
+    "Itens não conformes",
+    "Quem fez",
+  ],
+  "nao-conformidades": [
+    "Número",
+    "Aberta em",
+    "Situação",
+    "Gravidade",
+    "Problema",
+    "Código",
+    "Edificação",
+    "Responsável",
+    "Prazo",
+  ],
+};
+
+/**
+ * No papel não há proteção de fórmula, e não precisa: célula de papel não se
+ * executa. O que se tira é o que não se vê e engana quem lê: caractere de
+ * controle e os que invertem a direção do texto.
+ */
+const noPapel = (texto: string) =>
+  String(texto).replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, " ");
+
+const SEM_LUGAR = "Lugar não encontrado";
+
+/**
+ * O lugar do filtro, por extenso. O nome só sai para quem alcança o lugar com
+ * o que este relatório pede; lugar de outra empresa, lugar que a pessoa não
+ * alcança e lugar que não existe respondem a mesma frase.
+ */
+async function lugarPorExtenso(
+  tx: Transacao,
+  ator: Ator,
+  qual: RelatorioNaFolha,
+  { unidadeId, edificacaoId }: FiltrosDoRelatorio,
+): Promise<string> {
+  if (!unidadeId && !edificacaoId) return "Todos os lugares que você alcança";
+  const [predio] = edificacaoId
+    ? await tx
+        .select({ nome: edificacao.nome, unidadeId: edificacao.unidadeId })
+        .from(edificacao)
+        .where(eq(edificacao.id, edificacaoId))
+    : [];
+  if (
+    edificacaoId &&
+    (!predio || (unidadeId && predio.unidadeId !== unidadeId))
+  ) {
+    return SEM_LUGAR;
+  }
+  const daUnidade = predio?.unidadeId ?? unidadeId;
+  const [u] = daUnidade
+    ? await tx
+        .select({ nome: unidade.nome })
+        .from(unidade)
+        .where(eq(unidade.id, daUnidade))
+    : [];
+  if (!u) return SEM_LUGAR;
+  // Filtro por unidade: basta alcançar algo dentro dela, porque as linhas já
+  // trazem o nome da unidade. Filtro por prédio: o prédio, ou algo acima.
+  const alcanca = noLugarDe(qual).every((p) =>
+    concessoesPara(ator, p).some(
+      (c) =>
+        !c.unidadeId ||
+        (c.unidadeId === daUnidade &&
+          (!c.edificacaoId ||
+            !edificacaoId ||
+            c.edificacaoId === edificacaoId)),
+    ),
+  );
+  if (!alcanca) return SEM_LUGAR;
+  return predio ? `${u.nome} > ${predio.nome}` : u.nome;
+}
+
+function filtrosPorExtenso(qual: RelatorioNaFolha, f: FiltrosDoRelatorio) {
+  const periodo =
+    f.de && f.ate
+      ? `de ${data(f.de)} a ${data(f.ate)}`
+      : f.de
+        ? `a partir de ${data(f.de)}`
+        : f.ate
+          ? `até ${data(f.ate)}`
+          : "Todo o período";
+  return [
+    {
+      rotulo:
+        qual === "inspecoes"
+          ? "Período (dia da inspeção)"
+          : "Período (abertura)",
+      valor: periodo,
+    },
+    ...(f.tipo
+      ? [{ rotulo: "Tipo de equipamento", valor: nomeDoTipo(f.tipo as Tipo) }]
+      : []),
+    ...(f.situacao
+      ? [{ rotulo: "Situação", valor: DA_NC[f.situacao as SituacaoDaNc] }]
+      : []),
+  ];
+}
+
+/**
+ * O relatório para a folha de impressão: as mesmas linhas do CSV, com as
+ * colunas do papel e o cabeçalho montado aqui (a tela não inventa empresa,
+ * lugar, autor nem hora).
+ */
+export async function folhaDoRelatorio(
+  ator: Ator,
+  qual: Relatorio,
+  filtros: FiltrosDoRelatorio,
+  ip: string,
+  { teto = LINHAS_NA_FOLHA } = {},
+): Promise<FolhaDoRelatorio> {
+  const naFolha = RELATORIOS_NA_FOLHA.find((r) => r === qual);
+  if (!naFolha) {
+    throw new RegraDeNegocio(
+      "Este relatório ainda não tem folha de impressão.",
+    );
+  }
+  return gerar(
+    ator,
+    naFolha,
+    filtros,
+    ip,
+    teto,
+    "impressao",
+    async (tx, tabela, aplicados) => {
+      const indices = NO_PAPEL[naFolha].map((nome) => {
+        const i = tabela.colunas.indexOf(nome);
+        if (i < 0) throw new Error(`A folha pede uma coluna que não existe.`);
+        return i;
+      });
+      const [daEmpresa] = await tx
+        .select({ nome: organizacao.nome })
+        .from(organizacao)
+        .where(eq(organizacao.id, ator.organizacaoId));
+      const nomes = await nomesDosUsuarios(tx, [ator.usuarioId]);
+      const agora = new Date();
+      const aviso = avisoDoCorte(tabela);
+      return {
+        cabecalho: {
+          empresa: noPapel(daEmpresa?.nome ?? ""),
+          relatorio: RELATORIOS_NA_FRASE[naFolha],
+          lugar: noPapel(await lugarPorExtenso(tx, ator, naFolha, aplicados)),
+          filtros: filtrosPorExtenso(naFolha, aplicados),
+          quemGerou: noPapel(nomes.get(ator.usuarioId) ?? ""),
+          geradoEm: `${diaDe(agora)} ${horaDe.format(agora)}`,
+        },
+        colunas: indices.map((i) => tabela.colunas[i]),
+        linhas: tabela.linhas.map((l) => indices.map((i) => noPapel(l[i]))),
+        colunasNoCsv: tabela.colunas.length,
+        total: tabela.total,
+        cortado: tabela.total > tabela.linhas.length,
+        ...(aviso && { aviso }),
+      };
+    },
+  );
 }
