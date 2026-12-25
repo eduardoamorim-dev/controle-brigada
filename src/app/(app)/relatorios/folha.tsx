@@ -1,10 +1,33 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type { FolhaDoRelatorio } from "@/modulos/relatorios/tipos";
 
 const numero = new Intl.NumberFormat("pt-BR");
+
+// Cada cartão guarda a sua folha na memória, mas no papel só pode sair UMA:
+// duas folhas no corpo da página seriam impressas juntas, uma atrás da outra.
+// Aqui fica de qual cartão é a folha que vai ao papel agora.
+let noPapel: string | null = null;
+const ouvintes = new Set<() => void>();
+
+/** Diz se a folha deste cartão é a que vai ao papel, e deixa pedir a vez. */
+export function useVezNoPapel(cartao: string) {
+  const minha = useSyncExternalStore(
+    (avisar) => {
+      ouvintes.add(avisar);
+      return () => ouvintes.delete(avisar);
+    },
+    () => noPapel === cartao,
+    () => false,
+  );
+  const pedir = () => {
+    noPapel = cartao;
+    for (const avisar of ouvintes) avisar();
+  };
+  return [minha, pedir] as const;
+}
 
 /**
  * O relatório no papel. Só aparece na impressão (ver globals.css), posto
@@ -21,12 +44,10 @@ export function FolhaNoPapel({
   folha: FolhaDoRelatorio;
   deitada: boolean;
 }) {
-  const [pronta, setPronta] = useState(false);
-
-  // O portal precisa do document, que só existe no navegador.
-  useEffect(() => setPronta(true), []);
-
-  if (!pronta) return null;
+  // O portal precisa do document, que só existe no navegador. A folha só é
+  // desenhada depois de um clique, então ela entra no corpo da página já no
+  // primeiro desenho: quando a janela de impressão abre, a folha está lá.
+  if (typeof document === "undefined") return null;
   const { cabecalho, colunas, linhas, colunasNoCsv, total, aviso } = folha;
   return createPortal(
     // `data-theme="light"`: o papel é sempre claro, mesmo com a tela no escuro.

@@ -1099,11 +1099,13 @@ export async function exportarRelatorio(
 
 // A FOLHA DE IMPRESSÃO. O navegador é quem salva em PDF; daqui sai o que a
 // folha mostra. PROVISÓRIO, até o dono decidir; em cada um a mais restritiva:
-// 4. só inspeções e não-conformidades têm folha;
+// 4. todo relatório que tem CSV tem folha, com as mesmas regras de quem vê;
 // 5. a folha pede o mesmo que o CSV e soma no mesmo limite por hora;
 // 6. o teto é de LINHAS_NA_FOLHA linhas, com o corte dito na própria folha;
 // 7. o papel leva as colunas de NO_PAPEL, e não todas: A4 não comporta;
-// 8. sai o nome de quem gerou; CPF e e-mail, nunca.
+// 8. sai o nome de quem gerou; CPF e e-mail, nunca;
+// 9. em pessoas, o e-mail não vai ao papel, nem para quem o vê na tela: papel
+//    passa de mão em mão. Quem precisa do e-mail tira o CSV.
 // Numeração de páginas, assinatura, anexos e cópia guardada ficam de fora.
 
 /** Pelo NOME da coluna do CSV: se uma mudar lá, a folha acusa em vez de errar. */
@@ -1129,15 +1131,68 @@ const NO_PAPEL: Record<RelatorioNaFolha, readonly string[]> = {
     "Responsável",
     "Prazo",
   ],
+  turmas: [
+    "Data",
+    "Tipo",
+    "Lugar",
+    "Instrutor",
+    "Situação",
+    "Inscritos",
+    "Presentes",
+  ],
+  certificados: ["Pessoa", "Curso", "Concluído em", "Vence em", "Situação"],
+  atas: [
+    "Número",
+    "Data da reunião",
+    "Título",
+    "Lugar",
+    "Situação",
+    "Participantes",
+    "Assinaram",
+    "Faltam",
+    "Deliberações abertas",
+  ],
+  equipamentos: [
+    "Código",
+    "Tipo",
+    "Descrição",
+    "Situação",
+    "Edificação",
+    "Local",
+    "Situação do prazo",
+  ],
+  pessoas: ["Nome", "Situação", "Cargo", "Onde vale"],
+};
+
+/**
+ * O que cada relatório pede no lugar de uma linha, para o NOME do lugar sair
+ * no cabeçalho: de cada grupo, uma das permissões. É a mesma conta das
+ * leituras (`noLugarDe`, `VE_ATAS`, `VE_TURMAS`, `DO_CERTIFICADO`).
+ */
+const PEDE_NO_LUGAR: Record<
+  RelatorioNaFolha,
+  readonly (readonly Permissao[])[]
+> = {
+  equipamentos: noLugarDe("equipamentos").map((p) => [p]),
+  inspecoes: noLugarDe("inspecoes").map((p) => [p]),
+  "nao-conformidades": noLugarDe("nao-conformidades").map((p) => [p]),
+  pessoas: noLugarDe("pessoas").map((p) => [p]),
+  atas: [VE_ATAS, ["relatorios.gerar"]],
+  turmas: [VE_TURMAS, ["relatorios.gerar"]],
+  certificados: DO_CERTIFICADO.map((p) => [p]),
 };
 
 /**
  * No papel não há proteção de fórmula, e não precisa: célula de papel não se
  * executa. O que se tira é o que não se vê e engana quem lê: caractere de
- * controle e os que invertem a direção do texto.
+ * controle, os que invertem ou marcam a direção do texto e o espaço de largura
+ * zero.
  */
 const noPapel = (texto: string) =>
-  String(texto).replace(/[\p{Cc}\u202A-\u202E\u2066-\u2069]/gu, " ");
+  String(texto).replace(
+    /[\p{Cc}\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu,
+    " ",
+  );
 
 const SEM_LUGAR = "Lugar não encontrado";
 
@@ -1175,19 +1230,42 @@ async function lugarPorExtenso(
   if (!u) return SEM_LUGAR;
   // Filtro por unidade: basta alcançar algo dentro dela, porque as linhas já
   // trazem o nome da unidade. Filtro por prédio: o prédio, ou algo acima.
-  const alcanca = noLugarDe(qual).every((p) =>
-    concessoesPara(ator, p).some(
-      (c) =>
-        !c.unidadeId ||
-        (c.unidadeId === daUnidade &&
-          (!c.edificacaoId ||
-            !edificacaoId ||
-            c.edificacaoId === edificacaoId)),
-    ),
+  const alcanca = PEDE_NO_LUGAR[qual].every((umaDestas) =>
+    umaDestas
+      .flatMap((p) => concessoesPara(ator, p))
+      .some(
+        (c) =>
+          !c.unidadeId ||
+          (c.unidadeId === daUnidade &&
+            (!c.edificacaoId ||
+              !edificacaoId ||
+              c.edificacaoId === edificacaoId)),
+      ),
   );
   if (!alcanca) return SEM_LUGAR;
   return predio ? `${u.nome} > ${predio.nome}` : u.nome;
 }
+
+/** O dia que o período filtra em cada um; quem não tem período não aparece. */
+const DO_PERIODO: Partial<Record<RelatorioNaFolha, string>> = {
+  // O período das inspeções filtra pela CHEGADA ao servidor, e a coluna
+  // "Data" do papel é essa. Quando foi feita, se veio sem sinal, está no CSV.
+  inspecoes: "Período (recebida em)",
+  "nao-conformidades": "Período (abertura)",
+  atas: "Período (dia da reunião)",
+  turmas: "Período (dia do treinamento)",
+};
+
+/** A situação do filtro com as palavras da linha de cada relatório. */
+const DA_SITUACAO_NO_FILTRO: Partial<
+  Record<RelatorioNaFolha, Record<string, string>>
+> = {
+  equipamentos: DA_SITUACAO,
+  "nao-conformidades": DA_NC,
+  atas: DA_ATA,
+  turmas: DA_TURMA,
+  certificados: DO_CERTIFICADO_NA_LINHA,
+};
 
 function filtrosPorExtenso(qual: RelatorioNaFolha, f: FiltrosDoRelatorio) {
   const periodo =
@@ -1198,20 +1276,37 @@ function filtrosPorExtenso(qual: RelatorioNaFolha, f: FiltrosDoRelatorio) {
         : f.ate
           ? `até ${data(f.ate)}`
           : "Todo o período";
+  const doPeriodo = DO_PERIODO[qual];
+  const situacao = f.situacao && DA_SITUACAO_NO_FILTRO[qual]?.[f.situacao];
   return [
-    {
-      rotulo:
-        qual === "inspecoes"
-          ? "Período (dia da inspeção)"
-          : "Período (abertura)",
-      valor: periodo,
-    },
+    ...(doPeriodo ? [{ rotulo: doPeriodo, valor: periodo }] : []),
     ...(f.tipo
       ? [{ rotulo: "Tipo de equipamento", valor: nomeDoTipo(f.tipo as Tipo) }]
       : []),
-    ...(f.situacao
-      ? [{ rotulo: "Situação", valor: DA_NC[f.situacao as SituacaoDaNc] }]
-      : []),
+    ...(situacao ? [{ rotulo: "Situação", valor: situacao }] : []),
+  ];
+}
+
+/**
+ * O papel de inspeções não leva as colunas de "sem sinal" (ele ficou como foi
+ * revisado). Em vez de uma marca por linha, o cabeçalho diz quantas das que
+ * estão na folha vieram sem sinal, para ninguém ler a data de chegada como a
+ * hora em que a inspeção foi feita.
+ */
+function semSinalNaFolha(tabela: Tabela) {
+  const coluna = tabela.colunas.indexOf("Sem sinal");
+  const quantas =
+    coluna < 0 ? 0 : tabela.linhas.filter((l) => l[coluna] === "Sim").length;
+  if (quantas === 0) return [];
+  return [
+    {
+      rotulo: "Sem sinal",
+      valor: `${
+        quantas === 1
+          ? "1 inspeção desta folha foi feita sem sinal"
+          : `${numero.format(quantas)} inspeções desta folha foram feitas sem sinal`
+      }: a data mostrada é a de chegada ao sistema; a hora em que foi feita está no CSV.`,
+    },
   ];
 }
 
@@ -1258,7 +1353,10 @@ export async function folhaDoRelatorio(
           empresa: noPapel(daEmpresa?.nome ?? ""),
           relatorio: RELATORIOS_NA_FRASE[naFolha],
           lugar: noPapel(await lugarPorExtenso(tx, ator, naFolha, aplicados)),
-          filtros: filtrosPorExtenso(naFolha, aplicados),
+          filtros: [
+            ...filtrosPorExtenso(naFolha, aplicados),
+            ...(naFolha === "inspecoes" ? semSinalNaFolha(tabela) : []),
+          ],
           quemGerou: noPapel(nomes.get(ator.usuarioId) ?? ""),
           geradoEm: `${diaDe(agora)} ${horaDe.format(agora)}`,
         },

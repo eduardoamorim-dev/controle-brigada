@@ -201,6 +201,36 @@ async function linhas(
   return r.conteudo.trimEnd().split("\r\n").slice(1);
 }
 
+/** As células de uma linha do CSV, sem as aspas. */
+const celulasDoCsv = (linha: string) =>
+  [...linha.matchAll(/"((?:[^"]|"")*)"/g)].map((m) =>
+    m[1].replaceAll('""', '"'),
+  );
+
+/**
+ * A folha de impressão tem as linhas do CSV, só com as colunas do papel. No
+ * CSV a célula perigosa leva apóstrofo; no papel sai como é, sem o que não se
+ * vê. Gasta dois do limite por hora de quem pede.
+ */
+async function confereAFolha(quem: Ator, qual: Relatorio, filtros = {}) {
+  const csv = (await exportarRelatorio(quem, qual, filtros, ip)).conteudo
+    .trimEnd()
+    .split("\r\n")
+    .map(celulasDoCsv);
+  const folha = await folhaDoRelatorio(quem, qual, filtros, ip);
+  const indices = folha.colunas.map((c) => csv[0].indexOf(c));
+  expect(indices.every((i) => i >= 0)).toBe(true);
+  expect(folha.colunasNoCsv).toBe(csv[0].length);
+  const noPapel = (c: string) =>
+    c.replace(/^'/, "").replace(/[\u200B\u200E\u200F\u202E]/g, " ");
+  expect(folha.linhas).toEqual(
+    csv.slice(1).map((l) => indices.map((i) => noPapel(l[i]))),
+  );
+  expect(folha.total).toBe(folha.linhas.length);
+  expect(folha.cortado).toBe(false);
+  return folha;
+}
+
 const recusa = async (f: () => Promise<unknown>) => {
   try {
     await f();
@@ -994,6 +1024,96 @@ describe("relatório de atas", () => {
   });
 });
 
+describe("folha de impressão das atas", () => {
+  it("as linhas do CSV com as colunas do papel, sem o texto, e o lugar só para quem alcança", async () => {
+    const d = await empresa();
+    for (const predio of [d.sede, d.anexo]) {
+      const { id } = await atas.criarAta(
+        d.ator,
+        {
+          chave: randomUUID(),
+          data: somarDias(hoje, -1),
+          titulo: predio === d.sede ? "Da Sede" : "Do Anexo",
+          texto: "TEXTO-QUE-NAO-SAI",
+          unidadeId: d.unidadeId,
+          edificacaoId: predio.id,
+          participantes: [d.ator.membroId],
+          deliberacoes: [],
+        },
+        ip,
+      );
+      await atas.publicarAta(d.ator, { id, versao: 1 }, ip);
+    }
+    const tudo = await pessoa(d, TIRA);
+    const daSede = await doPredio(d, d.sede.id);
+    const titulos = [];
+    for (const quem of [tudo, daSede]) {
+      const folha = await confereAFolha(quem, "atas");
+      expect(folha.colunas).toEqual([
+        "Número",
+        "Data da reunião",
+        "Título",
+        "Lugar",
+        "Situação",
+        "Participantes",
+        "Assinaram",
+        "Faltam",
+        "Deliberações abertas",
+      ]);
+      expect(folha.colunasNoCsv).toBe(11);
+      expect(JSON.stringify(folha)).not.toContain("TEXTO-QUE-NAO-SAI");
+      titulos.push(folha.linhas.map((l) => l[2]).sort());
+    }
+    expect(titulos).toEqual([["Da Sede", "Do Anexo"], ["Da Sede"]]);
+    const dia = (x: string) => x.split("-").reverse().join("/");
+    const comFiltro = await folhaDoRelatorio(
+      tudo,
+      "atas",
+      {
+        de: somarDias(hoje, -2),
+        ate: hoje,
+        situacao: "publicada",
+        edificacaoId: d.anexo.id,
+      },
+      ip,
+    );
+    expect(comFiltro.cabecalho).toMatchObject({
+      relatorio: "atas",
+      lugar: "Matriz > Anexo",
+      filtros: [
+        {
+          rotulo: "Período (dia da reunião)",
+          valor: `de ${dia(somarDias(hoje, -2))} a ${dia(hoje)}`,
+        },
+        { rotulo: "Situação", valor: "Publicada" },
+      ],
+    });
+    expect(comFiltro.linhas.map((l) => l[2])).toEqual(["Do Anexo"]);
+    // Quem cuida das atas só na Sede (sem ver a brigada) alcança a Sede.
+    const cuida = {
+      ...(await pessoa(d, ["brigada.atas", "relatorios.gerar"], d.sede.id)),
+    };
+    const exporta = await pessoa(d, ["relatorios.exportar"]);
+    cuida.concessoes = [...cuida.concessoes, ...exporta.concessoes];
+    const lugar = async (quem: Ator, predio: string) => {
+      const folha = await folhaDoRelatorio(
+        quem,
+        "atas",
+        { edificacaoId: predio },
+        ip,
+      );
+      return [folha.cabecalho.lugar, folha.linhas.length];
+    };
+    expect(await lugar(cuida, d.sede.id)).toEqual(["Matriz > Sede", 1]);
+    for (const quem of [cuida, daSede]) {
+      expect(await lugar(quem, d.anexo.id)).toEqual([
+        "Lugar não encontrado",
+        0,
+      ]);
+    }
+  });
+});
+
 describe("relatório de treinamentos", () => {
   const ontem = somarDias(hoje, -1);
   // Doze meses depois disto cai daqui a uns quinze dias: "vence em 30 dias".
@@ -1378,6 +1498,93 @@ describe("relatório de treinamentos", () => {
     expect(await quem(com(ve, gera))).not.toContain("Zeca");
   });
 
+  it("a folha de turmas e de certificados traz as linhas do CSV, e o lugar só para quem alcança", async () => {
+    const todo = await pessoa(t, [...TIRA, "brigada.treinamentos"]);
+    const daSede = await doPredio(t, t.sede.id);
+    const quantas = [];
+    for (const quem of [todo, daSede]) {
+      const turmas = await confereAFolha(quem, "turmas");
+      expect(turmas.colunas).toEqual([
+        "Data",
+        "Tipo",
+        "Lugar",
+        "Instrutor",
+        "Situação",
+        "Inscritos",
+        "Presentes",
+      ]);
+      expect(turmas.colunasNoCsv).toBe(7);
+      const certificados = await confereAFolha(quem, "certificados");
+      expect(certificados.colunas).toEqual([
+        "Pessoa",
+        "Curso",
+        "Concluído em",
+        "Vence em",
+        "Situação",
+      ]);
+      expect(certificados.colunasNoCsv).toBe(5);
+      quantas.push([turmas.linhas.length, certificados.linhas.length]);
+    }
+    // Quem vê só a Sede leva menos, e leva alguma coisa.
+    expect(quantas[1][0]).toBeGreaterThan(0);
+    expect(quantas[1][0]).toBeLessThan(quantas[0][0]);
+    expect(quantas[1][1]).toBeGreaterThan(0);
+    expect(quantas[1][1]).toBeLessThan(quantas[0][1]);
+    const comFiltro = await folhaDoRelatorio(
+      todo,
+      "turmas",
+      { de: ontem, ate: hoje, situacao: "fechado", edificacaoId: t.anexo.id },
+      ip,
+    );
+    expect(comFiltro.cabecalho).toMatchObject({
+      relatorio: "turmas de treinamento",
+      lugar: "Matriz > Anexo",
+      filtros: [
+        {
+          rotulo: "Período (dia do treinamento)",
+          valor: `de ${dia(ontem)} a ${dia(hoje)}`,
+        },
+        { rotulo: "Situação", valor: "Fechado" },
+      ],
+    });
+    // Certificado não tem período: a linha do período não aparece.
+    expect(
+      (await folhaDoRelatorio(todo, "certificados", { situacao: "breve" }, ip))
+        .cabecalho.filtros,
+    ).toEqual([{ rotulo: "Situação", valor: "Vence em 30 dias" }]);
+    for (const qual of ["turmas", "certificados"] as const) {
+      const folha = await folhaDoRelatorio(
+        daSede,
+        qual,
+        { edificacaoId: t.anexo.id },
+        ip,
+      );
+      expect([folha.cabecalho.lugar, folha.linhas]).toEqual([
+        "Lugar não encontrado",
+        [],
+      ]);
+    }
+    // Quem cuida dos treinamentos na Sede, sem ver a brigada, alcança a Sede
+    // nas turmas; certificado pede ver a brigada, e não sai.
+    const soTreina = com(
+      await pessoa(t, ["brigada.treinamentos", "relatorios.gerar"], t.sede.id),
+      await pessoa(t, ["relatorios.exportar"]),
+    );
+    expect(
+      (
+        await folhaDoRelatorio(
+          soTreina,
+          "turmas",
+          { edificacaoId: t.sede.id },
+          ip,
+        )
+      ).cabecalho.lugar,
+    ).toBe("Matriz > Sede");
+    expect(
+      await recusa(() => folhaDoRelatorio(soTreina, "certificados", {}, ip)),
+    ).toBe(SEM_PERMISSAO);
+  });
+
   it("outra empresa não leva turma nem certificado daqui, nem pelo filtro de lugar", async () => {
     const b = await empresa();
     for (const qual of ["turmas", "certificados"] as const) {
@@ -1437,7 +1644,9 @@ describe("folha de impressão", () => {
     [...linha.matchAll(/"((?:[^"]|"")*)"/g)].map((m) =>
       m[1].replaceAll('""', '"'),
     );
-  const ENGANOSO = "<b>=1+1</b>\u202Efim";
+  const ENGANOSO = "<b>=1+1</b>\u202Ef\u200Bi\u200Em\u200F";
+  /** Os dois primeiros que tiveram folha: os testes daqui nasceram com eles. */
+  const DA_RONDA = ["inspecoes", "nao-conformidades"] as const;
 
   beforeAll(async () => {
     f = await empresa();
@@ -1456,7 +1665,7 @@ describe("folha de impressão", () => {
 
   it("as linhas são as do CSV, com as colunas do papel, para quem vê tudo e para quem vê um prédio", async () => {
     for (const quem of [f.ator, doSede]) {
-      for (const qual of RELATORIOS_NA_FOLHA) {
+      for (const qual of DA_RONDA) {
         const csv = (await exportarRelatorio(quem, qual, {}, ip)).conteudo
           .trimEnd()
           .split("\r\n")
@@ -1493,7 +1702,7 @@ describe("folha de impressão", () => {
         // No CSV a célula perigosa leva apóstrofo; no papel sai como é, sem
         // o caractere que não se vê.
         const noPapel = (c: string) =>
-          c.replace(/^'/, "").replaceAll("\u202E", " ");
+          c.replace(/^'/, "").replace(/[\u200B\u200E\u200F\u202E]/g, " ");
         expect(folha.linhas).toEqual(
           csv.slice(1).map((l) => indices.map((i) => noPapel(l[i]))),
         );
@@ -1509,7 +1718,7 @@ describe("folha de impressão", () => {
     const folha = await folhaDoRelatorio(f.ator, "nao-conformidades", {}, ip);
     const problema = folha.colunas.indexOf("Problema");
     expect(folha.linhas.map((l) => l[problema]).sort()).toEqual(
-      ["-lacre rompido", "<b>=1+1</b> fim"].sort(),
+      ["-lacre rompido", "<b>=1+1</b> f i m "].sort(),
     );
     for (const celula of [...folha.colunas, ...folha.linhas.flat()]) {
       expect(typeof celula).toBe("string");
@@ -1545,7 +1754,7 @@ describe("folha de impressão", () => {
       (await folhaDoRelatorio(f.ator, "inspecoes", filtros, ip)).cabecalho
         .filtros;
     expect(await periodo({})).toEqual([
-      { rotulo: "Período (dia da inspeção)", valor: "Todo o período" },
+      { rotulo: "Período (recebida em)", valor: "Todo o período" },
     ]);
     expect((await periodo({ de: "2026-03-01" }))[0].valor).toBe(
       "a partir de 01/03/2026",
@@ -1607,7 +1816,7 @@ describe("folha de impressão", () => {
     const conta = await comContexto(f.ator, (tx) =>
       tx.select().from(user).where(eq(user.id, f.ator.usuarioId)),
     );
-    for (const qual of RELATORIOS_NA_FOLHA) {
+    for (const qual of DA_RONDA) {
       const texto = JSON.stringify(
         await folhaDoRelatorio(f.ator, qual, {}, ip),
       );
@@ -1703,14 +1912,14 @@ describe("folha de impressão", () => {
     );
   });
 
-  it("só inspeções e não-conformidades têm folha; sem permissão e com filtro estranho, recusa sem gravar", async () => {
+  it("todo relatório tem folha; nome que não existe, falta de permissão e filtro estranho recusam sem gravar", async () => {
     const antes = (await exportadas(f)).length;
-    for (const qual of RELATORIOS) {
-      if (RELATORIOS_NA_FOLHA.some((r) => r === qual)) continue;
-      expect(await recusa(() => folhaDoRelatorio(f.ator, qual, {}, ip))).toBe(
-        "Este relatório ainda não tem folha de impressão.",
-      );
-    }
+    expect([...RELATORIOS_NA_FOLHA].sort()).toEqual([...RELATORIOS].sort());
+    expect(
+      await recusa(() =>
+        folhaDoRelatorio(f.ator, "outro" as Relatorio, {}, ip),
+      ),
+    ).toBe("Este relatório ainda não tem folha de impressão.");
     const soGera = await pessoa(f, GERA);
     const soTira = await pessoa(f, ["relatorios.exportar"]);
     for (const quem of [soGera, soTira]) {
@@ -1728,8 +1937,128 @@ describe("folha de impressão", () => {
     expect(await exportadas(f)).toHaveLength(antes);
   });
 
+  it("equipamentos e pessoas: as linhas do CSV com as colunas do papel, e o e-mail não vai ao papel", async () => {
+    // Dá cargo: vê os e-mails em Pessoas e no CSV.
+    const veContatos = await pessoa(f, [...TIRA, "empresa.atribuir"]);
+    const daSede = await doPredio(f, f.sede.id);
+    expect(
+      (await exportarRelatorio(veContatos, "pessoas", {}, ip)).conteudo,
+    ).toContain("@");
+    const quantos = [];
+    for (const quem of [veContatos, daSede]) {
+      const equipamentos = await confereAFolha(quem, "equipamentos");
+      expect(equipamentos.colunas).toEqual([
+        "Código",
+        "Tipo",
+        "Descrição",
+        "Situação",
+        "Edificação",
+        "Local",
+        "Situação do prazo",
+      ]);
+      const pessoas = await confereAFolha(quem, "pessoas");
+      expect(pessoas.colunas).toEqual([
+        "Nome",
+        "Situação",
+        "Cargo",
+        "Onde vale",
+      ]);
+      expect(pessoas.colunasNoCsv).toBe(5);
+      expect(JSON.stringify(pessoas)).not.toContain("@");
+      quantos.push([equipamentos.linhas.length, pessoas.linhas.length]);
+    }
+    expect(quantos[0][0]).toBe(2);
+    expect(quantos[1][0]).toBe(1);
+    expect(quantos[1][1]).toBeGreaterThan(0);
+    expect(quantos[1][1]).toBeLessThan(quantos[0][1]);
+    // Sem período nestes dois: a linha do período não aparece.
+    const comFiltro = await folhaDoRelatorio(
+      veContatos,
+      "equipamentos",
+      { situacao: "em_uso", tipo: "extintor", edificacaoId: f.sede.id },
+      ip,
+    );
+    expect(comFiltro.cabecalho).toMatchObject({
+      relatorio: "equipamentos",
+      lugar: "Matriz > Sede",
+      filtros: [
+        { rotulo: "Tipo de equipamento", valor: "Extintor" },
+        { rotulo: "Situação", valor: "Em uso" },
+      ],
+    });
+    const dePessoas = await folhaDoRelatorio(
+      daSede,
+      "pessoas",
+      { edificacaoId: f.anexo.id },
+      ip,
+    );
+    expect([
+      dePessoas.cabecalho.filtros,
+      dePessoas.cabecalho.lugar,
+      dePessoas.linhas,
+    ]).toEqual([[], "Lugar não encontrado", []]);
+  });
+
+  it("inspeção feita sem sinal: o papel segue com as mesmas colunas, e o cabeçalho diz quantas são", async () => {
+    const e = await empresa();
+    await planejar(e);
+    await inspecionar(e, [e.sede.equipamento, e.anexo.equipamento]);
+    const colunas = [
+      "Data",
+      "Código",
+      "Tipo",
+      "Edificação",
+      "Pavimento",
+      "Resultado",
+      "Itens não conformes",
+      "Quem fez",
+    ];
+    const periodo = {
+      rotulo: "Período (recebida em)",
+      valor: "Todo o período",
+    };
+    const antes = await confereAFolha(e.ator, "inspecoes");
+    expect(antes.colunas).toEqual(colunas);
+    expect(antes.cabecalho.filtros).toEqual([periodo]);
+    // Uma das duas veio da fila, feita uma hora antes de chegar.
+    const dono = new Client({ connectionString: urlDoDono() });
+    await dono.connect();
+    onTestFinished(() => dono.end());
+    const marcar = (equipamento: string) =>
+      dono.query(
+        `update inspecao set origem = 'fila', feita_em = criado_em - interval '1 hour'
+          where equipamento_id = $1`,
+        [equipamento],
+      );
+    await marcar(e.sede.equipamento);
+    const depois = await confereAFolha(e.ator, "inspecoes");
+    expect(depois.colunas).toEqual(colunas);
+    expect(depois.colunasNoCsv).toBe(17);
+    expect(depois.cabecalho.filtros).toEqual([
+      periodo,
+      {
+        rotulo: "Sem sinal",
+        valor:
+          "1 inspeção desta folha foi feita sem sinal: a data mostrada é a de chegada ao sistema; a hora em que foi feita está no CSV.",
+      },
+    ]);
+    await marcar(e.anexo.equipamento);
+    const asDuas = await folhaDoRelatorio(e.ator, "inspecoes", {}, ip);
+    expect(asDuas.cabecalho.filtros[1].valor).toBe(
+      "2 inspeções desta folha foram feitas sem sinal: a data mostrada é a de chegada ao sistema; a hora em que foi feita está no CSV.",
+    );
+    // Conta só as que estão na folha: com o filtro de um prédio, uma.
+    const soASede = await folhaDoRelatorio(
+      e.ator,
+      "inspecoes",
+      { edificacaoId: e.sede.id },
+      ip,
+    );
+    expect(soASede.cabecalho.filtros[1].valor).toMatch(/^1 inspeção desta/);
+  });
+
   it("outra empresa não leva nada daqui, nem pelo filtro de lugar", async () => {
-    for (const qual of RELATORIOS_NA_FOLHA) {
+    for (const qual of DA_RONDA) {
       const folha = await folhaDoRelatorio(
         a.ator,
         qual,
