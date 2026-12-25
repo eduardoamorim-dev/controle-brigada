@@ -40,7 +40,12 @@ import { AVISOS_POR_PAGINA, cuidaDoMural } from "./regras";
 import { aviso, leituraDeAviso } from "./schema";
 
 vi.mock("server-only", () => ({}));
-vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+// `io` é o que a leitura da sessão espera antes de ir ao banco: fora do
+// Next resolve na hora.
+vi.mock("next/cache", () => ({
+  revalidatePath: () => {},
+  io: async () => {},
+}));
 vi.mock("next/headers", async () => {
   const { nextHeaders } = await import("@/db/teste/requisicao");
   return nextHeaders;

@@ -24,7 +24,12 @@ import { listarMaisNaoConformidades } from "./acoes";
 import { esperandoVoce, listarNaoConformidades } from "./consulta";
 
 vi.mock("server-only", () => ({}));
-vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
+// `io` é o que a leitura da sessão espera antes de ir ao banco: fora do
+// Next resolve na hora.
+vi.mock("next/cache", () => ({
+  revalidatePath: () => {},
+  io: async () => {},
+}));
 vi.mock(
   "next/headers",
   async () => (await import("@/db/teste/requisicao")).nextHeaders,

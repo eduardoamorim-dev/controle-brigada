@@ -13,6 +13,7 @@ Sistema de brigada de incêndio e equipamentos preventivos. Leia o `README.md` p
 - As mensagens de entrada nunca revelam se um e-mail ou CPF tem conta.
 - CPF, senha e token nunca vão para log, auditoria, URL nem chave de cache.
 - Ação que muda dado de empresa grava auditoria na mesma transação.
+- Toda página da área logada obtém a sessão (`exigirContexto()` ou `obterSessao()`) ANTES de qualquer leitura do banco. O Next roda cada página uma segunda vez, numa pré-renderização que ninguém vê e que também tem os cookies; ela para na leitura da sessão (`await io()` em `src/modulos/identidade/sessao.ts`). O que for ao banco antes disso roda dobrado, grava duas vezes e pode ficar guardado na pré-busca do navegador. Não tire aquela linha.
 - Nunca abra nem commite `.env.local`. O repositório é público.
 
 ## Convenções
