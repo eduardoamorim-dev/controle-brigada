@@ -19,8 +19,9 @@ import { useRecado } from "@/ui/recado";
 import { dataPorExtenso } from "../equipamentos/textos";
 import { useEnvio } from "../use-envio";
 
-type ParaLigar = Awaited<
-  ReturnType<typeof verDocumentosParaLigar>
+type ParaLigar = Extract<
+  Awaited<ReturnType<typeof verDocumentosParaLigar>>,
+  { itens: unknown }
 >["itens"][number];
 
 const detalhe = (d: ParaLigar) =>
@@ -48,6 +49,8 @@ export function LigarDocumento({
   const recado = useRecado();
   const [itens, setItens] = useState<ParaLigar[]>();
   const [naoLeu, setNaoLeu] = useState(false);
+  // A leitura respondeu que não dá para ligar: tentar de novo não resolveria.
+  const [recusada, setRecusada] = useState<string>();
   const [escolhido, setEscolhido] = useState<string | null>(null);
   const [tentou, setTentou] = useState(false);
   const pedido = useRef(0);
@@ -58,14 +61,22 @@ export function LigarDocumento({
     try {
       const lidos = await verDocumentosParaLigar(processoId);
       if (este !== pedido.current) return;
-      setItens(lidos.itens);
       setNaoLeu(false);
+      if ("recusa" in lidos) {
+        setItens(undefined);
+        setRecusada(lidos.recusa);
+        // A página está velha: a linha precisa deixar de oferecer "Ligar".
+        router.refresh();
+        return;
+      }
+      setRecusada(undefined);
+      setItens(lidos.itens);
     } catch {
       if (este !== pedido.current) return;
       setItens(undefined);
       setNaoLeu(true);
     }
-  }, [processoId]);
+  }, [processoId, router]);
 
   useEffect(() => {
     ler();
@@ -107,10 +118,11 @@ export function LigarDocumento({
       <div ref={corpo} tabIndex={-1} className="grid grid-cols-1 gap-4">
         <AvisoDeErro
           mensagem={
-            estado.recusa === "versao"
+            recusada ??
+            (estado.recusa === "versao"
               ? "O documento mudou enquanto a janela estava aberta. Já lemos de novo: confira e ligue outra vez."
               : (recusa ??
-                (tentou && !documento ? "Escolha o documento." : undefined))
+                (tentou && !documento ? "Escolha o documento." : undefined)))
           }
           resposta={estado}
         />
@@ -127,7 +139,7 @@ export function LigarDocumento({
               Tentar de novo
             </Botao>
           </div>
-        ) : !itens ? (
+        ) : recusada ? null : !itens ? (
           <output className="text-corpo text-texto-suave">
             Lendo os documentos…
           </output>

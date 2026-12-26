@@ -36,7 +36,9 @@ export function Escolha<V extends string>({
             <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 border-texto-suave group-data-[state=checked]:border-texto">
               <RadioGroup.Indicator className="size-2.5 rounded-full bg-texto" />
             </span>
-            <span className="min-w-0">
+            {/* Um número sem espaços, comprido, quebra em qualquer ponto
+                em vez de estourar o cartão no celular. */}
+            <span className="min-w-0 wrap-anywhere">
               <span className="block text-subtitulo">{o.titulo}</span>
               <span className="block text-corpo text-texto-suave">
                 {o.texto}

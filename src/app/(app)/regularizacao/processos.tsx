@@ -729,7 +729,12 @@ export function Processos({
         <LigarDocumento
           processoId={vinculo.processo.id}
           processo={`${TIPOS_DE_PROCESSO[vinculo.processo.tipo]}, ${predio(vinculo.processo)}`}
-          foco={vinculo.foco}
+          // A recusa da leitura relê a página, e o botão sai da linha.
+          foco={
+            doVinculo?.podeLigarDocumento
+              ? vinculo.foco
+              : document.querySelector<HTMLElement>("[data-conteudo]")
+          }
           aoFechar={() => setVinculo(undefined)}
         />
       )}
