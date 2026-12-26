@@ -808,7 +808,10 @@ describe("todos os tipos, marcar e procurar local", () => {
       true,
     ]);
     const pagina = await lista(e.ator);
-    expect(todos.itens.slice(0, pagina.itens.length)).toEqual(pagina.itens);
+    // A lista traz a última inspeção a mais; o resto do item é o mesmo.
+    expect(todos.itens.slice(0, pagina.itens.length)).toEqual(
+      pagina.itens.map(({ ultimaInspecao: _, ...item }) => item),
+    );
     const busca = await marcar(e.ator, { busca: "c-0" });
     expect([busca.total, busca.passouDoTeto]).toEqual([3, false]);
 

@@ -90,6 +90,26 @@ export const EQUIPAMENTOS_POR_EMPRESA = 20_000;
 export const DIAS_DE_AVISO = 30;
 export const POR_PAGINA = 50;
 
+/** As colunas pelas quais a lista aceita ordenar. Fora daqui, vale a padrão. */
+export const COLUNAS_DE_ORDEM = [
+  "codigo",
+  "tipo",
+  "predio",
+  "prazo",
+  "inspecao",
+] as const;
+export type ColunaDeOrdem = (typeof COLUNAS_DE_ORDEM)[number];
+export type OrdemDaLista = { por: ColunaDeOrdem; sentido: "asc" | "desc" };
+
+/** A ordem pedida, se for uma das aceitas. Vem do endereço: torta, é ignorada. */
+export function lerOrdem(valor: unknown): OrdemDaLista | null {
+  if (!valor || typeof valor !== "object") return null;
+  const { por, sentido } = valor as Record<string, unknown>;
+  const coluna = COLUNAS_DE_ORDEM.find((c) => c === por);
+  if (!coluna) return null;
+  return { por: coluna, sentido: sentido === "desc" ? "desc" : "asc" };
+}
+
 // ---------------------------------------------------------------- datas
 
 /** Datas sem hora, sempre "AAAA-MM-DD": comparam como texto. */

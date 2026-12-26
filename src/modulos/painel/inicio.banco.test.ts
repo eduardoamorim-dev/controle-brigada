@@ -21,6 +21,7 @@ import {
   criarEdificacao,
 } from "@/modulos/estrutura/edificacoes";
 import { local } from "@/modulos/estrutura/schema";
+import { arquivarUnidade, criarUnidade } from "@/modulos/estrutura/unidades";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
 import { criarCargo } from "@/modulos/organizacoes/cargos";
 import type { Ator } from "@/modulos/organizacoes/pode";
@@ -424,5 +425,126 @@ describe("pedeAtencao, pelo painel", () => {
   it("quem não tem Alertas recebe null", async () => {
     const semNada = await pessoa(dono, ["brigada.ver"], unidadeId, sede.id);
     expect((await painel(semNada, { atencao: 5 })).pedeAtencao).toBeNull();
+  });
+});
+
+// As bordas que a revisão da T-131a achou sem teste: a regra estava certa, mas
+// trocá-la não derrubava teste nenhum.
+describe("bordas dos blocos do Início", () => {
+  const DIA = "2033-03-15";
+  let ator: Ator;
+  let matriz: string;
+  let filial: string;
+
+  beforeAll(async () => {
+    ({ ator, unidadeId: matriz } = await novaEmpresa("Início D"));
+    ({ id: filial } = await criarUnidade(ator, "Filial", ip));
+    const a = await novoPredio(ator, matriz, "Bloco A");
+    await novoPredio(ator, filial, "Bloco F");
+    // 21 extintores vencidos: acima do teto, conte o alerta por prazo ou por
+    // equipamento.
+    for (const id of await extintores(ator, a.terreo, 21)) {
+      await vence(ator, id, PASSOU, PASSOU);
+    }
+    // Para os Próximos meses, em volta de um dia fixo e longe dos de cima.
+    const [hoje, retirado, inativo] = await extintores(ator, a.terreo, 3);
+    // Vence hoje (entra) e venceu ontem (não entra).
+    await vence(ator, hoje, DIA, "2033-03-14");
+    // Retirado de uso, com prazos dentro da janela.
+    await vence(ator, retirado, "2033-04-10", "2033-05-10");
+    await retirarDeUso(ator, retirado, { versao: 1, motivo: "condenado" }, ip);
+    // O retirado continua com os prazos ligados e datados: quem o tira da
+    // conta é a situação dele, não o prazo.
+    const doRetirado = await comContexto(ator, (tx) =>
+      tx.select().from(prazo).where(eq(prazo.equipamentoId, retirado)),
+    );
+    expect(doRetirado.map((p) => [p.ativo, p.venceEm]).sort()).toEqual([
+      [true, "2033-04-10"],
+      [true, "2033-05-10"],
+    ]);
+    // Prazos desligados, com data dentro da janela.
+    await vence(ator, inativo, "2033-04-20", "2033-06-20");
+    await comContexto(ator, (tx) =>
+      tx
+        .update(prazo)
+        .set({ ativo: false })
+        .where(eq(prazo.equipamentoId, inativo)),
+    );
+    // Um certificado vencido de quem só tem cargo na Filial.
+    const bia = await pessoa(ator, ["rondas.inspecionar"], filial, null, "Bia");
+    const [curso] = await tiposDeTreinamento(ator);
+    const { id } = await treinos.criarTreinamento(
+      ator,
+      {
+        chave: randomUUID(),
+        tipoId: curso.id,
+        data: somarDias(HOJE, -500),
+        cargaHoraria: 4,
+        instrutorNome: "Bombeiro de fora",
+        participantes: [bia.membroId],
+      },
+      ip,
+    );
+    await treinos.marcarPresenca(
+      ator,
+      { id, membroIds: [bia.membroId], presenca: "presente" },
+      ip,
+    );
+    await treinos.fecharTreinamento(ator, { id }, ip);
+  }, 180_000);
+
+  it("Próximos meses conta o prazo que vence hoje, e não o retirado nem o prazo desligado", async () => {
+    expect(await proximosMeses(ator, {}, DIA)).toEqual([
+      { mes: "2033-03", prazos: 1 },
+      { mes: "2033-04", prazos: 0 },
+      { mes: "2033-05", prazos: 0 },
+      { mes: "2033-06", prazos: 0 },
+      { mes: "2033-07", prazos: 0 },
+      { mes: "2033-08", prazos: 0 },
+    ]);
+    // No dia seguinte, o que vencia "hoje" já passou.
+    expect((await proximosMeses(ator, {}, "2033-03-16"))?.[0].prazos).toBe(0);
+  });
+
+  it("Pede atenção para no teto, com as primeiras linhas da lista", async () => {
+    const tudo = await listarAlertas(ator);
+    expect(tudo.total).toBeGreaterThan(TETO_DO_PEDE_ATENCAO);
+    const bloco = (await painel(ator, { atencao: 10_000 })).pedeAtencao;
+    expect(bloco?.itens).toHaveLength(TETO_DO_PEDE_ATENCAO);
+    expect(bloco?.itens).toEqual(tudo.itens.slice(0, TETO_DO_PEDE_ATENCAO));
+    expect(bloco?.total).toBe(tudo.total);
+  });
+
+  it("Pede atenção corta o certificado pela unidade pedida", async () => {
+    const certificados = async (unidadeId: string) =>
+      (await listarAlertas(ator, { unidadeId })).itens.filter(
+        (a) => a.linha === "treinamento",
+      ).length;
+    // A Bia é da Filial: o certificado dela aparece lá e não na Matriz.
+    expect(await certificados(filial)).toBe(1);
+    expect(await certificados(matriz)).toBe(0);
+    for (const unidadeId of [filial, matriz]) {
+      const tudo = await listarAlertas(ator, { unidadeId });
+      const bloco = (await painel(ator, { unidadeId, atencao: 20 }))
+        .pedeAtencao;
+      expect(bloco?.total).toBe(tudo.total);
+      expect(bloco?.itens).toEqual(tudo.itens.slice(0, 20));
+    }
+    // Na Filial só há o certificado.
+    const naFilial = (await painel(ator, { unidadeId: filial, atencao: 20 }))
+      .pedeAtencao;
+    expect(naFilial?.itens.some((a) => a.linha === "treinamento")).toBe(true);
+  });
+
+  it("Por prédio esconde o prédio de unidade arquivada", async () => {
+    const { id: velha } = await criarUnidade(ator, "Velha", ip);
+    const predio = await novoPredio(ator, velha, "Galpão");
+    expect((await porPredio(ator)).some((p) => p.id === predio.id)).toBe(true);
+    expect(
+      (await porPredio(ator, { unidadeId: velha })).map((p) => p.nome),
+    ).toEqual(["Galpão"]);
+    await arquivarUnidade(ator, velha, true, ip);
+    expect((await porPredio(ator)).some((p) => p.id === predio.id)).toBe(false);
+    expect(await porPredio(ator, { unidadeId: velha })).toEqual([]);
   });
 });

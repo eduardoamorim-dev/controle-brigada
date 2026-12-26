@@ -21,6 +21,7 @@ import { conferirPlanilha, importarPlanilha, type Previa } from "./importacao";
 import * as operacoes from "./operacoes";
 import { BYTES_DA_PLANILHA } from "./planilha";
 import {
+  type OrdemDaLista,
   PRAZOS,
   recadoDaImportacao,
   recadoDoCadastro,
@@ -403,21 +404,28 @@ export async function listarMaisEquipamentos(
   tipo: string,
   filtros: consulta.Filtros,
   pagina = 0,
+  // A coluna clicada. Vem do navegador: a consulta só aceita as da lista.
+  ordem?: OrdemDaLista | null,
 ) {
   const { ator } = await exigirContexto();
   const qual = tipoPedido(tipo);
   if (qual === undefined) return null;
   return consulta.listarEquipamentos(ator, qual, filtros ?? {}, {
     pagina: Number(pagina),
+    ordem,
   });
 }
 
 /** "Marcar os N": até 100 do que o filtro alcança, na ordem da lista. */
-export async function marcarDoFiltro(tipo: string, filtros: consulta.Filtros) {
+export async function marcarDoFiltro(
+  tipo: string,
+  filtros: consulta.Filtros,
+  ordem?: OrdemDaLista | null,
+) {
   const { ator } = await exigirContexto();
   const qual = tipoPedido(tipo);
   if (qual === undefined) return null;
-  return consulta.equipamentosParaMarcar(ator, qual, filtros ?? {});
+  return consulta.equipamentosParaMarcar(ator, qual, filtros ?? {}, { ordem });
 }
 
 /** Os recém-criados que ficaram fora da página: até 50, na ordem do código. */

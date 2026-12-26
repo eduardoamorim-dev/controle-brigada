@@ -25,6 +25,8 @@ import {
   alcanceDaEdificacao,
   alcanceDaLinha,
 } from "@/modulos/organizacoes/servico";
+import { noAlcance as noAlcanceDasRondas } from "@/modulos/rondas/comum";
+import { inspecao } from "@/modulos/rondas/schema";
 import type { Atributos } from "./atributos";
 import { proximoNumero } from "./cadastro";
 import {
@@ -40,9 +42,12 @@ import {
   CADASTRO_POR_VEZ,
   type Data,
   diasEntre,
+  GRUPOS_DE_PRAZO,
   type GrupoDePrazo,
   hojeEmBrasilia,
+  lerOrdem,
   limiteDoAviso,
+  type OrdemDaLista,
   POR_PAGINA,
   type Prazo,
   pior,
@@ -211,6 +216,41 @@ async function montarItens(
   });
 }
 
+/**
+ * Quando cada equipamento foi inspecionado pela última vez: a inspeção que
+ * vale (a substituída não conta), pela hora em que foi feita. Só para a página
+ * que vai à tela.
+ */
+async function ultimasInspecoes(tx: Transacao, ator: Ator, ids: string[]) {
+  if (ids.length === 0) return new Map<string, Date>();
+  const linhas = await tx
+    .select({
+      equipamentoId: inspecao.equipamentoId,
+      em: sql<Date>`max(coalesce(${inspecao.feitaEm}, ${inspecao.salvaEm}))`.mapWith(
+        inspecao.salvaEm,
+      ),
+    })
+    .from(inspecao)
+    .where(
+      and(
+        // A empresa vem do isolamento; dita aqui, o banco usa o índice.
+        eq(inspecao.organizacaoId, ator.organizacaoId),
+        inArray(inspecao.equipamentoId, ids),
+        isNull(inspecao.substituidaPor),
+      ),
+    )
+    .groupBy(inspecao.equipamentoId);
+  return new Map(linhas.map((l) => [l.equipamentoId, l.em]));
+}
+
+export type ItemDaLista = Item & {
+  /**
+   * Null: a pessoa não vê as rondas deste prédio (a ficha também não lhe
+   * mostra as inspeções). `em` null: vê, e nunca foi inspecionado.
+   */
+  ultimaInspecao: { em: Date | null } | null;
+};
+
 /** A página vem do navegador: um número absurdo não pode virar erro no banco. */
 const lerPagina = (pagina: number) =>
   Math.min(Math.max(0, Math.trunc(pagina) || 0), 100_000);
@@ -223,6 +263,12 @@ export type Filtros = {
   /** Sem dizer: em uso e em manutenção. */
   situacao?: Situacao;
   prazo?: SituacaoDePrazo;
+  /**
+   * A aba: a situação do equipamento, que é a do pior prazo dele, a mesma da
+   * etiqueta da linha. Cada equipamento está numa só. Diferente de `prazo`,
+   * que acha quem tem ALGUM prazo naquela situação.
+   */
+  grupo?: GrupoDePrazo;
   /** Código, ponto de referência ou selo. */
   busca?: string;
 };
@@ -248,6 +294,7 @@ function condicoes(ator: Ator, tipo: Tipo | null, filtros: Filtros) {
   // A lista também é lida por ação: o filtro pode vir torto do navegador.
   const situacao = SITUACOES.find((s) => s === filtros.situacao);
   const doPrazo = SITUACOES_DE_PRAZO.find((s) => s === filtros.prazo);
+  const doGrupo = GRUPOS_DE_PRAZO.find((g) => g === filtros.grupo);
   // Sem caractere de controle: o Postgres recusa o nulo com erro.
   const busca =
     typeof filtros.busca === "string"
@@ -275,7 +322,7 @@ function condicoes(ator: Ator, tipo: Tipo | null, filtros: Filtros) {
         )
       : undefined,
   );
-  return { situacao, doPrazo, doTipo, onde };
+  return { situacao, doPrazo, doGrupo, doTipo, onde };
 }
 
 /** A ordem das abas, que é a de `TIPOS`, e não a do nome interno. */
@@ -296,8 +343,40 @@ const ordemDaLista = (p: Resumo) => [
 ];
 
 /**
+ * A ordem que a pessoa escolheu clicando numa coluna. O código e o id fecham a
+ * ordem, para as páginas não se cruzarem; quem não tem o dado vai para o fim
+ * nos dois sentidos. A última inspeção só ordena onde a pessoa vê as rondas:
+ * nos outros prédios vale como "sem dado", senão a ordem contaria o que a
+ * coluna esconde.
+ */
+function ordemEscolhida(ator: Ator, p: Resumo, ordem: OrdemDaLista) {
+  // O corte das rondas, o mesmo das telas de Rondas.
+  const vejoRondas = noAlcanceDasRondas(ator, "rondas.ver");
+  const ultima = sql`(select max(coalesce(i.feita_em, i.criado_em)) from ${inspecao} i
+      where i.organizacao_id = ${equipamento.organizacaoId}
+        and i.equipamento_id = ${equipamento.id} and i.substituida_por is null)`;
+  const coluna = {
+    codigo: sql`${equipamento.codigoOrdem} collate "C"`,
+    tipo: ordemDoTipo,
+    predio: sql`${edificacao.nome}`,
+    prazo: sql`${p.proximo}`,
+    inspecao: vejoRondas
+      ? sql`case when ${vejoRondas} then ${ultima} end`
+      : ultima,
+  }[ordem.por];
+  return [
+    ordem.sentido === "desc"
+      ? sql`${coluna} desc nulls last`
+      : sql`${coluna} asc nulls last`,
+    sql`${equipamento.codigoOrdem} collate "C"`,
+    asc(equipamento.id),
+  ];
+}
+
+/**
  * Uma página da lista de um tipo, ou de todos (`tipo` null), o mais urgente
- * primeiro. `contagens` ignora o filtro de prazo: cada número é a quantidade de
+ * primeiro, ou na ordem pedida em `ordem` (uma das colunas aceitas).
+ * `contagens` ignora o filtro de prazo: cada número é a quantidade de
  * linhas que o atalho abre.
  *
  * `grupos` é diferente: conta cada equipamento uma vez só, com todos os filtros,
@@ -308,34 +387,64 @@ export async function listarEquipamentos(
   ator: Ator,
   tipo: Tipo | null,
   filtros: Filtros = {},
-  { pagina = 0, hoje = hojeEmBrasilia() } = {},
+  {
+    pagina = 0,
+    hoje = hojeEmBrasilia(),
+    ordem,
+  }: { pagina?: number; hoje?: Data; ordem?: OrdemDaLista | null } = {},
 ): Promise<{
-  itens: Item[];
+  itens: ItemDaLista[];
   total: number;
   temMais: boolean;
   contagens: { vencido: number; breve: number; sem_data: number };
+  /**
+   * O que cada aba abre (o filtro `grupo`), sem os filtros de prazo: não muda
+   * com a aba escolhida. Cada equipamento está numa só, a da etiqueta da
+   * linha, e as cinco somam `todos`. `sem_prazo` é quem não tem etiqueta.
+   */
+  abas: Record<GrupoDePrazo | "todos", number>;
   grupos: Record<GrupoDePrazo, number>;
   totalSemFiltro: number;
 }> {
-  const { situacao, doPrazo, doTipo, onde } = condicoes(ator, tipo, filtros);
+  const { situacao, doPrazo, doGrupo, doTipo, onde } = condicoes(
+    ator,
+    tipo,
+    filtros,
+  );
   const desde = lerPagina(pagina) * POR_PAGINA;
+  // Também é lida por ação: a ordem pode vir torta do navegador.
+  const escolhida = lerOrdem(ordem);
 
   return comContexto(contextoDe(ator), async (tx) => {
     const p = resumoDosPrazos(tx, hoje);
-    const comPrazo = doPrazo ? COM_PRAZO[doPrazo](p) : undefined;
+    // Os dois filtros de prazo: o de "algum prazo assim" e o da aba.
+    const comPrazo =
+      doPrazo || doGrupo
+        ? sql`(${doPrazo ? COM_PRAZO[doPrazo](p) : sql`true`} and ${
+            doGrupo ? sql`${grupoNoBanco(p)} = ${doGrupo}` : sql`true`
+          })`
+        : undefined;
     const quantos = (s: SituacaoDePrazo) =>
       sql<number>`count(*) filter (where ${COM_PRAZO[s](p)})::int`;
     const noGrupo = (g: GrupoDePrazo) =>
       sql<number>`count(*) filter (where ${grupoNoBanco(p)} = ${g} and ${comPrazo ?? sql`true`})::int`;
+    const naAba = (g: GrupoDePrazo) =>
+      sql<number>`count(*) filter (where ${grupoNoBanco(p)} = ${g})::int`;
     const [numeros] = await semLacoAninhado(tx, () =>
       tx
         .select({
           total: comPrazo
             ? sql<number>`count(*) filter (where ${comPrazo})::int`
             : count(),
+          todos: count(),
           vencido: quantos("vencido"),
           breve: quantos("breve"),
           sem_data: quantos("sem_data"),
+          abaVencido: naAba("vencido"),
+          abaBreve: naAba("breve"),
+          abaSemData: naAba("sem_data"),
+          abaEmDia: naAba("em_dia"),
+          abaSemPrazo: naAba("sem_prazo"),
           grupoVencido: noGrupo("vencido"),
           grupoBreve: noGrupo("breve"),
           grupoSemData: noGrupo("sem_data"),
@@ -370,17 +479,39 @@ export async function listarEquipamentos(
         .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
         .leftJoinLateral(p, sql`true`)
         .where(and(onde, comPrazo))
-        .orderBy(...ordemDaLista(p))
+        .orderBy(
+          ...(escolhida ? ordemEscolhida(ator, p, escolhida) : ordemDaLista(p)),
+        )
         .limit(POR_PAGINA)
         .offset(desde),
     );
 
+    const ultimas = await ultimasInspecoes(
+      tx,
+      ator,
+      linhas
+        .filter((l) => pode(ator, "rondas.ver", alcanceDaLinha(l.e)))
+        .map((l) => l.q.id),
+    );
     const { total, vencido, breve, sem_data } = numeros;
     return {
-      itens: await montarItens(tx, ator, linhas, hoje),
+      itens: (await montarItens(tx, ator, linhas, hoje)).map((item, i) => ({
+        ...item,
+        ultimaInspecao: pode(ator, "rondas.ver", alcanceDaLinha(linhas[i].e))
+          ? { em: ultimas.get(item.id) ?? null }
+          : null,
+      })),
       total,
       temMais: desde + linhas.length < total,
       contagens: { vencido, breve, sem_data },
+      abas: {
+        todos: numeros.todos,
+        vencido: numeros.abaVencido,
+        breve: numeros.abaBreve,
+        sem_data: numeros.abaSemData,
+        em_dia: numeros.abaEmDia,
+        sem_prazo: numeros.abaSemPrazo,
+      },
       grupos: {
         vencido: numeros.grupoVencido,
         breve: numeros.grupoBreve,
@@ -403,9 +534,14 @@ export async function equipamentosParaMarcar(
   ator: Ator,
   tipo: Tipo | null,
   filtros: Filtros = {},
-  { hoje = hojeEmBrasilia() } = {},
+  {
+    hoje = hojeEmBrasilia(),
+    ordem,
+  }: { hoje?: Data; ordem?: OrdemDaLista | null } = {},
 ): Promise<{ itens: Item[]; total: number; passouDoTeto: boolean }> {
-  const { doPrazo, onde } = condicoes(ator, tipo, filtros);
+  const { doPrazo, doGrupo, onde } = condicoes(ator, tipo, filtros);
+  // "Na ordem da lista": a mesma que a pessoa está vendo.
+  const escolhida = lerOrdem(ordem);
   return comContexto(contextoDe(ator), async (tx) => {
     const p = resumoDosPrazos(tx, hoje);
     // Sem condição é a empresa inteira: `or` a descartaria e sobraria a outra.
@@ -414,6 +550,7 @@ export async function equipamentosParaMarcar(
     const marcaveis = and(
       onde,
       doPrazo ? COM_PRAZO[doPrazo](p) : undefined,
+      doGrupo ? sql`${grupoNoBanco(p)} = ${doGrupo}` : undefined,
       editam && etiquetam ? or(editam, etiquetam) : undefined,
       ne(equipamento.situacao, "retirado"),
     );
@@ -433,7 +570,9 @@ export async function equipamentosParaMarcar(
         .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
         .leftJoinLateral(p, sql`true`)
         .where(marcaveis)
-        .orderBy(...ordemDaLista(p))
+        .orderBy(
+          ...(escolhida ? ordemEscolhida(ator, p, escolhida) : ordemDaLista(p)),
+        )
         .limit(SELECAO_POR_VEZ),
     );
     return {
