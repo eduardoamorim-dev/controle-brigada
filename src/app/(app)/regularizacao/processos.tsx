@@ -37,6 +37,7 @@ import { dataPorExtenso } from "../equipamentos/textos";
 import { useEnvio } from "../use-envio";
 import { Exigencias } from "./exigencias";
 import { usePaginas } from "./paginas";
+import { Vistorias } from "./vistorias";
 
 type Lista = Awaited<ReturnType<typeof listarProcessos>>;
 
@@ -438,7 +439,8 @@ export function Processos({
   aoAgir: () => void;
 }) {
   const [janela, setJanela] = useState<Janela>();
-  // Os processos com as exigências à mostra: pode haver mais de um.
+  // O que está à mostra: o id do processo (exigências) ou "v:" e o id
+  // (vistorias). Pode haver mais de uma coisa.
   const [abertos, setAbertos] = useState<string[]>([]);
   const {
     todos,
@@ -535,6 +537,23 @@ export function Processos({
                       ? "Esconder exigências"
                       : "Exigências"}
                   </Botao>
+                  <Botao
+                    variante="secundario"
+                    aria-expanded={abertos.includes(`v:${p.id}`)}
+                    aria-controls={`vistorias-${p.id}`}
+                    aria-label={`Vistorias: ${nome}`}
+                    onClick={() =>
+                      setAbertos((a) =>
+                        a.includes(`v:${p.id}`)
+                          ? a.filter((i) => i !== `v:${p.id}`)
+                          : [...a, `v:${p.id}`],
+                      )
+                    }
+                  >
+                    {abertos.includes(`v:${p.id}`)
+                      ? "Esconder vistorias"
+                      : "Vistorias"}
+                  </Botao>
                   {p.gerir && !p.arquivado && (
                     <span className="flex flex-wrap gap-3">
                       <Botao
@@ -568,6 +587,19 @@ export function Processos({
                   {abertos.includes(p.id) && (
                     <Exigencias
                       id={`exigencias-${p.id}`}
+                      processoId={p.id}
+                      processo={nome}
+                      versaoDoProcesso={p.versao}
+                      emAberto={
+                        !p.arquivado && SITUACOES_ABERTAS.includes(p.situacao)
+                      }
+                      somenteVer={!p.gerir || p.arquivado}
+                      hoje={hoje}
+                    />
+                  )}
+                  {abertos.includes(`v:${p.id}`) && (
+                    <Vistorias
+                      id={`vistorias-${p.id}`}
                       processoId={p.id}
                       processo={nome}
                       versaoDoProcesso={p.versao}
