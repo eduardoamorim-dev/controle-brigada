@@ -116,7 +116,9 @@ async function site(terminal: Terminal) {
   if (lido && paraOTerminal(lido, TAMANHOS.site) === lido)
     return { site: lido };
   terminal.dizer(
-    invalido("O site (só https://, sem usuário nem senha, até 200 letras)"),
+    invalido(
+      "O site (só https:// com um domínio público, sem porta, usuário nem senha, até 200 letras)",
+    ),
   );
   return null;
 }

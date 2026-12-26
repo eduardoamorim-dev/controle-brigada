@@ -43,3 +43,29 @@ describe("e-mail de pedidos curto demais para a trava do banco", () => {
     expect(consultas).toHaveLength(1);
   });
 });
+
+describe("site recusado", () => {
+  it("a frase diz o que o site pode ter, inteira", async () => {
+    const respostas = [
+      "11.222.333/0001-81",
+      "Loja",
+      "Loja Ltda",
+      "https://loja.com.br:8443",
+    ];
+    const ditos: string[] = [];
+    const terminal: Terminal = {
+      perguntar: async () => respostas.shift() ?? "",
+      perguntarEmSegredo: async () => "",
+      dizer: (recado) => ditos.push(recado),
+    };
+    const dono: Dono = {
+      async query<T>() {
+        return { rows: [] as T[], rowCount: 0 };
+      },
+    };
+    expect(await cadastrarAnunciante(terminal, dono)).toBe(false);
+    expect(ditos.at(-1)).toBe(
+      "O site (só https:// com um domínio público, sem porta, usuário nem senha, até 200 letras) não serve. Nada foi gravado.",
+    );
+  });
+});

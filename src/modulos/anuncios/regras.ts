@@ -126,8 +126,12 @@ export const ehMunicipio = (codigo: string) => /^\d{7}$/.test(codigo);
 const NOME_PUBLICO =
   /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:[a-z]{2,}|xn--[a-z0-9-]*[a-z0-9])$/;
 
-/** Terminações que só existem dentro de uma rede. */
-const NOME_INTERNO = /\.(?:localhost|local|internal|test|lan|home|corp)$/;
+/**
+ * Terminações de rede interna ou reservadas, que nunca são site de ninguém.
+ * "home.arpa" é barrado também sozinho: é o nome da própria rede de casa.
+ */
+const NOME_INTERNO =
+  /(?:\.(?:localhost|local|internal|intranet|localdomain|private|test|invalid|example|lan|home|corp)|(?:^|\.)home\.arpa)$/;
 
 /**
  * Só `https://` (a trava do banco também), para um nome público: um dia vira

@@ -99,6 +99,14 @@ describe("site, telefone e data", () => {
     );
   });
 
+  // A lista barra o pedaço inteiro, e não palavra que acabe igual.
+  it.each([
+    "https://exemplo.xlan/",
+    "https://meuhome.arpa/",
+  ])("aceita %s", (endereco) => {
+    expect(lerSite(endereco)).toBe(endereco);
+  });
+
   it.each([
     // IP: v4, v6 e as formas que o `URL` reescreve.
     "https://192.168.0.1",
@@ -136,6 +144,13 @@ describe("site, telefone e data", () => {
     "https://nas.home",
     "https://erp.corp",
     "https://ERP.CORP",
+    "https://roteador.home.arpa",
+    "https://home.arpa",
+    "https://wiki.intranet",
+    "https://pc.localdomain",
+    "https://nas.private",
+    "https://loja.invalid",
+    "https://loja.example",
   ])("recusa o endereço %s", (digitado) => {
     expect(lerSite(digitado)).toBeNull();
   });
