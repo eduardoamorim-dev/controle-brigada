@@ -19,8 +19,9 @@ const pool =
   new Pool({
     connectionString: env.DATABASE_URL,
     max: 10,
-    // Nos testes, conexão aberta fica aberta: cada nova é uma chance de o Node
-    // cair no Windows (ver README). Fora deles, o padrão da biblioteca.
+    // Nos testes, conexão aberta fica aberta: no Node 24, até o 24.15, cada
+    // nova é uma chance de o processo cair no Windows (corrigido no 24.16.0,
+    // ver README). Fora deles, o padrão da biblioteca.
     ...(env.NODE_ENV === "test"
       ? { idleTimeoutMillis: 0, allowExitOnIdle: true }
       : {}),
