@@ -3,13 +3,17 @@ import type { ReactNode } from "react";
 import { cn } from "./cn";
 
 const tons = {
-  neutra: "bg-fundo-recuo text-texto",
-  atencao: "bg-atencao-suave text-atencao",
-  critica: "bg-critico-suave text-critico",
-  ok: "bg-ok-suave text-ok",
+  neutra: "bg-semdado-fundo text-semdado",
+  atencao: "bg-avencer-fundo text-avencer",
+  critica: "bg-vencido-fundo text-vencido",
+  ok: "bg-emdia-fundo text-emdia",
 } as const;
 
-/** Situação de um item. Sempre ícone e texto: cor sozinha não diz nada. */
+/**
+ * Situação de um item. Sempre três sinais juntos: ícone, cor e palavra; quem
+ * não distingue as cores lê pela forma e pelo texto. Letra de 14, ícone de
+ * 14, recuo de 10 e 4 (receita de componentes). Não muda com a densidade.
+ */
 export function Etiqueta({
   tom,
   icone: Icone,
@@ -22,11 +26,11 @@ export function Etiqueta({
   return (
     <span
       className={cn(
-        "inline-flex max-w-full items-center gap-1 rounded-2xl px-3 py-1 text-corpo",
+        "inline-flex max-w-full items-center gap-1.5 rounded-2xl px-2.5 py-1 text-sm font-medium",
         tons[tom],
       )}
     >
-      <Icone className="size-4 shrink-0" aria-hidden="true" />
+      <Icone className="size-3.5 shrink-0" aria-hidden="true" />
       {children}
     </span>
   );

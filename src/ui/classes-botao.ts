@@ -4,31 +4,35 @@ import { cn } from "./cn";
 // também possam dar a um <Link> a aparência de botão.
 
 const variantes = {
-  primario: "bg-acao text-sobre-acao hover:bg-acao-forte",
+  // Neutro de propósito: o vermelho fica só para o que venceu e para a ação
+  // que destrói. A ação principal se distingue por ser a única cheia.
+  primario: "bg-principal text-sobre-principal hover:bg-principal-forte",
   secundario:
-    "border border-linha-forte bg-painel text-texto hover:bg-fundo-recuo",
+    "border border-borda-controle bg-tela text-tinta hover:bg-recuado",
   // Só com texto, não parece clicável: ganha a cara de link. Com ícone, o
   // desenho já diz (o de espera não conta).
   discreto: cn(
-    "text-texto-suave hover:bg-fundo-recuo hover:text-texto",
+    "text-apoio hover:bg-recuado hover:text-tinta",
     "[&:not(:has(svg:not(.animate-spin)))]:link-sublinhado",
-    "[&:not(:has(svg:not(.animate-spin)))]:text-texto",
+    "[&:not(:has(svg:not(.animate-spin)))]:text-tinta",
   ),
-  // Não é cheio: vermelho cheio quer dizer "ação principal". Quem usa põe o
-  // ícone de lixeira, para não depender só da cor.
-  perigo: "border border-critico bg-painel text-critico hover:bg-critico-suave",
+  // A ação que destrói: vermelho, de contorno. Quem usa põe o ícone de
+  // lixeira, para não depender só da cor.
+  perigo: "border border-vencido bg-tela text-vencido hover:bg-vencido-fundo",
 } as const;
 
 const tamanhos = {
-  // Só dentro da linha da lista; a barra da lista usa o médio.
-  pequeno: "min-h-controle px-4 py-1 text-corpo lg:min-h-9",
-  medio: "min-h-controle px-4 py-1.5 text-corpo",
-  // 48 no celular e no acesso (que fixa a altura); 40 no computador.
-  grande: "min-h-controle px-4 py-1.5 text-corpo",
-  // Ao lado ou no lugar de um campo, na altura dele.
-  campo: "min-h-campo px-4 py-1.5 text-corpo",
+  // As alturas vêm da densidade: o comando tem 40 (36 na compacta, 48 no
+  // celular) e o pequeno 32 (44 no celular). É altura MÍNIMA: rótulo que
+  // quebra em duas linhas faz o botão crescer em vez de cortar.
+  // O pequeno é o de dentro de linha de lista, cabeçalho de bloco e paginação.
+  pequeno: "min-h-pequeno gap-1.5 px-3 py-1 text-leitura",
+  medio: "min-h-comando px-4 py-1.5 text-leitura",
+  grande: "min-h-comando px-4 py-1.5 text-leitura",
+  // Ao lado ou no lugar de um campo, na altura dele (a mesma do comando).
+  campo: "min-h-comando px-4 py-1.5 text-leitura",
   // Ação principal da ronda e do detalhe, alcançada com o polegar.
-  ronda: "min-h-14 px-4 py-1.5 text-corpo md:min-h-controle",
+  ronda: "min-h-14 px-4 py-1.5 text-leitura md:min-h-comando",
 } as const;
 
 export type EstiloDoBotao = {
@@ -59,7 +63,9 @@ export function classesDoBotao({
     // Rótulo longo ou letra gigante: quebra entre as palavras em vez de sair
     // do botão ou encostar na borda.
     "max-w-full text-balance",
-    "transition-[color,background-color,border-color,scale] duration-150 disabled:opacity-60",
+    "transition-[color,background-color,border-color,scale] duration-150 disabled:opacity-50",
+    // Ícone sem tamanho escrito tem 16, o da receita de componentes.
+    "[&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
     // O botão afunda de leve ao toque. Em CSS, e não com whileTap: o envio
     // desabilita o botão antes de a tecla subir, e a animação ficava presa.
     "motion-safe:enabled:not-aria-disabled:active:scale-[0.97]",

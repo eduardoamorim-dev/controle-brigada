@@ -33,7 +33,7 @@ export function Menu({
           <motion.div
             initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
-            className="z-40 max-h-(--radix-dropdown-menu-content-available-height) w-72 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-cartao border border-linha bg-painel p-2 shadow-cartao"
+            className="z-50 max-h-(--radix-dropdown-menu-content-available-height) w-72 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-controle border border-borda bg-tela p-1 text-tinta shadow-cartao"
           >
             {children}
           </motion.div>
@@ -44,7 +44,7 @@ export function Menu({
 }
 
 export function SeparadorDoMenu() {
-  return <DropdownMenu.Separator className="mx-1 my-2 h-px bg-linha" />;
+  return <DropdownMenu.Separator className="-mx-1 my-1 h-px bg-borda" />;
 }
 
 export function ItemDoMenu({
@@ -54,8 +54,10 @@ export function ItemDoMenu({
   return (
     <DropdownMenu.Item
       className={cn(
-        "flex min-h-controle select-none items-center gap-2 rounded-controle px-3 py-2 text-corpo",
-        "data-[highlighted]:bg-fundo-recuo",
+        // Item de 32 no computador e de 48 no celular, onde é alvo de toque.
+        "flex min-h-8 select-none items-center gap-2 rounded-md px-2 py-1.5 text-leitura outline-none max-md:min-h-12",
+        "data-[highlighted]:bg-recuado data-[disabled]:opacity-50",
+        "[&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...resto}

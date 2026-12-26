@@ -1,15 +1,28 @@
 "use client";
 
+import { X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { AlertDialog, Dialog } from "radix-ui";
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import { BotaoIcone } from "./botao-icone";
+import { cn } from "./cn";
 
 const JANELA_ABERTA =
   "[role=dialog][data-state=open], [role=alertdialog][data-state=open]";
 
+// Larguras no computador: 448 para confirmar, 512 para formulário (shadcn e
+// Documenso) e 768 para detalhe com mais conteúdo (a janela média do cal.com).
+const LARGURAS = {
+  confirmacao: "sm:max-w-[28rem]",
+  formulario: "sm:max-w-lg",
+  detalhe: "sm:max-w-3xl",
+} as const;
+
 /**
- * Janela por cima da página: no centro no computador, folha presa embaixo no
- * celular. `alerta` é para confirmação: não fecha com toque fora.
+ * Janela por cima da página. Abaixo de 640 é uma FOLHA DE BAIXO: sobe do
+ * rodapé, ocupa a largura toda, tem teto de 80% da altura, rola por dentro e
+ * traz a alça. De 640 para cima é a janela centrada. `alerta` é para
+ * confirmação: não fecha com toque fora e não tem o botão de fechar.
  */
 export function Dialogo({
   aberto,
@@ -17,6 +30,9 @@ export function Dialogo({
   titulo,
   texto,
   alerta = false,
+  largura = "confirmacao",
+  apoio,
+  rodape,
   devolverFocoA,
   children,
 }: {
@@ -25,6 +41,11 @@ export function Dialogo({
   titulo: string;
   texto?: string;
   alerta?: boolean;
+  largura?: keyof typeof LARGURAS;
+  /** Fica ao lado do título: a etiqueta de situação, por exemplo. */
+  apoio?: ReactNode;
+  /** Os botões. No celular empilham, com o principal em cima. */
+  rodape?: ReactNode;
   /** Quem abriu, quando não dá para descobrir sozinho (item de menu). */
   devolverFocoA?: HTMLElement | null;
   children: ReactNode;
@@ -49,7 +70,7 @@ export function Dialogo({
 
   const celular =
     typeof window !== "undefined" &&
-    window.matchMedia("(width < 48rem)").matches;
+    window.matchMedia("(width < 40rem)").matches;
   const fora = celular ? { y: "100%" } : { y: 8, opacity: 0 };
 
   return (
@@ -96,20 +117,51 @@ export function Dialogo({
             >
               <motion.div
                 ref={janela}
-                className="fixed inset-x-0 bottom-0 z-40 flex max-h-[85dvh] flex-col gap-4 overflow-y-auto rounded-t-cartao border border-linha bg-painel p-cartao pb-[calc(var(--recuo-cartao)+env(safe-area-inset-bottom))] shadow-cartao md:inset-0 md:m-auto md:h-fit md:max-w-[28rem] md:rounded-cartao"
+                data-janela
+                className={cn(
+                  "fixed inset-x-0 bottom-0 z-40 flex max-h-[80dvh] w-full flex-col gap-4 overflow-y-auto rounded-t-cartao border-t border-borda bg-tela px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))] text-leitura text-tinta shadow-cartao outline-none",
+                  "sm:inset-0 sm:m-auto sm:h-fit sm:max-h-[calc(100%-2rem)] sm:w-[calc(100%-2rem)] sm:rounded-cartao sm:border sm:p-6",
+                  LARGURAS[largura],
+                )}
                 initial={fora}
                 animate={{ y: 0, opacity: 1 }}
                 exit={{ ...fora, transition: { duration: 0.16 } }}
               >
-                <div className="wrap-anywhere">
-                  <P.Title className="text-subtitulo">{titulo}</P.Title>
+                {/* A alça da folha: 48 por 4, como a do Dub. */}
+                <span
+                  aria-hidden="true"
+                  data-alca
+                  className="mx-auto h-1 w-12 shrink-0 rounded-full bg-borda sm:hidden"
+                />
+                {/* O recuo à direita guarda o lugar do botão de fechar. */}
+                <div className={cn("wrap-anywhere", !alerta && "pr-12")}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <P.Title className="text-subtitulo">{titulo}</P.Title>
+                    {apoio}
+                  </div>
                   {texto && (
-                    <P.Description className="mt-2 text-corpo text-texto-suave">
+                    <P.Description className="mt-2 text-leitura text-apoio">
                       {texto}
                     </P.Description>
                   )}
                 </div>
                 {children}
+                {rodape && (
+                  <div className="flex shrink-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                    {rodape}
+                  </div>
+                )}
+                {!alerta && (
+                  <Dialog.Close asChild>
+                    <BotaoIcone
+                      aria-label="Fechar"
+                      title="Fechar"
+                      className="absolute top-3 right-2 sm:top-4 sm:right-4"
+                    >
+                      <X aria-hidden="true" />
+                    </BotaoIcone>
+                  </Dialog.Close>
+                )}
               </motion.div>
             </P.Content>
           </P.Portal>
@@ -119,7 +171,7 @@ export function Dialogo({
   );
 }
 
-/** Botões do diálogo: largura toda, o primário em cima. */
+/** Botões do diálogo: largura toda, o primário em cima. Entre eles: 8. */
 export function BotoesDoDialogo({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-1 gap-3">{children}</div>;
+  return <div className="grid grid-cols-1 gap-2">{children}</div>;
 }

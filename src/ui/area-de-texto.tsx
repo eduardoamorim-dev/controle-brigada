@@ -14,11 +14,11 @@ export function AreaDeTexto({
   const id = useId();
   return (
     <div className="grid grid-cols-1 content-start gap-2">
-      <label htmlFor={id} className="text-corpo font-medium">
+      <label htmlFor={id} className="text-sm font-medium">
         {rotulo}
       </label>
       {ajuda && (
-        <p id={`${id}-ajuda`} className="text-corpo text-texto-suave">
+        <p id={`${id}-ajuda`} className="text-leitura text-apoio">
           {ajuda}
         </p>
       )}
@@ -31,11 +31,11 @@ export function AreaDeTexto({
             .filter(Boolean)
             .join(" ") || undefined
         }
-        className="w-full rounded-controle border border-linha-forte bg-painel px-4 py-3 text-corpo text-texto aria-invalid:border-critico"
+        className="w-full min-w-0 rounded-controle border border-borda-controle bg-tela px-3 py-2 text-leitura text-tinta transition-colors duration-150 placeholder:text-discreto hover:border-apoio disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-vencido"
         {...resto}
       />
       {erro && (
-        <p id={`${id}-erro`} className="text-corpo text-critico">
+        <p id={`${id}-erro`} className="text-leitura text-vencido">
           {erro}
         </p>
       )}

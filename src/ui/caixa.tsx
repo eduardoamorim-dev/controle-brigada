@@ -40,10 +40,11 @@ export function Caixa({
           disabled={travada}
           onCheckedChange={(v) => aoMudar(v === true)}
           aria-describedby={temTexto ? `${id}-texto` : undefined}
-          className="flex size-6 shrink-0 items-center justify-center rounded-md border-2 border-texto-suave data-[state=checked]:border-texto data-[state=checked]:bg-texto data-[state=checked]:text-fundo disabled:opacity-60"
+          // 20 px, borda de 1 px com 3:1; a linha inteira é o alvo de toque.
+          className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-[4px] border border-borda-controle bg-tela data-[state=checked]:border-tinta data-[state=checked]:bg-tinta data-[state=checked]:text-tela disabled:opacity-50"
         >
           <Checkbox.Indicator>
-            <svg viewBox="0 0 24 24" className="size-5" aria-hidden="true">
+            <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true">
               <motion.path
                 d="M5 12.5l4.5 4.5L19 7.5"
                 fill="none"
@@ -58,15 +59,15 @@ export function Caixa({
             </svg>
           </Checkbox.Indicator>
         </Checkbox.Root>
-        <span className="min-w-0 text-corpo wrap-anywhere">{rotulo}</span>
+        <span className="min-w-0 text-leitura wrap-anywhere">{rotulo}</span>
       </label>
       {temTexto && (
         <div
           id={`${id}-texto`}
-          className="-mt-2 pb-2 pl-9 text-corpo wrap-anywhere"
+          className="-mt-2 pb-2 pl-8 text-leitura wrap-anywhere"
         >
           {ajuda}
-          {motivo && <p className="text-texto-suave">{motivo}</p>}
+          {motivo && <p className="text-apoio">{motivo}</p>}
         </div>
       )}
     </div>

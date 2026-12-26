@@ -1,6 +1,12 @@
+import { ChevronDown } from "lucide-react";
 import { type ComponentProps, useId } from "react";
 
-/** `<select>` do próprio aparelho, com a aparência do Campo. */
+/**
+ * Seletor com a aparência do Campo. É o `<select>` do próprio aparelho: no
+ * celular abre a roda de escolha do sistema, que é o melhor alvo de toque, e
+ * vai no formulário sem JavaScript. A seta é desenhada por cima, no lugar da
+ * do navegador.
+ */
 export function Selecao({
   rotulo,
   erro,
@@ -10,20 +16,26 @@ export function Selecao({
   const id = useId();
   return (
     <div className="grid grid-cols-1 content-start gap-2">
-      <label htmlFor={id} className="text-corpo font-medium">
+      <label htmlFor={id} className="text-sm font-medium">
         {rotulo}
       </label>
-      <select
-        id={id}
-        aria-invalid={erro ? true : undefined}
-        aria-describedby={erro ? `${id}-erro` : undefined}
-        className="min-h-campo w-full rounded-controle border border-linha-forte bg-painel px-3 text-corpo text-texto aria-invalid:border-critico"
-        {...resto}
-      >
-        {children}
-      </select>
+      <div className="relative">
+        <select
+          id={id}
+          aria-invalid={erro ? true : undefined}
+          aria-describedby={erro ? `${id}-erro` : undefined}
+          className="min-h-comando w-full min-w-0 appearance-none rounded-controle border border-borda-controle bg-tela py-1 pr-9 pl-3 text-leitura text-tinta transition-colors duration-150 hover:bg-recuado disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-vencido"
+          {...resto}
+        >
+          {children}
+        </select>
+        <ChevronDown
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-apoio"
+        />
+      </div>
       {erro && (
-        <p id={`${id}-erro`} className="text-corpo text-critico">
+        <p id={`${id}-erro`} className="text-leitura text-vencido">
           {erro}
         </p>
       )}

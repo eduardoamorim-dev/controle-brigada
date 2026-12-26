@@ -14,9 +14,10 @@ export function BotaoIcone({
     <button
       type="button"
       className={cn(
-        "inline-flex size-toque shrink-0 items-center justify-center rounded-controle lg:size-controle",
-        forte ? "text-texto" : "text-texto-suave",
-        "transition-colors duration-150 hover:bg-linha/50 hover:text-texto",
+        // Quadrado da altura do comando: 40, 36 na compacta, 48 no celular.
+        "inline-flex size-comando shrink-0 items-center justify-center rounded-controle",
+        forte ? "text-tinta" : "text-apoio",
+        "transition-colors duration-150 hover:bg-recuado hover:text-tinta",
         className,
       )}
       {...resto}

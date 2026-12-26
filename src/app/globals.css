@@ -4,17 +4,25 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /*
-  Cores por função, não por nome: "acao" é o que se clica, "critico" é o
-  que está vencido. Os dois temas têm os mesmos nomes com valores
-  diferentes, então nenhum componente precisa saber em qual tema está.
+  Regra dos espaços (decisão do coordenador, 26/12/2026):
+  - ENTRE blocos e na página só valem 8, 16, 24 e 32.
+  - DENTRO de um componente valem também 3, 6 e 10 px, quando vêm da receita
+    de componentes com fonte: o recuo da etiqueta (10 e 4), o vão entre ícone
+    e texto (6), o recuo da caixa de abas (3).
+  Número fora dessas duas listas não entra sem fonte escrita ao lado.
+*/
 
-  A cor da marca é o vermelho da brigada. Como vermelho também é a cor de
-  problema, "critico" é um tom mais fechado e nunca aparece sozinho: vem
-  sempre com ícone e texto.
+/*
+  Cores por função, não por nome: "tinta" é o que se lê, "vencido" é o que
+  passou do prazo. Os dois temas têm os mesmos nomes com valores diferentes,
+  então nenhum componente precisa saber em qual tema está.
 
-  A marca tem dois usos: "acao" preenche (botão, símbolo) e é o mesmo tom
-  nos dois temas; "acao-texto" pinta letra e ícone sobre o fundo, e no
-  escuro precisa ser mais claro para dar contraste.
+  O botão principal é NEUTRO (tinta sobre tela, invertido). O vermelho fica
+  só para o que venceu e para a ação que destrói; link é azul ("elo"). Assim
+  vermelho na tela sempre quer dizer problema.
+
+  "borda" separa (decorativa); "borda-controle" desenha o que se usa (campo,
+  botão, aba ativa) e tem 3:1 contra o fundo.
 */
 :root,
 [data-theme="light"],
@@ -24,53 +32,133 @@
 .folha-de-etiquetas,
 .papel {
   color-scheme: light;
-  --fundo: #ffffff;
-  --fundo-recuo: #f6f7fa;
-  --painel: #ffffff;
-  --linha: #e3e7ee;
-  --linha-forte: #cbd2dd;
-  --texto: #111827;
-  --texto-suave: #5b6676;
-  --acao: #c8102e;
-  --acao-forte: #a50d26;
-  --sobre-acao: #ffffff;
-  --acao-texto: #c8102e;
-  --acao-suave: #fdecee;
-  --foco: #111827;
-  --critico: #8c1d18;
-  --critico-suave: #fbe9e7;
-  --atencao: #8f5300;
-  --atencao-suave: #fff7e6;
-  --ok: #176b43;
-  --ok-suave: #ecfdf3;
-  --veu: rgb(17 24 39 / 0.45);
+  --tela: #ffffff;
+  --recuado: #f6f6f7;
+  --borda: #e4e4e7;
+  --borda-controle: #8e8e97;
+  --tinta: #18181b;
+  --apoio: #52525b;
+  --discreto: #6b6b74;
+  --elo: #1d4ed8;
+  --contorno: #2563eb;
+  --principal: #18181b;
+  --principal-forte: #3f3f46;
+  --sobre-principal: #ffffff;
+  --marcado: #dbe7ff;
+  --vencido: #b42318;
+  --vencido-fundo: #fef1f0;
+  --avencer: #93500a;
+  --avencer-fundo: #fff6e0;
+  --emdia: #0b6b43;
+  --emdia-fundo: #eaf8f0;
+  --semdado: #52525b;
+  --semdado-fundo: #f1f1f3;
+  --veu: rgb(24 24 27 / 0.45);
   --sombra:
-    0 1px 2px rgb(17 24 39 / 0.04), 0 8px 24px -12px rgb(17 24 39 / 0.12);
+    0 1px 2px rgb(24 24 27 / 0.04), 0 8px 24px -12px rgb(24 24 27 / 0.12);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --fundo: #13171d;
-  --fundo-recuo: #0f1318;
-  --painel: #1a1f27;
-  --linha: #2a313c;
-  --linha-forte: #3a4350;
-  --texto: #eef1f6;
-  --texto-suave: #a2adbb;
-  --acao: #c8102e;
-  --acao-forte: #a50d26;
-  --sobre-acao: #ffffff;
-  --acao-texto: #f5566a;
-  --acao-suave: #3a1a1e;
-  --foco: #eef1f6;
-  --critico: #ffb4a8;
-  --critico-suave: #45201c;
-  --atencao: #f5c160;
-  --atencao-suave: #3a2e14;
-  --ok: #6fd49b;
-  --ok-suave: #16301f;
+  --tela: #0f1012;
+  --recuado: #18191c;
+  --borda: #27282d;
+  --borda-controle: #6a6b74;
+  --tinta: #f4f4f5;
+  --apoio: #a6a6af;
+  --discreto: #8c8c96;
+  --elo: #8ab4ff;
+  --contorno: #5b9bff;
+  --principal: #f4f4f5;
+  --principal-forte: #d4d4d8;
+  --sobre-principal: #0f1012;
+  --marcado: #1c2f55;
+  --vencido: #ff9b93;
+  --vencido-fundo: #3a1614;
+  --avencer: #f5c04a;
+  --avencer-fundo: #33260a;
+  --emdia: #6fdda4;
+  --emdia-fundo: #0e2b1e;
+  --semdado: #a6a6af;
+  --semdado-fundo: #222327;
   --veu: rgb(0 0 0 / 0.65);
   --sombra: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -16px rgb(0 0 0 / 0.6);
+}
+
+/*
+  Os nomes de antes da interface nova. As telas ainda os usam; cada um aponta
+  para a cor nova que faz o mesmo papel, e sai quando a tela for refeita.
+  Ficam na mesma lista de seletores das cores: o papel, que força o claro
+  dentro do escuro, precisa resolver os apelidos de novo.
+*/
+:root,
+[data-theme="light"],
+[data-theme="dark"],
+.folha-de-senhas,
+.folha-de-etiquetas,
+.papel {
+  --fundo: var(--tela);
+  --fundo-recuo: var(--recuado);
+  --painel: var(--tela);
+  --linha: var(--borda);
+  --linha-forte: var(--borda-controle);
+  --texto: var(--tinta);
+  --texto-suave: var(--apoio);
+  --acao: var(--principal);
+  --acao-forte: var(--principal-forte);
+  --sobre-acao: var(--sobre-principal);
+  --acao-texto: var(--elo);
+  --acao-suave: var(--marcado);
+  --foco: var(--contorno);
+  --critico: var(--vencido);
+  --critico-suave: var(--vencido-fundo);
+  --atencao: var(--avencer);
+  --atencao-suave: var(--avencer-fundo);
+  --ok: var(--emdia);
+  --ok-suave: var(--emdia-fundo);
+}
+
+/*
+  Densidade. "Confortável": letra 16, linha de tabela 40, controle 40. As
+  medidas trocam juntas, e só aqui; os componentes usam o nome.
+*/
+:root {
+  --medida-letra: 1rem;
+  --medida-entrelinha: 1.5rem;
+  --medida-fileira: 2.5rem;
+  --medida-controle: 2.5rem;
+  /* O botão pequeno, de cabeçalho de bloco e de paginação. */
+  --medida-pequeno: 2rem;
+}
+
+/* "Compacta": letra 14, linha 36, controle 36. O interruptor põe este
+   atributo em <html>, como o tema. */
+[data-densidade="compacta"] {
+  --medida-letra: 0.875rem;
+  --medida-entrelinha: 1.25rem;
+  --medida-fileira: 2.25rem;
+  --medida-controle: 2.25rem;
+}
+
+/* Celular: tudo o que se toca tem 44 ou mais. O controle vai a 48 e o botão
+   pequeno a 44, nas duas densidades. Vem depois da compacta de propósito:
+   com a mesma força, vale a última. */
+@media (width < 48rem) {
+  :root,
+  [data-densidade="compacta"] {
+    --medida-controle: 3rem;
+    --medida-pequeno: 2.75rem;
+  }
+}
+
+/* No celular não existe compacta: abaixo de 640 é sempre a confortável,
+   mesmo que a escolha guardada seja a outra. */
+@media (width < 40rem) {
+  [data-densidade="compacta"] {
+    --medida-letra: 1rem;
+    --medida-entrelinha: 1.5rem;
+    --medida-fileira: 2.5rem;
+  }
 }
 
 /* Medidas que mudam com a tela. Os componentes usam só o nome. */
@@ -80,8 +168,10 @@
   --vao-secao: 2rem;
   --recuo-cartao: 1rem;
   --vao-grade: 1rem;
-  --altura-controle: 3rem;
-  --altura-campo: 3rem;
+  /* Nomes de antes: controle e campo agora têm a mesma altura, a da
+     densidade (48 no celular, 40 no computador, 36 na compacta). */
+  --altura-controle: var(--medida-controle);
+  --altura-campo: var(--medida-controle);
 }
 @media (width >= 40rem) {
   :root {
@@ -96,24 +186,19 @@
     --margem-topo: 2.5rem;
     --vao-secao: 2.5rem;
     --vao-grade: 1.5rem;
-    /* No computador o ponteiro é fino: controle menor cabe mais na tela. */
-    --altura-controle: 2.5rem;
-    --altura-campo: 2.75rem;
   }
 }
 
 @theme {
   --breakpoint-2xl: initial;
-  /* Nada de letra pequena: estes dois não existem mais no projeto. */
+  /* Letra de leitura tem 16 ou mais. A de 14 (text-sm) vale só para rótulo
+     de campo, cabeçalho de coluna, etiqueta e aba; a de 12 não existe. */
   --text-xs: initial;
-  --text-sm: initial;
 
   --spacing-toque: 3rem;
-  /* Listas: linha, faixa (cabeçalho de coluna e grupo) e letra. */
+  /* Listas de antes: linha e faixa (cabeçalho de coluna e grupo). */
   --spacing-linha: 2.75rem;
   --spacing-faixa: 2.25rem;
-  --text-lista: 1rem;
-  --text-lista--line-height: 1.5;
   --spacing-abas: 4rem;
   --spacing-lateral: 15rem;
 
@@ -126,8 +211,6 @@
   --text-legenda: 0.875rem;
   --text-legenda--line-height: 1.4286;
   --text-legenda--font-weight: 500;
-  --text-corpo: 1rem;
-  --text-corpo--line-height: 1.5;
   --text-subtitulo: 1.125rem;
   --text-subtitulo--line-height: 1.4444;
   --text-subtitulo--font-weight: 600;
@@ -155,9 +238,50 @@
   --spacing-secao: var(--vao-secao);
   --spacing-cartao: var(--recuo-cartao);
   --spacing-grade: var(--vao-grade);
-  --spacing-controle: var(--altura-controle);
-  --spacing-campo: var(--altura-campo);
 
+  /* As medidas da densidade, com nome: text-leitura, h-fileira, h-comando e
+     h-pequeno. A sangria é quanto um botão só de ícone (16 px) recua para o
+     desenho, e não a caixa, ficar na linha do texto. */
+  --text-leitura: var(--medida-letra);
+  --text-leitura--line-height: var(--medida-entrelinha);
+  --spacing-fileira: var(--medida-fileira);
+  --spacing-comando: var(--medida-controle);
+  --spacing-pequeno: var(--medida-pequeno);
+  --spacing-sangria: calc((var(--medida-controle) - 1rem) / 2);
+
+  /* Nomes de antes, na mesma medida: a letra do corpo e a da lista seguem a
+     densidade; controle e campo têm a altura do comando. */
+  --text-corpo: var(--medida-letra);
+  --text-corpo--line-height: var(--medida-entrelinha);
+  --text-lista: var(--medida-letra);
+  --text-lista--line-height: var(--medida-entrelinha);
+  --spacing-controle: var(--medida-controle);
+  --spacing-campo: var(--medida-controle);
+
+  --color-tela: var(--tela);
+  --color-recuado: var(--recuado);
+  --color-borda: var(--borda);
+  --color-borda-controle: var(--borda-controle);
+  --color-tinta: var(--tinta);
+  --color-apoio: var(--apoio);
+  --color-discreto: var(--discreto);
+  --color-elo: var(--elo);
+  --color-contorno: var(--contorno);
+  --color-principal: var(--principal);
+  --color-principal-forte: var(--principal-forte);
+  --color-sobre-principal: var(--sobre-principal);
+  --color-marcado: var(--marcado);
+  --color-vencido: var(--vencido);
+  --color-vencido-fundo: var(--vencido-fundo);
+  --color-avencer: var(--avencer);
+  --color-avencer-fundo: var(--avencer-fundo);
+  --color-emdia: var(--emdia);
+  --color-emdia-fundo: var(--emdia-fundo);
+  --color-semdado: var(--semdado);
+  --color-semdado-fundo: var(--semdado-fundo);
+  --color-veu: var(--veu);
+
+  /* Nomes de antes (ver os apelidos lá em cima). */
   --color-fundo: var(--fundo);
   --color-fundo-recuo: var(--fundo-recuo);
   --color-painel: var(--painel);
@@ -171,7 +295,6 @@
   --color-acao-texto: var(--acao-texto);
   --color-acao-suave: var(--acao-suave);
   --color-foco: var(--foco);
-  --color-veu: var(--veu);
   --color-critico: var(--critico);
   --color-critico-suave: var(--critico-suave);
   --color-atencao: var(--atencao);
@@ -182,11 +305,11 @@
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 
-  --radius-controle: 10px;
+  /* Canto de 8 no que se usa (botão, campo) e de 12 no que contém. */
+  --radius-controle: 8px;
   --radius-cartao: 12px;
   --shadow-cartao: var(--sombra);
 }
-
 @layer base {
   html {
     background: var(--fundo);

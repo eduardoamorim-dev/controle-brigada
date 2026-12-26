@@ -24,7 +24,7 @@ export function Campo({
 
   return (
     <div className="grid grid-cols-1 content-start gap-2">
-      <Label.Root htmlFor={id} className="text-corpo font-medium text-texto">
+      <Label.Root htmlFor={id} className="text-sm font-medium text-tinta">
         {rotulo}
       </Label.Root>
       <input
@@ -33,22 +33,22 @@ export function Campo({
         aria-invalid={erro ? true : undefined}
         aria-describedby={descricao}
         className={cn(
-          "min-h-campo w-full rounded-controle border bg-painel px-4 text-corpo text-texto",
-          "placeholder:text-texto-suave/70 transition-[border-color,box-shadow] duration-150",
-          "focus-visible:outline-none focus-visible:ring-4",
-          erro
-            ? "border-critico focus-visible:ring-critico/15"
-            : "border-linha-forte hover:border-texto-suave focus-visible:border-foco focus-visible:ring-foco/10",
+          // Altura do comando, recuo lateral de 12, borda de 1 px com 3:1.
+          // O foco é o contorno de 2 px de toda a interface (globals.css).
+          "min-h-comando w-full min-w-0 rounded-controle border bg-tela px-3 text-leitura text-tinta",
+          "placeholder:text-discreto transition-colors duration-150",
+          "disabled:cursor-not-allowed disabled:opacity-50",
+          erro ? "border-vencido" : "border-borda-controle hover:border-apoio",
           className,
         )}
         {...resto}
       />
       {erro ? (
-        <p id={`${id}-erro`} className="text-corpo text-critico">
+        <p id={`${id}-erro`} className="text-leitura text-vencido">
           {erro}
         </p>
       ) : ajuda ? (
-        <p id={`${id}-ajuda`} className="text-corpo text-texto-suave">
+        <p id={`${id}-ajuda`} className="text-leitura text-apoio">
           {ajuda}
         </p>
       ) : null}
