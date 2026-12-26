@@ -115,15 +115,6 @@ async function pessoa(
   return atorDe(usuarioId);
 }
 
-const _recusa = async (f: () => Promise<unknown>) => {
-  try {
-    await f();
-    return "ok";
-  } catch (erro) {
-    return (erro as Error).message;
-  }
-};
-
 const marcas = async (ator: Ator) =>
   (await listarProcessos(ator, { situacao: "todos" })).itens
     .map((p) => [p.edificacao, p.comExigencia, p.aguardandoVistoria])
