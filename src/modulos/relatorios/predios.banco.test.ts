@@ -391,6 +391,65 @@ describe("situação de regularização por prédio", () => {
   });
 });
 
+describe("o que a revisão pediu", () => {
+  it("o nome de um prédio que a pessoa não vê não sai na folha", async () => {
+    const daBreve = juntar(
+      await pessoa(a, ["regularizacao.ver", "relatorios.gerar"], id.Breve),
+      await pessoa(a, ["relatorios.exportar"]),
+    );
+    const folha = (edificacaoId: string) =>
+      folhaDoRelatorio(daBreve, "predios", { edificacaoId }, ip);
+    expect((await folha(id.Breve)).cabecalho.lugar).toBe("Matriz > Breve");
+    const alheia = await folha(id.Vencido);
+    expect([alheia.cabecalho.lugar, alheia.linhas]).toEqual([
+      "Lugar não encontrado",
+      [],
+    ]);
+  });
+
+  it("o teto corta no CSV e na folha, e avisa", async () => {
+    const r = await exportarRelatorio(a.ator, "predios", {}, ip, { teto: 1 });
+    expect([r.linhas, r.total]).toEqual([1, Object.keys(ESPERADO).length]);
+    expect(r.aviso).toContain("Saíram as primeiras 1 linhas de 11");
+    const folha = await folhaDoRelatorio(a.ator, "predios", {}, ip, {
+      teto: 1,
+    });
+    expect(folha.linhas).toHaveLength(1);
+  });
+
+  it("o total é o do filtro, não o de todos os prédios", async () => {
+    const filtros = { situacao: "irregulares" };
+    const inteiro = await exportarRelatorio(a.ator, "predios", filtros, ip);
+    expect([inteiro.linhas, inteiro.total, inteiro.aviso]).toEqual([
+      4,
+      4,
+      undefined,
+    ]);
+    const cortado = await exportarRelatorio(a.ator, "predios", filtros, ip, {
+      teto: 1,
+    });
+    expect([cortado.linhas, cortado.total]).toEqual([1, 4]);
+  });
+
+  it("texto que começa como fórmula sai protegido no CSV", async () => {
+    const e = await empresa();
+    const sinais = ["=", "+", "-", "@"];
+    for (const s of sinais) {
+      const unidadeId = (await criarUnidade(e.ator, `${s}Unidade`, ip)).id;
+      const p = await predio(e, `${s}Predio`, unidadeId);
+      await documento(e, p, "avcb", `${s}Numero`);
+      await processo(e, p, "pscip", `${s}Protocolo`);
+    }
+    const saiu = await linhas(e.ator);
+    for (const coluna of ["Unidade", "Edificação", "Número", "Protocolo"]) {
+      const nome = coluna === "Edificação" ? "Predio" : coluna;
+      expect(saiu.map((l) => l[coluna]).sort(), coluna).toEqual(
+        sinais.map((s) => `'${s}${nome.replace("Número", "Numero")}`).sort(),
+      );
+    }
+  }, 120_000);
+});
+
 describe("consultas", () => {
   it("o número de idas ao banco não cresce com os prédios", async () => {
     const e = await empresa();
