@@ -1,6 +1,6 @@
 "use client";
 
-import { Menu as IconeDeMenu } from "lucide-react";
+import { Menu as IconeDeMenu, PanelLeft } from "lucide-react";
 import { usePathname } from "next/navigation";
 import {
   createContext,
@@ -16,6 +16,7 @@ import {
 import { BotaoIcone } from "./botao-icone";
 import { cn } from "./cn";
 import { botaoAVista, Gaveta } from "./gaveta";
+import { alternarMenuLateral } from "./preferencias";
 
 /** Os nomes dos itens que a pessoa vê e o da empresa. */
 export type ResumoDoMenu = {
@@ -127,6 +128,19 @@ export function ProvedorDoMenu({
     devolverAoBotao();
   }, []);
 
+  // Ctrl+B (ou ⌘B) recolhe e abre o menu lateral, como o botão do
+  // cabeçalho. Só no computador: abaixo de 1024 o menu é a gaveta.
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "b") return;
+      if (!window.matchMedia("(width >= 64rem)").matches) return;
+      e.preventDefault();
+      alternarMenuLateral();
+    };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, []);
+
   return (
     <Contexto.Provider value={valor}>
       {children}
@@ -145,20 +159,39 @@ export function ProvedorDoMenu({
   );
 }
 
-/** O ☰ do cabeçalho. Fora do app (sem provedor), não aparece. */
+/**
+ * O botão do menu no cabeçalho. Abaixo de 1024 é o ☰, que abre a gaveta; no
+ * computador é o que recolhe e abre o menu lateral. São dois botões, cada um
+ * à vista na sua largura, porque fazem coisas diferentes e têm nomes
+ * diferentes para quem não vê.
+ */
 export function BotaoDoMenu({ className }: { className?: string }) {
   const menu = useMenuDoApp();
   return (
-    <BotaoIcone
-      forte
-      aria-label="Abrir menu"
-      aria-haspopup="dialog"
-      data-botao-menu
-      // O BotaoIcone encolhe no computador; o ☰ some antes disso.
-      className={cn("-ml-3 lg:hidden", className)}
-      onClick={(e) => menu?.abrir(e.currentTarget)}
-    >
-      <IconeDeMenu className="size-5" aria-hidden="true" />
-    </BotaoIcone>
+    <>
+      <BotaoIcone
+        forte
+        aria-label="Abrir menu"
+        aria-haspopup="dialog"
+        data-botao-menu
+        className={cn("-ml-3 lg:hidden", className)}
+        onClick={(e) => menu?.abrir(e.currentTarget)}
+      >
+        <IconeDeMenu className="size-5" aria-hidden="true" />
+      </BotaoIcone>
+      {/* Fora do app (sem provedor, nas telas de acesso) não há menu lateral.
+          A sangria põe o desenho do ícone, e não a caixa do botão, na linha
+          do texto de baixo. */}
+      {menu && (
+        <BotaoIcone
+          aria-label="Recolher ou abrir o menu lateral"
+          title="Recolher ou abrir o menu (Ctrl+B)"
+          className="-ml-sangria max-lg:hidden"
+          onClick={alternarMenuLateral}
+        >
+          <PanelLeft aria-hidden="true" />
+        </BotaoIcone>
+      )}
+    </>
   );
 }

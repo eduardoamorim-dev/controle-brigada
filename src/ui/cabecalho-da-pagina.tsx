@@ -65,7 +65,7 @@ export type AcaoDoCabecalho = {
   icone: ReactNode;
   perigo?: boolean;
   desabilitada?: boolean;
-  /** Primário que cria: no celular é o "+" vermelho. Os outros vão ao pé. */
+  /** Primário que cria: no celular é o "+" azul. Os outros vão ao pé. */
   cria?: boolean;
   /** Secundário que no celular vira ícone: o desenho dispensa o texto. */
   soIcone?: boolean;
@@ -90,7 +90,7 @@ function BotaoDoCabecalho({
   const noCelular =
     variante === "primario"
       ? acao.cria
-        ? "max-md:bg-transparent max-md:text-acao-texto max-md:hover:bg-fundo-recuo"
+        ? "max-md:bg-transparent max-md:text-elo max-md:hover:bg-recuado"
         : "max-md:hidden"
       : acao.soIcone
         ? SO_ICONE_NO_CELULAR
@@ -361,10 +361,10 @@ export function CabecalhoDaPagina({
   );
 }
 
-// Presa em tela alta; deitado, ou com a letra muito grande, rola junto. O
+// A barra de cima da página: 48 de altura. Presa em tela alta; deitado, ou com a letra muito grande, rola junto. O
 // recuo do alto é a área segura do aparelho.
 const LINHA =
-  "-mx-pagina -mt-(--margem-topo) flex min-h-[calc(3.5rem+env(safe-area-inset-top))] items-center gap-3 border-b border-linha bg-fundo px-pagina pt-[env(safe-area-inset-top)] max-[20rem]:flex-wrap max-[20rem]:pb-2 [@media(height>=34rem)_and_(width>=20rem)]:sticky [@media(height>=34rem)_and_(width>=20rem)]:top-0 [@media(height>=34rem)_and_(width>=20rem)]:z-10";
+  "-mx-pagina -mt-(--margem-topo) flex min-h-[calc(3rem+env(safe-area-inset-top))] items-center gap-3 border-b border-borda bg-tela px-pagina pt-[env(safe-area-inset-top)] max-[20rem]:flex-wrap max-[20rem]:pb-2 [@media(height>=34rem)_and_(width>=20rem)]:sticky [@media(height>=34rem)_and_(width>=20rem)]:top-0 [@media(height>=34rem)_and_(width>=20rem)]:z-10";
 
 // O lugar do ☰ ou do ← enquanto a página vem: o mesmo da tela que chega. As
 // telas do menu têm ☰; as outras voltam um nível no endereço.

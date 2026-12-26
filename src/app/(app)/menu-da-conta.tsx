@@ -1,6 +1,12 @@
 "use client";
 
-import { ChevronsUpDown, LogOut, SunMoon, UserRound } from "lucide-react";
+import {
+  ALargeSmall,
+  ChevronsUpDown,
+  LogOut,
+  SunMoon,
+  UserRound,
+} from "lucide-react";
 import Link from "next/link";
 import { DropdownMenu } from "radix-ui";
 import {
@@ -18,6 +24,7 @@ import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { botaoAVista } from "@/ui/gaveta";
 import { ItemDoMenu, Menu } from "@/ui/menu";
 import { useMenuDoApp } from "@/ui/menu-do-app";
+import { alternarDensidade } from "@/ui/preferencias";
 import { semCair } from "../(acesso)/sem-rede";
 import { apagarTodosOsRascunhos } from "./rondas/rascunho";
 import {
@@ -60,7 +67,7 @@ function Avatar({ nome }: { nome: string }) {
   return (
     <span
       aria-hidden="true"
-      className="flex size-9 shrink-0 items-center justify-center rounded-full bg-linha text-legenda font-semibold text-texto"
+      className="flex size-8 shrink-0 items-center justify-center rounded-full bg-borda text-sm font-medium text-tinta"
     >
       {iniciais(nome)}
     </span>
@@ -286,29 +293,31 @@ export function MenuDaConta({ nome, cargos, empresa }: Conta) {
       gatilho={
         <button
           type="button"
-          className="my-1 flex min-h-toque w-full items-center gap-2 rounded-controle px-2 text-left transition-colors duration-150 hover:bg-linha/50"
+          // Item alto, de 48, como a empresa no alto do menu. Recolhido,
+          // sobram as iniciais, no meio dos 40.
+          className="flex h-12 w-full items-center gap-2 rounded-controle px-2 text-left transition-colors duration-150 hover:bg-borda/50 data-[state=open]:bg-borda/50 recolhido:justify-center recolhido:px-0"
         >
           <span className="sr-only">Sua conta:</span>
           <Avatar nome={nome} />
           <span
             title={nome}
-            className="min-w-0 flex-1 truncate text-corpo font-medium"
+            className="min-w-0 flex-1 truncate text-leitura font-medium recolhido:sr-only"
           >
             {nome}
           </span>
           <ChevronsUpDown
-            className="size-5 shrink-0 text-texto-suave"
+            className="size-4 shrink-0 text-apoio recolhido:hidden"
             aria-hidden="true"
           />
         </button>
       }
     >
       <DropdownMenu.Label className="px-3 py-2 wrap-anywhere">
-        <p className="text-corpo font-semibold">{nome}</p>
-        <p className="text-corpo text-texto-suave">{cargos}</p>
-        <p className="mt-2 text-corpo text-texto-suave">{empresa}</p>
+        <p className="text-leitura font-semibold">{nome}</p>
+        <p className="text-leitura text-apoio">{cargos}</p>
+        <p className="mt-2 text-leitura text-apoio">{empresa}</p>
       </DropdownMenu.Label>
-      <DropdownMenu.Separator className="my-1 h-px bg-linha" />
+      <DropdownMenu.Separator className="-mx-1 my-1 h-px bg-borda" />
       <ItemDoMenu asChild>
         {/* Na gaveta do celular, escolher fecha a gaveta também. */}
         <Link href="/perfil" onClick={menu?.escolher}>
@@ -319,6 +328,14 @@ export function MenuDaConta({ nome, cargos, empresa }: Conta) {
       <ItemDoMenu onSelect={alternarTema}>
         <SunMoon className="size-5 shrink-0" aria-hidden="true" />
         Alternar tema
+      </ItemDoMenu>
+      {/* No celular não existe letra compacta (globals.css): o item some.
+          Os dois textos ficam no HTML e o CSS mostra o que vale agora, como
+          os ícones do tema: o servidor não precisa saber a escolha. */}
+      <ItemDoMenu className="max-sm:hidden" onSelect={alternarDensidade}>
+        <ALargeSmall className="size-5 shrink-0" aria-hidden="true" />
+        <span className="compacta:hidden">Usar letra compacta</span>
+        <span className="hidden compacta:inline">Usar letra confortável</span>
       </ItemDoMenu>
       {/* Sem <form>: o menu fecha ao escolher e levaria o envio junto. */}
       <ItemDoMenu disabled={saindo} onSelect={() => encerrar(menu?.fechar)}>

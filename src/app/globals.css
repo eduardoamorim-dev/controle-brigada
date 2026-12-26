@@ -3,6 +3,32 @@
 /* O tema é um atributo em <html>. `dark:` do Tailwind segue esse atributo. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/* A densidade compacta é outro atributo em <html>, guardado como o tema. */
+@custom-variant compacta (&:where([data-densidade="compacta"] *));
+
+/*
+  O menu lateral recolhido (56 px, só ícones) é mais um atributo em <html>,
+  guardado em cookie e posto antes da primeira pintura: o servidor não
+  precisa saber, e a tela não pisca. Só vale no computador, e só DENTRO do
+  menu lateral: a gaveta do celular usa os mesmos itens e nunca recolhe.
+  `menu-recolhido` é o mesmo aviso para o que é desenhado fora do menu (a
+  dica com o nome do item, que o Radix põe no <body>).
+*/
+@custom-variant recolhido {
+  @media (width >= 64rem) {
+    &:where([data-menu="recolhido"] [data-lateral] *) {
+      @slot;
+    }
+  }
+}
+@custom-variant menu-recolhido {
+  @media (width >= 64rem) {
+    &:where([data-menu="recolhido"] *) {
+      @slot;
+    }
+  }
+}
+
 /*
   Regra dos espaços (decisão do coordenador, 26/12/2026):
   - ENTRE blocos e na página só valem 8, 16, 24 e 32.
@@ -161,10 +187,14 @@
   }
 }
 
-/* Medidas que mudam com a tela. Os componentes usam só o nome. */
+/* Medidas que mudam com a tela. Os componentes usam só o nome. O recuo
+   lateral da página é 16 e, no computador, 24; entre a barra de cima e o
+   conteúdo, 16 e, de 768 para cima, 32. Sem largura máxima de página. */
 :root {
+  /* Menu lateral: 256 aberto, 56 recolhido. */
+  --largura-lateral: 16rem;
   --margem-pagina: 1rem;
-  --margem-topo: 1.5rem;
+  --margem-topo: 1rem;
   --vao-secao: 2rem;
   --recuo-cartao: 1rem;
   --vao-grade: 1rem;
@@ -175,17 +205,22 @@
 }
 @media (width >= 40rem) {
   :root {
-    --margem-pagina: 1.5rem;
-    --margem-topo: 2rem;
     --recuo-cartao: 1.5rem;
+  }
+}
+@media (width >= 48rem) {
+  :root {
+    --margem-topo: 2rem;
   }
 }
 @media (width >= 64rem) {
   :root {
-    --margem-pagina: 2rem;
-    --margem-topo: 2.5rem;
+    --margem-pagina: 1.5rem;
     --vao-secao: 2.5rem;
     --vao-grade: 1.5rem;
+  }
+  [data-menu="recolhido"] {
+    --largura-lateral: 3.5rem;
   }
 }
 
@@ -200,7 +235,6 @@
   --spacing-linha: 2.75rem;
   --spacing-faixa: 2.25rem;
   --spacing-abas: 4rem;
-  --spacing-lateral: 15rem;
 
   --container-acesso: 25rem;
   --container-formulario: 45rem;
@@ -235,6 +269,7 @@
     env(safe-area-inset-right, 0px)
   );
   --spacing-topo: var(--margem-topo);
+  --spacing-lateral: var(--largura-lateral);
   --spacing-secao: var(--vao-secao);
   --spacing-cartao: var(--recuo-cartao);
   --spacing-grade: var(--vao-grade);
@@ -321,10 +356,10 @@
     scroll-padding-top: 0.5rem;
   }
 
-  /* E para baixo do cabeçalho da página, quando ele prende: 56 px. */
+  /* E para baixo do cabeçalho da página, quando ele prende: 48 px. */
   @media (height >= 34rem) and (width >= 20rem) {
     html {
-      scroll-padding-top: calc(4rem + env(safe-area-inset-top));
+      scroll-padding-top: calc(3.5rem + env(safe-area-inset-top));
     }
   }
 
@@ -564,6 +599,16 @@
   [data-com-barra] > .justify-self-start {
     align-self: flex-start;
   }
+}
+
+/*
+  A barra de baixo do celular dá lugar à barra de ações da página (Salvar,
+  Concluir) e some na tela inteira da inspeção: o pé tem um dono por vez. A
+  marca `data-com-barra` só existe enquanto a barra de ações está à vista.
+*/
+:root:has(main[data-com-barra]) [data-barra-de-baixo],
+html[data-tela-cheia] [data-barra-de-baixo] {
+  display: none;
 }
 
 /*

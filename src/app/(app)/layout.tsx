@@ -4,13 +4,14 @@ import { temAtasParaVer } from "@/modulos/atas/consulta";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { chaveLocalDe } from "@/modulos/rondas/pacote";
 import { temTreinamentosParaVer } from "@/modulos/treinamentos/consulta";
+import { ProvedorDeDicas } from "@/ui/dica";
 import { Simbolo } from "@/ui/marca";
 import { ProvedorDoMenu } from "@/ui/menu-do-app";
 import { ProvedorDeRecado } from "@/ui/recado";
 import { gruposDoMenu } from "./itens-do-menu";
 import { MenuDaConta, ProvedorDaSaida } from "./menu-da-conta";
 import { avisosPorLer } from "./mural/por-ler";
-import { Empresa, Navegacao, RegistrarMenu } from "./navegacao";
+import { BarraDeBaixo, Empresa, Navegacao, RegistrarMenu } from "./navegacao";
 import { resumoDosCargos } from "./pessoas/lugar";
 import { AvisoDaFila } from "./rondas/sem-sinal/aviso-da-fila";
 
@@ -59,13 +60,21 @@ const dadosDoMenu = cache(async () => {
 async function Menu() {
   const { grupos, conta } = await dadosDoMenu();
   return (
-    <>
+    // O provedor das dicas vem junto do menu: ele é desenhado duas vezes, no
+    // menu lateral e na gaveta do celular, e as dicas precisam dele nas duas.
+    <ProvedorDeDicas>
       <Navegacao grupos={grupos} />
-      <div className="shrink-0 border-t border-linha px-3">
+      <div className="shrink-0 border-t border-borda p-2">
         <MenuDaConta {...conta} />
       </div>
-    </>
+    </ProvedorDeDicas>
   );
+}
+
+/** Os atalhos do pé, no celular: saem do mesmo menu, já filtrado. */
+async function Atalhos() {
+  const { grupos } = await dadosDoMenu();
+  return <BarraDeBaixo grupos={grupos} />;
 }
 
 /** As inspeções feitas sem sinal que este aparelho ainda guarda. */
@@ -94,11 +103,11 @@ async function Resumo() {
 function EmpresaCarregando() {
   return (
     <div
-      className="flex min-h-toque animate-pulse items-center gap-2 px-1"
+      className="flex h-12 animate-pulse items-center gap-2 px-2 recolhido:justify-center recolhido:px-0"
       aria-hidden="true"
     >
       <Simbolo tamanho="medio" className="opacity-40" />
-      <div className="h-4 w-28 rounded bg-linha" />
+      <div className="h-4 w-28 rounded bg-borda recolhido:hidden" />
     </div>
   );
 }
@@ -106,11 +115,11 @@ function EmpresaCarregando() {
 function MenuCarregando() {
   return (
     <div
-      className="grid animate-pulse grid-cols-1 gap-1 p-3"
+      className="grid animate-pulse grid-cols-1 gap-1 p-2"
       aria-hidden="true"
     >
-      <div className="min-h-controle rounded-controle bg-linha/70" />
-      <div className="min-h-controle rounded-controle bg-linha/40" />
+      <div className="h-8 rounded-controle bg-borda/70" />
+      <div className="h-8 rounded-controle bg-borda/40" />
     </div>
   );
 }
@@ -130,11 +139,15 @@ export default function LayoutDoApp({ children }: { children: ReactNode }) {
   return (
     <ProvedorDaSaida>
       <ProvedorDoMenu titulo={empresa} gaveta={menu}>
+        {/* A casca: menu lateral de 256 (56 recolhido) no computador, e a
+            página na largura toda que sobra, sem teto. Quem rola é a janela:
+            o cabeçalho preso, a barra de ações e a impressão contam com isso. */}
         <div className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[var(--spacing-lateral)_minmax(0,1fr)]">
-          <aside className="sticky top-0 hidden h-dvh min-w-0 flex-col border-r border-linha bg-fundo-recuo pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] lg:flex">
-            <div className="flex min-h-14 shrink-0 flex-col justify-center px-3">
-              {empresa}
-            </div>
+          <aside
+            data-lateral
+            className="sticky top-0 hidden h-dvh min-w-0 flex-col border-r border-borda bg-recuado pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] lg:flex"
+          >
+            <div className="shrink-0 p-2">{empresa}</div>
             {menu}
           </aside>
 
@@ -149,6 +162,11 @@ export default function LayoutDoApp({ children }: { children: ReactNode }) {
               {children}
             </ProvedorDeRecado>
           </main>
+          {/* No celular, a barra de baixo. É o último filho da coluna e fica
+              presa no pé; de 768 para cima não existe. */}
+          <Suspense>
+            <Atalhos />
+          </Suspense>
         </div>
         <Suspense>
           <Resumo />

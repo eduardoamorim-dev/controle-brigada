@@ -25,8 +25,10 @@ export const viewport: Viewport = {
 };
 
 // Roda antes da primeira pintura: aplica o tema escolhido (guardado em
-// cookie) ou, sem escolha, o do sistema. Evita o clarão de tema errado.
-const aplicarTema = `(function(){try{var m=document.cookie.match(/(?:^|; )tema=(light|dark)/);var t=m?m[1]:(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");document.documentElement.setAttribute("data-theme",t)}catch(e){}})()`;
+// cookie) ou, sem escolha, o do sistema. Evita o clarão de tema errado. As
+// outras duas preferências de tela moram do mesmo jeito, cada uma no seu
+// cookie e no seu atributo: a letra compacta e o menu lateral recolhido.
+const aplicarTema = `(function(){try{var c=document.cookie,d=document.documentElement;var m=c.match(/(?:^|; )tema=(light|dark)/);var t=m?m[1]:(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");d.setAttribute("data-theme",t);if(/(?:^|; )densidade=compacta/.test(c))d.setAttribute("data-densidade","compacta");if(/(?:^|; )menu=recolhido/.test(c))d.setAttribute("data-menu","recolhido")}catch(e){}})()`;
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

@@ -2,6 +2,7 @@
 
 import { Tooltip } from "radix-ui";
 import type { ReactNode } from "react";
+import { cn } from "./cn";
 
 /**
  * Em volta de onde houver dicas: uma só espera (200 ms) para todas, e passar
@@ -20,12 +21,15 @@ export function Dica({
   texto,
   lado = "bottom",
   desligada = false,
+  className,
   children,
 }: {
   texto: string;
   lado?: "top" | "right" | "bottom" | "left";
   /** Quando o nome já está escrito ao lado (menu aberto), a dica sobra. */
   desligada?: boolean;
+  /** Para a dica que só aparece em certa condição de tela (menu recolhido). */
+  className?: string;
   children: ReactNode;
 }) {
   if (desligada) return children;
@@ -38,7 +42,10 @@ export function Dica({
           sideOffset={8}
           collisionPadding={8}
           // Invertida (tinta com letra da cor da tela): destaca nos dois temas.
-          className="z-50 rounded-md bg-tinta px-2 py-1 text-sm font-medium text-tela"
+          className={cn(
+            "z-50 rounded-md bg-tinta px-2 py-1 text-sm font-medium text-tela",
+            className,
+          )}
         >
           {texto}
         </Tooltip.Content>
