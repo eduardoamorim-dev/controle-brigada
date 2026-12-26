@@ -44,10 +44,10 @@ export const documentoDeRegularizacao = pgTable(
     /** O documento que entrou no lugar deste. Null: está em vigor. */
     substituidoPor: uuid("substituido_por"),
     arquivadoEm: momento("arquivado_em"),
-    // Um uuid por formulário aberto e o resumo do pedido: o mesmo envio de
-    // novo não registra outra vez.
     // O processo de que o documento saiu, quando saiu de um.
     processoId: uuid("processo_id"),
+    // Um uuid por formulário aberto e o resumo do pedido: o mesmo envio de
+    // novo não registra outra vez.
     chave: uuid("chave").notNull(),
     envio: text("envio").notNull(),
     versao: integer("versao").notNull().default(1),

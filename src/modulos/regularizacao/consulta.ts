@@ -4,6 +4,7 @@ import {
   asc,
   desc,
   eq,
+  exists,
   gt,
   gte,
   inArray,
@@ -121,6 +122,10 @@ export type SituacaoDoAvcb = "tem" | "falta" | "dispensado";
 
 const emAberto = inArray(processo.situacao, [...SITUACOES_ABERTAS]);
 
+const anda = (p: { situacao: string; arquivadoEm: Date | null }) =>
+  !p.arquivadoEm &&
+  (SITUACOES_ABERTAS as readonly string[]).includes(p.situacao);
+
 export type ProcessoNaLista = {
   id: string;
   versao: number;
@@ -140,6 +145,10 @@ export type ProcessoNaLista = {
   documento: { id: string; nome: string } | null;
   /** Concluído, sem documento, em prédio em uso e a pessoa cuida. */
   podeRegistrarDocumento: boolean;
+  /** Em aberto e com exigência por cumprir. */
+  comExigencia: boolean;
+  /** Em aberto e com vistoria sem resultado. */
+  aguardandoVistoria: boolean;
 };
 
 export type FiltrosDeProcessos = {
@@ -184,6 +193,31 @@ export async function listarProcessos(
         edificacao: edificacao.nome,
         unidadeId: unidade.id,
         unidade: unidade.nome,
+        // Perguntas dentro da mesma consulta: uma por marca, não por linha.
+        comExigencia: sql<boolean>`${exists(
+          tx
+            .select({ um: sql`1` })
+            .from(exigencia)
+            .where(
+              and(
+                eq(exigencia.processoId, processo.id),
+                isNull(exigencia.cumpridaEm),
+                isNull(exigencia.arquivadoEm),
+              ),
+            ),
+        )}`,
+        aguardandoVistoria: sql<boolean>`${exists(
+          tx
+            .select({ um: sql`1` })
+            .from(vistoria)
+            .where(
+              and(
+                eq(vistoria.processoId, processo.id),
+                isNull(vistoria.resultado),
+                isNull(vistoria.arquivadoEm),
+              ),
+            ),
+        )}`,
         documentoId: documento.id,
         documentoNumero: documento.numero,
         predioArquivado: sql<boolean>`${edificacao.arquivadoEm} is not null or ${unidade.arquivadoEm} is not null`,
@@ -225,6 +259,9 @@ export async function listarProcessos(
           edificacaoId: p.edificacaoId,
         }),
         arquivado: Boolean(p.arquivadoEm),
+        // Processo fechado ou guardado não espera mais nada.
+        comExigencia: anda(p) && l.comExigencia,
+        aguardandoVistoria: anda(p) && l.aguardandoVistoria,
         documento: l.documentoId
           ? {
               id: l.documentoId,
@@ -493,10 +530,10 @@ export async function listarDocumentos(
           unidadeId: l.unidadeId,
           edificacaoId: doc.edificacaoId,
         }),
-        // O novo é do mesmo prédio: quem vê este vê aquele.
         processo: doc.processoId
           ? { id: doc.processoId, protocolo: l.protocolo }
           : null,
+        // O novo é do mesmo prédio: quem vê este vê aquele.
         substituidoPor:
           doc.substituidoPor && l.novoTipo
             ? {
