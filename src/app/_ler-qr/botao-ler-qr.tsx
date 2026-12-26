@@ -20,6 +20,7 @@ export function BotaoLerQr({
   tipoDaRonda,
   primario = false,
   noCabecalho = false,
+  naBarra = false,
   className,
 }: {
   /** Lendo dentro de uma ronda: a resposta é sobre ela. */
@@ -27,12 +28,46 @@ export function BotaoLerQr({
   tipoDaRonda?: string;
   primario?: boolean;
   noCabecalho?: boolean;
+  /**
+   * Na barra de baixo do celular: ícone em cima e "Ler QR" embaixo, cheio,
+   * no meio dos destinos. Abre a mesma janela de leitura.
+   */
+  naBarra?: boolean;
   className?: string;
 }) {
   const [foco, setFoco] = useState<HTMLElement>();
   // Ao sair da tela (o Next a guarda escondida), a janela fecha e a câmera
   // desliga.
   useLayoutEffect(() => () => setFoco(undefined), []);
+  const janela = foco && (
+    <Janela
+      rondaId={rondaId}
+      tipoDaRonda={tipoDaRonda}
+      voltarFocoA={foco}
+      aoFechar={() => setFoco(undefined)}
+    />
+  );
+  if (naBarra) {
+    return (
+      <>
+        {/* <button> puro: o Botao traria a altura e o recuo dele junto. */}
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-label="Ler QR Code"
+          onClick={(e) => setFoco(e.currentTarget)}
+          className={cn(
+            "flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-controle bg-principal text-sm font-medium text-sobre-principal",
+            className,
+          )}
+        >
+          <ScanQrCode className="size-5 shrink-0" aria-hidden="true" />
+          Ler QR
+        </button>
+        {janela}
+      </>
+    );
+  }
   return (
     <>
       <Botao
@@ -50,14 +85,7 @@ export function BotaoLerQr({
         <ScanQrCode className="size-5 shrink-0" aria-hidden="true" />
         <span className={cn(noCabecalho && "max-md:sr-only")}>Ler QR Code</span>
       </Botao>
-      {foco && (
-        <Janela
-          rondaId={rondaId}
-          tipoDaRonda={tipoDaRonda}
-          voltarFocoA={foco}
-          aoFechar={() => setFoco(undefined)}
-        />
-      )}
+      {janela}
     </>
   );
 }

@@ -2,6 +2,7 @@ import { unstable_rethrow } from "next/navigation";
 import { cache, type ReactNode, Suspense } from "react";
 import { temAtasParaVer } from "@/modulos/atas/consulta";
 import { exigirContexto } from "@/modulos/identidade/sessao";
+import { pode } from "@/modulos/organizacoes/pode";
 import { chaveLocalDe } from "@/modulos/rondas/pacote";
 import { temTreinamentosParaVer } from "@/modulos/treinamentos/consulta";
 import { ProvedorDeDicas } from "@/ui/dica";
@@ -49,6 +50,12 @@ const dadosDoMenu = cache(async () => {
     // Só para separar, neste aparelho, o que é desta conta (ronda sem sinal).
     aparelho: { chaveLocal: chaveLocalDe(ator), usuarioId: ator.usuarioId },
     grupos: gruposDoMenu(ator, temTreinamentos, temAtas, porLer),
+    // Quem vê o "Ler QR" na barra de baixo do celular: quem já o vê hoje no
+    // cabeçalho de Equipamentos (equipamentos/page.tsx, que abre com
+    // `equipamentos.ver`) ou de Rondas (rondas/page.tsx, com `rondas.ver`).
+    // É conforto, como o menu, e não segurança: a leitura roda no servidor
+    // com a sessão de quem leu (modulos/etiquetas/acoes).
+    leQr: pode(ator, "equipamentos.ver") || pode(ator, "rondas.ver"),
     conta: {
       nome: usuario.nome,
       cargos: resumoDosCargos(cargosComLugar) || "Sem cargo",
@@ -73,8 +80,8 @@ async function Menu() {
 
 /** Os atalhos do pé, no celular: saem do mesmo menu, já filtrado. */
 async function Atalhos() {
-  const { grupos } = await dadosDoMenu();
-  return <BarraDeBaixo grupos={grupos} />;
+  const { grupos, leQr } = await dadosDoMenu();
+  return <BarraDeBaixo grupos={grupos} leQr={leQr} />;
 }
 
 /** As inspeções feitas sem sinal que este aparelho ainda guarda. */

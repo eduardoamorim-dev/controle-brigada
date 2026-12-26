@@ -28,6 +28,7 @@ import { cn } from "@/ui/cn";
 import { Dica } from "@/ui/dica";
 import { Simbolo } from "@/ui/marca";
 import { hrefAceso, type ResumoDoMenu, useMenuDoApp } from "@/ui/menu-do-app";
+import { BotaoLerQr } from "../_ler-qr/botao-ler-qr";
 
 const icones = {
   painel: LayoutDashboard,
@@ -185,7 +186,9 @@ export function Navegacao({ grupos }: { grupos: GrupoDoMenu[] }) {
 }
 
 // O que a barra de baixo do celular mostra, nesta ordem, se a pessoa tiver o
-// item no menu: no máximo três, mais o "Mais", que abre o menu inteiro. Só
+// item no menu: no máximo três, mais o "Mais", que abre o menu inteiro. No
+// meio vai o "Ler QR", o gesto principal de quem faz ronda, para quem o
+// servidor disser que lê (ver layout.tsx). Só
 // entram nomes curtos: em 360 de largura cada destino tem 86 px, e nome
 // cortado não vale.
 const NA_BARRA = ["/painel", "/rondas", "/mural", "/alertas", "/atas"];
@@ -198,13 +201,46 @@ const DESTINO =
  * pé. Os destinos saem do menu que o servidor já filtrou por permissão; nada
  * aqui decide acesso. Some quando a página tem barra de ações (globals.css).
  */
-export function BarraDeBaixo({ grupos }: { grupos: GrupoDoMenu[] }) {
+export function BarraDeBaixo({
+  grupos,
+  leQr,
+}: {
+  grupos: GrupoDoMenu[];
+  /** Decidido no servidor: a mesma condição do botão das telas. */
+  leQr: boolean;
+}) {
   const todos = grupos.flatMap((g) => g.itens);
   const aceso = hrefAceso(usePathname(), todos);
   const menu = useMenuDoApp();
   const destinos = NA_BARRA.flatMap((href) =>
     todos.filter((i) => i.href === href),
   ).slice(0, 3);
+  // Com o leitor, ele fica no meio: dois destinos antes, o resto depois.
+  const antes = leQr ? destinos.slice(0, 2) : destinos;
+  const depois = leQr ? destinos.slice(2) : [];
+  const destino = ({ href, rotulo, icone, porLer }: ItemDeMenu) => {
+    const Icone = icones[icone];
+    return (
+      <Link
+        key={href}
+        href={href}
+        aria-current={href === aceso ? "page" : undefined}
+        className={DESTINO}
+      >
+        <span className="relative">
+          <Icone className="size-5" aria-hidden="true" />
+          {!!porLer && (
+            // Um ponto: o número está no menu e no próprio Mural.
+            <span className="absolute -top-0.5 -right-1 size-2 rounded-full bg-avencer" />
+          )}
+        </span>
+        <span>
+          {rotulo}
+          {!!porLer && <span className="sr-only">, {porLer} não lidos</span>}
+        </span>
+      </Link>
+    );
+  };
 
   return (
     <nav
@@ -212,31 +248,9 @@ export function BarraDeBaixo({ grupos }: { grupos: GrupoDoMenu[] }) {
       data-barra-de-baixo
       className="sticky bottom-0 z-10 grid shrink-0 auto-cols-fr grid-flow-col items-center gap-1 border-t border-borda bg-tela px-2 pb-[env(safe-area-inset-bottom)] min-h-[calc(4rem+env(safe-area-inset-bottom))] md:hidden"
     >
-      {destinos.map(({ href, rotulo, icone, porLer }) => {
-        const Icone = icones[icone];
-        return (
-          <Link
-            key={href}
-            href={href}
-            aria-current={href === aceso ? "page" : undefined}
-            className={DESTINO}
-          >
-            <span className="relative">
-              <Icone className="size-5" aria-hidden="true" />
-              {!!porLer && (
-                // Um ponto: o número está no menu e no próprio Mural.
-                <span className="absolute -top-0.5 -right-1 size-2 rounded-full bg-avencer" />
-              )}
-            </span>
-            <span>
-              {rotulo}
-              {!!porLer && (
-                <span className="sr-only">, {porLer} não lidos</span>
-              )}
-            </span>
-          </Link>
-        );
-      })}
+      {antes.map(destino)}
+      {leQr && <BotaoLerQr naBarra />}
+      {depois.map(destino)}
       <button
         type="button"
         aria-haspopup="dialog"
