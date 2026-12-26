@@ -20,6 +20,7 @@ import type {
 import {
   CHAVES_DOS_PROCESSOS,
   MAXIMOS_DO_PROCESSO,
+  SITUACOES_ABERTAS,
   SITUACOES_DO_PROCESSO,
   type SituacaoDoProcesso,
   TIPOS_DE_PROCESSO,
@@ -34,6 +35,7 @@ import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
 import { dataPorExtenso } from "../equipamentos/textos";
 import { useEnvio } from "../use-envio";
+import { Exigencias } from "./exigencias";
 import { usePaginas } from "./paginas";
 
 type Lista = Awaited<ReturnType<typeof listarProcessos>>;
@@ -436,6 +438,8 @@ export function Processos({
   aoAgir: () => void;
 }) {
   const [janela, setJanela] = useState<Janela>();
+  // Os processos com as exigências à mostra: pode haver mais de um.
+  const [abertos, setAbertos] = useState<string[]>([]);
   const {
     todos,
     temMais: haMais,
@@ -514,6 +518,23 @@ export function Processos({
                     </p>
                   </div>
                   <Situacao p={p} />
+                  <Botao
+                    variante="secundario"
+                    aria-expanded={abertos.includes(p.id)}
+                    aria-controls={`exigencias-${p.id}`}
+                    aria-label={`Exigências: ${nome}`}
+                    onClick={() =>
+                      setAbertos((a) =>
+                        a.includes(p.id)
+                          ? a.filter((i) => i !== p.id)
+                          : [...a, p.id],
+                      )
+                    }
+                  >
+                    {abertos.includes(p.id)
+                      ? "Esconder exigências"
+                      : "Exigências"}
+                  </Botao>
                   {p.gerir && !p.arquivado && (
                     <span className="flex flex-wrap gap-3">
                       <Botao
@@ -543,6 +564,17 @@ export function Processos({
                         Arquivar
                       </Botao>
                     </span>
+                  )}
+                  {abertos.includes(p.id) && (
+                    <Exigencias
+                      id={`exigencias-${p.id}`}
+                      processoId={p.id}
+                      processo={nome}
+                      versaoDoProcesso={p.versao}
+                      emAberto={SITUACOES_ABERTAS.includes(p.situacao)}
+                      somenteVer={!p.gerir || p.arquivado}
+                      hoje={hoje}
+                    />
                   )}
                 </li>
               );
