@@ -154,6 +154,7 @@ function JanelaDaExigencia({
         )}
         <AreaDeTexto
           rotulo="O que foi exigido"
+          ajuda="Não escreva CPF, telefone, nome de terceiro nem outro dado de pessoa."
           name="texto"
           rows={4}
           maxLength={MAXIMO_DA_EXIGENCIA}
@@ -400,7 +401,14 @@ export function Exigencias({
       {falhou ? (
         <div className="grid justify-items-start gap-2">
           <AvisoDeErro mensagem={NAO_LEU} />
-          <Botao variante="secundario" onClick={ler}>
+          <Botao
+            variante="secundario"
+            onClick={() => {
+              // O botão sai da tela na releitura: o foco fica na área.
+              painel.current?.focus();
+              ler();
+            }}
+          >
             Tentar de novo
           </Botao>
         </div>
