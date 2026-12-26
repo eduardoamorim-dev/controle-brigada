@@ -10,18 +10,26 @@ import {
 } from "@/modulos/equipamentos/regras";
 import type { EstadoDoFormulario } from "@/modulos/identidade/acoes";
 import {
+  SITUACOES as SITUACOES_DO_DOCUMENTO,
+  SITUACOES_DO_PROCESSO,
+  TIPOS_DE_DOCUMENTO,
+  TIPOS_DE_PROCESSO,
+} from "@/modulos/regularizacao/regras";
+import {
   type EstadoDaFolha,
   type EstadoDoRelatorio,
   exportarRelatorio,
   prepararFolha,
 } from "@/modulos/relatorios/acoes";
 import {
+  DA_SITUACAO_DO_DOCUMENTO,
   type FiltrosDoRelatorio,
   type FolhaDoRelatorio,
   LINHAS_NA_FOLHA,
   RELATORIOS_NA_FOLHA,
   type Relatorio,
   SITUACOES_DA_ATA_NO_RELATORIO,
+  SITUACOES_DA_EXIGENCIA_NO_RELATORIO,
   SITUACOES_DA_TURMA_NO_RELATORIO,
   SITUACOES_DO_CERTIFICADO_NO_RELATORIO,
 } from "@/modulos/relatorios/tipos";
@@ -56,6 +64,19 @@ const DA_NC: Record<SituacaoDaNc, string> = {
   em_atendimento: "Em atendimento",
   concluida: "Concluída",
 };
+const DA_EXIGENCIA: Record<
+  (typeof SITUACOES_DA_EXIGENCIA_NO_RELATORIO)[number],
+  string
+> = {
+  aberta: "Abertas (com as vencidas)",
+  vencida: "Vencidas",
+  cumprida: "Cumpridas",
+};
+
+const TIPOS_DE_EQUIPAMENTO: [string, string][] = TIPOS.map((t) => [
+  t,
+  DO_TIPO[t].nome,
+]);
 
 /** O servidor recusa filtro que o relatório não usa: cada um mostra os seus. */
 const RELATORIO: Record<
@@ -65,7 +86,7 @@ const RELATORIO: Record<
     texto: string;
     periodo?: string;
     situacoes?: { vazio: string; opcoes: [string, string][] };
-    tipo?: boolean;
+    tipos?: [string, string][];
   }
 > = {
   equipamentos: {
@@ -75,13 +96,13 @@ const RELATORIO: Record<
       vazio: "Em uso e em manutenção",
       opcoes: SITUACOES.map((s) => [s, DA_SITUACAO[s]]),
     },
-    tipo: true,
+    tipos: TIPOS_DE_EQUIPAMENTO,
   },
   inspecoes: {
     titulo: "Inspeções",
     texto: "O que foi conferido nas rondas, com o resultado.",
     periodo: "Feita",
-    tipo: true,
+    tipos: TIPOS_DE_EQUIPAMENTO,
   },
   "nao-conformidades": {
     titulo: "Não-conformidades",
@@ -91,7 +112,7 @@ const RELATORIO: Record<
       vazio: "Todas",
       opcoes: SITUACOES_DA_NC.map((s) => [s, DA_NC[s]]),
     },
-    tipo: true,
+    tipos: TIPOS_DE_EQUIPAMENTO,
   },
   pessoas: {
     titulo: "Pessoas",
@@ -131,6 +152,46 @@ const RELATORIO: Record<
       ]),
     },
   },
+  documentos: {
+    titulo: "Documentos de regularização",
+    // Quem não tem a data do período some quando há período: o cartão avisa.
+    texto:
+      "Cada AVCB, CLCB, projeto ou laudo, com o vencimento. Com período, os sem vencimento ficam de fora.",
+    periodo: "Vence",
+    situacoes: {
+      vazio: "Em vigor",
+      opcoes: SITUACOES_DO_DOCUMENTO.map((s) => [
+        s,
+        DA_SITUACAO_DO_DOCUMENTO[s],
+      ]),
+    },
+    tipos: Object.entries(TIPOS_DE_DOCUMENTO),
+  },
+  processos: {
+    titulo: "Processos de regularização",
+    texto:
+      "Cada processo junto aos bombeiros, com as exigências e as vistorias. Com período, os não protocolados ficam de fora.",
+    periodo: "Protocolado",
+    situacoes: {
+      vazio: "Todas",
+      opcoes: Object.entries(SITUACOES_DO_PROCESSO),
+    },
+    tipos: Object.entries(TIPOS_DE_PROCESSO),
+  },
+  exigencias: {
+    titulo: "Exigências dos bombeiros",
+    texto:
+      "Cada exigência, com o processo, o prazo e quando foi cumprida. Com período, as sem prazo ficam de fora.",
+    periodo: "Prazo",
+    situacoes: {
+      vazio: "Todas",
+      opcoes: SITUACOES_DA_EXIGENCIA_NO_RELATORIO.map((s) => [
+        s,
+        DA_EXIGENCIA[s],
+      ]),
+    },
+    tipos: Object.entries(TIPOS_DE_PROCESSO),
+  },
 };
 
 function baixar(nome: string, conteudo: string) {
@@ -162,7 +223,7 @@ export function CartaoDoRelatorio({
     unidade: string;
   }[];
 }) {
-  const { titulo, texto, periodo, situacoes, tipo } = RELATORIO[qual];
+  const { titulo, texto, periodo, situacoes, tipos } = RELATORIO[qual];
   const [filtros, setFiltros] = useState<FiltrosDoRelatorio>({});
   // Data pela metade chega vazia e o arquivo sairia sem o filtro.
   const [incompletas, setIncompletas] = useState<
@@ -238,7 +299,7 @@ export function CartaoDoRelatorio({
   const naTela: Campos[] = [
     ...(periodo ? (["de", "ate"] as const) : []),
     ...(situacoes ? (["situacao"] as const) : []),
-    ...(tipo ? (["tipo"] as const) : []),
+    ...(tipos ? (["tipo"] as const) : []),
   ];
   // Recusa de um filtro sem campo próprio para mostrá-la aparece embaixo.
   const solta =
@@ -321,7 +382,7 @@ export function CartaoDoRelatorio({
             ))}
           </Selecao>
         )}
-        {tipo && (
+        {tipos && (
           <Selecao
             rotulo="Tipo"
             value={filtros.tipo ?? ""}
@@ -329,9 +390,9 @@ export function CartaoDoRelatorio({
             onChange={(e) => mudar({ tipo: e.target.value || undefined })}
           >
             <option value="">Todos</option>
-            {TIPOS.map((t) => (
-              <option key={t} value={t}>
-                {DO_TIPO[t].nome}
+            {tipos.map(([valor, rotulo]) => (
+              <option key={valor} value={valor}>
+                {rotulo}
               </option>
             ))}
           </Selecao>

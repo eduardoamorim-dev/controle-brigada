@@ -60,6 +60,17 @@ import {
   organizacao,
   unidade,
 } from "@/modulos/organizacoes/schema";
+import { temRegularizacao } from "@/modulos/regularizacao/comum";
+import {
+  CHAVES_DOS_PROCESSOS,
+  CHAVES_DOS_TIPOS,
+  SITUACOES as SITUACOES_DO_DOCUMENTO,
+  SITUACOES_DO_PROCESSO,
+  TIPOS_DE_DOCUMENTO,
+  TIPOS_DE_PROCESSO,
+  type TipoDeDocumento,
+  type TipoDeProcesso,
+} from "@/modulos/regularizacao/regras";
 import { nomesDosUsuarios } from "@/modulos/rondas/comum";
 import {
   GRAVIDADES,
@@ -76,8 +87,10 @@ import {
   tipoDeTreinamento,
   treinamento,
 } from "@/modulos/treinamentos/schema";
+import * as daRegularizacao from "./regularizacao";
 import {
   type ArquivoDoRelatorio,
+  DA_SITUACAO_DO_DOCUMENTO,
   type FiltrosDoRelatorio,
   type FolhaDoRelatorio,
   LINHAS_NA_FOLHA,
@@ -87,6 +100,7 @@ import {
   type Relatorio,
   type RelatorioNaFolha,
   SITUACOES_DA_ATA_NO_RELATORIO,
+  SITUACOES_DA_EXIGENCIA_NO_RELATORIO,
   SITUACOES_DA_TURMA_NO_RELATORIO,
   SITUACOES_DO_CERTIFICADO_NO_RELATORIO,
 } from "./tipos";
@@ -106,7 +120,11 @@ export const LINHAS_POR_ARQUIVO = 10_000;
 const ARQUIVOS_POR_HORA = 20;
 
 /** Os que saem de um prédio, com uma permissão de ver só. */
-type DePredio = Exclude<Relatorio, "atas" | "turmas" | "certificados">;
+type DaRegularizacao = "documentos" | "processos" | "exigencias";
+type DePredio = Exclude<
+  Relatorio,
+  "atas" | "turmas" | "certificados" | DaRegularizacao
+>;
 
 /** O que se precisa ver para o relatório de cada um. */
 const VER: Record<DePredio, Permissao> = {
@@ -131,6 +149,9 @@ const VE_TURMAS = ["brigada.ver", "brigada.treinamentos"] as const;
 /** O certificado é de uma pessoa: sai para quem a vê e gera relatório nela. */
 const DO_CERTIFICADO = ["brigada.ver", "relatorios.gerar"] as const;
 
+/** A regularização se vê com uma ou com outra: quem cuida também vê. */
+const VE_REGULARIZACAO = ["regularizacao.ver", "regularizacao.gerir"] as const;
+
 /** Esta se pergunta na empresa inteira. */
 const EXPORTAR = "relatorios.exportar" as const;
 
@@ -147,6 +168,10 @@ function faltaPara(ator: Ator, qual: Relatorio): Permissao | undefined {
   }
   if (qual === "certificados") {
     return DO_CERTIFICADO.find((p) => !pode(ator, p));
+  }
+  if (qual === "documentos" || qual === "processos" || qual === "exigencias") {
+    if (!temRegularizacao(ator)) return "regularizacao.ver";
+    return pode(ator, "relatorios.gerar") ? undefined : "relatorios.gerar";
   }
   return noLugarDe(qual).find((p) => !pode(ator, p));
 }
@@ -199,6 +224,9 @@ const USA: Record<Relatorio, readonly (keyof FiltrosDoRelatorio)[]> = {
   atas: ["de", "ate", "situacao", "unidadeId", "edificacaoId"],
   turmas: ["de", "ate", "situacao", "unidadeId", "edificacaoId"],
   certificados: ["situacao", "unidadeId", "edificacaoId"],
+  documentos: ["de", "ate", "situacao", "tipo", "unidadeId", "edificacaoId"],
+  processos: ["de", "ate", "situacao", "tipo", "unidadeId", "edificacaoId"],
+  exigencias: ["de", "ate", "situacao", "tipo", "unidadeId", "edificacaoId"],
 };
 
 const SITUACOES_DE: Partial<Record<Relatorio, readonly string[]>> = {
@@ -207,6 +235,16 @@ const SITUACOES_DE: Partial<Record<Relatorio, readonly string[]>> = {
   atas: SITUACOES_DA_ATA_NO_RELATORIO,
   turmas: SITUACOES_DA_TURMA_NO_RELATORIO,
   certificados: SITUACOES_DO_CERTIFICADO_NO_RELATORIO,
+  documentos: SITUACOES_DO_DOCUMENTO,
+  processos: Object.keys(SITUACOES_DO_PROCESSO),
+  exigencias: SITUACOES_DA_EXIGENCIA_NO_RELATORIO,
+};
+
+/** O "tipo" é o do equipamento, menos nos da regularização. */
+const TIPOS_DE: Partial<Record<Relatorio, readonly string[]>> = {
+  documentos: CHAVES_DOS_TIPOS,
+  processos: CHAVES_DOS_PROCESSOS,
+  exigencias: CHAVES_DOS_PROCESSOS,
 };
 
 /**
@@ -236,7 +274,7 @@ function lerFiltros(qual: Relatorio, bruto: unknown): FiltrosDoRelatorio {
       if (!ehData(valor)) throw recusar("Data inválida.");
       lidos[campo] = valor;
     } else if (campo === "tipo") {
-      if (!TIPOS.some((t) => t === valor)) {
+      if (!(TIPOS_DE[qual] ?? TIPOS).includes(valor)) {
         throw recusar("Este tipo não existe.");
       }
       lidos[campo] = valor;
@@ -982,6 +1020,23 @@ async function certificados(
   };
 }
 
+/** As da regularização recebem pronto o corte de onde a pessoa gera. */
+function daRegularizacaoCom(ler: typeof daRegularizacao.documentos) {
+  return (tx: Transacao, ator: Ator, f: FiltrosDoRelatorio, teto: number) =>
+    ler(
+      tx,
+      ator,
+      f,
+      teto,
+      ondeAlcanca(
+        ator,
+        "relatorios.gerar",
+        edificacao.id,
+        edificacao.unidadeId,
+      ),
+    );
+}
+
 const LEITURAS = {
   equipamentos,
   inspecoes,
@@ -990,6 +1045,9 @@ const LEITURAS = {
   atas,
   turmas,
   certificados,
+  documentos: daRegularizacaoCom(daRegularizacao.documentos),
+  processos: daRegularizacaoCom(daRegularizacao.processos),
+  exigencias: daRegularizacaoCom(daRegularizacao.exigencias),
 } satisfies Record<Relatorio, typeof equipamentos>;
 
 const numero = new Intl.NumberFormat("pt-BR");
@@ -1162,6 +1220,22 @@ const NO_PAPEL: Record<RelatorioNaFolha, readonly string[]> = {
     "Situação do prazo",
   ],
   pessoas: ["Nome", "Situação", "Cargo", "Onde vale"],
+  documentos: [
+    "Edificação",
+    "Tipo",
+    "Número",
+    "Emitido em",
+    "Vence em",
+    "Situação",
+  ],
+  processos: [
+    "Edificação",
+    "Tipo",
+    "Protocolo",
+    "Situação",
+    "Exigências abertas",
+    "Próxima vistoria",
+  ],
 };
 
 /**
@@ -1180,6 +1254,8 @@ const PEDE_NO_LUGAR: Record<
   atas: [VE_ATAS, ["relatorios.gerar"]],
   turmas: [VE_TURMAS, ["relatorios.gerar"]],
   certificados: DO_CERTIFICADO.map((p) => [p]),
+  documentos: [VE_REGULARIZACAO, ["relatorios.gerar"]],
+  processos: [VE_REGULARIZACAO, ["relatorios.gerar"]],
 };
 
 /**
@@ -1254,6 +1330,8 @@ const DO_PERIODO: Partial<Record<RelatorioNaFolha, string>> = {
   "nao-conformidades": "Período (abertura)",
   atas: "Período (dia da reunião)",
   turmas: "Período (dia do treinamento)",
+  documentos: "Período (vencimento)",
+  processos: "Período (protocolo)",
 };
 
 /** A situação do filtro com as palavras da linha de cada relatório. */
@@ -1265,7 +1343,26 @@ const DA_SITUACAO_NO_FILTRO: Partial<
   atas: DA_ATA,
   turmas: DA_TURMA,
   certificados: DO_CERTIFICADO_NA_LINHA,
+  documentos: DA_SITUACAO_DO_DOCUMENTO,
+  processos: SITUACOES_DO_PROCESSO,
 };
+
+/** O filtro de tipo com o nome que ele tem em cada relatório. */
+function tipoPorExtenso(qual: RelatorioNaFolha, tipo: string) {
+  if (qual === "documentos") {
+    return {
+      rotulo: "Tipo de documento",
+      valor: TIPOS_DE_DOCUMENTO[tipo as TipoDeDocumento],
+    };
+  }
+  if (qual === "processos") {
+    return {
+      rotulo: "Tipo de processo",
+      valor: TIPOS_DE_PROCESSO[tipo as TipoDeProcesso],
+    };
+  }
+  return { rotulo: "Tipo de equipamento", valor: nomeDoTipo(tipo as Tipo) };
+}
 
 function filtrosPorExtenso(qual: RelatorioNaFolha, f: FiltrosDoRelatorio) {
   const periodo =
@@ -1280,9 +1377,7 @@ function filtrosPorExtenso(qual: RelatorioNaFolha, f: FiltrosDoRelatorio) {
   const situacao = f.situacao && DA_SITUACAO_NO_FILTRO[qual]?.[f.situacao];
   return [
     ...(doPeriodo ? [{ rotulo: doPeriodo, valor: periodo }] : []),
-    ...(f.tipo
-      ? [{ rotulo: "Tipo de equipamento", valor: nomeDoTipo(f.tipo as Tipo) }]
-      : []),
+    ...(f.tipo ? [tipoPorExtenso(qual, f.tipo)] : []),
     ...(situacao ? [{ rotulo: "Situação", valor: situacao }] : []),
   ];
 }

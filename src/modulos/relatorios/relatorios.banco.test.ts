@@ -315,8 +315,20 @@ vi.mock("@/db/cliente", async (original) => {
  * Os que a empresa base tem o que mostrar. Turmas e certificados têm a empresa
  * e os testes de alcance deles mais abaixo.
  */
+// Os da regularização têm os testes deles em regularizacao.banco.test.ts, e
+// esta empresa não tem documento nem processo.
+const DOS_SETE = RELATORIOS.filter(
+  (q) => !["documentos", "processos", "exigencias"].includes(q),
+);
 const DA_BASE = RELATORIOS.filter(
-  (q) => q !== "turmas" && q !== "certificados",
+  (q) =>
+    ![
+      "turmas",
+      "certificados",
+      "documentos",
+      "processos",
+      "exigencias",
+    ].includes(q),
 );
 
 let a: Empresa;
@@ -379,7 +391,7 @@ describe("relatórios", () => {
       /(\d{3})(\d{3})(\d{3})(\d{2})/,
       "$1.$2.$3-$4",
     );
-    for (const qual of RELATORIOS) {
+    for (const qual of DOS_SETE) {
       const { conteudo } = await exportarRelatorio(a.ator, qual, {}, ip);
       expect(conteudo).not.toContain(digitos);
       expect(conteudo).not.toContain(pontuado);
@@ -1914,7 +1926,10 @@ describe("folha de impressão", () => {
 
   it("todo relatório tem folha; nome que não existe, falta de permissão e filtro estranho recusam sem gravar", async () => {
     const antes = (await exportadas(f)).length;
-    expect([...RELATORIOS_NA_FOLHA].sort()).toEqual([...RELATORIOS].sort());
+    // Só as exigências ficam sem folha: o texto não cabe num A4.
+    expect([...RELATORIOS_NA_FOLHA].sort()).toEqual(
+      RELATORIOS.filter((q) => q !== "exigencias").sort(),
+    );
     expect(
       await recusa(() =>
         folhaDoRelatorio(f.ator, "outro" as Relatorio, {}, ip),

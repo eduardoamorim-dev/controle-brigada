@@ -1,4 +1,5 @@
 // Sem servidor: a tela importa.
+import type { SituacaoDoDocumento } from "@/modulos/regularizacao/regras";
 
 export const RELATORIOS = [
   "equipamentos",
@@ -8,6 +9,9 @@ export const RELATORIOS = [
   "atas",
   "turmas",
   "certificados",
+  "documentos",
+  "processos",
+  "exigencias",
 ] as const;
 export type Relatorio = (typeof RELATORIOS)[number];
 
@@ -19,7 +23,33 @@ export const RELATORIOS_NA_FRASE: Record<Relatorio, string> = {
   atas: "atas",
   turmas: "turmas de treinamento",
   certificados: "certificados de treinamento",
+  documentos: "documentos de regularização",
+  processos: "processos de regularização",
+  exigencias: "exigências dos bombeiros",
 };
+
+/**
+ * A situação do documento, com as palavras da coluna do arquivo. O filtro usa
+ * as chaves (`SITUACOES`, de regularizacao/regras); vazio são os em vigor.
+ */
+export const DA_SITUACAO_DO_DOCUMENTO: Record<SituacaoDoDocumento, string> = {
+  vencido: "Vencido",
+  breve: "Vence em breve",
+  em_dia: "Em dia",
+  sem_vencimento: "Sem vencimento",
+  substituido: "Substituído",
+  arquivado: "Arquivado",
+};
+
+/**
+ * O filtro das exigências; vazio são todas. "aberta" é o que falta cumprir,
+ * COM as vencidas, como a coluna "Exigências abertas" dos processos.
+ */
+export const SITUACOES_DA_EXIGENCIA_NO_RELATORIO = [
+  "aberta",
+  "vencida",
+  "cumprida",
+] as const;
 
 /** Rascunho não sai no relatório: só quem cuida da ata o vê. */
 export const SITUACOES_DA_ATA_NO_RELATORIO = [
@@ -45,13 +75,15 @@ export const SITUACOES_DO_CERTIFICADO_NO_RELATORIO = [
 export type FiltrosDoRelatorio = {
   /**
    * Inspeções (quando foi salva), não-conformidades (quando foi aberta),
-   * atas (o dia da reunião) e turmas (o dia do treinamento).
+   * atas (o dia da reunião), turmas (o dia do treinamento), documentos (o
+   * vencimento), processos (o protocolo) e exigências (o prazo). Quem não tem
+   * a data fica de fora quando há período.
    */
   de?: string;
   ate?: string;
   /**
-   * A situação do equipamento, da não-conformidade, da ata, da turma ou do
-   * certificado.
+   * A situação do equipamento, da não-conformidade, da ata, da turma, do
+   * certificado, do documento, do processo ou da exigência.
    */
   situacao?: string;
   tipo?: string;
@@ -70,9 +102,10 @@ export type ArquivoDoRelatorio = {
 };
 
 /**
- * Os que têm folha para imprimir (o navegador salva em PDF). Hoje são todos;
- * a lista fica à parte para um relatório novo só ganhar folha depois de ter as
- * colunas do papel escolhidas.
+ * Os que têm folha para imprimir (o navegador salva em PDF). As exigências só
+ * saem em CSV: o texto de cada uma não cabe num A4, e sem ele o papel não
+ * serve. A lista fica à parte para um relatório novo só ganhar folha depois de
+ * ter as colunas do papel escolhidas.
  */
 export const RELATORIOS_NA_FOLHA = [
   "inspecoes",
@@ -82,6 +115,8 @@ export const RELATORIOS_NA_FOLHA = [
   "atas",
   "equipamentos",
   "pessoas",
+  "documentos",
+  "processos",
 ] as const satisfies readonly Relatorio[];
 export type RelatorioNaFolha = (typeof RELATORIOS_NA_FOLHA)[number];
 
