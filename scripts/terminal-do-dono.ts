@@ -1,6 +1,8 @@
 // O terminal dos comandos que rodam com a conexão do DONO do banco
 // (superadmin:criar, superadmin:remover, empresas:listar, empresas:suspender,
-// empresas:reativar, empresas:exportar, auditoria:plataforma).
+// empresas:reativar, empresas:exportar, auditoria:plataforma,
+// anunciantes:cadastrar, anunciantes:listar, anunciantes:editar,
+// anunciantes:desativar, anunciantes:reativar).
 // Abre o terminal de sempre (sem argumentos, só em terminal de verdade), abre
 // a conexão do dono, confere no banco que é ele, roda o diálogo e sai.
 import type { Terminal } from "@/modulos/identidade/superadmin";

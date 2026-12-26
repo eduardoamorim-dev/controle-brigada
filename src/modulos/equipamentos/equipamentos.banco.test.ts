@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { comContexto } from "@/db/cliente";
-import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
+import { emailAleatorio, ipAleatorio } from "@/db/teste/dados";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { requisicao } from "@/db/teste/requisicao";
 import { auditoria } from "@/modulos/auditoria/schema";
@@ -91,7 +91,6 @@ vi.mock("next/navigation", async () => {
 
 const SENHA = "uma-senha-bem-longa";
 const HOJE = "2026-12-23";
-const usuarios: string[] = [];
 /** Para chamar as ações como essa pessoa. */
 const cookies = new Map<string, string>();
 let ip = "";
@@ -103,11 +102,12 @@ beforeEach(async () => {
   requisicao.cookie = "";
 });
 
-// Apagar as empresas dos testes de teto leva mais que o prazo padrão.
+// Sem limpar no fim: o banco da rodada é apagado inteiro (banco-temporario.ts).
+// Apagar 39 mil equipamentos um a um passava dos 60 s quando a estatística do
+// banco estava velha e ele conferia as chaves pelo índice errado.
 afterAll(async () => {
   await aguardarEnvios();
-  await apagarUsuarios(usuarios);
-}, 60_000);
+});
 
 async function atorDe(usuarioId: string) {
   const contexto = await carregarContextoDaEmpresa(usuarioId);
@@ -118,7 +118,6 @@ async function atorDe(usuarioId: string) {
 /** Empresa com uma edificação, um pavimento e uma sala dentro dele. */
 async function empresa() {
   const dona = await criarContaConfirmada(emailAleatorio(), SENHA);
-  usuarios.push(dona.id);
   await criarOrganizacao({
     usuarioId: dona.id,
     nomeDaEmpresa: "Equipamentos",
@@ -165,7 +164,6 @@ async function pessoaNoPredio(
     ip,
   );
   const conta = await criarContaConfirmada(emailAleatorio(), SENHA);
-  usuarios.push(conta.id);
   const { organizacaoId } = dono;
   await comContexto(dono, async (tx) => {
     const [m] = await tx

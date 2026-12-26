@@ -1,4 +1,5 @@
 import "server-only";
+import { temCpf } from "@/modulos/comum/tem-cpf";
 import type { Terminal } from "@/modulos/identidade/superadmin";
 import { chaveDaFila } from "@/modulos/organizacoes/chave-da-fila";
 import { auditar } from "./comandos";
@@ -106,18 +107,6 @@ export async function confirmou(
     (digitado === nome.trim() || digitado === paraOTerminal(nome, 120).trim());
   if (!certo) terminal.dizer(NADA_FEITO);
   return certo;
-}
-
-/**
- * CPF nunca vai para a auditoria, e a linha da plataforma não se apaga pela
- * aplicação. Pelo formato, sem conferir os dígitos: 11 dígitos, soltos ou com
- * a pontuação de CPF (ou espaços). Os caracteres que não se veem saem antes.
- */
-function temCpf(texto: string): boolean {
-  const limpo = texto.normalize("NFKC").replace(/\p{Cf}/gu, "");
-  return /(?<!\d)\d{3}[\s.\p{Pd}]{0,3}\d{3}[\s.\p{Pd}]{0,3}\d{3}[\s.\p{Pd}/]{0,3}\d{2}(?!\d)/u.test(
-    limpo,
-  );
 }
 
 async function observacao(terminal: Terminal): Promise<string | null> {

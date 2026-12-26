@@ -569,6 +569,8 @@ export const EXPORTADAS: readonly Tabela[] = [
   },
 ];
 
+const DA_PLATAFORMA = "cadastro da plataforma, não é dado da empresa";
+
 /** Tabelas que não saem, cada uma com o porquê. */
 export const FORA_INTEIRAS: Readonly<Record<string, string>> = {
   account: "senha",
@@ -581,6 +583,9 @@ export const FORA_INTEIRAS: Readonly<Record<string, string>> = {
   user: "vale para todas as empresas: só sai junto do vínculo, em membro",
   envio_de_equipamentos: REENVIO,
   checklist_rascunho: "rascunho que a tela não mostra como dado da empresa",
+  anunciante: DA_PLATAFORMA,
+  anunciante_categoria: DA_PLATAFORMA,
+  anunciante_area: DA_PLATAFORMA,
 };
 
 /** Em toda tabela, a coluna da empresa é o filtro e não se repete no arquivo. */

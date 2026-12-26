@@ -1,4 +1,5 @@
 // Ponto único de onde o Drizzle enxerga todas as tabelas.
+export * from "@/modulos/anuncios/schema";
 export * from "@/modulos/atas/schema";
 export * from "@/modulos/auditoria/schema";
 export * from "@/modulos/equipamentos/schema";

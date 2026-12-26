@@ -176,7 +176,13 @@ export type AcaoDaPlataforma =
   // Sem empresa: é onde fica o motivo.
   | "plataforma.empresa_suspensa"
   | "plataforma.empresa_reativada"
-  | "plataforma.dados_exportados";
+  | "plataforma.dados_exportados"
+  // O cadastro de anunciantes, da plataforma.
+  | "plataforma.anunciante_cadastrado"
+  | "plataforma.anunciante_alterado"
+  | "plataforma.anunciante_desativado"
+  | "plataforma.anunciante_reativado"
+  | "plataforma.anunciante_contato_visto";
 
 export const PERIODOS = ["30", "hoje", "7", "12m", "tudo", "datas"] as const;
 export type Periodo = (typeof PERIODOS)[number];

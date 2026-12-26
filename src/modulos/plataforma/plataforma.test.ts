@@ -99,6 +99,11 @@ describe("só os roteiros do servidor usam a conexão do dono", () => {
 
   it("os roteiros usam (senão a varredura não enxerga import nenhum)", () => {
     expect(varrer("scripts").filter(usam).sort()).toEqual([
+      "scripts/anunciantes-cadastrar.ts",
+      "scripts/anunciantes-desativar.ts",
+      "scripts/anunciantes-editar.ts",
+      "scripts/anunciantes-listar.ts",
+      "scripts/anunciantes-reativar.ts",
       "scripts/auditoria-da-plataforma.ts",
       "scripts/criar-superadmin.ts",
       "scripts/exportar-empresa.ts",

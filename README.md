@@ -58,6 +58,11 @@ pnpm empresas:suspender     # para uma empresa: ninguém dela entra
 pnpm empresas:reativar      # devolve o acesso e roda a virada do mês
 pnpm empresas:exportar      # grava os dados de uma empresa numa pasta de CSVs
 pnpm auditoria:plataforma   # mostra a auditoria que não é de empresa nenhuma
+pnpm anunciantes:cadastrar  # cadastra um anunciante (não tem conta)
+pnpm anunciantes:listar     # id, nome, situação, categorias e áreas
+pnpm anunciantes:editar     # muda um campo por vez, ou apaga o contato
+pnpm anunciantes:desativar  # para de valer, sem apagar o cadastro
+pnpm anunciantes:reativar   # volta a valer, com e-mail e aceite
 ```
 
 - **Precisam de `DATABASE_URL_MIGRACAO` no ambiente:** rodam com a conexão do dono do banco, a mesma das migrações, e recusam a da aplicação. Nenhuma tela e nenhuma ação usam essa conexão.
@@ -68,6 +73,7 @@ pnpm auditoria:plataforma   # mostra a auditoria que não é de empresa nenhuma
 - **Exportar os dados** (`empresas:exportar`) serve também para a empresa suspensa. Pede o id, mostra os Masters ativos, quem pediu (lista fechada), a pasta e o nome digitado. Grava um CSV por tabela e um `LEIAME.txt`; CPF mascarado; fotos só em lista. A exportação fica registrada na trilha da plataforma e na auditoria da empresa.
   - **A pasta:** escolha uma do seu próprio usuário, em disco cifrado, fora de pasta sincronizada com a nuvem (no Windows as permissões que o comando pede não valem). Pasta dentro de repositório git é recusada. Não rode junto de uma migração: a leitura a faria esperar.
   - **Para entregar**, compacte com [7-Zip](https://www.7-zip.org), no formato 7z, com AES-256 e os nomes dos arquivos cifrados: `7z a -t7z -mhe=on -p exportacao.7z <pasta>`. O `-p` sem nada faz o programa **perguntar** a senha; nunca a escreva na linha de comando, que fica no histórico. A partir da versão 24.09 o que se digita ali **aparece na tela** e não é pedido de novo: esteja sozinho, confira o que digitou, abra o arquivo uma vez para testar a senha e limpe o terminal. Depois **apague a pasta aberta** (e esvazie a lixeira). Mande o arquivo por um canal com link que expira e a senha por **outro** canal. Sobra de uma queda de energia fica com `.incompleta` no nome: apague.
+- **Anunciantes** são cadastro da plataforma, sem empresa: a aplicação não lê nem grava essas tabelas. Só CNPJ (com letras também), que é único e não se edita: errou, desative e cadastre outro. Categorias são uma lista fixa; área é a UF ou o código de 7 dígitos do município no IBGE, do qual se conferem só o formato e a UF. O e-mail de pedidos é digitado duas vezes e leva a data do aceite daquele endereço. Nome do contato, telefone e e-mail não vão para a auditoria e só aparecem a quem responde que quer ver (o que fica registrado). Apagar o contato desativa o anunciante.
 - **Cada pessoa tem a sua conta.** Conta que já existe não vira super admin.
 - **O que é feito deixa linha na auditoria da plataforma:** criar, remover, listar, ler a própria auditoria, e a tentativa de remover que chega à senha e é recusada. O que para antes (um e-mail que não serve, uma confirmação não digitada) não grava nada.
 - **`auditoria:plataforma` mostra duas listas:** o que o dono do banco gravou (estes comandos) e o resto (o que a aplicação gravou, como `superadmin:senha` e `superadmin:liberar-cpf`, e as linhas antigas). Quem diz qual é qual é o banco. A aplicação consegue escrever na segunda lista o que quiser: uma linha dela, sozinha, não prova nada.
@@ -118,6 +124,7 @@ Com a chave preenchida, o `pnpm dev` envia e-mails de verdade.
 | `pnpm empresas:suspender` | Suspende uma empresa, no servidor |
 | `pnpm empresas:reativar` | Reativa uma empresa suspensa, no servidor |
 | `pnpm empresas:exportar` | Exporta os dados de uma empresa, no servidor |
+| `pnpm anunciantes:cadastrar` (e `listar`, `editar`, `desativar`, `reativar`) | Cadastro de anunciantes, no servidor |
 | `pnpm auditoria:plataforma` | Mostra a auditoria da plataforma, no servidor |
 
 ## Rondas: virar o mês e fotos
