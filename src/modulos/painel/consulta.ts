@@ -5,6 +5,7 @@ import {
   levantar,
   linhasDosAlertas,
   paraATela,
+  pedeAtencao,
   temAlertas,
 } from "@/modulos/alertas/consulta";
 import { ncsAbertas, rondasAbertas } from "@/modulos/alertas/dados";
@@ -68,7 +69,17 @@ const doPrazo = (p: DePrazo) => ({ id: p.equipamentoId, codigo: p.codigo });
 
 export async function painel(
   ator: Ator,
-  { unidadeId }: { unidadeId?: string } = {},
+  {
+    unidadeId,
+    atencao,
+  }: {
+    unidadeId?: string;
+    /**
+     * Quantas linhas de "Pede atenção" (o Início novo). Sem dizer, o bloco não
+     * é lido e vem null: a tela de hoje não paga pelos certificados.
+     */
+    atencao?: number;
+  } = {},
 ) {
   const hoje = hojeEmBrasilia();
   const dasRondas = hojeDasRondas();
@@ -332,6 +343,13 @@ export async function painel(
       itens: await linhasDosAlertas(ator, passados.slice(0, 5)),
     })));
 
+  const blocoDeAtencao =
+    atencao === undefined || lista === null
+      ? null
+      : await tentar("pede atenção", () =>
+          pedeAtencao(ator, lugar, lista, atencao, hoje),
+        );
+
   // PROVISÓRIO: "sem data" não enche o bloco de vencidos e a vencer.
   const destaques = (
     lista === null
@@ -425,6 +443,11 @@ export async function painel(
     rondas: doMes && rondas,
     /** Null: a parte falhou. `total` é o de todos, para o "Ver todos". */
     vencidos: blocoDeVencidos,
+    /**
+     * As primeiras linhas da lista de Alertas, de todos os assuntos. Null: não
+     * foi pedido, a parte falhou, ou a pessoa não tem Alertas.
+     */
+    pedeAtencao: blocoDeAtencao,
     mesAnterior,
     destaques:
       lista &&

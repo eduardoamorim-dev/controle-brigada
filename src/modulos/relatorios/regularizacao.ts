@@ -22,14 +22,13 @@ import { type Data, hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import type { Ator } from "@/modulos/organizacoes/pode";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
 import { prediosQueVejo } from "@/modulos/regularizacao/comum";
-import { prediosSemAvcb } from "@/modulos/regularizacao/consulta";
+import { regularizacaoDosPredios } from "@/modulos/regularizacao/consulta";
 import {
   avisaAte,
   CHAVES_DAS_VISTORIAS,
   CHAVES_DOS_PROCESSOS,
   CHAVES_DOS_RESULTADOS,
   CHAVES_DOS_TIPOS,
-  DE_REGULARIDADE,
   nomeDoDocumento,
   SITUACOES,
   SITUACOES_ABERTAS,
@@ -437,63 +436,23 @@ export const exigencias: Leitura = async (tx, ator, f, teto, gera) => {
 const IRREGULARES: readonly SituacaoDoPredio[] = ["sem_documento", "vencido"];
 
 /**
- * Uma linha por prédio em uso. Quem está "sem documento" é a regra do alerta
- * "sem AVCB" (`prediosSemAvcb`), importada. O número e o vencimento ela não
- * diz: a busca deles repete o "em vigor" do módulo da regularização, e o teste
- * compara os dois.
+ * Uma linha por prédio em uso. A situação de cada um é a regra do módulo da
+ * regularização (`regularizacaoDosPredios`), a mesma do Início.
  */
 export const situacaoDosPredios: Leitura = async (tx, ator, f, teto, gera) => {
   const hoje = hojeEmBrasilia();
   const situacao = SITUACOES_DO_PREDIO_NO_RELATORIO.find(
     (s) => s === f.situacao,
   );
-  const lidos = await semLacoAninhado(tx, () =>
-    tx
-      .select({
-        id: edificacao.id,
-        unidade: unidade.nome,
-        edificacao: edificacao.nome,
-        dispensado: sql<boolean>`${edificacao.avcbDispensadoEm} is not null`,
-      })
-      .from(edificacao)
-      .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
-      .where(
-        and(
-          predios(ator, f, gera),
-          isNull(edificacao.arquivadoEm),
-          isNull(unidade.arquivadoEm),
-        ),
-      )
-      .orderBy(...LUGAR),
+  // A situação de cada prédio é do módulo da regularização: o Início usa a
+  // mesma. Aqui entram o corte do relatório e os processos em aberto.
+  const lidos = await regularizacaoDosPredios(
+    tx,
+    ator,
+    predios(ator, f, gera),
+    hoje,
   );
   const ids = lidos.map((p) => p.id);
-  const semDocumento = new Set(
-    (await prediosSemAvcb(ator, {}, tx)).map((p) => p.edificacaoId),
-  );
-  // Com AVCB e CLCB juntos vale o que vence mais tarde (sem vencimento ganha):
-  // a ordem do banco põe esse primeiro.
-  const documentoDe = new Map<
-    string,
-    { tipo: string; numero: string | null; venceEm: Data | null }
-  >();
-  for (const d of await tx
-    .select({
-      predio: documento.edificacaoId,
-      tipo: documento.tipo,
-      numero: documento.numero,
-      venceEm: documento.venceEm,
-    })
-    .from(documento)
-    .where(
-      and(
-        inArray(documento.edificacaoId, ids),
-        inArray(documento.tipo, [...DE_REGULARIDADE]),
-        emVigor,
-      ),
-    )
-    .orderBy(sql`${documento.venceEm} desc nulls first`, asc(documento.tipo))) {
-    if (!documentoDe.has(d.predio)) documentoDe.set(d.predio, d);
-  }
   const abertos = new Map<
     string,
     { tipo: string; situacao: string; protocolo: string | null }[]
@@ -517,23 +476,12 @@ export const situacaoDosPredios: Leitura = async (tx, ator, f, teto, gera) => {
     abertos.set(p.predio, [...(abertos.get(p.predio) ?? []), p]);
   }
 
-  const todos = lidos.map((p) => {
-    const d = semDocumento.has(p.id) ? undefined : documentoDe.get(p.id);
-    const dele: SituacaoDoPredio = d
-      ? (situacaoDoDocumento(
-          {
-            tipo: d.tipo as TipoDeDocumento,
-            venceEm: d.venceEm,
-            substituido: false,
-            arquivado: false,
-          },
-          hoje,
-        ) as SituacaoDoPredio)
-      : p.dispensado && !semDocumento.has(p.id)
-        ? "dispensado"
-        : "sem_documento";
-    return { ...p, dele, d, processos: abertos.get(p.id) ?? [] };
-  });
+  const todos = lidos.map((p) => ({
+    ...p,
+    dele: p.situacao,
+    d: p.documento,
+    processos: abertos.get(p.id) ?? [],
+  }));
   const filtrados = todos.filter((p) =>
     situacao === "irregulares"
       ? IRREGULARES.includes(p.dele)

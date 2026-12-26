@@ -18,7 +18,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { comContexto, type Transacao } from "@/db/cliente";
+import { comContexto, semLacoAninhado, type Transacao } from "@/db/cliente";
 import { ehId } from "@/modulos/comum/id";
 import {
   type Data,
@@ -658,6 +658,115 @@ export async function prediosSemAvcb(
       )
       .orderBy(unidade.nome, edificacao.nome, edificacao.id);
   return executor ? ler(executor) : comContexto(contextoDe(ator), ler);
+}
+
+/** Como o prédio está quanto ao AVCB ou CLCB, com o prazo do documento. */
+export type SituacaoDoPredio =
+  | "sem_documento"
+  | "vencido"
+  | "breve"
+  | "em_dia"
+  | "sem_vencimento"
+  | "dispensado";
+
+export type PredioNaRegularizacao = {
+  id: string;
+  unidadeId: string;
+  unidade: string;
+  edificacao: string;
+  situacao: SituacaoDoPredio;
+  /** O AVCB ou CLCB em vigor que decidiu a situação. */
+  documento: {
+    tipo: TipoDeDocumento;
+    numero: string | null;
+    venceEm: Data | null;
+  } | null;
+};
+
+/**
+ * Uma linha por prédio em uso que a pessoa vê na regularização: a regra do
+ * relatório "situação por prédio" e do bloco "Por prédio" do Início, em um
+ * lugar só. Quem está "sem documento" é a regra do alerta (`prediosSemAvcb`).
+ * Com AVCB e CLCB juntos vale o que vence mais tarde (sem vencimento ganha).
+ * Dispensado não é irregular. `onde` aperta o corte (unidade, prédio, onde a
+ * pessoa gera relatório); nunca alarga: `prediosQueVejo` entra sempre.
+ */
+export async function regularizacaoDosPredios(
+  tx: Transacao,
+  ator: Ator,
+  onde: SQL | undefined,
+  hoje: Data,
+): Promise<PredioNaRegularizacao[]> {
+  if (!temRegularizacao(ator)) return [];
+  const lidos = await semLacoAninhado(tx, () =>
+    tx
+      .select({
+        id: edificacao.id,
+        unidadeId: unidade.id,
+        unidade: unidade.nome,
+        edificacao: edificacao.nome,
+        dispensado: sql<boolean>`${edificacao.avcbDispensadoEm} is not null`,
+      })
+      .from(edificacao)
+      .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
+      .where(
+        and(
+          prediosQueVejo(ator),
+          onde,
+          isNull(edificacao.arquivadoEm),
+          isNull(unidade.arquivadoEm),
+        ),
+      )
+      .orderBy(unidade.nome, unidade.id, edificacao.nome, edificacao.id),
+  );
+  if (lidos.length === 0) return [];
+  const semDocumento = new Set(
+    (await prediosSemAvcb(ator, {}, tx)).map((p) => p.edificacaoId),
+  );
+  // A ordem do banco põe primeiro o que vence mais tarde.
+  const documentoDe = new Map<
+    string,
+    NonNullable<PredioNaRegularizacao["documento"]>
+  >();
+  for (const d of await tx
+    .select({
+      predio: documento.edificacaoId,
+      tipo: documento.tipo,
+      numero: documento.numero,
+      venceEm: documento.venceEm,
+    })
+    .from(documento)
+    .where(
+      and(
+        inArray(
+          documento.edificacaoId,
+          lidos.map((p) => p.id),
+        ),
+        inArray(documento.tipo, [...DE_REGULARIDADE]),
+        emVigor,
+      ),
+    )
+    .orderBy(sql`${documento.venceEm} desc nulls first`, asc(documento.tipo))) {
+    if (!documentoDe.has(d.predio)) {
+      documentoDe.set(d.predio, {
+        tipo: d.tipo as TipoDeDocumento,
+        numero: d.numero,
+        venceEm: d.venceEm,
+      });
+    }
+  }
+  return lidos.map(({ dispensado, ...p }) => {
+    const d = semDocumento.has(p.id) ? undefined : documentoDe.get(p.id);
+    const situacao: SituacaoDoPredio = d
+      ? (situacaoDoDocumento(
+          { ...d, substituido: false, arquivado: false },
+          hoje,
+        ) as SituacaoDoPredio)
+      : dispensado && !semDocumento.has(p.id)
+        ? "dispensado"
+        : "sem_documento";
+    return { ...p, situacao, documento: d ?? null };
+  });
 }
 
 export type DocumentoQueVence = {

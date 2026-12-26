@@ -5,8 +5,10 @@ import {
   count,
   desc,
   eq,
+  gte,
   inArray,
   isNull,
+  lte,
   ne,
   or,
   sql,
@@ -531,6 +533,91 @@ export async function resumoPorTipo(
         sem_data: 0,
       },
   );
+}
+
+export type PrazosDoPredio = Record<GrupoDePrazo, number> & { total: number };
+
+/**
+ * Quantos equipamentos há em cada prédio, por grupo de prazo, para o bloco
+ * "Por prédio" do Início. Os grupos são os da lista (`grupoNoBanco`): cada
+ * equipamento entra em um só, o mais grave, e a soma dá o total. Retirado não
+ * entra. Só prédios em que a pessoa vê equipamentos; o que não tem nenhum não
+ * vem (quem chama sabe se é zero ou se a pessoa não vê).
+ */
+export async function prazosPorEdificacao(
+  tx: Transacao,
+  ator: Ator,
+  filtros: Pick<Filtros, "unidadeId"> = {},
+  hoje: Data = hojeEmBrasilia(),
+): Promise<Map<string, PrazosDoPredio>> {
+  if (!pode(ator, VER)) return new Map();
+  const p = resumoDosPrazos(tx, hoje);
+  const noGrupo = (g: GrupoDePrazo) =>
+    sql<number>`count(*) filter (where ${grupoNoBanco(p)} = ${g})::int`;
+  const linhas = await semLacoAninhado(tx, () =>
+    tx
+      .select({
+        edificacaoId: equipamento.edificacaoId,
+        total: sql<number>`count(*)::int`,
+        vencido: noGrupo("vencido"),
+        breve: noGrupo("breve"),
+        sem_data: noGrupo("sem_data"),
+        em_dia: noGrupo("em_dia"),
+        sem_prazo: noGrupo("sem_prazo"),
+      })
+      .from(equipamento)
+      .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
+      .leftJoinLateral(p, sql`true`)
+      .where(
+        and(
+          noAlcance(ator, VER),
+          lugar(filtros),
+          ne(equipamento.situacao, "retirado"),
+        ),
+      )
+      .groupBy(equipamento.edificacaoId),
+  );
+  return new Map(linhas.map(({ edificacaoId, ...n }) => [edificacaoId, n]));
+}
+
+/**
+ * Quantos prazos vencem em cada mês, de `de` a `ate` (os dois dias entram).
+ * Conta PRAZOS: um equipamento com dois prazos no mês conta dois. Só prazo
+ * ativo, de equipamento não retirado. Mês sem vencimento não vem.
+ */
+export async function vencimentosPorMes(
+  tx: Transacao,
+  ator: Ator,
+  filtros: Pick<Filtros, "unidadeId">,
+  de: Data,
+  ate: Data,
+): Promise<Map<string, number>> {
+  if (!pode(ator, VER)) return new Map();
+  // O formato vai escrito na consulta: como parâmetro, o Postgres não veria a
+  // mesma expressão no select e no agrupamento.
+  const mes = sql<string>`to_char(${prazo.venceEm}, ${sql.raw("'YYYY-MM'")})`;
+  const linhas = await semLacoAninhado(tx, () =>
+    tx
+      .select({
+        mes,
+        prazos: sql<number>`count(*)::int`,
+      })
+      .from(prazo)
+      .innerJoin(equipamento, eq(equipamento.id, prazo.equipamentoId))
+      .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
+      .where(
+        and(
+          eq(prazo.ativo, true),
+          gte(prazo.venceEm, de),
+          lte(prazo.venceEm, ate),
+          ne(equipamento.situacao, "retirado"),
+          noAlcance(ator, VER),
+          lugar(filtros),
+        ),
+      )
+      .groupBy(mes),
+  );
+  return new Map(linhas.map((l) => [l.mes, l.prazos]));
 }
 
 /**

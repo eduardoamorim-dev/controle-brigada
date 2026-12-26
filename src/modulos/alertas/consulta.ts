@@ -422,6 +422,54 @@ export function linhasDosAlertas(ator: Ator, escolhidos: Alerta[]) {
   });
 }
 
+/** O bloco é um resumo: a lista inteira é a de Alertas, por página. */
+export const LINHAS_DO_PEDE_ATENCAO = 5;
+export const TETO_DO_PEDE_ATENCAO = 20;
+
+/**
+ * "Pede atenção", do Início: as primeiras linhas da lista de Alertas, na mesma
+ * ordem e com o mesmo corte, para quem já levantou os alertas do lugar (o
+ * Painel). Junta os certificados, que o Painel não levanta. `total` é o de
+ * `listarAlertas` com a mesma unidade e sem outro filtro: é o número do "Ver
+ * todos". Null para quem não tem Alertas.
+ */
+export async function pedeAtencao(
+  ator: Ator,
+  { unidadeId }: { unidadeId?: string },
+  levantados: Alerta[],
+  linhas: number = LINHAS_DO_PEDE_ATENCAO,
+  hoje: Data = hojeEmBrasilia(),
+): Promise<{ total: number; itens: LinhaDeAlerta[] } | null> {
+  if (!temAlertas(ator)) return null;
+  const quantas = Math.min(
+    Math.max(1, Math.trunc(linhas) || LINHAS_DO_PEDE_ATENCAO),
+    TETO_DO_PEDE_ATENCAO,
+  );
+  const certificados = await treinamentosQueVencem(
+    ator,
+    ehId(unidadeId) ? { unidadeId: unidadeId.toLowerCase() } : {},
+    hoje,
+  );
+  const lista = filtrar([...levantados, ...certificados], {});
+  const primeiras = lista.slice(0, quantas);
+  return comContexto(contextoDe(ator), async (tx) => {
+    const { posso, localDe } = await quemVe(tx, ator);
+    const lugares = await enderecos(
+      tx,
+      primeiras.flatMap((a) => localDe(a) ?? []),
+    );
+    const dasTurmas = await lugaresDasTurmas(tx, primeiras);
+    return {
+      total: lista.length,
+      itens: await emLinhas(tx, primeiras, posso, (a) =>
+        a.linha === "treinamento"
+          ? (dasTurmas.get(a.treinamentoId ?? "") ?? null)
+          : (lugares.get(localDe(a) ?? "") ?? null),
+      ),
+    };
+  });
+}
+
 export async function listarAlertas(
   ator: Ator,
   filtros: FiltrosDeAlertas = {},
