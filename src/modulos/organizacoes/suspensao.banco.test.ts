@@ -867,9 +867,6 @@ describe("a conta da plataforma não entra em empresa", () => {
   describe("nas funções do servidor", () => {
     it("não cria empresa: responde como quem já tem uma, e nada é gravado", async () => {
       const conta = await daPlataforma();
-      const empresasAntes = await lerComoDono<{ n: string }>(
-        "select count(*) as n from organizacao",
-      );
       expect(
         await criarOrganizacao({
           usuarioId: conta.id,
@@ -884,7 +881,6 @@ describe("a conta da plataforma não entra em empresa", () => {
           "select 1 from organizacao where nome = 'Da plataforma'",
         ),
       ).toHaveLength(0);
-      expect(empresasAntes[0].n).toBeDefined();
       expect(await carregarContextoDaEmpresa(conta.id)).toBeNull();
       // O que a página de quem está sem empresa pergunta.
       expect(await contaDaPlataforma(conta.id)).toBe(true);
