@@ -2,7 +2,15 @@
 
 // O processo junto aos bombeiros, por prédio: ver, abrir, atualizar e arquivar.
 
-import { Archive, CircleCheck, CircleSlash, Clock, Pencil } from "lucide-react";
+import {
+  Archive,
+  CalendarClock,
+  CircleCheck,
+  CircleSlash,
+  Clock,
+  Pencil,
+  TriangleAlert,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { Data } from "@/modulos/equipamentos/regras";
@@ -445,6 +453,11 @@ export function Processos({
   // O que está à mostra: o id do processo (exigências) ou "v:" e o id
   // (vistorias). Pode haver mais de uma coisa.
   const [abertos, setAbertos] = useState<string[]>([]);
+  // O que as áreas abertas leram depois que a lista chegou. Vale só para a
+  // linha como ela estava (`de`): lista nova do servidor manda de novo.
+  const [lidas, setLidas] = useState<
+    Record<string, { de: ProcessoNaLista; tem: boolean }>
+  >({});
   const {
     todos,
     temMais: haMais,
@@ -457,6 +470,17 @@ export function Processos({
 
   const predio = (p: ProcessoNaLista) =>
     [variasUnidades && p.unidade, p.edificacao].filter(Boolean).join(" › ");
+  const saber = (chave: string, de: ProcessoNaLista) => (pendente: boolean) =>
+    setLidas((l) => ({
+      ...l,
+      [chave]: {
+        de,
+        tem:
+          pendente && !de.arquivado && SITUACOES_ABERTAS.includes(de.situacao),
+      },
+    }));
+  const marca = (chave: string, p: ProcessoNaLista, doServidor: boolean) =>
+    lidas[chave]?.de === p ? lidas[chave].tem : doServidor;
   const pedir = (j: Janela) => {
     aoAgir();
     setJanela(j);
@@ -526,6 +550,16 @@ export function Processos({
                     )}
                   </div>
                   <Situacao p={p} />
+                  {marca(p.id, p, p.comExigencia) && (
+                    <Etiqueta tom="atencao" icone={TriangleAlert}>
+                      Com exigência
+                    </Etiqueta>
+                  )}
+                  {marca(`v:${p.id}`, p, p.aguardandoVistoria) && (
+                    <Etiqueta tom="atencao" icone={CalendarClock}>
+                      Aguardando vistoria
+                    </Etiqueta>
+                  )}
                   {p.podeRegistrarDocumento && (
                     <Botao
                       variante="secundario"
@@ -604,6 +638,7 @@ export function Processos({
                   )}
                   {abertos.includes(p.id) && (
                     <Exigencias
+                      aoSaber={saber(p.id, p)}
                       id={`exigencias-${p.id}`}
                       processoId={p.id}
                       processo={nome}
@@ -617,6 +652,7 @@ export function Processos({
                   )}
                   {abertos.includes(`v:${p.id}`) && (
                     <Vistorias
+                      aoSaber={saber(`v:${p.id}`, p)}
                       id={`vistorias-${p.id}`}
                       processoId={p.id}
                       processo={nome}
