@@ -273,7 +273,15 @@ function ConfirmarArquivo({
   );
 }
 
-function Situacao({ x, hoje }: { x: ExigenciaNaLista; hoje: Data }) {
+function Situacao({
+  x,
+  hoje,
+  emAberto,
+}: {
+  x: ExigenciaNaLista;
+  hoje: Data;
+  emAberto: boolean;
+}) {
   if (x.cumpridaEm) {
     return (
       <Etiqueta tom="neutra" icone={CircleCheck}>
@@ -281,7 +289,8 @@ function Situacao({ x, hoje }: { x: ExigenciaNaLista; hoje: Data }) {
       </Etiqueta>
     );
   }
-  if (x.prazo && x.prazo < hoje) {
+  // Processo que não anda mais não gera alerta: o prazo fica sem o vermelho.
+  if (emAberto && x.prazo && x.prazo < hoje) {
     return (
       <Etiqueta tom="critica" icone={TriangleAlert}>
         {`Vencida em ${dataPorExtenso(x.prazo)}`}
@@ -309,7 +318,7 @@ export function Exigencias({
   processo: string;
   /** Mudou o processo, lê de novo. */
   versaoDoProcesso: number;
-  /** Exigência nova só entra em processo que ainda anda. */
+  /** Processo que ainda anda: só nele entra exigência nova e há atraso. */
   emAberto: boolean;
   /** Processo arquivado: só se lê. */
   somenteVer: boolean;
@@ -376,6 +385,8 @@ export function Exigencias({
 
   const podeAgir = Boolean(dados?.gerir) && !somenteVer;
   const pedir = (j: Janela) => {
+    // A recusa de um toque anterior não vale para o que vem agora.
+    marcar.limpar();
     voltarA.current = j.foco;
     setJanela(j);
   };
@@ -426,7 +437,7 @@ export function Exigencias({
               <p className="min-w-0 flex-1 basis-64 whitespace-pre-wrap wrap-anywhere">
                 {x.texto}
               </p>
-              <Situacao x={x} hoje={hoje} />
+              <Situacao x={x} hoje={hoje} emAberto={emAberto} />
               {podeAgir && (
                 <span className="flex flex-wrap gap-3">
                   <Botao
