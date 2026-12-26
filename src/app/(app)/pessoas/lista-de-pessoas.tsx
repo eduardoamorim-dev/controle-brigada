@@ -73,6 +73,7 @@ const PENDENTES: Pessoa["situacao"][] = [
   "convite-vencido",
   "convite-nao-enviado",
   "senha-vencida",
+  "aguardando-senha",
 ];
 const precisa = (p: Pessoa) => semCargo(p) || PENDENTES.includes(p.situacao);
 
@@ -146,6 +147,7 @@ const SITUACOES = {
   "convite-vencido": ["Convite vencido", Clock, "text-atencao"],
   "convite-nao-enviado": ["O convite não saiu", CircleAlert, "text-atencao"],
   "senha-vencida": ["A senha provisória venceu", Clock, "text-atencao"],
+  "aguardando-senha": ["Aguardando senha", Clock, "text-atencao"],
   suspenso: ["Suspensa", Ban, "text-texto-suave"],
 } as const;
 
@@ -227,18 +229,16 @@ function segurarFoco(alvo: () => HTMLElement | null | undefined) {
 function acoesDe(pessoa: Pessoa, poderes: Poderes) {
   const ehConvite = pessoa.tipo === "convite";
   const reenvia = ehConvite && poderes.convidar;
-  const geraSenha =
-    !ehConvite &&
-    poderes.cadastrar &&
-    pessoa.acesso === "cpf" &&
-    !pessoa.euMesmo &&
-    pessoa.situacao !== "suspenso";
+  // Só o Master, e o servidor já diz para quem (T-128).
+  const geraSenha = pessoa.podeGerarSenha;
   const pendencia =
     reenvia &&
     (pessoa.situacao === "convite-vencido" ||
       pessoa.situacao === "convite-nao-enviado")
       ? ("reenviar" as const)
-      : geraSenha && pessoa.situacao === "senha-vencida"
+      : geraSenha &&
+          (pessoa.situacao === "senha-vencida" ||
+            pessoa.situacao === "aguardando-senha")
         ? ("senha" as const)
         : null;
   // O cargo de um convite só muda quem atribui na empresa inteira.
@@ -315,7 +315,9 @@ function Linha({
       onSelect={() => abrir({ o: "senha", pessoa, foco: mais.current })}
     >
       <KeyRound className="size-5 shrink-0" aria-hidden="true" />
-      Gerar nova senha provisória
+      {pessoa.situacao === "aguardando-senha"
+        ? "Gerar senha provisória"
+        : "Gerar nova senha provisória"}
     </ItemDoMenu>
   );
   // A pendência que ficou sem botão vem primeiro.
@@ -455,7 +457,9 @@ function Linha({
               aria-label={
                 botao === "reenviar"
                   ? `Reenviar convite para ${pessoa.nome}`
-                  : `Gerar nova senha para ${pessoa.nome}`
+                  : pessoa.situacao === "aguardando-senha"
+                    ? `Gerar senha para ${pessoa.nome}`
+                    : `Gerar nova senha para ${pessoa.nome}`
               }
               onClick={(e) =>
                 botao === "reenviar"
@@ -463,7 +467,11 @@ function Linha({
                   : abrir({ o: "senha", pessoa, foco: e.currentTarget })
               }
             >
-              {botao === "reenviar" ? "Reenviar" : "Nova senha"}
+              {botao === "reenviar"
+                ? "Reenviar"
+                : pessoa.situacao === "aguardando-senha"
+                  ? "Gerar senha"
+                  : "Nova senha"}
             </Botao>
           )}
         </Celula>
@@ -566,6 +574,8 @@ function NovaSenha({
   const { pessoa, foco } = aberto;
   const { estado, recusa, enviando, enviar } = useEnvio(gerarNovaSenha);
   const primeiro = pessoa.nome.split(/\s+/)[0];
+  // Quem nunca teve senha entregue não tem "senha atual" nem aparelho.
+  const semNenhuma = pessoa.situacao === "aguardando-senha";
 
   return (
     <Dialogo
@@ -576,13 +586,15 @@ function NovaSenha({
       devolverFocoA={foco}
       titulo={
         estado.senha
-          ? `A senha nova de ${primeiro} está pronta`
-          : `Gerar nova senha para ${primeiro}?`
+          ? `A senha ${semNenhuma ? "" : "nova "}de ${primeiro} está pronta`
+          : `Gerar ${semNenhuma ? "a senha de" : "nova senha para"} ${primeiro}?`
       }
       texto={
         estado.senha
           ? "Entregue esta senha à própria pessoa, em particular."
-          : "A senha atual para de funcionar e a pessoa sai de todos os aparelhos."
+          : semNenhuma
+            ? "Sem a senha a pessoa não consegue entrar."
+            : "A senha atual para de funcionar e a pessoa sai de todos os aparelhos."
       }
     >
       {estado.senha ? (

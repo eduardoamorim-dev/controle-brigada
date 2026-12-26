@@ -16,7 +16,7 @@ import { FormularioDeVarias } from "./formulario";
 export const metadata: Metadata = { title: "Adicionar várias pessoas" };
 
 async function Conteudo() {
-  const { ator } = await exigirContexto();
+  const { ator, ehMaster } = await exigirContexto();
   const porEmail = pode(ator, "empresa.convidar", {});
   const porCpf = pode(ator, "brigada.cadastrar", {});
   if (!porEmail) exigir(ator, "brigada.cadastrar", {});
@@ -34,6 +34,7 @@ async function Conteudo() {
       <FormularioDeVarias
         porEmail={porEmail}
         porCpf={porCpf}
+        master={ehMaster}
         cargos={cargos}
         lugares={lugares}
         emails={emails}

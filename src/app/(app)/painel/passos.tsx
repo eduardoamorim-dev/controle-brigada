@@ -72,7 +72,7 @@ const todos: Passo[] = [
     titulo: "Trazer a brigada",
     chave: "brigada",
     falta: "Falta trazer a brigada.",
-    texto: "Convide por e-mail ou crie o acesso com CPF e senha provisória.",
+    texto: "Convide por e-mail ou crie o acesso com CPF.",
     feito: false,
     permissoes: ["brigada.cadastrar", "empresa.convidar"],
     tela: {

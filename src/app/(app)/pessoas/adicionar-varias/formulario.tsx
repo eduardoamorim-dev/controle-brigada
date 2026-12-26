@@ -44,7 +44,7 @@ type Item = LinhaLida & {
   recusa?: string;
 };
 
-type Entrou = { id: number; nome: string; senha?: string };
+type Entrou = { id: number; nome: string; cpf: boolean; senha?: string };
 
 const PAINEL =
   "rounded-cartao border border-linha bg-painel p-cartao shadow-cartao";
@@ -55,6 +55,7 @@ const plural = (n: number, um: string, varios: string) =>
 export function FormularioDeVarias({
   porEmail,
   porCpf,
+  master,
   cargos,
   lugares,
   emails,
@@ -62,6 +63,8 @@ export function FormularioDeVarias({
 }: {
   porEmail: boolean;
   porCpf: boolean;
+  /** Só o Master recebe as senhas provisórias. */
+  master: boolean;
   cargos: CargoDaTela[];
   lugares: LugaresParaCargo;
   emails: string[];
@@ -109,7 +112,8 @@ export function FormularioDeVarias({
   const naTela = senhas.length > 0 && !guardou;
   // Enquanto envia, as senhas já podem estar sendo criadas no servidor.
   const segurando =
-    naTela || (enviando && prontos.some((i) => !pareceEmail(i.contato)));
+    naTela ||
+    (master && enviando && prontos.some((i) => !pareceEmail(i.contato)));
 
   const sair = usePerguntaAoSair(
     !segurando && (etapa === "colar" ? texto.trim() !== "" : itens.length > 0),
@@ -237,6 +241,7 @@ export function FormularioDeVarias({
             .map((r) => ({
               id: lote[r.linha].id,
               nome: lote[r.linha].nome,
+              cpf: !pareceEmail(lote[r.linha].contato),
               senha: r.senha,
             })),
         );
@@ -273,7 +278,9 @@ export function FormularioDeVarias({
       "pessoa adicionada",
       "pessoas adicionadas",
     );
-    const convites = entraram.length - senhas.length;
+    const acessos = entraram.filter((e) => e.cpf);
+    const convites = entraram.length - acessos.length;
+    const semSenha = acessos.filter((e) => !e.senha);
     return (
       <>
         <CabecalhoDaPagina
@@ -294,8 +301,23 @@ export function FormularioDeVarias({
             <Check className="size-6" aria-hidden="true" />
           </motion.span>
           <p className="text-corpo text-texto-suave wrap-anywhere">
-            {`${plural(convites, "convite criado", "convites criados")} e ${plural(senhas.length, "acesso", "acessos")} com senha provisória.`}
+            {`${plural(convites, "convite criado", "convites criados")} e ${plural(acessos.length, "acesso", "acessos")} com CPF.`}
           </p>
+          {semSenha.length > 0 && (
+            <div className="grid grid-cols-1 gap-2 text-corpo wrap-anywhere">
+              <p>
+                Falta a senha. Peça ao Master para gerar a senha provisória e
+                entregar. Até lá, não conseguem entrar:
+              </p>
+              <ul className="grid grid-cols-1 gap-1">
+                {semSenha.map((e) => (
+                  <li key={e.id} className="font-semibold">
+                    {e.nome}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {senhas.length > 0 && (
             <>
               <p className="flex items-start gap-2 text-corpo text-atencao">
@@ -535,7 +557,9 @@ export function FormularioDeVarias({
                       <td className="text-texto-suave @max-2xl:block @2xl:px-4 @2xl:py-3">
                         {pareceEmail(item.contato)
                           ? "Vai receber convite"
-                          : "Vai ter senha provisória"}
+                          : master
+                            ? "Vai ter senha provisória"
+                            : "O Master gera a senha depois"}
                         {item.semCpf && ". O CPF não será guardado."}
                       </td>
                     </tr>

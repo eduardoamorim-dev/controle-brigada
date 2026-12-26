@@ -12,7 +12,7 @@ import { FormularioDePessoa } from "./formulario";
 export const metadata: Metadata = { title: "Adicionar pessoa" };
 
 async function Conteudo() {
-  const { ator } = await exigirContexto();
+  const { ator, ehMaster } = await exigirContexto();
   const email = pode(ator, "empresa.convidar", {});
   const cpf = pode(ator, "brigada.cadastrar", {});
   // Basta uma das duas. Sem nenhuma, a recusa é a de cadastrar.
@@ -27,6 +27,7 @@ async function Conteudo() {
       <FormularioDePessoa
         email={email}
         cpf={cpf}
+        master={ehMaster}
         cargos={cargos}
         lugares={lugares}
       />

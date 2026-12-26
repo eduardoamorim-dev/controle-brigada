@@ -37,6 +37,8 @@ type Caminho = "email" | "cpf";
 type Props = {
   email: boolean;
   cpf: boolean;
+  /** Só o Master vê e entrega a senha provisória de quem entra com CPF. */
+  master: boolean;
   cargos: CargoDaTela[];
   lugares: LugaresParaCargo;
 };
@@ -52,6 +54,7 @@ export function FormularioDePessoa(props: Props) {
 function Formulario({
   email: podeEmail,
   cpf: podeCpf,
+  master,
   cargos,
   lugares,
   outra,
@@ -139,6 +142,35 @@ function Formulario({
     );
   }
 
+  // Cadastrou e a senha não voltou: quem cadastrou não é Master.
+  if ("id" in acesso.estado && acesso.estado.id) {
+    return (
+      <>
+        <CabecalhoDaPagina
+          semSaida
+          titulo={`O cadastro de ${nome.trim().split(/\s+/)[0]} está feito`}
+        />
+        <div className="mt-6 grid max-w-formulario grid-cols-1 gap-6">
+          <p className="text-corpo">
+            Falta a senha. Peça ao Master para gerar a senha provisória e
+            entregar à pessoa. Até lá, ela não consegue entrar.
+          </p>
+          <div className="grid grid-cols-1 gap-3 md:flex">
+            <Link
+              href="/pessoas"
+              className={classesDoBotao({ tamanho: "grande" })}
+            >
+              Ver pessoas
+            </Link>
+            <Botao variante="secundario" tamanho="grande" onClick={outra}>
+              Adicionar outra pessoa
+            </Botao>
+          </div>
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <CabecalhoDaPagina
@@ -173,8 +205,9 @@ function Formulario({
               {
                 valor: "cpf",
                 titulo: "Com CPF",
-                texto:
-                  "Para quem não tem e-mail. Você entrega uma senha provisória, e ela troca no primeiro acesso.",
+                texto: master
+                  ? "Para quem não tem e-mail. Você entrega uma senha provisória, e ela troca no primeiro acesso."
+                  : "Para quem não tem e-mail. Depois o Master gera a senha provisória e entrega à pessoa.",
               },
             ]}
           />
