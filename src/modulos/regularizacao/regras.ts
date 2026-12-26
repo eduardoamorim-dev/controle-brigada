@@ -104,13 +104,14 @@ export type FalhaDoDocumento = {
 const INVISIVEL = /[\p{Cf}\p{Default_Ignorable_Code_Point}]/u;
 const CONTROLE = /\p{Cc}/u;
 
-function texto(
+function texto<C extends string>(
   valor: unknown,
-  campo: "numero" | "orgao" | "observacao",
-): string | null | FalhaDoDocumento {
+  campo: C,
+  maximo: number,
+): string | null | { campo: C; mensagem: string } {
   const limpo = typeof valor === "string" ? valor.trim() : "";
-  if (limpo.length > MAXIMOS[campo]) {
-    return { campo, mensagem: `Use no máximo ${MAXIMOS[campo]} letras.` };
+  if (limpo.length > maximo) {
+    return { campo, mensagem: `Use no máximo ${maximo} letras.` };
   }
   // Texto simples: nada que não se vê nem que inverte a leitura. Só a
   // observação pode ter mais de uma linha.
@@ -122,16 +123,16 @@ function texto(
   return limpo || null;
 }
 
-function data(
+function data<C extends string>(
   valor: unknown,
-  campo: "emitidoEm" | "venceEm",
-): Data | null | FalhaDoDocumento {
+  campo: C,
+): Data | null | { campo: C; mensagem: string } {
   const limpo = typeof valor === "string" ? valor.trim() : "";
   if (!limpo) return null;
   return ehData(limpo) ? limpo : { campo, mensagem: "Data inválida." };
 }
 
-const falhou = (v: unknown): v is FalhaDoDocumento =>
+const falhou = <C>(v: C): v is Extract<C, { mensagem: string }> =>
   typeof v === "object" && v !== null && "mensagem" in v;
 
 /** Lê o que veio da tela. A primeira falha diz o campo. */
@@ -139,15 +140,15 @@ export function lerCampos(
   dados: Partial<Record<keyof CamposDoDocumento, unknown>>,
   hoje: Data,
 ): CamposDoDocumento | FalhaDoDocumento {
-  const numero = texto(dados.numero, "numero");
+  const numero = texto(dados.numero, "numero", MAXIMOS.numero);
   if (falhou(numero)) return numero;
-  const orgao = texto(dados.orgao, "orgao");
+  const orgao = texto(dados.orgao, "orgao", MAXIMOS.orgao);
   if (falhou(orgao)) return orgao;
   const emitidoEm = data(dados.emitidoEm, "emitidoEm");
   if (falhou(emitidoEm)) return emitidoEm;
   const venceEm = data(dados.venceEm, "venceEm");
   if (falhou(venceEm)) return venceEm;
-  const observacao = texto(dados.observacao, "observacao");
+  const observacao = texto(dados.observacao, "observacao", MAXIMOS.observacao);
   if (falhou(observacao)) return observacao;
   if (emitidoEm && emitidoEm > hoje) {
     return { campo: "emitidoEm", mensagem: "Esta data ainda não chegou." };
@@ -170,3 +171,64 @@ export const nomeDoDocumento = (d: {
   d.numero
     ? `${TIPOS_DE_DOCUMENTO[d.tipo]} nº ${d.numero}`
     : TIPOS_DE_DOCUMENTO[d.tipo];
+
+// O processo junto aos bombeiros.
+
+export const TIPOS_DE_PROCESSO = {
+  pscip: "PSCIP (projeto)",
+  avcb: "AVCB",
+  clcb: "CLCB",
+} as const;
+export type TipoDeProcesso = keyof typeof TIPOS_DE_PROCESSO;
+export const CHAVES_DOS_PROCESSOS = Object.keys(
+  TIPOS_DE_PROCESSO,
+) as TipoDeProcesso[];
+
+// "Com exigência" e "aguardando vistoria" não são situação: sairão das
+// exigências e das vistorias, para não ficarem desencontrados.
+export const SITUACOES_DO_PROCESSO = {
+  em_elaboracao: "Em elaboração",
+  em_analise: "Em análise",
+  concluido: "Concluído",
+  encerrado: "Encerrado",
+} as const;
+export type SituacaoDoProcesso = keyof typeof SITUACOES_DO_PROCESSO;
+export const SITUACOES_ABERTAS: readonly SituacaoDoProcesso[] = [
+  "em_elaboracao",
+  "em_analise",
+];
+
+export const MAXIMOS_DO_PROCESSO = { protocolo: 60, orgao: 120 } as const;
+
+// PROVISÓRIOS.
+export const PROCESSOS_POR_EDIFICACAO = 50;
+export const PROCESSOS_POR_EMPRESA = 2_000;
+export const PROCESSOS_POR_PESSOA_POR_DIA = 200;
+export const PROCESSOS_POR_PAGINA = 50;
+
+export type CamposDoProcesso = {
+  protocolo: string | null;
+  orgao: string | null;
+  protocoladoEm: Data | null;
+};
+
+/** Lê o que veio da tela. A primeira falha diz o campo. */
+export function lerCamposDoProcesso(
+  dados: Partial<Record<keyof CamposDoProcesso, unknown>>,
+  hoje: Data,
+): CamposDoProcesso | { campo: keyof CamposDoProcesso; mensagem: string } {
+  const protocolo = texto(
+    dados.protocolo,
+    "protocolo",
+    MAXIMOS_DO_PROCESSO.protocolo,
+  );
+  if (falhou(protocolo)) return protocolo;
+  const orgao = texto(dados.orgao, "orgao", MAXIMOS_DO_PROCESSO.orgao);
+  if (falhou(orgao)) return orgao;
+  const protocoladoEm = data(dados.protocoladoEm, "protocoladoEm");
+  if (falhou(protocoladoEm)) return protocoladoEm;
+  if (protocoladoEm && protocoladoEm > hoje) {
+    return { campo: "protocoladoEm", mensagem: "Esta data ainda não chegou." };
+  }
+  return { protocolo, orgao, protocoladoEm };
+}

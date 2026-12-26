@@ -103,3 +103,57 @@ export const documentoDeRegularizacao = pgTable(
     ),
   ],
 );
+
+// O processo junto aos bombeiros. Um em aberto de cada tipo por prédio; as
+// exigências e as vistorias virão em tabelas próprias, apontando para cá.
+export const processoDeRegularizacao = pgTable(
+  "processo_de_regularizacao",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizacaoId: uuid("organizacao_id")
+      .notNull()
+      .references(() => organizacao.id, { onDelete: "cascade" }),
+    edificacaoId: uuid("edificacao_id").notNull(),
+    tipo: text("tipo").notNull(),
+    protocolo: text("protocolo"),
+    orgao: text("orgao"),
+    protocoladoEm: date("protocolado_em", { mode: "string" }),
+    situacao: text("situacao").notNull().default("em_elaboracao"),
+    arquivadoEm: momento("arquivado_em"),
+    // Como no documento: o mesmo envio de novo não abre outro.
+    chave: uuid("chave").notNull(),
+    envio: text("envio").notNull(),
+    versao: integer("versao").notNull().default(1),
+    criadoEm: momento("criado_em").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("processo_de_regularizacao_org_id_uq").on(t.organizacaoId, t.id),
+    unique("processo_de_regularizacao_chave_uq").on(t.organizacaoId, t.chave),
+    foreignKey({
+      name: "processo_de_regularizacao_edificacao_fk",
+      columns: [t.organizacaoId, t.edificacaoId],
+      foreignColumns: [edificacao.organizacaoId, edificacao.id],
+    }),
+    index("processo_de_regularizacao_edificacao_idx").on(
+      t.organizacaoId,
+      t.edificacaoId,
+    ),
+    uniqueIndex("processo_de_regularizacao_um_aberto_uq")
+      .on(t.organizacaoId, t.edificacaoId, t.tipo)
+      .where(
+        sql`${t.situacao} IN ('em_elaboracao', 'em_analise') AND ${t.arquivadoEm} IS NULL`,
+      ),
+    check(
+      "processo_de_regularizacao_tipo_ck",
+      sql`${t.tipo} IN ('pscip', 'avcb', 'clcb')`,
+    ),
+    check(
+      "processo_de_regularizacao_situacao_ck",
+      sql`${t.situacao} IN ('em_elaboracao', 'em_analise', 'concluido', 'encerrado')`,
+    ),
+    check(
+      "processo_de_regularizacao_tamanhos_ck",
+      sql`char_length(${t.protocolo}) <= 60 AND char_length(${t.orgao}) <= 120`,
+    ),
+  ],
+);

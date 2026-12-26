@@ -1518,4 +1518,29 @@ describe("prédio sem AVCB ou CLCB", () => {
       expect((await estado(a.ator))[nome]).toBe(sai ? "falta" : "dispensado");
     }
   });
+
+  it("com AVCB ou CLCB em vigor, vencido ou não, não se dispensa", async () => {
+    const a = await empresa();
+    await op.registrarDocumento(a.ator, novo(a.galpao), ip);
+    expect(await op.dispensarAvcb(a.ator, a.galpao, ip)).toEqual({
+      mudou: true,
+    });
+    for (const [predio, mais] of [
+      [a.sede, { tipo: "avcb", venceEm: somarDias(hoje, -1) }],
+      [a.anexo, { tipo: "clcb" }],
+    ] as const) {
+      const { id } = await op.registrarDocumento(
+        a.ator,
+        novo(predio, mais),
+        ip,
+      );
+      expect(await recusa(() => op.dispensarAvcb(a.ator, predio, ip))).toBe(
+        MUDOU,
+      );
+      await op.arquivarDocumento(a.ator, id, { versao: 1 }, ip);
+      expect(await op.dispensarAvcb(a.ator, predio, ip)).toEqual({
+        mudou: true,
+      });
+    }
+  });
 });

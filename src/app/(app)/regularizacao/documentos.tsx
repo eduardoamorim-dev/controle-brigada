@@ -37,13 +37,14 @@ import { EstadoVazio } from "@/ui/estado-vazio";
 import { Etiqueta } from "@/ui/etiqueta";
 import { ItemDoMenu, Menu } from "@/ui/menu";
 import { useRecado } from "@/ui/recado";
-import { semCair } from "../../(acesso)/sem-rede";
 import { EtiquetaDePrazo } from "../equipamentos/etiqueta-de-prazo";
 import { dataPorExtenso, textoDoPrazo } from "../equipamentos/textos";
 import { FiltrosNoEndereco } from "../rondas/filtros";
 import { useEnvio } from "../use-envio";
 import { SituacaoDoAvcb } from "./avcb";
 import { type Aberta, JanelaDoDocumento } from "./janela";
+import { usePaginas } from "./paginas";
+import { Processos } from "./processos";
 
 type Lista = Awaited<ReturnType<typeof listarDocumentos>>;
 
@@ -102,30 +103,27 @@ export function Documentos({
   edificacoes,
   filtros,
   hoje,
+  processos,
 }: Lista & {
+  processos: Omit<
+    Parameters<typeof Processos>[0],
+    "ondeGerir" | "variasUnidades" | "hoje" | "aoAgir"
+  >;
   filtros: { edificacaoId: string; tipo: string; situacao: string };
   hoje: Data;
 }) {
   const router = useRouter();
   const recado = useRecado();
   const [janela, setJanela] = useState<Aberta>();
-  // As páginas seguintes. A lista veio de novo do servidor: recomeça.
-  const [mais, setMais] = useState<{
-    de: DocumentoNaLista[];
-    itens: DocumentoNaLista[];
-    temMais: boolean;
-    /** A última página buscada; a primeira (0) veio com a página. */
-    pagina: number;
-  }>({ de: itens, itens: [], temMais, pagina: 0 });
-  if (mais.de !== itens) {
-    setMais({ de: itens, itens: [], temMais, pagina: 0 });
-  }
-  const [buscando, setBuscando] = useState(false);
-  // O botão desabilitado só vale depois do redesenho: dois cliques no mesmo
-  // instante passariam. A trava é na hora, e a página seguinte só entra uma vez.
-  const buscandoMais = useRef(false);
-  const [falhaDeMais, setFalhaDeMais] = useState<string>();
-  const todos = [...itens, ...mais.itens];
+  const {
+    todos,
+    temMais: haMais,
+    buscando,
+    falha,
+    mostrarMais,
+  } = usePaginas(itens, temMais, filtros, (pagina) =>
+    listarMaisDocumentos({ ...filtros, pagina }),
+  );
 
   // Arquivar, reativar e renovar tiram a linha da lista, e o botão que tinha
   // o foco some com ela: o foco vai para o começo do conteúdo, e não se perde.
@@ -266,6 +264,15 @@ export function Documentos({
             agiu.current = true;
           }}
         />
+        <Processos
+          {...processos}
+          ondeGerir={ondeGerir.map((e) => ({ id: e.id, nome: predio(e) }))}
+          variasUnidades={variasUnidades}
+          hoje={hoje}
+          aoAgir={() => {
+            agiu.current = true;
+          }}
+        />
         <AvisoDeErro mensagem={situacao.recusa} resposta={situacao.estado} />
         {todos.length === 0 ? (
           <EstadoVazio
@@ -402,51 +409,13 @@ export function Documentos({
                 );
               })}
             </ul>
-            {mais.temMais && (
+            <AvisoDeErro mensagem={falha} />
+            {haMais && (
               <div className="grid justify-items-start gap-2">
-                <AvisoDeErro mensagem={falhaDeMais} />
                 <Botao
                   variante="secundario"
                   carregando={buscando}
-                  onClick={async () => {
-                    if (buscandoMais.current) return;
-                    buscandoMais.current = true;
-                    setBuscando(true);
-                    setFalhaDeMais(undefined);
-                    const pagina = mais.pagina + 1;
-                    const r = await semCair<{
-                      erro?: string;
-                      itens?: DocumentoNaLista[];
-                      temMais?: boolean;
-                    }>(() =>
-                      listarMaisDocumentos({ ...filtros, pagina }),
-                    ).finally(() => {
-                      buscandoMais.current = false;
-                    });
-                    setBuscando(false);
-                    if (!r.itens) {
-                      return setFalhaDeMais(
-                        r.erro ?? "Não foi possível mostrar mais.",
-                      );
-                    }
-                    const vieram = r.itens;
-                    // Contra o que a lista tem na hora de juntar, e não na
-                    // hora do clique: nenhuma linha entra duas vezes.
-                    setMais((m) => {
-                      const vistos = new Set(
-                        [...m.de, ...m.itens].map((d) => d.id),
-                      );
-                      return {
-                        de: m.de,
-                        itens: [
-                          ...m.itens,
-                          ...vieram.filter((d) => !vistos.has(d.id)),
-                        ],
-                        temMais: Boolean(r.temMais),
-                        pagina: Math.max(m.pagina, pagina),
-                      };
-                    });
-                  }}
+                  onClick={mostrarMais}
                 >
                   Mostrar mais
                 </Botao>

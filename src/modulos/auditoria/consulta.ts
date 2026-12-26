@@ -43,8 +43,10 @@ import {
   unidade,
 } from "@/modulos/organizacoes/schema";
 import {
+  CHAVES_DOS_PROCESSOS,
   CHAVES_DOS_TIPOS,
   TIPOS_DE_DOCUMENTO,
+  TIPOS_DE_PROCESSO,
 } from "@/modulos/regularizacao/regras";
 import { RELATORIOS, RELATORIOS_NA_FRASE } from "@/modulos/relatorios/tipos";
 import { CONCLUSOES, MOTIVOS_SEM_ACESSO } from "@/modulos/rondas/regras";
@@ -668,6 +670,14 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
     case "edificacao.avcb_exigido":
       campos.alvo = nomeDaEdificacao(alvo) ?? null;
       break;
+    case "processo.aberto":
+    case "processo.editado":
+    case "processo.arquivado": {
+      const tipo = CHAVES_DOS_PROCESSOS.find((t) => t === d.tipo);
+      campos.alvo = tipo ? TIPOS_DE_PROCESSO[tipo] : null;
+      ondeVale();
+      break;
+    }
     case "documento.registrado":
     case "documento.editado":
     case "documento.arquivado":

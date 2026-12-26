@@ -4,6 +4,7 @@ import { hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import {
   listarDocumentos,
+  listarProcessos,
   temRegularizacao,
 } from "@/modulos/regularizacao/consulta";
 import { EntradaSuave } from "@/ui/entrada-suave";
@@ -30,11 +31,25 @@ async function Conteudo({ busca }: { busca: Busca }) {
     situacao: um(b.situacao),
   };
   const hoje = hojeEmBrasilia();
-  const lista = await listarDocumentos(ator, filtros, hoje);
+  // Os processos seguem o filtro do prédio; os arquivados entram junto com
+  // "Todos, com os antigos".
+  const doProcesso = {
+    edificacaoId: filtros.edificacaoId,
+    situacao: filtros.situacao === "todos" ? "todos" : undefined,
+  };
+  const [lista, processos] = await Promise.all([
+    listarDocumentos(ator, filtros, hoje),
+    listarProcessos(ator, doProcesso),
+  ]);
   return (
     <EntradaSuave>
       <LimparAoSair>
-        <Documentos {...lista} filtros={filtros} hoje={hoje} />
+        <Documentos
+          {...lista}
+          processos={{ ...processos, filtros: doProcesso }}
+          filtros={filtros}
+          hoje={hoje}
+        />
       </LimparAoSair>
     </EntradaSuave>
   );
