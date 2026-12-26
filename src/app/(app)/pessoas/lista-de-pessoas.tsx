@@ -425,7 +425,11 @@ function Linha({
           {contatoDe(pessoa) ? (
             <TextoCortado>{contatoDe(pessoa) as string}</TextoCortado>
           ) : (
-            vazio("sem e-mail nem CPF")
+            // O CPF só vem para o Master: a conta por CPF tem um, e não se diz
+            // que ela não tem.
+            vazio(
+              pessoa.acesso === "cpf" ? "entra com CPF" : "sem e-mail nem CPF",
+            )
           )}
         </Celula>
       )}
@@ -844,7 +848,7 @@ export function ListaDePessoas({
       ? [
           {
             id: "contato",
-            titulo: "E-mail ou CPF",
+            titulo: pessoas.some((p) => p.cpf) ? "E-mail ou CPF" : "E-mail",
             trilha: "minmax(10rem,1.4fr)",
             desde: 60,
           },

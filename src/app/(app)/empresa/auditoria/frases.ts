@@ -155,6 +155,9 @@ const FRASES: Record<string, (c: Campos) => string> = {
     }
     return `${cargo(c.alvo)} editado`;
   },
+  // O comando do suporte só acrescenta permissões.
+  "cargo.atualizado_pelo_suporte": (c) =>
+    `${cargo(c.alvo)} atualizado pelo suporte${c.mais ? `: ${contado(c.mais, "permissão", "permissões")} a mais` : ""}`,
   "cargo.excluido": (c) => `${cargo(c.alvo)} excluído`,
   "cargo.atribuido": (c) =>
     `${pessoa(c.pessoa)} recebeu ${c.cargo ? `o cargo ${c.cargo}` : "um cargo excluído"}${em(c.onde)}`,

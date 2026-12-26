@@ -164,11 +164,33 @@ describe("catálogo", () => {
     expect(comEla.map((c) => c.nome)).toEqual(["Chefe de brigada"]);
   });
 
-  it("só o master gerencia a empresa: nenhum cargo de fábrica atribui ou edita cargos", () => {
+  it("só o master gerencia a empresa: nenhum cargo de fábrica mexe em usuário ou cargo", () => {
     for (const cargo of CARGOS_DE_FABRICA) {
-      expect(cargo.permissoes).not.toContain("empresa.atribuir");
-      expect(cargo.permissoes).not.toContain("empresa.cargos");
+      for (const p of [
+        "empresa.convidar",
+        "empresa.atribuir",
+        "empresa.remover",
+        "empresa.cargos",
+        "empresa.dados",
+      ] as const) {
+        expect(cargo.permissoes).not.toContain(p);
+      }
     }
+  });
+
+  it("o Chefe tem tudo o que é da brigada: o catálogo menos o que é do Master", () => {
+    const chefe = CARGOS_DE_FABRICA.find((c) => c.nome === "Chefe de brigada");
+    const doMaster = [
+      "empresa.convidar",
+      "empresa.atribuir",
+      "empresa.remover",
+      "empresa.cargos",
+      "empresa.dados",
+      "empresa.auditoria",
+    ];
+    expect([...(chefe?.permissoes ?? [])].sort()).toEqual(
+      TODAS_AS_PERMISSOES.filter((p) => !doMaster.includes(p)).sort(),
+    );
   });
 });
 

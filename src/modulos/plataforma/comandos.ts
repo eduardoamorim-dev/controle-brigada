@@ -41,6 +41,7 @@ type AcaoDosComandos = Extract<
   | "plataforma.empresa_suspensa"
   | "plataforma.empresa_reativada"
   | "plataforma.dados_exportados"
+  | "plataforma.cargos_atualizados"
   | "plataforma.anunciante_cadastrado"
   | "plataforma.anunciante_alterado"
   | "plataforma.anunciante_desativado"

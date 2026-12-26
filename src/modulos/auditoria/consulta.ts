@@ -357,6 +357,7 @@ function autorDe(l: Linha, n: Nomes, veNomes: boolean): Autor {
     const suporte =
       l.acao === "pessoa.conta_apagada" ||
       l.acao === "empresa.suspensa" ||
+      l.acao === "cargo.atualizado_pelo_suporte" ||
       l.acao === "empresa.reativada" ||
       l.acao === "empresa.dados_exportados" ||
       (l.acao === "convite.cancelado" &&
@@ -544,6 +545,7 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
     }
     case "cargo.criado":
     case "cargo.editado":
+    case "cargo.atualizado_pelo_suporte":
     case "cargo.excluido": {
       const antes = objeto(d.antes);
       const depois = objeto(d.depois);
@@ -553,7 +555,10 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
       if (acao === "cargo.criado") {
         campos.quantidade = permissoes(depois.permissoes).length;
       }
-      if (acao === "cargo.editado") {
+      if (
+        acao === "cargo.editado" ||
+        acao === "cargo.atualizado_pelo_suporte"
+      ) {
         const eram = permissoes(antes.permissoes);
         const sao = permissoes(depois.permissoes);
         extra.entraram = sao.filter((p) => !eram.includes(p));
