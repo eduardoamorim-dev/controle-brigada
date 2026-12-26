@@ -46,6 +46,8 @@ export const documentoDeRegularizacao = pgTable(
     arquivadoEm: momento("arquivado_em"),
     // Um uuid por formulário aberto e o resumo do pedido: o mesmo envio de
     // novo não registra outra vez.
+    // O processo de que o documento saiu, quando saiu de um.
+    processoId: uuid("processo_id"),
     chave: uuid("chave").notNull(),
     envio: text("envio").notNull(),
     versao: integer("versao").notNull().default(1),
@@ -102,6 +104,18 @@ export const documentoDeRegularizacao = pgTable(
       "documento_de_regularizacao_substituido_ck",
       sql`${t.substituidoPor} IS NULL OR ${t.substituidoPor} <> ${t.id}`,
     ),
+    foreignKey({
+      name: "documento_de_regularizacao_processo_fk",
+      columns: [t.organizacaoId, t.processoId],
+      foreignColumns: [
+        processoDeRegularizacao.organizacaoId,
+        processoDeRegularizacao.id,
+      ],
+    }),
+    // Um documento não arquivado por processo. Serve também para achá-lo.
+    uniqueIndex("documento_de_regularizacao_processo_uq")
+      .on(t.organizacaoId, t.processoId)
+      .where(sql`${t.processoId} IS NOT NULL AND ${t.arquivadoEm} IS NULL`),
   ],
 );
 

@@ -9,8 +9,9 @@ import { type Data, hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { naFila } from "@/modulos/organizacoes/equipe";
 import { AcessoNegado, type Ator } from "@/modulos/organizacoes/pode";
 import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
-import { edificacao, unidade } from "@/modulos/organizacoes/schema";
+import { edificacao } from "@/modulos/organizacoes/schema";
 import { GERIR, gereEm, MUDOU, SEM_ESTE_PREDIO, veEm } from "./comum";
+import { doProcesso, SEM_ESTE_PROCESSO } from "./do-processo";
 import { DE_HOJE, exigirEmAlgumLugar, predio } from "./operacoes";
 import {
   type CamposDoProcesso,
@@ -27,11 +28,10 @@ import {
 } from "./regras";
 import { processoDeRegularizacao as processo } from "./schema";
 
+export { doProcesso, SEM_ESTE_PROCESSO };
+
 // O processo junto aos bombeiros: abrir, mudar e arquivar. Sempre de um
 // prédio, com a mesma permissão dos documentos.
-
-export const SEM_ESTE_PROCESSO =
-  "Este processo não está mais disponível. Recarregue a página.";
 
 export const JA_ENVIADO =
   "O primeiro envio já foi gravado, e estas mudanças não. Confira como ficou antes de enviar de novo.";
@@ -190,35 +190,6 @@ export async function abrirProcesso(
   });
 }
 
-/**
- * O processo, para mexer nele: quem não vê o prédio ouve o mesmo que ouviria de
- * um que não existe; quem vê e não cuida ouve que não tem permissão. Prédio
- * arquivado não trava: é preciso poder encerrar e arquivar o processo de um
- * prédio que saiu de uso. Só abrir processo novo nele é recusado.
- */
-/** O processo com o lugar do prédio, ou nada. Para o que se pendura nele. */
-export async function doProcesso(tx: Transacao, id: string) {
-  const [achado] = await tx
-    .select({
-      p: processo,
-      unidadeId: edificacao.unidadeId,
-      predioArquivado: sql<boolean>`${edificacao.arquivadoEm} is not null or ${unidade.arquivadoEm} is not null`,
-    })
-    .from(processo)
-    .innerJoin(edificacao, eq(edificacao.id, processo.edificacaoId))
-    .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
-    .where(eq(processo.id, id));
-  return (
-    achado && {
-      ...achado,
-      lugar: {
-        unidadeId: achado.unidadeId,
-        edificacaoId: achado.p.edificacaoId,
-      },
-    }
-  );
-}
-
 /** Por que o processo não recebe nada novo, ou nada se recebe. */
 export function porQueNaoRecebe(
   achado: NonNullable<Awaited<ReturnType<typeof doProcesso>>>,
@@ -231,6 +202,12 @@ export function porQueNaoRecebe(
   return null;
 }
 
+/**
+ * O processo, para mexer nele: quem não vê o prédio ouve o mesmo que ouviria de
+ * um que não existe; quem vê e não cuida ouve que não tem permissão. Prédio
+ * arquivado não trava: é preciso poder encerrar e arquivar o processo de um
+ * prédio que saiu de uso. Só abrir processo novo nele é recusado.
+ */
 async function achar(tx: Transacao, ator: Ator, id: string) {
   const [achado] = await tx
     .select({ p: processo, unidadeId: edificacao.unidadeId })

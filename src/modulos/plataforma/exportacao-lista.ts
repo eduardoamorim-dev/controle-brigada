@@ -515,6 +515,7 @@ export const EXPORTADAS: readonly Tabela[] = [
       "emitido_em",
       "vence_em",
       "observacao",
+      "processo_id",
       "substituido_por",
       "arquivado_em",
       "criado_em",

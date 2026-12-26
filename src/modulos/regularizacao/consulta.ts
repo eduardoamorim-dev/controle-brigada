@@ -136,6 +136,10 @@ export type ProcessoNaLista = {
   /** A pessoa pode mudar e arquivar este. */
   gerir: boolean;
   arquivado: boolean;
+  /** O documento não arquivado que saiu dele. */
+  documento: { id: string; nome: string } | null;
+  /** Concluído, sem documento, em prédio em uso e a pessoa cuida. */
+  podeRegistrarDocumento: boolean;
 };
 
 export type FiltrosDeProcessos = {
@@ -180,10 +184,21 @@ export async function listarProcessos(
         edificacao: edificacao.nome,
         unidadeId: unidade.id,
         unidade: unidade.nome,
+        documentoId: documento.id,
+        documentoNumero: documento.numero,
+        predioArquivado: sql<boolean>`${edificacao.arquivadoEm} is not null or ${unidade.arquivadoEm} is not null`,
       })
       .from(processo)
       .innerJoin(edificacao, eq(edificacao.id, processo.edificacaoId))
       .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
+      // Um só por processo: o índice do banco garante.
+      .leftJoin(
+        documento,
+        and(
+          eq(documento.processoId, processo.id),
+          isNull(documento.arquivadoEm),
+        ),
+      )
       .where(onde)
       .orderBy(
         sql`(${processo.arquivadoEm} is null and ${emAberto}) desc`,
@@ -210,6 +225,24 @@ export async function listarProcessos(
           edificacaoId: p.edificacaoId,
         }),
         arquivado: Boolean(p.arquivadoEm),
+        documento: l.documentoId
+          ? {
+              id: l.documentoId,
+              nome: nomeDoDocumento({
+                tipo: p.tipo as TipoDeDocumento,
+                numero: l.documentoNumero,
+              }),
+            }
+          : null,
+        podeRegistrarDocumento:
+          !l.documentoId &&
+          !p.arquivadoEm &&
+          !l.predioArquivado &&
+          p.situacao === "concluido" &&
+          gereEm(ator, {
+            unidadeId: l.unidadeId,
+            edificacaoId: p.edificacaoId,
+          }),
       }),
     );
     return {
@@ -364,6 +397,8 @@ export type DocumentoNaLista = {
   gerir: boolean;
   /** O que entrou no lugar deste. */
   substituidoPor: { id: string; nome: string } | null;
+  /** O processo de que ele saiu. */
+  processo: { id: string; protocolo: string | null } | null;
 };
 
 /**
@@ -412,11 +447,13 @@ export async function listarDocumentos(
         unidade: unidade.nome,
         novoTipo: novo.tipo,
         novoNumero: novo.numero,
+        protocolo: processo.protocolo,
       })
       .from(documento)
       .innerJoin(edificacao, eq(edificacao.id, documento.edificacaoId))
       .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
       .leftJoin(novo, eq(novo.id, documento.substituidoPor))
+      .leftJoin(processo, eq(processo.id, documento.processoId))
       .where(onde)
       // Primeiro o que vence antes; sem vencimento, por último. O id desempata:
       // sem ele a página mudaria conforme o caminho do banco.
@@ -457,6 +494,9 @@ export async function listarDocumentos(
           edificacaoId: doc.edificacaoId,
         }),
         // O novo é do mesmo prédio: quem vê este vê aquele.
+        processo: doc.processoId
+          ? { id: doc.processoId, protocolo: l.protocolo }
+          : null,
         substituidoPor:
           doc.substituidoPor && l.novoTipo
             ? {

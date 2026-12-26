@@ -20,6 +20,7 @@ import { AcessoNegado, type Ator } from "@/modulos/organizacoes/pode";
 import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
 import { GERIR, gereEm, MUDOU, SEM_ESTE, SEM_ESTE_PREDIO, veEm } from "./comum";
+import { doProcesso, SEM_ESTE_PROCESSO } from "./do-processo";
 import {
   type CamposDoDocumento,
   CHAVES_DOS_TIPOS,
@@ -179,7 +180,56 @@ export type NovoDocumento = Partial<
   /** O documento em vigor que este substitui, como a tela o viu. */
   substituiId?: string;
   substituiVersao?: number;
+  /** O processo concluído de que ele saiu. */
+  processoId?: string;
 };
+
+/** O documento não arquivado que saiu deste processo, se houver. */
+async function doMesmoProcesso(tx: Transacao, processoId: string) {
+  const [achado] = await tx
+    .select({ id: documento.id })
+    .from(documento)
+    .where(
+      and(eq(documento.processoId, processoId), isNull(documento.arquivadoEm)),
+    );
+  return achado;
+}
+
+/**
+ * Só se liga documento a processo concluído, do mesmo prédio e do mesmo tipo,
+ * e um por vez. Quem chega aqui já cuida do prédio.
+ */
+async function conferirProcesso(
+  tx: Transacao,
+  processoId: string,
+  edificacaoId: string,
+  tipo: TipoDeDocumento,
+) {
+  const achado = await doProcesso(tx, processoId);
+  // De outro prédio, responde como o que não existe.
+  if (!achado || achado.p.edificacaoId !== edificacaoId.toLowerCase()) {
+    throw new RegraDeNegocio(SEM_ESTE_PROCESSO);
+  }
+  if (achado.p.arquivadoEm) {
+    throw new RegraDeNegocio("Este processo está arquivado.");
+  }
+  if (achado.p.situacao !== "concluido") {
+    throw new RegraDeNegocio(
+      "Só um processo concluído recebe o documento. Conclua-o antes.",
+    );
+  }
+  if (achado.p.tipo !== tipo) {
+    throw new RegraDeNegocio(
+      "O documento tem de ser do mesmo tipo do processo.",
+      "tipo",
+    );
+  }
+  if (await doMesmoProcesso(tx, processoId)) {
+    throw new RegraDeNegocio(
+      "Este processo já tem o documento registrado. Arquive-o para registrar outro.",
+    );
+  }
+}
 
 export async function registrarDocumento(
   ator: Ator,
@@ -200,12 +250,18 @@ export async function registrarDocumento(
   const substituiId = dados.substituiId || null;
   if (substituiId && !ehId(substituiId)) throw new RegraDeNegocio(MUDOU);
   const { chave, edificacaoId } = dados;
+  const processoId = dados.processoId?.toLowerCase() || null;
+  if (processoId && !ehId(processoId)) {
+    throw new RegraDeNegocio(SEM_ESTE_PROCESSO);
+  }
   // O que foi pedido, inteiro: só o mesmo pedido é repetição.
   const envio = resumoDe("regularizacao:envio", {
     edificacaoId,
     tipo,
     lidos,
     substituiId,
+    // Só quando há: o resumo dos envios antigos não muda.
+    ...(processoId && { processoId }),
   });
 
   return naFila(ator, async (tx, ator) => {
@@ -232,6 +288,10 @@ export async function registrarDocumento(
         "Esta edificação está arquivada. Escolha outra.",
         "edificacaoId",
       );
+    }
+
+    if (processoId) {
+      await conferirProcesso(tx, processoId, edificacaoId, tipo);
     }
 
     const deHoje = await tx.$count(
@@ -304,6 +364,7 @@ export async function registrarDocumento(
         edificacaoId,
         tipo,
         ...lidos,
+        processoId,
         chave,
         envio,
         arquivadoEm: substituido ? new Date() : null,
@@ -328,6 +389,7 @@ export async function registrarDocumento(
       // Tipo, prédio e datas. Número, órgão e observação são texto livre e
       // não entram: a auditoria não se apaga.
       dados: {
+        ...(processoId && { processoId }),
         tipo,
         edificacaoId,
         emitidoEm: lidos.emitidoEm,
@@ -492,6 +554,11 @@ export async function reativarDocumento(
           `Já há um ${TIPOS_DE_DOCUMENTO[tipo]} em vigor neste prédio. Arquive-o antes de reativar este.`,
         );
       }
+    }
+    if (atual.processoId && (await doMesmoProcesso(tx, atual.processoId))) {
+      throw new RegraDeNegocio(
+        "O processo deste documento já tem outro. Arquive aquele antes de reativar este.",
+      );
     }
     await tx
       .update(documento)
