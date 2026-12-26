@@ -400,3 +400,39 @@ export async function verVistorias(processoId: string) {
   const { ator } = await exigirContexto();
   return vistorias.listarVistorias(ator, String(processoId));
 }
+
+/** Campos: `id` e `versao` do documento, e `processoId`. */
+export async function ligarDocumento(_: EstadoDaRegularizacao, f: FormData) {
+  return fazer(f, async (ator, ip) => {
+    const { mudou } = await operacoes.ligarDocumento(
+      ator,
+      texto(f, "id"),
+      { versao: inteiro(f, "versao"), processoId: texto(f, "processoId") },
+      ip,
+    );
+    return { aviso: mudou ? "Documento ligado ao processo." : "Nada mudou." };
+  });
+}
+
+/** Campos: `id` e `versao` do documento. */
+export async function desligarDocumento(_: EstadoDaRegularizacao, f: FormData) {
+  return fazer(f, async (ator, ip) => {
+    const { mudou } = await operacoes.desligarDocumento(
+      ator,
+      texto(f, "id"),
+      { versao: inteiro(f, "versao") },
+      ip,
+    );
+    return {
+      aviso: mudou ? "Documento desligado do processo." : "Nada mudou.",
+    };
+  });
+}
+
+/** Os documentos que o processo pode receber, para quando a pessoa abre a janela. */
+export async function verDocumentosParaLigar(processoId: string) {
+  const { ator } = await exigirContexto();
+  return {
+    itens: await operacoes.documentosParaLigar(ator, String(processoId)),
+  };
+}

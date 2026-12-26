@@ -239,6 +239,10 @@ const FRASES: Record<string, (c: Campos) => string> = {
     `Documento${c.alvo ? ` ${c.alvo}` : ""} arquivado${em(c.onde)}`,
   "documento.reativado": (c) =>
     `Documento${c.alvo ? ` ${c.alvo}` : ""} reativado${em(c.onde)}`,
+  "documento.ligado": (c) =>
+    `Documento${c.alvo ? ` ${c.alvo}` : ""} ligado ao processo${em(c.onde)}`,
+  "documento.desligado": (c) =>
+    `Documento${c.alvo ? ` ${c.alvo}` : ""} desligado do processo${em(c.onde)}`,
   "ata.criada": (c) => `Rascunho de ${ata(c)} criado${em(c.onde)}`,
   "ata.editada": (c) => `Rascunho de ${ata(c)} editado${em(c.onde)}`,
   "ata.excluida": (c) => `Rascunho de ${ata(c)} excluído${em(c.onde)}`,

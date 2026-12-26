@@ -689,6 +689,8 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
     case "documento.registrado":
     case "documento.editado":
     case "documento.arquivado":
+    case "documento.ligado":
+    case "documento.desligado":
     case "documento.reativado": {
       // Só o tipo, de uma lista fechada: número e órgão não são gravados.
       const tipo = CHAVES_DOS_TIPOS.find((t) => t === d.tipo);
