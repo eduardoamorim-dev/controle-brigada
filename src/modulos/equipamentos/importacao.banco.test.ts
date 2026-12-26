@@ -2,9 +2,9 @@ import "@/db/teste/ambiente";
 import { randomUUID } from "node:crypto";
 import { eq, inArray, sql } from "drizzle-orm";
 import { Client } from "pg";
-import { afterAll, describe, expect, it, onTestFinished, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { comContexto } from "@/db/cliente";
-import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
+import { emailAleatorio, ipAleatorio } from "@/db/teste/dados";
 import { urlDoDono } from "@/db/teste/endereco";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { listarAuditoria } from "@/modulos/auditoria/consulta";
@@ -51,11 +51,10 @@ vi.mock("@/modulos/identidade/ip", () => ({
 const SENHA = "uma-senha-bem-longa";
 const HOJE = "2026-12-24";
 const ip = ipAleatorio();
-const usuarios: string[] = [];
 
-afterAll(async () => {
-  await apagarUsuarios(usuarios);
-}, 120_000);
+// Sem limpar no fim: o banco da rodada é apagado inteiro (banco-temporario.ts).
+// Apagar 20 mil equipamentos um a um pode passar do prazo quando a estatística
+// do banco está velha e ele confere as chaves pelo índice errado.
 
 async function atorDe(usuarioId: string) {
   const contexto = await carregarContextoDaEmpresa(usuarioId);
@@ -78,7 +77,6 @@ async function novoPredio(ator: Ator, unidadeId: string, nome: string) {
 /** Empresa com dois prédios, cada um com o seu térreo. */
 async function empresa() {
   const dona = await criarContaConfirmada(emailAleatorio(), SENHA);
-  usuarios.push(dona.id);
   await criarOrganizacao({
     usuarioId: dona.id,
     nomeDaEmpresa: "Importação",
@@ -105,7 +103,6 @@ async function pessoaNoPredio(
     ip,
   );
   const conta = await criarContaConfirmada(emailAleatorio(), SENHA);
-  usuarios.push(conta.id);
   const { organizacaoId } = dono;
   await comContexto(dono, async (tx) => {
     const [m] = await tx
