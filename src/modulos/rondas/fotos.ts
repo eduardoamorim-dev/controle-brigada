@@ -3,13 +3,16 @@ import { randomUUID } from "node:crypto";
 import { and, eq, gt, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { comContexto, type Transacao } from "@/db/cliente";
+import {
+  armazenamento,
+  comArquivo,
+} from "@/modulos/armazenamento/armazenamento";
 import { equipamento } from "@/modulos/equipamentos/schema";
 import { contextoDe, naFila } from "@/modulos/organizacoes/equipe";
 import { AcessoNegado, type Ator, pode } from "@/modulos/organizacoes/pode";
 import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import { organizacao } from "@/modulos/organizacoes/schema";
 import { alcanceDaEdificacao } from "@/modulos/organizacoes/servico";
-import { armazenamento } from "./armazenamento";
 import { lerId, SEM_ESTE } from "./comum";
 import { lerImagem } from "./imagem";
 import { FOTOS_POR_ITEM } from "./regras";
@@ -103,9 +106,8 @@ export async function enviarFoto(
   if ("erro" in imagem) throw new RegraDeNegocio(imagem.erro);
   const id = randomUUID();
   const chave = chaveDe(ator.organizacaoId, id);
-  await armazenamento().guardar(chave, imagem.dados);
-  try {
-    await naFila(ator, async (tx, atual) => {
+  await comArquivo(armazenamento(), chave, imagem.dados, () =>
+    naFila(ator, async (tx, atual) => {
       const alvo = await quemPodeFotografar(tx, atual, equipamentoId);
       await tx.insert(foto).values({
         id,
@@ -117,11 +119,8 @@ export async function enviarFoto(
         bytes: imagem.dados.length,
         daGaleria: pedido.daGaleria === true,
       });
-    });
-  } catch (erro) {
-    await armazenamento().apagar(chave);
-    throw erro;
-  }
+    }),
+  );
   return { id };
 }
 

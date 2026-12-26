@@ -1,10 +1,5 @@
 import "@/db/teste/ambiente";
-import { randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { emDisco } from "./armazenamento";
 import { lerImagem } from "./imagem";
 
 vi.mock("server-only", () => ({}));
@@ -134,20 +129,5 @@ describe("foto", () => {
       erro: "Esta foto é grande demais. Tire outra.",
     });
     expect(lerImagem(Buffer.alloc(3 * 1024 * 1024 + 1))).toHaveProperty("erro");
-  });
-});
-
-describe("disco", () => {
-  it("guarda, lê, apaga e não sai da pasta", async () => {
-    const pasta = await mkdtemp(path.join(tmpdir(), "fotos-"));
-    const disco = emDisco(pasta);
-    const chave = `${randomUUID()}/${randomUUID()}`;
-    await disco.guardar(chave, Buffer.from("x"));
-    expect(await disco.ler(chave)).toEqual(Buffer.from("x"));
-    expect(await readFile(path.join(pasta, ".gitignore"), "utf8")).toBe("*\n");
-    await disco.apagar(chave);
-    expect(await disco.ler(chave)).toBeNull();
-    await expect(disco.ler("../../.env.local")).rejects.toThrow("inválida");
-    await rm(pasta, { recursive: true, force: true });
   });
 });

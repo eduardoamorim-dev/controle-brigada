@@ -56,8 +56,9 @@ import { inspecao, naoConformidade, ronda } from "./schema";
 
 vi.mock("server-only", () => ({}));
 // As fotos dos testes vão para uma pasta temporária, não para a do projeto.
-vi.mock("./armazenamento", async (original) => {
-  const real = await original<typeof import("./armazenamento")>();
+vi.mock("@/modulos/armazenamento/armazenamento", async (original) => {
+  const real =
+    await original<typeof import("@/modulos/armazenamento/armazenamento")>();
   const { mkdtempSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const pasta = mkdtempSync(`${tmpdir()}/fotos-`);

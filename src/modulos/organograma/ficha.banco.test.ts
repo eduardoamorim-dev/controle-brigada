@@ -68,9 +68,9 @@ import { cargosDaPessoa, pessoasDoLugar } from "./consulta";
 import { fichaDoBrigadista, ITENS_POR_BLOCO, mesesDeRonda } from "./ficha";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/modulos/rondas/armazenamento", async (original) => {
+vi.mock("@/modulos/armazenamento/armazenamento", async (original) => {
   const real =
-    await original<typeof import("@/modulos/rondas/armazenamento")>();
+    await original<typeof import("@/modulos/armazenamento/armazenamento")>();
   const { mkdtempSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const pasta = mkdtempSync(`${tmpdir()}/fotos-`);

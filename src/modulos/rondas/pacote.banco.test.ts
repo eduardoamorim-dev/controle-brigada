@@ -46,8 +46,9 @@ import { hojeDasRondas, mesDe, somarAoMes } from "./regras";
 import { inspecao } from "./schema";
 
 vi.mock("server-only", () => ({}));
-vi.mock("./armazenamento", async (original) => {
-  const real = await original<typeof import("./armazenamento")>();
+vi.mock("@/modulos/armazenamento/armazenamento", async (original) => {
+  const real =
+    await original<typeof import("@/modulos/armazenamento/armazenamento")>();
   const { mkdtempSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const pasta = mkdtempSync(`${tmpdir()}/fotos-`);
