@@ -9,6 +9,7 @@ import {
   Plus,
   RefreshCw,
   Replace,
+  Unlink,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -45,6 +46,7 @@ import { SituacaoDoAvcb } from "./avcb";
 import { type Aberta, JanelaDoDocumento } from "./janela";
 import { usePaginas } from "./paginas";
 import { Processos } from "./processos";
+import { DesligarDocumento } from "./vinculo";
 
 type Lista = Awaited<ReturnType<typeof listarDocumentos>>;
 
@@ -115,6 +117,8 @@ export function Documentos({
   const router = useRouter();
   const recado = useRecado();
   const [janela, setJanela] = useState<Aberta>();
+  // O documento que a pessoa pediu para desligar do processo.
+  const [desligar, setDesligar] = useState<DocumentoNaLista>();
   const {
     todos,
     temMais: haMais,
@@ -396,6 +400,20 @@ export function Documentos({
                             Renovar
                           </ItemDoMenu>
                         )}
+                        {d.processo && (
+                          <ItemDoMenu
+                            onSelect={() => {
+                              agiu.current = true;
+                              setDesligar(d);
+                            }}
+                          >
+                            <Unlink
+                              className="size-5 shrink-0"
+                              aria-hidden="true"
+                            />
+                            Desligar do processo
+                          </ItemDoMenu>
+                        )}
                         {d.situacao === "arquivado" ? (
                           <ItemDoMenu
                             onSelect={() => mudarSituacao(d, "reativar")}
@@ -440,6 +458,17 @@ export function Documentos({
           </section>
         )}
       </div>
+      {desligar && (
+        <DesligarDocumento
+          documento={(() => {
+            const d = todos.find((x) => x.id === desligar.id) ?? desligar;
+            return { id: d.id, versao: d.versao, nome: nomeDoDocumento(d) };
+          })()}
+          sumiu={!todos.find((x) => x.id === desligar.id)?.processo}
+          foco={gatilhoDe(desligar.id)}
+          aoFechar={() => setDesligar(undefined)}
+        />
+      )}
       {janela && (
         <JanelaDoDocumento
           aberta={janela}

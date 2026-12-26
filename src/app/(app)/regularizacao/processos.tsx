@@ -45,6 +45,7 @@ import { dataPorExtenso } from "../equipamentos/textos";
 import { useEnvio } from "../use-envio";
 import { Exigencias } from "./exigencias";
 import { usePaginas } from "./paginas";
+import { DesligarDocumento, LigarDocumento } from "./vinculo";
 import { Vistorias } from "./vistorias";
 
 type Lista = Awaited<ReturnType<typeof listarProcessos>>;
@@ -481,6 +482,18 @@ export function Processos({
     }));
   const marca = (chave: string, p: ProcessoNaLista, doServidor: boolean) =>
     lidas[chave]?.de === p ? lidas[chave].tem : doServidor;
+  const [vinculo, setVinculo] = useState<{
+    o: "ligar" | "desligar";
+    processo: ProcessoNaLista;
+    foco: HTMLElement;
+  }>();
+  const pedirVinculo = (v: NonNullable<typeof vinculo>) => {
+    aoAgir();
+    setVinculo(v);
+  };
+  const doVinculo = vinculo
+    ? todos.find((p) => p.id === vinculo.processo.id)
+    : undefined;
   const pedir = (j: Janela) => {
     aoAgir();
     setJanela(j);
@@ -570,6 +583,36 @@ export function Processos({
                       }}
                     >
                       Registrar o documento
+                    </Botao>
+                  )}
+                  {p.podeLigarDocumento && (
+                    <Botao
+                      variante="secundario"
+                      aria-label={`Ligar documento que já existe: ${nome}`}
+                      onClick={(e) =>
+                        pedirVinculo({
+                          o: "ligar",
+                          processo: p,
+                          foco: e.currentTarget,
+                        })
+                      }
+                    >
+                      Ligar documento que já existe
+                    </Botao>
+                  )}
+                  {p.podeDesligarDocumento && (
+                    <Botao
+                      variante="secundario"
+                      aria-label={`Desligar documento: ${nome}`}
+                      onClick={(e) =>
+                        pedirVinculo({
+                          o: "desligar",
+                          processo: p,
+                          foco: e.currentTarget,
+                        })
+                      }
+                    >
+                      Desligar documento
                     </Botao>
                   )}
                   <Botao
@@ -682,6 +725,22 @@ export function Processos({
           </div>
         )}
       </section>
+      {vinculo?.o === "ligar" && (
+        <LigarDocumento
+          processoId={vinculo.processo.id}
+          processo={`${TIPOS_DE_PROCESSO[vinculo.processo.tipo]}, ${predio(vinculo.processo)}`}
+          foco={vinculo.foco}
+          aoFechar={() => setVinculo(undefined)}
+        />
+      )}
+      {vinculo?.o === "desligar" && vinculo.processo.documento && (
+        <DesligarDocumento
+          documento={doVinculo?.documento ?? vinculo.processo.documento}
+          sumiu={!doVinculo?.documento}
+          foco={vinculo.foco}
+          aoFechar={() => setVinculo(undefined)}
+        />
+      )}
       {janela && janela.o !== "arquivar" && (
         <JanelaDoProcesso
           processo={escolhido}
