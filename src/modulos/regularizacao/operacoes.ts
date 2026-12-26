@@ -759,8 +759,26 @@ export type DocumentoParaLigar = {
  * Os documentos que este processo pode receber: do mesmo prédio e tipo, não
  * arquivados e sem processo. Só para quem cuida do prédio. O teto é o de
  * documentos por prédio.
+ *
+ * A recusa volta como resposta, não como erro: o Next esconde a mensagem de um
+ * erro em produção, e uma página velha pede esta lista quando o processo já
+ * recebeu um documento. Falha de verdade continua lançando.
  */
 export async function documentosParaLigar(
+  ator: Ator,
+  processoId: string,
+): Promise<{ itens: DocumentoParaLigar[] } | { recusa: string }> {
+  try {
+    return { itens: await candidatos(ator, processoId) };
+  } catch (erro) {
+    if (erro instanceof RegraDeNegocio || erro instanceof AcessoNegado) {
+      return { recusa: erro.message };
+    }
+    throw erro;
+  }
+}
+
+async function candidatos(
   ator: Ator,
   processoId: string,
 ): Promise<DocumentoParaLigar[]> {

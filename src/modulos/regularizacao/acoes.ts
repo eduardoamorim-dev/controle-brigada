@@ -432,7 +432,5 @@ export async function desligarDocumento(_: EstadoDaRegularizacao, f: FormData) {
 /** Os documentos que o processo pode receber, para quando a pessoa abre a janela. */
 export async function verDocumentosParaLigar(processoId: string) {
   const { ator } = await exigirContexto();
-  return {
-    itens: await operacoes.documentosParaLigar(ator, String(processoId)),
-  };
+  return operacoes.documentosParaLigar(ator, String(processoId));
 }

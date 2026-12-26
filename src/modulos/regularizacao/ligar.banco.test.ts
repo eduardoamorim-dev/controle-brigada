@@ -186,8 +186,19 @@ async function outroConcluido(a: Awaited<ReturnType<typeof empresa>>) {
   return id;
 }
 
+/** A lista, quando o processo ainda aceita; falha o teste se vier recusa. */
+const lista = async (ator: Ator, processoId: string) => {
+  const r = await docs.documentosParaLigar(ator, processoId);
+  if ("recusa" in r) throw new Error(r.recusa);
+  return r.itens;
+};
+
 const candidatos = async (ator: Ator, processoId: string) =>
-  (await docs.documentosParaLigar(ator, processoId)).map((d) => d.id).sort();
+  (await lista(ator, processoId)).map((d) => d.id).sort();
+
+/** A resposta inteira de quando não há lista. */
+const semLista = (ator: Ator, processoId: string) =>
+  docs.documentosParaLigar(ator, processoId);
 
 const ligar = (ator: Ator, id: string, processoId: string, versao = 1) =>
   recusa(() => docs.ligarDocumento(ator, id, { versao, processoId }, ip));
@@ -200,7 +211,7 @@ describe("ligar documento que já existia", () => {
     expect((await doProcesso(a.ator)).podeLigarDocumento).toBe(false);
     await concluir(a);
     expect((await doProcesso(a.ator)).podeLigarDocumento).toBe(true);
-    expect(await docs.documentosParaLigar(a.ator, a.processoId)).toEqual([
+    expect(await lista(a.ator, a.processoId)).toEqual([
       {
         id,
         versao: 1,
@@ -304,10 +315,7 @@ describe("ligar documento que já existia", () => {
     const outro = await outroConcluido(a);
     // O substituído também se liga, e a lista diz que é.
     expect(
-      (await docs.documentosParaLigar(a.ator, outro)).map((d) => [
-        d.id,
-        d.substituido,
-      ]),
+      (await lista(a.ator, outro)).map((d) => [d.id, d.substituido]),
     ).toContainEqual([um, true]);
     expect(await ligar(a.ator, um, a.processoId, 2)).toBe("ok");
     expect(await ligar(a.ator, um, outro, 3)).toMatch(/outro processo/);
@@ -315,9 +323,9 @@ describe("ligar documento que já existia", () => {
       /já tem o documento/,
     );
     expect(await candidatos(a.ator, outro)).toEqual([dois]);
-    expect(
-      await recusa(() => docs.documentosParaLigar(a.ator, a.processoId)),
-    ).toMatch(/já tem o documento/);
+    expect(await semLista(a.ator, a.processoId)).toEqual({
+      recusa: expect.stringMatching(/já tem o documento/),
+    });
   });
 
   it("dois ao mesmo tempo: um liga, o outro ouve a frase", async () => {
@@ -365,8 +373,12 @@ describe("ligar documento que já existia", () => {
     await ligar(jaLigado.ator, dele, jaLigado.processoId);
     const leitor = await pessoa(jaLigado, [["regularizacao.ver"]]);
     expect((await doProcesso(leitor)).podeDesligarDocumento).toBe(false);
+    const semPermissao = { recusa: "Você não tem permissão para fazer isso." };
+    expect(await semLista(soVe, a.processoId)).toEqual(semPermissao);
+    // Quem perdeu tudo com a página aberta recebe a mesma frase.
+    const nada = await pessoa(a, [["equipamentos.ver"]]);
+    expect(await semLista(nada, a.processoId)).toEqual(semPermissao);
     for (const f of [
-      () => docs.documentosParaLigar(soVe, a.processoId),
       () =>
         docs.ligarDocumento(
           soVe,
@@ -379,9 +391,9 @@ describe("ligar documento que já existia", () => {
       await expect(f()).rejects.toMatchObject({ name: "AcessoNegado" });
     }
     const doAnexo = await pessoa(a, [["regularizacao.gerir"], a.anexo]);
-    expect(
-      await recusa(() => docs.documentosParaLigar(doAnexo, a.processoId)),
-    ).toBe(processos.SEM_ESTE_PROCESSO);
+    expect(await semLista(doAnexo, a.processoId)).toEqual({
+      recusa: processos.SEM_ESTE_PROCESSO,
+    });
     expect(await ligar(doAnexo, id, a.processoId)).not.toBe("ok");
   });
 
@@ -413,5 +425,25 @@ describe("ligar documento que já existia", () => {
     expect(await ligar(a.ator, novo, a.processoId, 3)).toBe(
       "Este processo está arquivado.",
     );
+  });
+
+  it("a lista recusa com a frase quando o processo deixou de aceitar", async () => {
+    const a = await empresa();
+    await solto(a.ator, a.sede);
+    const frase = async (id: string) => {
+      const r = await semLista(a.ator, id);
+      return "recusa" in r ? r.recusa : "veio lista";
+    };
+    // Falha de verdade não vira frase na tela.
+    await expect(
+      semLista({ ...a.ator, organizacaoId: "torto" }, a.processoId),
+    ).rejects.toThrow();
+    expect(await frase("torto")).toBe(processos.SEM_ESTE_PROCESSO);
+    expect(await frase(randomUUID())).toBe(processos.SEM_ESTE_PROCESSO);
+    expect(await frase(a.processoId)).toMatch(/concluído/);
+    await concluir(a);
+    expect(await frase(a.processoId)).toBe("veio lista");
+    await processos.arquivarProcesso(a.ator, a.processoId, { versao: 2 }, ip);
+    expect(await frase(a.processoId)).toBe("Este processo está arquivado.");
   });
 });
