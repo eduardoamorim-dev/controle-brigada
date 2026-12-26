@@ -128,11 +128,31 @@ export function ProvedorDoMenu({
     devolverAoBotao();
   }, []);
 
-  // Ctrl+B (ou ⌘B) recolhe e abre o menu lateral, como o botão do
+  // Ctrl+B (⌘B no Mac) recolhe e abre o menu lateral, como o botão do
   // cabeçalho. Só no computador: abaixo de 1024 o menu é a gaveta.
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "b") return;
+      if (e.key.toLowerCase() !== "b") return;
+      // Só a tecla pura: Ctrl+Shift+B é a barra de favoritos do navegador e
+      // Ctrl+Alt+B é o AltGr+B de alguns teclados. No Mac vale só o ⌘: ali
+      // Ctrl+B dentro de um campo é "voltar um caractere".
+      if (e.altKey || e.shiftKey) return;
+      const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+      if (mac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey) return;
+      // Quem está escrevendo não perde o menu por engano.
+      const alvo = e.target;
+      if (
+        alvo instanceof HTMLElement &&
+        (alvo.isContentEditable ||
+          alvo instanceof HTMLTextAreaElement ||
+          alvo instanceof HTMLSelectElement ||
+          (alvo instanceof HTMLInputElement &&
+            !["checkbox", "radio", "button", "submit", "reset"].includes(
+              alvo.type,
+            )))
+      ) {
+        return;
+      }
       if (!window.matchMedia("(width >= 64rem)").matches) return;
       e.preventDefault();
       alternarMenuLateral();
@@ -174,7 +194,10 @@ export function BotaoDoMenu({ className }: { className?: string }) {
         aria-label="Abrir menu"
         aria-haspopup="dialog"
         data-botao-menu
-        className={cn("-ml-3 lg:hidden", className)}
+        // Sempre 48, e não a altura do comando: de 768 a 1023 (tablet) e
+        // com a letra compacta ele continua sendo tocado com o dedo. A
+        // variante vem depois da medida do BotaoIcone na folha, e vence.
+        className={cn("-ml-3 max-lg:size-toque lg:hidden", className)}
         onClick={(e) => menu?.abrir(e.currentTarget)}
       >
         <IconeDeMenu className="size-5" aria-hidden="true" />
