@@ -28,6 +28,7 @@
     "anunciantes:editar": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/anunciantes-editar.ts",
     "anunciantes:desativar": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/anunciantes-desativar.ts",
     "anunciantes:reativar": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/anunciantes-reativar.ts",
+    "cargos:atualizar-chefe": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/atualizar-chefe.ts",
     "empresas:listar": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/listar-empresas.ts",
     "auditoria:plataforma": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/auditoria-da-plataforma.ts",
     "superadmin:liberar-cpf": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/liberar-cpf.ts",

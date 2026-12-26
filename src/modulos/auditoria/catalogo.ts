@@ -53,6 +53,11 @@ export const ACOES = {
 
   "cargo.criado": de("cargos", "Cargo criado"),
   "cargo.editado": de("cargos", "Cargo editado"),
+  // Gravada pelo comando do suporte, que só acrescenta permissões.
+  "cargo.atualizado_pelo_suporte": de(
+    "cargos",
+    "Cargo atualizado pelo suporte",
+  ),
   "cargo.excluido": de("cargos", "Cargo excluído"),
   "cargo.atribuido": de("cargos", "Cargo dado"),
   "cargo.retirado": de("cargos", "Cargo tirado"),
@@ -182,6 +187,7 @@ export type AcaoDaPlataforma =
   | "plataforma.empresa_suspensa"
   | "plataforma.empresa_reativada"
   | "plataforma.dados_exportados"
+  | "plataforma.cargos_atualizados"
   // O cadastro de anunciantes, da plataforma.
   | "plataforma.anunciante_cadastrado"
   | "plataforma.anunciante_alterado"

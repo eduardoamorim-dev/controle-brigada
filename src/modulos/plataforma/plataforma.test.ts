@@ -104,6 +104,7 @@ describe("só os roteiros do servidor usam a conexão do dono", () => {
       "scripts/anunciantes-editar.ts",
       "scripts/anunciantes-listar.ts",
       "scripts/anunciantes-reativar.ts",
+      "scripts/atualizar-chefe.ts",
       "scripts/auditoria-da-plataforma.ts",
       "scripts/criar-superadmin.ts",
       "scripts/exportar-empresa.ts",

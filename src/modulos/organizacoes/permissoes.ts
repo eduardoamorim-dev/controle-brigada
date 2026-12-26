@@ -131,12 +131,14 @@ export const CARGOS_DE_FABRICA: {
       "empresa.estrutura",
       "equipamentos.ver",
       "equipamentos.editar",
+      "equipamentos.excluir",
       "equipamentos.etiquetas",
       "rondas.ver",
       "rondas.inspecionar",
       "rondas.distribuir",
       "rondas.planejar",
       "rondas.aceitar_justificativa",
+      "rondas.editar_checklists",
       "nao_conformidades.ver",
       "nao_conformidades.abrir",
       "nao_conformidades.tratar",
@@ -147,6 +149,11 @@ export const CARGOS_DE_FABRICA: {
       "brigada.treinamentos",
       "brigada.atas",
       "brigada.mural",
+      // Decisão do dono (T-127): tudo o que envolve a brigada. Convidar, dar e
+      // tirar cargo, suspender, cargos, dados da empresa e auditoria ficam com
+      // o Master. Nas empresas que já existem: pnpm cargos:atualizar-chefe.
+      "regularizacao.ver",
+      "regularizacao.gerir",
       "relatorios.gerar",
       "relatorios.exportar",
       "fornecedores.pedir_orcamento",

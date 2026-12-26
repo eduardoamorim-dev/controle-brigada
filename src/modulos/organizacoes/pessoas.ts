@@ -161,7 +161,7 @@ const VEEM_CONTATO = [
   "empresa.atribuir",
 ] as const;
 
-/** Vê e-mail e CPF mascarado na lista de Pessoas. */
+/** Vê o e-mail na lista de Pessoas. O CPF mascarado é só do Master. */
 export const veContatos = (ator: Ator): boolean =>
   VEEM_CONTATO.some((p) => pode(ator, p, {}));
 
@@ -345,7 +345,9 @@ export async function equipeNa(tx: Transacao, ator: Ator): Promise<Pessoa[]> {
     nome: m.nome ?? m.nomeDaConta,
     acesso: m.acesso,
     email: contatos && m.acesso === "email" ? m.email : null,
-    cpf: contatos && m.cpf ? mascararCpf(m.cpf) : null,
+    // Pedaço de CPF, só para o Master (T-127). O e-mail segue a regra de
+    // quem vê contatos.
+    cpf: souMaster && m.cpf ? mascararCpf(m.cpf) : null,
     cargos: paraMostrar(
       m.usuarioId === ator.usuarioId,
       atribuicoes
