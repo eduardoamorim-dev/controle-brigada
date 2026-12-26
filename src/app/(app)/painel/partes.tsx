@@ -253,10 +253,11 @@ export function PedeAtencao({
         },
       ],
     });
-    // Null: a pessoa não vê os documentos dos prédios.
+    // Null: a pessoa não vê a regularização dos prédios. Os números somam
+    // documentos, exigências e vistorias.
     if (documentos) {
       cartoes.push({
-        titulo: "Documentos dos prédios",
+        titulo: "Regularização dos prédios",
         linhas: [
           {
             n: documentos.vencidos,

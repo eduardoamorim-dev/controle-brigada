@@ -389,6 +389,7 @@ export function Vistorias({
   emAberto,
   somenteVer,
   hoje,
+  aoSaber,
 }: {
   id: string;
   processoId: string;
@@ -400,6 +401,8 @@ export function Vistorias({
   /** Processo arquivado, ou quem só vê. */
   somenteVer: boolean;
   hoje: Data;
+  /** A cada leitura: ainda há o que esperar? A marca da linha segue daqui. */
+  aoSaber: (pendente: boolean) => void;
 }) {
   const [dados, setDados] =
     useState<Awaited<ReturnType<typeof verVistorias>>>();
@@ -429,6 +432,11 @@ export function Vistorias({
   useEffect(() => {
     ler();
   }, [ler, versaoDoProcesso]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: roda por leitura
+  useEffect(() => {
+    if (dados) aoSaber(dados.itens.some((x) => !x.resultado));
+  }, [dados]);
 
   // Arquivar tira a linha, e salvar pode mudá-la de lugar.
   useEffect(() => {

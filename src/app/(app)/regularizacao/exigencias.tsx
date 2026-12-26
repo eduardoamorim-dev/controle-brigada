@@ -312,6 +312,7 @@ export function Exigencias({
   emAberto,
   somenteVer,
   hoje,
+  aoSaber,
 }: {
   id: string;
   processoId: string;
@@ -323,6 +324,8 @@ export function Exigencias({
   /** Processo arquivado: só se lê. */
   somenteVer: boolean;
   hoje: Data;
+  /** A cada leitura: ainda há o que esperar? A marca da linha segue daqui. */
+  aoSaber: (pendente: boolean) => void;
 }) {
   const router = useRouter();
   const recado = useRecado();
@@ -354,6 +357,11 @@ export function Exigencias({
   useEffect(() => {
     ler();
   }, [ler, versaoDoProcesso]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: roda por leitura
+  useEffect(() => {
+    if (dados) aoSaber(dados.itens.some((x) => !x.cumpridaEm));
+  }, [dados]);
 
   // Arquivar tira a linha, e cumprir a muda de lugar: o foco cairia no corpo.
   useEffect(() => {
