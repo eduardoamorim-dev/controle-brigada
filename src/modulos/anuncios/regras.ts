@@ -117,12 +117,20 @@ export function lerAreas(digitado: string): string[] | null {
 
 export const ehMunicipio = (codigo: string) => /^\d{7}$/.test(codigo);
 
+/** Pedaços de letras, números e hífen (nunca na ponta), separados por ponto. */
+const NOME_DE_SERVIDOR =
+  /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
+
 /**
  * Só `https://`, sem usuário nem senha dentro: um dia vira link na tela de uma
- * empresa. Devolve o endereço como o `URL` o escreve.
+ * empresa. Devolve o endereço como o `URL` o escreve. O `URL` aceita aspas e
+ * outros sinais no nome do servidor, por isso ele é conferido à parte (nome com
+ * acento já chega aqui em punycode).
  */
 export function lerSite(digitado: string): string | null {
   if (!/^https:\/\/\S+$/i.test(digitado)) return null;
+  // Aspas, sinais de marcação, barra invertida e o que não se vê: em parte alguma.
+  if (/["'`<>\\\p{Cc}\p{Cf}]/u.test(digitado)) return null;
   let url: URL;
   try {
     url = new URL(digitado);
@@ -132,7 +140,7 @@ export function lerSite(digitado: string): string | null {
   return url.protocol === "https:" &&
     !url.username &&
     !url.password &&
-    url.hostname.includes(".") &&
+    NOME_DE_SERVIDOR.test(url.hostname) &&
     url.href.length <= TAMANHOS.site
     ? url.href
     : null;

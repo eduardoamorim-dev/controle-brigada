@@ -83,6 +83,15 @@ describe("site, telefone e data", () => {
     );
   });
 
+  it("aceita hífen, número e acento no nome (que vira punycode)", () => {
+    expect(lerSite("https://a-1.exemplo.test:8443/x#y")).toBe(
+      "https://a-1.exemplo.test:8443/x#y",
+    );
+    expect(lerSite("https://extinção.test")).toBe(
+      "https://xn--extino-7ta5a.test/",
+    );
+  });
+
   it.each([
     "http://exemplo.test",
     "exemplo.test",
@@ -90,6 +99,23 @@ describe("site, telefone e data", () => {
     "https://usuario@exemplo.test",
     "https://usuario:senha@exemplo.test",
     "https://localhost",
+    // O `URL` aceita aspas e outros sinais no nome do servidor.
+    'https://".co/',
+    "https://a'b.co/",
+    "https://a`b.co/",
+    "https://a_b.co/",
+    "https://a{b}.co/",
+    "https://-exemplo.test",
+    "https://exemplo-.test",
+    "https://exemplo..test",
+    "https://exemplo.test.",
+    "https://[::1]/",
+    // Também depois do nome do servidor: um dia vai para dentro de um link.
+    'https://exemplo.test/"onmouseover=x',
+    "https://exemplo.test/<b>",
+    "https://exemplo.test/a\\b",
+    "https://exemplo.test/\u0007",
+    "https://exem\u200bplo.test",
     "https://exemplo.test/a b",
     "https:exemplo.test",
     `https://exemplo.test/${"a".repeat(200)}`,
