@@ -353,7 +353,10 @@ describe("suspender e reativar", () => {
     const nome = "brigada.session_token";
     requisicao.cookie = `${nome}=${requisicao.gravados.get(nome)}`;
     await resposta(() =>
-      trocarSenha({}, form({ atual: senha, nova: "minha-senha-nova" })),
+      trocarSenha(
+        {},
+        form({ atual: senha as string, nova: "minha-senha-nova" }),
+      ),
     );
     expect((await linha(e, membroId))?.situacao).toBe("ativo");
   });
@@ -373,7 +376,10 @@ describe("suspender e reativar", () => {
     const nome = "brigada.session_token";
     requisicao.cookie = `${nome}=${requisicao.gravados.get(nome)}`;
     await resposta(() =>
-      trocarSenha({}, form({ atual: senha, nova: "minha-senha-nova" })),
+      trocarSenha(
+        {},
+        form({ atual: senha as string, nova: "minha-senha-nova" }),
+      ),
     );
     expect((await linha(e, membroId))?.situacao).toBe("suspenso");
 

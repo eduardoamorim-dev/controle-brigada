@@ -331,12 +331,15 @@ describe("acesso por CPF", () => {
     });
 
     expect(await logar(cpf, "senha-errada-longa")).toMatch("incorretos");
-    expect(await logar(cpf, senha)).toBe("redirect:/trocar-senha");
+    expect(await logar(cpf, senha as string)).toBe("redirect:/trocar-senha");
     const nome = "brigada.session_token";
     requisicao.cookie = `${nome}=${requisicao.gravados.get(nome)}`;
     expect(
       await tentar(() =>
-        trocarSenha({}, form({ atual: senha, nova: "minha-senha-nova" })),
+        trocarSenha(
+          {},
+          form({ atual: senha as string, nova: "minha-senha-nova" }),
+        ),
       ),
     ).toBe("redirect:/painel");
     await aguardarEnvios();
@@ -362,7 +365,7 @@ describe("acesso por CPF", () => {
     await db.execute(
       sql`update "user" set senha_provisoria_ate = now() - interval '1 minute' where username = ${cpf}`,
     );
-    expect(await logar(cpf, senha)).toMatch("incorretos");
+    expect(await logar(cpf, senha as string)).toMatch("incorretos");
   });
 
   it("CPF que já tem conta em outra empresa não recebe senha", async () => {
@@ -381,7 +384,7 @@ describe("acesso por CPF", () => {
       await tentar(() => criarAcessoPorCpf(a.ator, { nome: "Rita", cpf }, ip)),
     ).toMatch("já está");
     // A senha da primeira empresa continua valendo.
-    expect(await logar(cpf, senha)).toBe("redirect:/trocar-senha");
+    expect(await logar(cpf, senha as string)).toBe("redirect:/trocar-senha");
   });
 
   it("nova senha: a antiga para; não vale para outra empresa nem para quem está acima", async () => {
@@ -394,7 +397,7 @@ describe("acesso por CPF", () => {
       ip,
     );
     const nova = await gerarNovaSenha(a.ator, membroId, ip);
-    expect(await logar(cpf, senha)).toMatch("incorretos");
+    expect(await logar(cpf, senha as string)).toMatch("incorretos");
     expect(await logar(cpf, nova.senha)).toBe("redirect:/trocar-senha");
     expect(await tentar(() => gerarNovaSenha(b.ator, membroId, ip))).toBe(
       "Pessoa não encontrada.",
@@ -850,13 +853,16 @@ describe("ressalvas da Sentinela", () => {
     const e = await empresa();
     const cpf = cpfAleatorio();
     const { senha } = await novo(e.ator, cpf);
-    expect(await logar(cpf, senha)).toBe("redirect:/trocar-senha");
+    expect(await logar(cpf, senha as string)).toBe("redirect:/trocar-senha");
     const nome = "brigada.session_token";
     requisicao.cookie = `${nome}=${requisicao.gravados.get(nome)}`;
     await vencer(cpf);
     expect(
       await tentar(() =>
-        trocarSenha({}, form({ atual: senha, nova: "minha-senha-nova" })),
+        trocarSenha(
+          {},
+          form({ atual: senha as string, nova: "minha-senha-nova" }),
+        ),
       ),
     ).toBe("redirect:/entrar");
     const [conta] = await db.select().from(user).where(eq(user.username, cpf));

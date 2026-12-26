@@ -4,6 +4,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { comContexto, type Transacao } from "@/db/cliente";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
+import { auditoria } from "@/modulos/auditoria/schema";
 import { apagarAparelhos } from "@/modulos/identidade/aparelho";
 import { auth } from "@/modulos/identidade/auth";
 import {
@@ -136,6 +137,8 @@ export type Pessoa = {
   situacao:
     | "ativo"
     | "primeiro-acesso"
+    /** Cadastrada por quem não vê senha: espera o Master gerar e entregar. */
+    | "aguardando-senha"
     /** Não entrou a tempo com a provisória: é preciso gerar outra. */
     | "senha-vencida"
     | "suspenso"
@@ -153,6 +156,8 @@ export type Pessoa = {
   temFicha: boolean;
   podeSuspender: boolean;
   podeReativar: boolean;
+  /** Gerar nova senha de quem entra por CPF: só o Master. */
+  podeGerarSenha: boolean;
 };
 
 const VEEM_CONTATO = [
@@ -234,6 +239,47 @@ async function nomesDosLugares(tx: Transacao) {
   };
 }
 
+/**
+ * Quem foi cadastrado por CPF sem que a senha fosse mostrada a ninguém, e para
+ * quem o Master ainda não gerou outra. A auditoria já diz as duas coisas.
+ */
+async function semSenhaEntregue(
+  tx: Transacao,
+  membros: string[],
+): Promise<Set<string>> {
+  if (membros.length === 0) return new Set();
+  const linhas = await tx
+    .select({
+      alvoId: auditoria.alvoId,
+      acao: auditoria.acao,
+      dados: auditoria.dados,
+    })
+    .from(auditoria)
+    .where(
+      and(
+        inArray(auditoria.alvoId, membros),
+        inArray(auditoria.acao, [
+          "pessoa.acesso_criado",
+          "pessoa.senha_provisoria_gerada",
+        ]),
+      ),
+    );
+  const geradas = new Set(
+    linhas
+      .filter((l) => l.acao === "pessoa.senha_provisoria_gerada")
+      .map((l) => l.alvoId),
+  );
+  return new Set(
+    linhas
+      .filter(
+        (l) =>
+          (l.dados as { senhaProvisoria?: string } | null)?.senhaProvisoria ===
+            "nao_entregue" && !geradas.has(l.alvoId),
+      )
+      .map((l) => l.alvoId as string),
+  );
+}
+
 /** Membros e convites pendentes da empresa. */
 export async function listarEquipe(ator: Ator): Promise<Pessoa[]> {
   return comContexto(contextoDe(ator), (tx) => equipeNa(tx, ator));
@@ -282,8 +328,16 @@ export async function equipeNa(tx: Transacao, ator: Ator): Promise<Pessoa[]> {
     .from(cargo);
 
   const agora = Date.now();
+  const esperando = await semSenhaEntregue(
+    tx,
+    membros
+      .filter((m) => m.situacao === "convidado" && m.acesso === "cpf")
+      .map((m) => m.id),
+  );
   const situacaoDe = (m: (typeof membros)[number]) => {
     if (m.situacao !== "convidado") return m.situacao;
+    // Vale mais que "venceu": ninguém chegou a receber esta senha.
+    if (esperando.has(m.id)) return "aguardando-senha";
     const venceu = m.provisoriaAte && m.provisoriaAte.getTime() <= agora;
     return venceu ? "senha-vencida" : "primeiro-acesso";
   };
@@ -362,6 +416,11 @@ export async function equipeNa(tx: Transacao, ator: Ator): Promise<Pessoa[]> {
     }),
     podeSuspender: podeMexer.has(m.id) && m.situacao !== "suspenso",
     podeReativar: podeMexer.has(m.id) && m.situacao === "suspenso",
+    podeGerarSenha:
+      souMaster &&
+      m.acesso === "cpf" &&
+      m.usuarioId !== ator.usuarioId &&
+      m.situacao !== "suspenso",
   }));
   // A conferência custa algumas consultas e a resposta só depende de quem
   // convidou e do cargo.
@@ -386,6 +445,7 @@ export async function equipeNa(tx: Transacao, ator: Ator): Promise<Pessoa[]> {
       acesso: "email",
       email: contatos ? c.email : null,
       cpf: null,
+      podeGerarSenha: false,
       cargos:
         c.cargoId && nome
           ? paraMostrar(false, [
@@ -581,7 +641,9 @@ async function liberarCpf(
 
 /**
  * Cria a conta de quem não tem e-mail, com senha provisória sorteada. A senha
- * só existe no retorno: não vai para log, auditoria nem banco (lá fica o hash).
+ * só existe no retorno, e só para o Master: não vai para log, auditoria nem
+ * banco (lá fica o hash). Quem não é Master cadastra sem ver senha nenhuma, e o
+ * Master gera outra pela lista para entregar.
  * Um CPF que já tem conta nunca recebe senha nova por aqui.
  */
 export async function criarAcessoPorCpf(
@@ -592,7 +654,7 @@ export async function criarAcessoPorCpf(
     cargoId?: string | null;
   } & LugarPedido,
   ip: string,
-): Promise<{ membroId: string; senha: string }> {
+): Promise<{ membroId: string; senha?: string }> {
   exigir(ator, "brigada.cadastrar", {});
   const nome = esquemaDoNome.safeParse(dados.nome);
   if (!nome.success) {
@@ -621,11 +683,14 @@ export async function criarAcessoPorCpf(
   const hash = await hashDeSenha(senha);
 
   let membroId: string;
+  // Relido na fila, junto com o resto: é o que decide quem vê a senha.
+  let mostrar = false as boolean;
   try {
     membroId = await naEquipe(
       ator,
       "brigada.cadastrar",
       async (tx, souMaster, ator) => {
+        mostrar = souMaster;
         const onde = await resolverLugar(tx, ator, dados);
         await cargoQuePossoDar(tx, ator, souMaster, cargoId, onde);
 
@@ -697,7 +762,7 @@ export async function criarAcessoPorCpf(
           dados: {
             cargoId,
             ...lugarNaAuditoria(onde),
-            senhaProvisoria: "gerada",
+            senhaProvisoria: souMaster ? "gerada" : "nao_entregue",
             ...(cpfLiberado && { cpfLiberado }),
           },
           ip,
@@ -714,7 +779,7 @@ export async function criarAcessoPorCpf(
   }
   await depoisDeGravar(devolverTentativas(recusas));
 
-  return { membroId, senha };
+  return mostrar ? { membroId, senha } : { membroId };
 }
 
 /**
@@ -763,7 +828,10 @@ async function exigirAcimaDe(
   }
 }
 
-/** Nova senha provisória para quem entra por CPF e só está nesta empresa. */
+/**
+ * Nova senha provisória para quem entra por CPF e só está nesta empresa. Só o
+ * Master: é ver a senha de outra pessoa.
+ */
 export async function gerarNovaSenha(
   ator: Ator,
   membroId: string,
@@ -781,6 +849,7 @@ export async function gerarNovaSenha(
     ator,
     "brigada.cadastrar",
     async (tx, souMaster, ator) => {
+      if (!souMaster) throw new AcessoNegado("brigada.cadastrar");
       const [alvo] = await tx
         .select({ usuarioId: membro.usuarioId, situacao: membro.situacao })
         .from(membro)

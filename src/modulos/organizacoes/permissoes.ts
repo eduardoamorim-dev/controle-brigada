@@ -39,7 +39,7 @@ export const CATALOGO = {
     titulo: "Brigada",
     permissoes: {
       "brigada.ver": "Ver as pessoas da brigada",
-      "brigada.cadastrar": "Cadastrar brigadista e gerar senha provisória",
+      "brigada.cadastrar": "Cadastrar brigadista com CPF",
       "brigada.organograma": "Montar o organograma",
       "brigada.treinamentos": "Cuidar dos treinamentos",
       "brigada.atas": "Cuidar das atas",

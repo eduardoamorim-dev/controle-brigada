@@ -692,6 +692,7 @@ const DA_PESSOA = {
   ativo: "Ativa",
   suspenso: "Suspensa",
   "primeiro-acesso": "Falta o primeiro acesso",
+  "aguardando-senha": "Aguarda a senha do Master",
   "senha-vencida": "A senha provisória venceu",
   "convite-enviado": "Convite enviado",
   "convite-vencido": "Convite vencido",
