@@ -57,7 +57,7 @@ pnpm empresas:listar        # lista as empresas (data, id, nome e se está suspe
 pnpm empresas:suspender     # para uma empresa: ninguém dela entra
 pnpm empresas:reativar      # devolve o acesso e roda a virada do mês
 pnpm empresas:exportar      # grava os dados de uma empresa numa pasta de CSVs
-pnpm cargos:atualizar-chefe   # dá ao Chefe de brigada das empresas antigas as permissões novas
+pnpm cargos:atualizar-chefe   # iguala o Chefe de brigada das empresas antigas ao das novas
 pnpm auditoria:plataforma   # mostra a auditoria que não é de empresa nenhuma
 pnpm anunciantes:cadastrar  # cadastra um anunciante (não tem conta)
 pnpm anunciantes:listar     # id, nome, situação, categorias e áreas
@@ -125,7 +125,7 @@ Com a chave preenchida, o `pnpm dev` envia e-mails de verdade.
 | `pnpm empresas:suspender` | Suspende uma empresa, no servidor |
 | `pnpm empresas:reativar` | Reativa uma empresa suspensa, no servidor |
 | `pnpm empresas:exportar` | Exporta os dados de uma empresa, no servidor |
-| `pnpm cargos:atualizar-chefe` | Acrescenta permissões novas ao cargo de fábrica Chefe de brigada: simula antes e não mexe em cargo editado |
+| `pnpm cargos:atualizar-chefe` | Acrescenta ao Chefe de brigada o que o cargo de fábrica tem hoje: simula antes e não mexe em cargo editado |
 | `pnpm anunciantes:cadastrar` (e `listar`, `editar`, `desativar`, `reativar`) | Cadastro de anunciantes, no servidor |
 | `pnpm auditoria:plataforma` | Mostra a auditoria da plataforma, no servidor |
 

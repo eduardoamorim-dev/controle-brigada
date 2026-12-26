@@ -1,29 +1,37 @@
 import "server-only";
 import type { Terminal } from "@/modulos/identidade/superadmin";
 import { chaveDaFila } from "@/modulos/organizacoes/chave-da-fila";
-import type { Permissao } from "@/modulos/organizacoes/permissoes";
+import {
+  CARGOS_DE_FABRICA,
+  type Permissao,
+} from "@/modulos/organizacoes/permissoes";
 import { auditar } from "./comandos";
 import { type Dono, emTransacao } from "./dono";
 import { entrarNaEmpresa } from "./suspensao";
 import { paraOTerminal } from "./texto";
 
 // Leva ao "Chefe de brigada" das empresas que já existem o que o cargo de
-// fábrica passou a ter (T-127). Empresa nova nasce certa: o cargo é copiado de
+// fábrica tem hoje e o delas não (T-127). Empresa nova nasce certa: o cargo é copiado de
 // CARGOS_DE_FABRICA ao criá-la.
 //
 // Só ACRESCENTA, e só em cargo que a empresa nunca editou: o que alguém montou
 // à mão não é sobrescrito, só listado. Toda edição pela tela grava
 // "cargo.editado" na auditoria, que a aplicação não apaga: é por ela que se sabe.
 
-/** O que a decisão do dono acrescentou. Outras diferenças ficam como estão. */
-export const PERMISSOES_NOVAS: readonly Permissao[] = [
-  "equipamentos.excluir",
-  "rondas.editar_checklists",
-  "regularizacao.ver",
-  "regularizacao.gerir",
-];
-
 const CHEFE = "Chefe de brigada";
+
+/**
+ * O que o Chefe de uma empresa nova recebe hoje. Sai de CARGOS_DE_FABRICA, e
+ * não de uma lista à parte: a empresa antiga fica igual à nova, mesmo quando o
+ * cargo de fábrica ganhar mais coisa.
+ */
+function doChefeDeHoje(): readonly Permissao[] {
+  const modelo = CARGOS_DE_FABRICA.find((c) => c.nome === CHEFE);
+  // Sem o modelo, todas as empresas sairiam como "em dia".
+  if (!modelo) throw new Error("Cargo de fábrica sem o Chefe de brigada.");
+  return modelo.permissoes;
+}
+
 export const PALAVRA_PARA_APLICAR = "APLICAR";
 export const SO_SIMULADO = "Nada foi gravado.";
 export const NADA_A_FAZER = "Nenhum cargo para atualizar. Nada foi gravado.";
@@ -92,9 +100,7 @@ async function naEmpresa(
     );
     const cargo = rows[0];
     if (!cargo) return { situacao: "sem_cargo" };
-    const faltam = PERMISSOES_NOVAS.filter(
-      (p) => !cargo.permissoes.includes(p),
-    );
+    const faltam = doChefeDeHoje().filter((p) => !cargo.permissoes.includes(p));
     if (faltam.length === 0) return { situacao: "em_dia" };
     const achado = {
       cargoId: cargo.id,

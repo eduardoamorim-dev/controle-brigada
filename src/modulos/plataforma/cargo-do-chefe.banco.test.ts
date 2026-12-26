@@ -14,12 +14,7 @@ import {
   criarOrganizacao,
   listarCargos,
 } from "@/modulos/organizacoes/servico";
-import {
-  atualizarChefe,
-  NADA_A_FAZER,
-  PERMISSOES_NOVAS,
-  SO_SIMULADO,
-} from "./cargo-do-chefe";
+import { atualizarChefe, NADA_A_FAZER, SO_SIMULADO } from "./cargo-do-chefe";
 import { abrirDono } from "./dono";
 
 vi.mock("server-only", () => ({}));
@@ -49,8 +44,18 @@ afterAll(async () => {
 
 const ip = ipAleatorio();
 
-/** Uma empresa como as de antes: o Chefe sem as permissões novas. */
-async function empresaAntiga() {
+/** O que faltava à empresa mais antiga (o cargo de 22/12, com 20). */
+const FALTAVAM = [
+  "empresa.estrutura",
+  "equipamentos.excluir",
+  "regularizacao.gerir",
+  "regularizacao.ver",
+  "rondas.editar_checklists",
+  "rondas.planejar",
+];
+
+/** Uma empresa como as de antes. Sem dizer, a mais antiga. */
+async function empresaAntiga(sem: readonly string[] = FALTAVAM) {
   const nome = `Antiga ${randomUUID().slice(0, 8)}`;
   const conta = await criarContaConfirmada(
     emailAleatorio(),
@@ -72,7 +77,7 @@ async function empresaAntiga() {
   if (!chefe) throw new Error("sem o cargo de fábrica");
   await dono.query(
     "delete from public.cargo_permissao where cargo_id = $1 and permissao = any($2)",
-    [chefe.id, PERMISSOES_NOVAS],
+    [chefe.id, sem],
   );
   return { id: ator.organizacaoId, nome, ator, chefe: chefe.id };
 }
@@ -107,9 +112,7 @@ const permissoes = async (e: Antiga) =>
   ).rows.map((r) => r.permissao);
 
 const novas = async (e: Antiga) =>
-  (await permissoes(e)).filter((p) =>
-    (PERMISSOES_NOVAS as readonly string[]).includes(p),
-  );
+  (await permissoes(e)).filter((p) => FALTAVAM.includes(p));
 
 const trilha = async (e: Antiga) =>
   (
@@ -149,8 +152,10 @@ describe("levar as permissões novas ao Chefe das empresas que já existem", () 
     expect(await trilha(a)).toEqual([]);
 
     expect((await rodar([a], "APLICAR")).tudo).toContain("1 atualizadas.");
-    expect(await permissoes(a)).toEqual([...antes, ...PERMISSOES_NOVAS].sort());
+    expect(await permissoes(a)).toEqual([...antes, ...FALTAVAM].sort());
     const linhas = await trilha(a);
+    // A ordem do que entra é a do cargo de fábrica.
+    linhas[0].dados.depois.permissoes.sort();
     expect(linhas).toEqual([
       {
         ator_usuario_id: null,
@@ -160,7 +165,7 @@ describe("levar as permissões novas ao Chefe das empresas que já existem", () 
           antes: { nome: "Chefe de brigada", permissoes: antes },
           depois: {
             nome: "Chefe de brigada",
-            permissoes: [...antes, ...PERMISSOES_NOVAS],
+            permissoes: [...antes, ...FALTAVAM].sort(),
           },
         },
       },
@@ -169,12 +174,29 @@ describe("levar as permissões novas ao Chefe das empresas que já existem", () 
     expect(itens[0]).toMatchObject({
       acao: "cargo.atualizado_pelo_suporte",
       autor: { tipo: "suporte" },
-      campos: { alvo: "Chefe de brigada", mais: 4, menos: 0 },
+      campos: { alvo: "Chefe de brigada", mais: 6, menos: 0 },
     });
 
     const repetido = await rodar([a], "APLICAR");
     expect(repetido.tudo).toContain(NADA_A_FAZER);
     expect(await trilha(a)).toHaveLength(1);
+  });
+
+  it.each([
+    ["20 (22/12)", FALTAVAM],
+    ["21 (com a estrutura)", FALTAVAM.filter((p) => p !== "empresa.estrutura")],
+    [
+      "22 (com o planejar)",
+      FALTAVAM.filter(
+        (p) => !["empresa.estrutura", "rondas.planejar"].includes(p),
+      ),
+    ],
+  ])("a empresa com o cargo de %s fica igual à nova", async (_, sem) => {
+    const antiga = await empresaAntiga(sem);
+    const nova = await empresaAntiga([]);
+    expect(await permissoes(antiga)).not.toEqual(await permissoes(nova));
+    await rodar([antiga], "APLICAR");
+    expect(await permissoes(antiga)).toEqual(await permissoes(nova));
   });
 
   it("cargo editado ou renomeado pela empresa não é mexido, e é listado", async () => {
@@ -186,13 +208,13 @@ describe("levar as permissões novas ao Chefe das empresas que já existem", () 
     const r = await rodar([editado, renomeado, intacto], "APLICAR");
     expect(r.tudo).toContain(`Editado  ${editado.id}`);
     expect(r.tudo).toContain(`Editado  ${renomeado.id}`);
-    expect(r.tudo).toContain("cargo Líder de turno: equipamentos.excluir");
+    expect(r.tudo).toContain("cargo Líder de turno: ");
     expect(r.tudo).toContain("1 para atualizar, 2 editados");
     for (const e of [editado, renomeado]) {
       expect(await novas(e)).toEqual([]);
       expect(await trilha(e)).toEqual([]);
     }
-    expect(await novas(intacto)).toHaveLength(4);
+    expect(await novas(intacto)).toHaveLength(6);
   });
 
   it("só toca na empresa da lista, e só no cargo de fábrica", async () => {
@@ -207,7 +229,7 @@ describe("levar as permissões novas ao Chefe das empresas que já existem", () 
       ).rows;
     const antes = await outrosDe();
     await rodar([a], "APLICAR");
-    expect(await novas(a)).toHaveLength(4);
+    expect(await novas(a)).toHaveLength(6);
     expect(await novas(b)).toEqual([]);
     expect(await trilha(b)).toEqual([]);
     expect(await outrosDe()).toEqual(antes);
@@ -255,7 +277,7 @@ describe("levar as permissões novas ao Chefe das empresas que já existem", () 
       expect(r.ok).toBe(false);
       expect(r.tudo).toContain(`FALHOU ${presa.id}`);
       expect(await novas(presa)).toEqual([]);
-      expect(await novas(livre)).toHaveLength(4);
+      expect(await novas(livre)).toHaveLength(6);
     } finally {
       await app.query("rollback");
     }
