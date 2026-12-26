@@ -23,6 +23,7 @@ import {
 } from "@/modulos/relatorios/acoes";
 import {
   DA_SITUACAO_DO_DOCUMENTO,
+  DA_SITUACAO_DO_PREDIO,
   type FiltrosDoRelatorio,
   type FolhaDoRelatorio,
   LINHAS_NA_FOLHA,
@@ -32,6 +33,7 @@ import {
   SITUACOES_DA_EXIGENCIA_NO_RELATORIO,
   SITUACOES_DA_TURMA_NO_RELATORIO,
   SITUACOES_DO_CERTIFICADO_NO_RELATORIO,
+  SITUACOES_DO_PREDIO_NO_RELATORIO,
 } from "@/modulos/relatorios/tipos";
 import { SITUACOES_DA_NC, type SituacaoDaNc } from "@/modulos/rondas/regras";
 import { AvisoDeErro } from "@/ui/aviso";
@@ -87,6 +89,8 @@ const RELATORIO: Record<
     periodo?: string;
     situacoes?: { vazio: string; opcoes: [string, string][] };
     tipos?: [string, string][];
+    /** O relatório deixa os prédios arquivados de fora: o filtro também. */
+    semArquivados?: boolean;
   }
 > = {
   equipamentos: {
@@ -192,6 +196,21 @@ const RELATORIO: Record<
     },
     tipos: Object.entries(TIPOS_DE_PROCESSO),
   },
+  predios: {
+    titulo: "Situação por prédio",
+    texto:
+      "Um prédio por linha: como está o AVCB ou CLCB e se há processo em aberto.",
+    situacoes: {
+      vazio: "Todas",
+      opcoes: SITUACOES_DO_PREDIO_NO_RELATORIO.map((s) => [
+        s,
+        s === "irregulares"
+          ? "Irregulares (sem documento ou vencido)"
+          : DA_SITUACAO_DO_PREDIO[s],
+      ]),
+    },
+    semArquivados: true,
+  },
 };
 
 function baixar(nome: string, conteudo: string) {
@@ -213,7 +232,7 @@ const CABEM_EM_PE: Relatorio[] = ["certificados", "pessoas"];
 
 export function CartaoDoRelatorio({
   qual,
-  edificacoes,
+  edificacoes: todas,
 }: {
   qual: Relatorio;
   edificacoes: {
@@ -221,9 +240,12 @@ export function CartaoDoRelatorio({
     nome: string;
     unidadeId: string;
     unidade: string;
+    arquivado: boolean;
   }[];
 }) {
-  const { titulo, texto, periodo, situacoes, tipos } = RELATORIO[qual];
+  const { titulo, texto, periodo, situacoes, tipos, semArquivados } =
+    RELATORIO[qual];
+  const edificacoes = semArquivados ? todas.filter((e) => !e.arquivado) : todas;
   const [filtros, setFiltros] = useState<FiltrosDoRelatorio>({});
   // Data pela metade chega vazia e o arquivo sairia sem o filtro.
   const [incompletas, setIncompletas] = useState<

@@ -22,14 +22,17 @@ import { type Data, hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import type { Ator } from "@/modulos/organizacoes/pode";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
 import { prediosQueVejo } from "@/modulos/regularizacao/comum";
+import { prediosSemAvcb } from "@/modulos/regularizacao/consulta";
 import {
   avisaAte,
   CHAVES_DAS_VISTORIAS,
   CHAVES_DOS_PROCESSOS,
   CHAVES_DOS_RESULTADOS,
   CHAVES_DOS_TIPOS,
+  DE_REGULARIDADE,
   nomeDoDocumento,
   SITUACOES,
+  SITUACOES_ABERTAS,
   SITUACOES_DO_PROCESSO,
   type SituacaoDoDocumento,
   type SituacaoDoProcesso,
@@ -47,11 +50,14 @@ import {
 } from "@/modulos/regularizacao/schema";
 import {
   DA_SITUACAO_DO_DOCUMENTO,
+  DA_SITUACAO_DO_PREDIO,
   type FiltrosDoRelatorio,
   SITUACOES_DA_EXIGENCIA_NO_RELATORIO,
+  SITUACOES_DO_PREDIO_NO_RELATORIO,
+  type SituacaoDoPredio,
 } from "./tipos";
 
-// As três leituras da regularização. Quem chama (consulta.ts) já conferiu a
+// As leituras da regularização. Quem chama (consulta.ts) já conferiu a
 // permissão e os filtros; aqui cada linha sai só de prédio que a pessoa vê E
 // onde gera relatório (`gera`). Nenhuma consulta por linha: o que é de cada
 // processo vem de uma consulta só para todos.
@@ -424,5 +430,144 @@ export const exigencias: Leitura = async (tx, ator, f, teto, gera) => {
           : "Aberta",
     ]),
     total,
+  };
+};
+
+/** Os que pedem providência. Dispensado não é irregular. */
+const IRREGULARES: readonly SituacaoDoPredio[] = ["sem_documento", "vencido"];
+
+/**
+ * Uma linha por prédio em uso. Quem está "sem documento" é a regra do alerta
+ * "sem AVCB" (`prediosSemAvcb`), importada. O número e o vencimento ela não
+ * diz: a busca deles repete o "em vigor" do módulo da regularização, e o teste
+ * compara os dois.
+ */
+export const situacaoDosPredios: Leitura = async (tx, ator, f, teto, gera) => {
+  const hoje = hojeEmBrasilia();
+  const situacao = SITUACOES_DO_PREDIO_NO_RELATORIO.find(
+    (s) => s === f.situacao,
+  );
+  const lidos = await semLacoAninhado(tx, () =>
+    tx
+      .select({
+        id: edificacao.id,
+        unidade: unidade.nome,
+        edificacao: edificacao.nome,
+        dispensado: sql<boolean>`${edificacao.avcbDispensadoEm} is not null`,
+      })
+      .from(edificacao)
+      .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
+      .where(
+        and(
+          predios(ator, f, gera),
+          isNull(edificacao.arquivadoEm),
+          isNull(unidade.arquivadoEm),
+        ),
+      )
+      .orderBy(...LUGAR),
+  );
+  const ids = lidos.map((p) => p.id);
+  const semDocumento = new Set(
+    (await prediosSemAvcb(ator, {}, tx)).map((p) => p.edificacaoId),
+  );
+  // Com AVCB e CLCB juntos vale o que vence mais tarde (sem vencimento ganha):
+  // a ordem do banco põe esse primeiro.
+  const documentoDe = new Map<
+    string,
+    { tipo: string; numero: string | null; venceEm: Data | null }
+  >();
+  for (const d of await tx
+    .select({
+      predio: documento.edificacaoId,
+      tipo: documento.tipo,
+      numero: documento.numero,
+      venceEm: documento.venceEm,
+    })
+    .from(documento)
+    .where(
+      and(
+        inArray(documento.edificacaoId, ids),
+        inArray(documento.tipo, [...DE_REGULARIDADE]),
+        emVigor,
+      ),
+    )
+    .orderBy(sql`${documento.venceEm} desc nulls first`, asc(documento.tipo))) {
+    if (!documentoDe.has(d.predio)) documentoDe.set(d.predio, d);
+  }
+  const abertos = new Map<
+    string,
+    { tipo: string; situacao: string; protocolo: string | null }[]
+  >();
+  for (const p of await tx
+    .select({
+      predio: processo.edificacaoId,
+      tipo: processo.tipo,
+      situacao: processo.situacao,
+      protocolo: processo.protocolo,
+    })
+    .from(processo)
+    .where(
+      and(
+        inArray(processo.edificacaoId, ids),
+        inArray(processo.situacao, [...SITUACOES_ABERTAS]),
+        isNull(processo.arquivadoEm),
+      ),
+    )
+    .orderBy(processo.tipo, processo.id)) {
+    abertos.set(p.predio, [...(abertos.get(p.predio) ?? []), p]);
+  }
+
+  const todos = lidos.map((p) => {
+    const d = semDocumento.has(p.id) ? undefined : documentoDe.get(p.id);
+    const dele: SituacaoDoPredio = d
+      ? (situacaoDoDocumento(
+          {
+            tipo: d.tipo as TipoDeDocumento,
+            venceEm: d.venceEm,
+            substituido: false,
+            arquivado: false,
+          },
+          hoje,
+        ) as SituacaoDoPredio)
+      : p.dispensado && !semDocumento.has(p.id)
+        ? "dispensado"
+        : "sem_documento";
+    return { ...p, dele, d, processos: abertos.get(p.id) ?? [] };
+  });
+  const filtrados = todos.filter((p) =>
+    situacao === "irregulares"
+      ? IRREGULARES.includes(p.dele)
+      : !situacao || p.dele === situacao,
+  );
+  return {
+    colunas: [
+      "Unidade",
+      "Edificação",
+      "Situação",
+      "Documento",
+      "Número",
+      "Vence em",
+      "Processo em aberto",
+      "Protocolo",
+    ],
+    linhas: filtrados.slice(0, teto).map((p) => [
+      p.unidade,
+      p.edificacao,
+      DA_SITUACAO_DO_PREDIO[p.dele],
+      p.d ? TIPOS_DE_DOCUMENTO[p.d.tipo as TipoDeDocumento] : "",
+      p.d?.numero ?? "",
+      dia(p.d?.venceEm),
+      p.processos
+        .map(
+          (x) =>
+            `${TIPOS_DE_PROCESSO[x.tipo as TipoDeProcesso]}: ${SITUACOES_DO_PROCESSO[x.situacao as SituacaoDoProcesso]}`,
+        )
+        .join("; "),
+      p.processos
+        .map((x) => x.protocolo)
+        .filter(Boolean)
+        .join("; "),
+    ]),
+    total: filtrados.length,
   };
 };

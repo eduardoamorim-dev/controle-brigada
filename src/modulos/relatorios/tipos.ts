@@ -12,6 +12,7 @@ export const RELATORIOS = [
   "documentos",
   "processos",
   "exigencias",
+  "predios",
 ] as const;
 export type Relatorio = (typeof RELATORIOS)[number];
 
@@ -26,7 +27,30 @@ export const RELATORIOS_NA_FRASE: Record<Relatorio, string> = {
   documentos: "documentos de regularização",
   processos: "processos de regularização",
   exigencias: "exigências dos bombeiros",
+  predios: "situação de regularização por prédio",
 };
+
+/** A situação do prédio quanto ao AVCB ou CLCB, como sai na coluna. */
+export const DA_SITUACAO_DO_PREDIO = {
+  sem_documento: "Sem documento",
+  vencido: "Vencido",
+  breve: "Vence em breve",
+  em_dia: "Em dia",
+  sem_vencimento: "Sem vencimento",
+  dispensado: "Dispensado",
+} as const;
+export type SituacaoDoPredio = keyof typeof DA_SITUACAO_DO_PREDIO;
+
+/** "irregulares" junta os sem documento e os vencidos. Vazio são todos. */
+export const SITUACOES_DO_PREDIO_NO_RELATORIO = [
+  "irregulares",
+  "sem_documento",
+  "vencido",
+  "breve",
+  "em_dia",
+  "sem_vencimento",
+  "dispensado",
+] as const;
 
 /**
  * A situação do documento, com as palavras da coluna do arquivo. O filtro usa
@@ -117,6 +141,7 @@ export const RELATORIOS_NA_FOLHA = [
   "pessoas",
   "documentos",
   "processos",
+  "predios",
 ] as const satisfies readonly Relatorio[];
 export type RelatorioNaFolha = (typeof RELATORIOS_NA_FOLHA)[number];
 

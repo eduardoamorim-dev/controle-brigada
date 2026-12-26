@@ -91,6 +91,7 @@ import * as daRegularizacao from "./regularizacao";
 import {
   type ArquivoDoRelatorio,
   DA_SITUACAO_DO_DOCUMENTO,
+  DA_SITUACAO_DO_PREDIO,
   type FiltrosDoRelatorio,
   type FolhaDoRelatorio,
   LINHAS_NA_FOLHA,
@@ -103,6 +104,7 @@ import {
   SITUACOES_DA_EXIGENCIA_NO_RELATORIO,
   SITUACOES_DA_TURMA_NO_RELATORIO,
   SITUACOES_DO_CERTIFICADO_NO_RELATORIO,
+  SITUACOES_DO_PREDIO_NO_RELATORIO,
 } from "./tipos";
 
 // Os relatórios em CSV. Cada linha sai só se a pessoa, naquele lugar, vê o dado
@@ -120,7 +122,7 @@ export const LINHAS_POR_ARQUIVO = 10_000;
 const ARQUIVOS_POR_HORA = 20;
 
 /** Os que saem de um prédio, com uma permissão de ver só. */
-type DaRegularizacao = "documentos" | "processos" | "exigencias";
+type DaRegularizacao = "documentos" | "processos" | "exigencias" | "predios";
 type DePredio = Exclude<
   Relatorio,
   "atas" | "turmas" | "certificados" | DaRegularizacao
@@ -169,7 +171,12 @@ function faltaPara(ator: Ator, qual: Relatorio): Permissao | undefined {
   if (qual === "certificados") {
     return DO_CERTIFICADO.find((p) => !pode(ator, p));
   }
-  if (qual === "documentos" || qual === "processos" || qual === "exigencias") {
+  if (
+    qual === "documentos" ||
+    qual === "processos" ||
+    qual === "exigencias" ||
+    qual === "predios"
+  ) {
     if (!temRegularizacao(ator)) return "regularizacao.ver";
     return pode(ator, "relatorios.gerar") ? undefined : "relatorios.gerar";
   }
@@ -227,6 +234,7 @@ const USA: Record<Relatorio, readonly (keyof FiltrosDoRelatorio)[]> = {
   documentos: ["de", "ate", "situacao", "tipo", "unidadeId", "edificacaoId"],
   processos: ["de", "ate", "situacao", "tipo", "unidadeId", "edificacaoId"],
   exigencias: ["de", "ate", "situacao", "tipo", "unidadeId", "edificacaoId"],
+  predios: ["situacao", "unidadeId", "edificacaoId"],
 };
 
 const SITUACOES_DE: Partial<Record<Relatorio, readonly string[]>> = {
@@ -238,6 +246,7 @@ const SITUACOES_DE: Partial<Record<Relatorio, readonly string[]>> = {
   documentos: SITUACOES_DO_DOCUMENTO,
   processos: Object.keys(SITUACOES_DO_PROCESSO),
   exigencias: SITUACOES_DA_EXIGENCIA_NO_RELATORIO,
+  predios: SITUACOES_DO_PREDIO_NO_RELATORIO,
 };
 
 /** O "tipo" é o do equipamento, menos nos da regularização. */
@@ -1048,6 +1057,7 @@ const LEITURAS = {
   documentos: daRegularizacaoCom(daRegularizacao.documentos),
   processos: daRegularizacaoCom(daRegularizacao.processos),
   exigencias: daRegularizacaoCom(daRegularizacao.exigencias),
+  predios: daRegularizacaoCom(daRegularizacao.situacaoDosPredios),
 } satisfies Record<Relatorio, typeof equipamentos>;
 
 const numero = new Intl.NumberFormat("pt-BR");
@@ -1236,6 +1246,15 @@ const NO_PAPEL: Record<RelatorioNaFolha, readonly string[]> = {
     "Exigências abertas",
     "Próxima vistoria",
   ],
+  predios: [
+    "Unidade",
+    "Edificação",
+    "Situação",
+    "Documento",
+    "Número",
+    "Vence em",
+    "Processo em aberto",
+  ],
 };
 
 /**
@@ -1256,6 +1275,7 @@ const PEDE_NO_LUGAR: Record<
   certificados: DO_CERTIFICADO.map((p) => [p]),
   documentos: [VE_REGULARIZACAO, ["relatorios.gerar"]],
   processos: [VE_REGULARIZACAO, ["relatorios.gerar"]],
+  predios: [VE_REGULARIZACAO, ["relatorios.gerar"]],
 };
 
 /**
@@ -1345,6 +1365,7 @@ const DA_SITUACAO_NO_FILTRO: Partial<
   certificados: DO_CERTIFICADO_NA_LINHA,
   documentos: DA_SITUACAO_DO_DOCUMENTO,
   processos: SITUACOES_DO_PROCESSO,
+  predios: { ...DA_SITUACAO_DO_PREDIO, irregulares: "Irregulares" },
 };
 
 /** O filtro de tipo com o nome que ele tem em cada relatório. */

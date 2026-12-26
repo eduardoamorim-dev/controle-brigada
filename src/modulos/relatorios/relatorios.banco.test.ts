@@ -318,7 +318,7 @@ vi.mock("@/db/cliente", async (original) => {
 // Os da regularização têm os testes deles em regularizacao.banco.test.ts, e
 // esta empresa não tem documento nem processo.
 const DOS_SETE = RELATORIOS.filter(
-  (q) => !["documentos", "processos", "exigencias"].includes(q),
+  (q) => !["documentos", "processos", "exigencias", "predios"].includes(q),
 );
 const DA_BASE = RELATORIOS.filter(
   (q) =>
@@ -328,6 +328,7 @@ const DA_BASE = RELATORIOS.filter(
       "documentos",
       "processos",
       "exigencias",
+      "predios",
     ].includes(q),
 );
 
