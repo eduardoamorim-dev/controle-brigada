@@ -142,9 +142,11 @@ O sistema só ajuda em parte: fora de produção as etiquetas saem marcadas como
 
 ## Queda do Node no Windows (testes)
 
-No Windows, com Node 24.15.0, um processo às vezes morre ao abrir uma conexão TCP, com o código `3221226505` (`0xC0000409`) e sem mensagem. Acontece com um script que só usa `node:net`, sem nada do projeto; não apareceu em Linux (testado com Node 22). Nos testes ela surge como `Worker exited unexpectedly`, e a rodada termina com erro e com menos testes que o total: **rode de novo**, não é falha de teste.
+O Node 24, até o 24.15, tem um defeito no Windows, herdado da libuv (também o 25 e o 26.0): ao abrir uma conexão TCP, o processo às vezes morre com o código `3221226505` (`0xC0000409`), sem mensagem. Não é memória, nem o banco, nem o projeto: um script que só usa `node:net` cai do mesmo jeito. **Está corrigido a partir do Node 24.16.0 (na linha 26, do 26.1.0)**; a máquina de desenvolvimento usa o 24.22.3. Confira com `node -v`.
 
-Quanto menos conexões novas, menor a chance. Por isso o pool não fecha conexão ociosa nos testes; a rodada imprime quantas conexões abriu.
+Em uma versão com o defeito, os testes mostram `Worker exited unexpectedly` e a rodada termina com erro e com menos testes que o total: **caiu, repete**. Só vale a rodada com a conta fechada. O `pnpm dev` também pode cair assim. No Linux o defeito não existe.
+
+Nos testes o pool não fecha conexão ociosa, o que reduz as conexões novas e, numa versão com o defeito, a chance de cair. A rodada imprime quantas conexões abriu.
 
 ## Como o código está organizado
 
