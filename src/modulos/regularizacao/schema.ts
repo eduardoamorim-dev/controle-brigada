@@ -13,6 +13,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { edificacao, organizacao } from "@/modulos/organizacoes/schema";
+import type { ResultadoDaVistoria, TipoDeVistoria } from "./regras";
 
 // Documentos de regularização, um por linha, sempre de uma edificação. A
 // migração liga o isolamento por empresa e proíbe apagar: o que sai é
@@ -198,6 +199,60 @@ export const exigenciaDoProcesso = pgTable(
     check(
       "exigencia_do_processo_texto_ck",
       sql`char_length(${t.texto}) BETWEEN 1 AND 500`,
+    ),
+  ],
+);
+
+// As vistorias de um processo: as marcadas e as já feitas.
+export const vistoriaDoProcesso = pgTable(
+  "vistoria_do_processo",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizacaoId: uuid("organizacao_id")
+      .notNull()
+      .references(() => organizacao.id, { onDelete: "cascade" }),
+    processoId: uuid("processo_id").notNull(),
+    data: date("data", { mode: "string" }).notNull(),
+    tipo: text("tipo").$type<TipoDeVistoria>().notNull(),
+    // Vazio: ainda não houve resposta.
+    resultado: text("resultado").$type<ResultadoDaVistoria>(),
+    observacao: text("observacao"),
+    arquivadoEm: momento("arquivado_em"),
+    chave: uuid("chave").notNull(),
+    envio: text("envio").notNull(),
+    versao: integer("versao").notNull().default(1),
+    criadoEm: momento("criado_em").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("vistoria_do_processo_org_id_uq").on(t.organizacaoId, t.id),
+    unique("vistoria_do_processo_chave_uq").on(t.organizacaoId, t.chave),
+    foreignKey({
+      name: "vistoria_do_processo_processo_fk",
+      columns: [t.organizacaoId, t.processoId],
+      foreignColumns: [
+        processoDeRegularizacao.organizacaoId,
+        processoDeRegularizacao.id,
+      ],
+    }),
+    // Pelo processo se lista; pela data, os alertas das sem resultado.
+    index("vistoria_do_processo_processo_idx").on(
+      t.organizacaoId,
+      t.processoId,
+    ),
+    index("vistoria_do_processo_data_idx")
+      .on(t.organizacaoId, t.data)
+      .where(sql`${t.resultado} IS NULL AND ${t.arquivadoEm} IS NULL`),
+    check(
+      "vistoria_do_processo_tipo_ck",
+      sql`${t.tipo} IN ('interna', 'bombeiros', 'retorno')`,
+    ),
+    check(
+      "vistoria_do_processo_resultado_ck",
+      sql`${t.resultado} IN ('aprovada', 'com_exigencia', 'reprovada', 'nao_realizada')`,
+    ),
+    check(
+      "vistoria_do_processo_observacao_ck",
+      sql`char_length(${t.observacao}) <= 500`,
     ),
   ],
 );

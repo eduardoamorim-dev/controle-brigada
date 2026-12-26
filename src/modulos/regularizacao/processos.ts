@@ -9,7 +9,7 @@ import { type Data, hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { naFila } from "@/modulos/organizacoes/equipe";
 import { AcessoNegado, type Ator } from "@/modulos/organizacoes/pode";
 import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
-import { edificacao } from "@/modulos/organizacoes/schema";
+import { edificacao, unidade } from "@/modulos/organizacoes/schema";
 import { GERIR, gereEm, MUDOU, SEM_ESTE_PREDIO, veEm } from "./comum";
 import { DE_HOJE, exigirEmAlgumLugar, predio } from "./operacoes";
 import {
@@ -196,6 +196,41 @@ export async function abrirProcesso(
  * arquivado não trava: é preciso poder encerrar e arquivar o processo de um
  * prédio que saiu de uso. Só abrir processo novo nele é recusado.
  */
+/** O processo com o lugar do prédio, ou nada. Para o que se pendura nele. */
+export async function doProcesso(tx: Transacao, id: string) {
+  const [achado] = await tx
+    .select({
+      p: processo,
+      unidadeId: edificacao.unidadeId,
+      predioArquivado: sql<boolean>`${edificacao.arquivadoEm} is not null or ${unidade.arquivadoEm} is not null`,
+    })
+    .from(processo)
+    .innerJoin(edificacao, eq(edificacao.id, processo.edificacaoId))
+    .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
+    .where(eq(processo.id, id));
+  return (
+    achado && {
+      ...achado,
+      lugar: {
+        unidadeId: achado.unidadeId,
+        edificacaoId: achado.p.edificacaoId,
+      },
+    }
+  );
+}
+
+/** Por que o processo não recebe nada novo, ou nada se recebe. */
+export function porQueNaoRecebe(
+  achado: NonNullable<Awaited<ReturnType<typeof doProcesso>>>,
+): string | null {
+  if (achado.p.arquivadoEm) return "Este processo está arquivado.";
+  if (achado.predioArquivado) return "O prédio deste processo está arquivado.";
+  if (!(SITUACOES_ABERTAS as readonly string[]).includes(achado.p.situacao)) {
+    return "Este processo não está em aberto. Reabra-o antes.";
+  }
+  return null;
+}
+
 async function achar(tx: Transacao, ator: Ator, id: string) {
   const [achado] = await tx
     .select({ p: processo, unidadeId: edificacao.unidadeId })

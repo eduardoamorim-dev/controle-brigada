@@ -10,22 +10,22 @@ import { type Data, hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { contextoDe, naFila } from "@/modulos/organizacoes/equipe";
 import { AcessoNegado, type Ator } from "@/modulos/organizacoes/pode";
 import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
-import { edificacao, unidade } from "@/modulos/organizacoes/schema";
 import { GERIR, gereEm, MUDOU, VER, veEm } from "./comum";
 import { DE_HOJE, exigirEmAlgumLugar } from "./operacoes";
-import { JA_ENVIADO, SEM_ESTE_PROCESSO } from "./processos";
+import {
+  doProcesso,
+  JA_ENVIADO,
+  porQueNaoRecebe,
+  SEM_ESTE_PROCESSO,
+} from "./processos";
 import {
   type CamposDaExigencia,
   EXIGENCIAS_POR_EMPRESA,
   EXIGENCIAS_POR_PESSOA_POR_DIA,
   EXIGENCIAS_POR_PROCESSO,
   lerCamposDaExigencia,
-  SITUACOES_ABERTAS,
 } from "./regras";
-import {
-  exigenciaDoProcesso as exigencia,
-  processoDeRegularizacao as processo,
-} from "./schema";
+import { exigenciaDoProcesso as exigencia } from "./schema";
 
 // As exigências que o bombeiro faz num processo, com prazo. Quem vê e quem
 // cuida é quem vê e cuida do prédio do processo.
@@ -43,29 +43,6 @@ function campos(
     throw new RegraDeNegocio(lidos.mensagem, lidos.campo);
   }
   return lidos;
-}
-
-/** O processo com o lugar do prédio, ou nada. */
-async function doProcesso(tx: Transacao, id: string) {
-  const [achado] = await tx
-    .select({
-      p: processo,
-      unidadeId: edificacao.unidadeId,
-      predioArquivado: sql<boolean>`${edificacao.arquivadoEm} is not null or ${unidade.arquivadoEm} is not null`,
-    })
-    .from(processo)
-    .innerJoin(edificacao, eq(edificacao.id, processo.edificacaoId))
-    .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
-    .where(eq(processo.id, id));
-  return (
-    achado && {
-      ...achado,
-      lugar: {
-        unidadeId: achado.unidadeId,
-        edificacaoId: achado.p.edificacaoId,
-      },
-    }
-  );
 }
 
 export type NovaExigencia = Partial<
@@ -107,15 +84,8 @@ export async function registrarExigencia(
     }
     if (!gereEm(ator, achado.lugar)) throw new AcessoNegado(GERIR);
     // Exigência nova só onde o processo ainda anda.
-    if (
-      achado.p.arquivadoEm ||
-      achado.predioArquivado ||
-      !(SITUACOES_ABERTAS as readonly string[]).includes(achado.p.situacao)
-    ) {
-      throw new RegraDeNegocio(
-        "Este processo não está em aberto. Reabra-o antes de registrar exigências.",
-      );
-    }
+    const motivo = porQueNaoRecebe(achado);
+    if (motivo) throw new RegraDeNegocio(motivo);
     const deHoje = await tx.$count(
       auditoria,
       and(

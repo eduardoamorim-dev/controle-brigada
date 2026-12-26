@@ -20,6 +20,7 @@ import {
   documentosQueVencem,
   exigenciasQueVencem,
   prediosSemAvcb,
+  vistoriasSemResultado,
 } from "@/modulos/regularizacao/consulta";
 import { nomeDoDocumento } from "@/modulos/regularizacao/regras";
 import { nomesDosUsuarios } from "@/modulos/rondas/comum";
@@ -45,6 +46,7 @@ import {
   alertasDeExigencia,
   alertasDeFalta,
   alertasDeTreinamento,
+  alertasDeVistoria,
   filtrar,
   GRUPOS,
   type Grupo,
@@ -127,6 +129,9 @@ export async function levantar(
   const exigencias = lugar.tipo
     ? []
     : await exigenciasQueVencem(ator, lugar, hoje);
+  const vistorias = lugar.tipo
+    ? []
+    : await vistoriasSemResultado(ator, lugar, hoje);
   return [
     ...alertas({ ...fontes, rondas }, hoje),
     ...alertasDeDocumento(
@@ -138,6 +143,9 @@ export async function levantar(
     ),
     ...alertasDeExigencia(
       exigencias.map(({ id, ...x }) => ({ ...x, exigenciaId: id })),
+    ),
+    ...alertasDeVistoria(
+      vistorias.map(({ id, ...x }) => ({ ...x, vistoriaId: id })),
     ),
     ...alertasDeFalta(semAvcb),
   ];
@@ -246,7 +254,8 @@ async function doLugar(
         ? daqui.has(a.rondaId)
         : a.linha === "documento" ||
             a.linha === "sem_documento" ||
-            a.linha === "exigencia"
+            a.linha === "exigencia" ||
+            a.linha === "vistoria"
           ? !tipo &&
             (!unidadeId || a.unidadeId === unidadeId) &&
             (!edificacaoId || a.edificacaoId === edificacaoId)
@@ -380,7 +389,8 @@ async function emLinhas(
       endereco:
         a.linha === "documento" ||
         a.linha === "sem_documento" ||
-        a.linha === "exigencia"
+        a.linha === "exigencia" ||
+        a.linha === "vistoria"
           ? // Quem levantou o documento ou a falta já conferiu quem vê o prédio.
             { unidade: a.unidade, edificacao: a.edificacao, caminho: [] }
           : enderecoDe(a),
@@ -497,6 +507,7 @@ export async function listarAlertas(
           a.linha === "exigencia"
             ? `${a.texto} ${a.unidade} ${a.edificacao}`
             : "",
+          a.linha === "vistoria" ? `vistoria ${a.unidade} ${a.edificacao}` : "",
           a.linha === "sem_documento"
             ? `sem AVCB CLCB ${a.unidade} ${a.edificacao}`
             : "",

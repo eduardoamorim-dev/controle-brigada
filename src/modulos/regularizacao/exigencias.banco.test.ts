@@ -347,7 +347,7 @@ describe("exigências do processo", () => {
     expect(await nosAlertas(a.ator)).toEqual([]);
     expect(
       await recusa(() => op.registrarExigencia(a.ator, nova(a.processoId), ip)),
-    ).toMatch(/não está em aberto/);
+    ).toBe("O prédio deste processo está arquivado.");
     // O que existe ainda se cumpre.
     await op.cumprirExigencia(a.ator, id, { versao: 1, cumprida: true }, ip);
     await arquivarEdificacao(a.ator, a.sede, false, ip);
@@ -358,7 +358,7 @@ describe("exigências do processo", () => {
     // Arquivado, ainda "em elaboração": não recebe exigência nova.
     expect(
       await recusa(() => op.registrarExigencia(a.ator, nova(a.processoId), ip)),
-    ).toMatch(/não está em aberto/);
+    ).toBe("Este processo está arquivado.");
   });
 
   it("o teto por processo conta as arquivadas", async () => {

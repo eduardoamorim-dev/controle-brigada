@@ -13,10 +13,14 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { LinhaDeAlerta } from "@/modulos/alertas/consulta";
 import { DO_PRAZO, DO_TIPO, diasEntre } from "@/modulos/equipamentos/regras";
-import { nomeDoDocumento } from "@/modulos/regularizacao/regras";
+import {
+  CHAVES_DAS_VISTORIAS,
+  nomeDoDocumento,
+  type TipoDeVistoria,
+} from "@/modulos/regularizacao/regras";
 import { Etiqueta } from "@/ui/etiqueta";
 import { EtiquetaDePrazo } from "../equipamentos/etiqueta-de-prazo";
-import { textoDoPrazo } from "../equipamentos/textos";
+import { dataPorExtenso, textoDoPrazo } from "../equipamentos/textos";
 import { conta, nomeDoTipo } from "../painel/textos";
 
 const dias = (n: number) => conta(n, "dia", "dias");
@@ -105,6 +109,32 @@ function partes(
               {textoDoPrazo(situacao, diasEntre(hoje, a.prazo))}
             </EtiquetaDePrazo>
             <span className="text-corpo">Exigência dos bombeiros</span>
+          </span>,
+        ],
+      };
+    }
+    case "vistoria": {
+      const tipo = CHAVES_DAS_VISTORIAS[a.tipo as TipoDeVistoria];
+      const falta = diasEntre(hoje, a.data);
+      return {
+        titulo: `Vistoria: ${tipo.toLocaleLowerCase("pt-BR")}`,
+        // O prédio em Regularização, onde está o processo.
+        href: `/regularizacao?edificacaoId=${a.edificacaoId}`,
+        textos: [`Marcada para ${dataPorExtenso(a.data)}`],
+        lugar: ondeFoiATurma(a.endereco),
+        // Vistoria não vence: o que atrasa é anotar o resultado dela.
+        etiquetas: [
+          <span key="v" className="flex flex-wrap items-center gap-2">
+            {a.atrasada ? (
+              <Etiqueta tom="critica" icone={CalendarX}>
+                {`Sem resultado há ${dias(diasEntre(a.data, hoje))}`}
+              </Etiqueta>
+            ) : (
+              <Etiqueta tom="atencao" icone={CalendarClock}>
+                {falta === 0 ? "É hoje" : `Em ${dias(falta)}`}
+              </Etiqueta>
+            )}
+            <span className="text-corpo">Vistoria</span>
           </span>,
         ],
       };

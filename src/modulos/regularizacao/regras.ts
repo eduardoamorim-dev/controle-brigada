@@ -263,3 +263,78 @@ export function lerCamposDaExigencia(
   if (falhou(prazo)) return prazo;
   return { texto: lido, prazo };
 }
+
+// As vistorias de um processo.
+
+export const TIPOS_DE_VISTORIA = ["interna", "bombeiros", "retorno"] as const;
+export type TipoDeVistoria = (typeof TIPOS_DE_VISTORIA)[number];
+
+export const CHAVES_DAS_VISTORIAS: Record<TipoDeVistoria, string> = {
+  interna: "Interna",
+  bombeiros: "Dos bombeiros",
+  retorno: "Retorno",
+};
+
+export const RESULTADOS_DA_VISTORIA = [
+  "aprovada",
+  "com_exigencia",
+  "reprovada",
+  "nao_realizada",
+] as const;
+export type ResultadoDaVistoria = (typeof RESULTADOS_DA_VISTORIA)[number];
+
+export const CHAVES_DOS_RESULTADOS: Record<ResultadoDaVistoria, string> = {
+  aprovada: "Aprovada",
+  com_exigencia: "Com exigência",
+  reprovada: "Reprovada",
+  nao_realizada: "Não realizada",
+};
+
+/** Com quantos dias de antecedência uma vistoria marcada vira aviso. */
+export const DIAS_DE_AVISO_DA_VISTORIA = 15;
+
+export const MAXIMO_DA_OBSERVACAO_DA_VISTORIA = 500;
+
+// PROVISÓRIOS.
+export const VISTORIAS_POR_PROCESSO = 50;
+export const VISTORIAS_POR_EMPRESA = 5000;
+export const VISTORIAS_POR_PESSOA_POR_DIA = 200;
+
+export type CamposDaVistoria = {
+  data: Data;
+  tipo: TipoDeVistoria;
+  resultado: ResultadoDaVistoria | null;
+  observacao: string | null;
+};
+
+/** Lê o que veio da tela. A primeira falha diz o campo. */
+export function lerCamposDaVistoria(
+  dados: Partial<Record<keyof CamposDaVistoria, unknown>>,
+  hoje: Data,
+): CamposDaVistoria | { campo: keyof CamposDaVistoria; mensagem: string } {
+  const quando = data(dados.data, "data");
+  if (falhou(quando)) return quando;
+  if (!quando) return { campo: "data", mensagem: "Informe a data." };
+  const tipo = TIPOS_DE_VISTORIA.find((t) => t === dados.tipo);
+  if (!tipo) return { campo: "tipo", mensagem: "Escolha o tipo." };
+  const veio = dados.resultado ?? "";
+  const resultado =
+    veio === "" ? null : RESULTADOS_DA_VISTORIA.find((r) => r === veio);
+  if (resultado === undefined) {
+    return { campo: "resultado", mensagem: "Escolha o resultado." };
+  }
+  // Resultado de vistoria que ainda não chegou esconderia o aviso dela.
+  if (resultado && quando > hoje) {
+    return {
+      campo: "resultado",
+      mensagem: "A data ainda não chegou: deixe o resultado em branco.",
+    };
+  }
+  const observacao = texto(
+    dados.observacao,
+    "observacao",
+    MAXIMO_DA_OBSERVACAO_DA_VISTORIA,
+  );
+  if (falhou(observacao)) return observacao;
+  return { data: quando, tipo, resultado, observacao: observacao || null };
+}

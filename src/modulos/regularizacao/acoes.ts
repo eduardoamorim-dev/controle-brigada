@@ -12,6 +12,7 @@ import * as consulta from "./consulta";
 import * as exigencias from "./exigencias";
 import * as operacoes from "./operacoes";
 import * as processos from "./processos";
+import * as vistorias from "./vistorias";
 
 export type EstadoDaRegularizacao = EstadoDoFormulario & {
   /**
@@ -40,6 +41,7 @@ const RECUSAS: Record<string, EstadoDaRegularizacao["recusa"]> = {
   [processos.SEM_ESTE_PROCESSO]: "indisponivel",
   [processos.JA_ENVIADO]: "ja_registrado",
   [exigencias.SEM_ESTA_EXIGENCIA]: "indisponivel",
+  [vistorias.SEM_ESTA_VISTORIA]: "indisponivel",
 };
 
 /** Os campos de texto como vieram, para a tela não perder o que foi digitado. */
@@ -341,4 +343,59 @@ export async function arquivarExigencia(_: EstadoDaRegularizacao, f: FormData) {
 export async function verExigencias(processoId: string) {
   const { ator } = await exigirContexto();
   return exigencias.listarExigencias(ator, String(processoId));
+}
+
+const camposDaVistoria = (f: FormData) => ({
+  data: texto(f, "data"),
+  tipo: texto(f, "tipo"),
+  resultado: texto(f, "resultado"),
+  observacao: texto(f, "observacao"),
+});
+
+/** Campos: `chave`, `processoId`, `data`, `tipo`, `resultado`, `observacao`. */
+export async function marcarVistoria(_: EstadoDaRegularizacao, f: FormData) {
+  return fazer(f, async (ator, ip) => {
+    const { id } = await vistorias.marcarVistoria(
+      ator,
+      {
+        ...camposDaVistoria(f),
+        chave: texto(f, "chave"),
+        processoId: texto(f, "processoId"),
+      },
+      ip,
+    );
+    return { aviso: "Vistoria registrada.", id };
+  });
+}
+
+/** Campos: `id`, `versao`, `data`, `tipo`, `resultado`, `observacao`. */
+export async function editarVistoria(_: EstadoDaRegularizacao, f: FormData) {
+  return fazer(f, async (ator, ip) => {
+    const { mudou } = await vistorias.editarVistoria(
+      ator,
+      texto(f, "id"),
+      { ...camposDaVistoria(f), versao: inteiro(f, "versao") },
+      ip,
+    );
+    return { aviso: mudou ? "Vistoria salva." : "Nada mudou." };
+  });
+}
+
+/** Campos: `id` e `versao`. */
+export async function arquivarVistoria(_: EstadoDaRegularizacao, f: FormData) {
+  return fazer(f, async (ator, ip) => {
+    await vistorias.arquivarVistoria(
+      ator,
+      texto(f, "id"),
+      { versao: inteiro(f, "versao") },
+      ip,
+    );
+    return { aviso: "Vistoria arquivada." };
+  });
+}
+
+/** As vistorias de um processo, para quando a pessoa o abre. */
+export async function verVistorias(processoId: string) {
+  const { ator } = await exigirContexto();
+  return vistorias.listarVistorias(ator, String(processoId));
 }
