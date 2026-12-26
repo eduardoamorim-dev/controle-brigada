@@ -32,6 +32,8 @@ export type Aberta = { foco: HTMLElement | null } & (
       edificacaoId?: string;
       /** Renovação pedida na lista: o novo entra no lugar deste. */
       substitui?: DocumentoNaLista;
+      /** O processo concluído de que o documento saiu: prédio e tipo são os dele. */
+      processo?: { id: string; tipo: TipoDeDocumento };
     }
   | { o: "editar"; id: string }
 );
@@ -74,6 +76,7 @@ export function JanelaDoDocumento({
   // campos. O que vale para enviar é `documento`, o da lista de agora.
   const renovando = aberta.o === "registrar" ? aberta.substitui : undefined;
   const de = documento ?? renovando;
+  const doProcesso = aberta.o === "registrar" ? aberta.processo : undefined;
   const formulario = useRef<HTMLFormElement>(null);
 
   // Uma chave por janela aberta: reenviar o mesmo pedido não registra dois.
@@ -83,7 +86,9 @@ export function JanelaDoDocumento({
       (aberta.o === "registrar" ? aberta.edificacaoId : undefined) ??
       (ondeGerir.length === 1 ? ondeGerir[0].id : ""),
   );
-  const [tipo, setTipo] = useState<TipoDeDocumento | "">(renovando?.tipo ?? "");
+  const [tipo, setTipo] = useState<TipoDeDocumento | "">(
+    renovando?.tipo ?? doProcesso?.tipo ?? "",
+  );
   // Na renovação os campos começam vazios: o documento novo é outro.
   const [inicial] = useState(editando ? documento : undefined);
   const [numero, setNumero] = useState(inicial?.numero ?? "");
@@ -129,6 +134,8 @@ export function JanelaDoDocumento({
         setAnterior(undefined);
         router.refresh();
       }
+      // O processo pode ter mudado, ou já ter o documento: a linha relê.
+      if (doProcesso && r.recusa !== "ha_anterior") router.refresh();
     },
   );
 
@@ -150,7 +157,7 @@ export function JanelaDoDocumento({
   // A recusa "há um anterior" vira a pergunta abaixo, e não um erro.
   // Recusa em campo que esta janela não mostra (o prédio, em Editar e em
   // Renovar): vai para o aviso do alto, senão ninguém a veria.
-  const escolhe = !editando && !renovando;
+  const escolhe = !editando && !renovando && !doProcesso;
   const semLugar = Object.entries(erros).find(
     ([campo]) =>
       !(campo in CAMPOS) &&
@@ -225,6 +232,7 @@ export function JanelaDoDocumento({
             dados.set("chave", chave);
             dados.set("edificacaoId", edificacaoId);
             dados.set("tipo", tipo);
+            if (doProcesso) dados.set("processoId", doProcesso.id);
             if (anterior) {
               dados.set("substituiId", anterior.id);
               dados.set("substituiVersao", String(anterior.versao));
@@ -253,7 +261,16 @@ export function JanelaDoDocumento({
             {`Outra pessoa salvou antes de você. Ficou gravado: ${mudouPorFora.join("; ")}. Salvar grava o que está nos campos abaixo por cima.`}
           </output>
         )}
-        {editando || renovando ? (
+        {doProcesso ? (
+          <p className="text-corpo wrap-anywhere">
+            {[
+              TIPOS_DE_DOCUMENTO[doProcesso.tipo],
+              ondeGerir.find((p) => p.id === edificacaoId)?.nome,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        ) : editando || renovando ? (
           <p className="text-corpo wrap-anywhere">
             {de ? TIPOS_DE_DOCUMENTO[de.tipo] : ""}
             {de ? ` · ${de.edificacao}` : ""}
