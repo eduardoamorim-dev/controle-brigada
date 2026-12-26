@@ -186,6 +186,21 @@ export async function mural(
   });
 }
 
+/**
+ * Só o número do que falta ler, dentro da transação de quem chama: o contador
+ * do menu novo, que junta este aos de rondas e de não-conformidades. A conta é
+ * a de `avisosNaoLidos`.
+ */
+export async function contarNaoLidos(
+  tx: Transacao,
+  ator: Ator,
+  hoje: Data = hojeEmBrasilia(),
+): Promise<number> {
+  const lidos = await minhasLeituras(tx, ator);
+  return (await vigentes(tx, ator, hoje)).filter((a) => !lidos.lidoEm(a))
+    .length;
+}
+
 /** Para o Painel e o menu: o que falta ler. */
 export async function avisosNaoLidos(
   ator: Ator,
