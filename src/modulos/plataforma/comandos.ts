@@ -41,13 +41,18 @@ type AcaoDosComandos = Extract<
   | "plataforma.empresa_suspensa"
   | "plataforma.empresa_reativada"
   | "plataforma.dados_exportados"
+  | "plataforma.anunciante_cadastrado"
+  | "plataforma.anunciante_alterado"
+  | "plataforma.anunciante_desativado"
+  | "plataforma.anunciante_reativado"
+  | "plataforma.anunciante_contato_visto"
 >;
 
 type Registro = {
   acao: AcaoDosComandos;
   atorUsuarioId: string | null;
   /** Sem dizer, o alvo é uma conta. */
-  alvoTipo?: "organizacao";
+  alvoTipo?: "organizacao" | "anunciante";
   alvoId?: string;
   /**
    * `conta` e `por` são e-mails, e só de conta da plataforma: nunca e-mail de

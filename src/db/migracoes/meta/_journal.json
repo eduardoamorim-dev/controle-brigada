@@ -295,6 +295,13 @@
       "when": 1798252268464,
       "tag": "0041_exigencia_do_processo",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798257529147,
+      "tag": "0042_anunciantes",
+      "breakpoints": true
     }
   ]
 }
