@@ -103,6 +103,33 @@ function dentroDe(no: ts.Node): string {
   return "(solto)";
 }
 
+/** O texto de uma chave ou de um índice; undefined quando é uma conta. */
+function textoDe(no: ts.Node): string | undefined {
+  if (ts.isComputedPropertyName(no) || ts.isParenthesizedExpression(no)) {
+    return textoDe(no.expression);
+  }
+  return ts.isIdentifier(no) || ts.isStringLiteralLike(no)
+    ? no.text
+    : undefined;
+}
+
+/**
+ * A propriedade escreve, ou pode escrever, esta chave. `a`, `"a"` e `["a"]`
+ * são a mesma; `[x]` não se sabe qual é, e conta como se fosse.
+ */
+function podeSerChave(p: ts.ObjectLiteralElementLike, nome: string): boolean {
+  if (!p.name) return false;
+  // `[campo]` usa o VALOR de `campo`: o nome da variável não diz nada.
+  if (
+    ts.isComputedPropertyName(p.name) &&
+    !ts.isStringLiteralLike(p.name.expression)
+  ) {
+    return true;
+  }
+  const texto = textoDe(p.name);
+  return texto === undefined || texto === nome;
+}
+
 /** Embrulhos que continuam sendo o mesmo tipo por dentro. */
 const EMBRULHOS = ["Readonly", "Partial", "Required", "NonNullable"];
 
@@ -147,22 +174,25 @@ function atorFeitoAMao(no: ts.Node): boolean {
   if (ts.isCallExpression(no) && no.expression.getText() === "contextoDe") {
     return no.arguments.some(ts.isObjectLiteralExpression);
   }
-  // Um Ator espalhado com outra empresa: `{ ...ator, organizacaoId: outro }`.
+  // Um Ator espalhado com outra empresa: `{ ...ator, organizacaoId: outro }`,
+  // ou com outro objeto inteiro junto (`{ ...ator, ...pedido }`), que pode
+  // trazer a empresa sem que ela apareça escrita.
   // Reconhecido pelo NOME do que se espalha (`ator`, `contexto.ator`): olhar só
   // a chave pegaria toda linha montada com `...` para gravar no banco.
-  if (
-    ts.isObjectLiteralExpression(no) &&
-    no.properties.some(
-      (p) => ts.isSpreadAssignment(p) && /ator$/i.test(p.expression.getText()),
-    ) &&
-    no.properties.some((p) => p.name?.getText() === "organizacaoId")
-  ) {
-    return true;
+  if (ts.isObjectLiteralExpression(no)) {
+    const espalhados = no.properties.filter(ts.isSpreadAssignment);
+    const temAtor = espalhados.some((p) =>
+      /ator$/i.test(p.expression.getText()),
+    );
+    const escreveAEmpresa = no.properties.some((p) =>
+      podeSerChave(p, "organizacaoId"),
+    );
+    if (temAtor && (espalhados.length > 1 || escreveAEmpresa)) return true;
   }
   // Com as permissões e sem `...` de um Ator que já existe: nasceu ali.
   return (
     ts.isObjectLiteralExpression(no) &&
-    no.properties.some((p) => p.name?.getText() === "concessoes") &&
+    no.properties.some((p) => p.name && textoDe(p.name) === "concessoes") &&
     !no.properties.some(ts.isSpreadAssignment)
   );
 }
@@ -176,7 +206,7 @@ function peloContexto(arg: ts.Expression | undefined): boolean {
   return arg.properties.every((p) => {
     // `...x` pode trazer uma empresa escondida.
     if (ts.isSpreadAssignment(p)) return false;
-    if (p.name?.getText() !== "organizacaoId") return true;
+    if (!podeSerChave(p, "organizacaoId")) return true;
     return (
       ts.isPropertyAssignment(p) &&
       p.initializer.getText() === "ator.organizacaoId"
@@ -184,11 +214,17 @@ function peloContexto(arg: ts.Expression | undefined): boolean {
   });
 }
 
-const ehOrganizacaoId = (no: ts.Node) =>
-  (ts.isPropertyAccessExpression(no) && no.name.text === "organizacaoId") ||
-  (ts.isElementAccessExpression(no) &&
-    ts.isStringLiteralLike(no.argumentExpression) &&
-    no.argumentExpression.text === "organizacaoId");
+/** `a.organizacaoId`, `a["organizacaoId"]`, e `ator[x]`, que pode ser. */
+function ehOrganizacaoId(no: ts.Node): boolean {
+  if (ts.isPropertyAccessExpression(no)) {
+    return no.name.text === "organizacaoId";
+  }
+  if (!ts.isElementAccessExpression(no)) return false;
+  const indice = no.argumentExpression;
+  if (ts.isStringLiteralLike(indice)) return indice.text === "organizacaoId";
+  // Índice que é uma conta: só num Ator, senão toda lista do código contaria.
+  return /ator$/i.test(no.expression.getText());
+}
 
 /** Objeto feito ali mesmo: escrito na hora ou juntado por `Object.assign`. */
 const feitoNaHora = (no: ts.Node) =>
@@ -227,7 +263,7 @@ function empresaTrocada(no: ts.Node): boolean {
       no.arguments.some(
         (a) =>
           ts.isObjectLiteralExpression(a) &&
-          a.properties.some((p) => p.name?.getText() === "organizacaoId"),
+          a.properties.some((p) => podeSerChave(p, "organizacaoId")),
       )
     );
   }
@@ -493,6 +529,17 @@ describe("os caminhos que põem uma empresa sem passar pelo contexto", () => {
     ],
     ["guardado, no contexto", "const b = { ...eu, ...troca }; contextoDe(b)"],
     ["Object.assign por cima", "Object.assign(ator, troca)"],
+    ["misturado com o pedido", "lerX({ ...ator, ...pedido })"],
+    ["o pedido antes", "lerX({ ...pedido, ...contexto.ator })"],
+    [
+      "chave entre colchetes",
+      "comContexto({ usuarioId, ['organizacaoId']: q }, f)",
+    ],
+    ["chave entre aspas", "comContexto({ usuarioId, 'organizacaoId': q }, f)"],
+    ["chave que é uma conta", "comContexto({ usuarioId, [campo]: q }, f)"],
+    ["colchetes sobre um Ator", "lerX({ ...ator, ['organizacaoId']: q })"],
+    ["aspas num Object.assign", "Object.assign(eu, { 'organizacaoId': q })"],
+    ["índice calculado num Ator", "ator[campo] = q"],
   ])("pega a empresa trocada: %s", (_nome, codigo) => {
     expect(
       caminhosDe("src/x.ts", `function f() { ${codigo} }`).length,
@@ -504,6 +551,10 @@ describe("os caminhos que põem uma empresa sem passar pelo contexto", () => {
     "comContexto(contextoDe(ator), f)",
     "const { ator } = await exigirContexto(); naFila(ator, f)",
     "const ator = contexto.ator; contextoDe(ator)",
+    "g({ ...ator, nome })",
+    "g({ ...ator, ['nome']: nome })",
+    "g({ [campo]: valor }); lista[i] = x",
+    "g({ ...linha, ...valores })",
     // Criar a empresa nova monta o contexto dela, sem Ator: não é troca (está
     // na lista, contado pela chamada de `comContexto`).
     "tx.insert(cargo).values({ ...novo, organizacaoId })",
