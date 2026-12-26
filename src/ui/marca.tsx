@@ -1,6 +1,10 @@
 import { cn } from "./cn";
 
-/** Símbolo provisório do produto, até existir uma marca definitiva. */
+/**
+ * Símbolo provisório do produto, até existir uma marca definitiva. É
+ * vermelho nos dois temas, pelo token próprio da marca: é identidade (brigada
+ * de incêndio), e não a cor do botão principal, que é neutra.
+ */
 const tamanhos = { medio: "size-7", grande: "size-8" } as const;
 
 export function Simbolo({
@@ -16,10 +20,10 @@ export function Simbolo({
       className={cn("shrink-0", tamanhos[tamanho], className)}
       aria-hidden="true"
     >
-      <rect width="32" height="32" rx="9" className="fill-acao" />
+      <rect width="32" height="32" rx="9" className="fill-marca" />
       <path
         d="M10 16.5l4.2 4.2L22.5 12"
-        className="stroke-sobre-acao"
+        className="stroke-sobre-marca"
         strokeWidth="2.6"
         fill="none"
         strokeLinecap="round"

@@ -49,6 +49,10 @@
 
   "borda" separa (decorativa); "borda-controle" desenha o que se usa (campo,
   botão, aba ativa) e tem 3:1 contra o fundo.
+
+  "marca" é o vermelho da brigada de incêndio, e é identidade: só o símbolo
+  do produto usa. É o mesmo tom nos dois temas e não depende de "principal":
+  o botão ficou neutro, a marca continua vermelha.
 */
 :root,
 [data-theme="light"],
@@ -58,6 +62,8 @@
 .folha-de-etiquetas,
 .papel {
   color-scheme: light;
+  --marca: #c8102e;
+  --sobre-marca: #ffffff;
   --tela: #ffffff;
   --recuado: #f6f6f7;
   --borda: #e4e4e7;
@@ -86,6 +92,8 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
+  --marca: #c8102e;
+  --sobre-marca: #ffffff;
   --tela: #0f1012;
   --recuado: #18191c;
   --borda: #27282d;
@@ -293,6 +301,8 @@
   --spacing-controle: var(--medida-controle);
   --spacing-campo: var(--medida-controle);
 
+  --color-marca: var(--marca);
+  --color-sobre-marca: var(--sobre-marca);
   --color-tela: var(--tela);
   --color-recuado: var(--recuado);
   --color-borda: var(--borda);

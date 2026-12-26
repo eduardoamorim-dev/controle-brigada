@@ -119,7 +119,9 @@ export function Dialogo({
                 ref={janela}
                 data-janela
                 className={cn(
-                  "fixed inset-x-0 bottom-0 z-40 flex max-h-[80dvh] w-full flex-col gap-4 overflow-y-auto rounded-t-cartao border-t border-borda bg-tela px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))] text-leitura text-tinta shadow-cartao outline-none",
+                  // Quem rola é só o miolo: o título, o botão de fechar e o
+                  // rodapé ficam presos.
+                  "fixed inset-x-0 bottom-0 z-40 flex max-h-[80dvh] w-full flex-col gap-4 rounded-t-cartao border-t border-borda bg-tela px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))] text-leitura text-tinta shadow-cartao outline-none",
                   "sm:inset-0 sm:m-auto sm:h-fit sm:max-h-[calc(100%-2rem)] sm:w-[calc(100%-2rem)] sm:rounded-cartao sm:border sm:p-6",
                   LARGURAS[largura],
                 )}
@@ -134,7 +136,9 @@ export function Dialogo({
                   className="mx-auto h-1 w-12 shrink-0 rounded-full bg-borda sm:hidden"
                 />
                 {/* O recuo à direita guarda o lugar do botão de fechar. */}
-                <div className={cn("wrap-anywhere", !alerta && "pr-12")}>
+                <div
+                  className={cn("shrink-0 wrap-anywhere", !alerta && "pr-12")}
+                >
                   <div className="flex flex-wrap items-center gap-2">
                     <P.Title className="text-subtitulo">{titulo}</P.Title>
                     {apoio}
@@ -145,7 +149,13 @@ export function Dialogo({
                     </P.Description>
                   )}
                 </div>
-                {children}
+                {/* Margem negativa e recuo iguais: a barra de rolagem encosta
+                    na borda da janela e o conteúdo continua no recuo (16 no
+                    celular, 24 no computador). Em cima e embaixo, 4, para o
+                    contorno de foco de um campo não ser cortado. */}
+                <div className="-mx-4 -my-1 flex min-h-0 flex-col gap-4 overflow-y-auto px-4 py-1 sm:-mx-6 sm:px-6">
+                  {children}
+                </div>
                 {rodape && (
                   <div className="flex shrink-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                     {rodape}

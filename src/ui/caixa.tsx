@@ -40,11 +40,13 @@ export function Caixa({
           disabled={travada}
           onCheckedChange={(v) => aoMudar(v === true)}
           aria-describedby={temTexto ? `${id}-texto` : undefined}
-          // 20 px, borda de 1 px com 3:1; a linha inteira é o alvo de toque.
-          className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-[4px] border border-borda-controle bg-tela data-[state=checked]:border-tinta data-[state=checked]:bg-tinta data-[state=checked]:text-tela disabled:opacity-50"
+          // 16 px, a medida da receita de componentes, com borda de 1 px e
+          // 3:1; a linha inteira é o alvo de toque. A margem de cima centra
+          // a caixa na primeira linha do texto.
+          className="mt-1 flex size-4 shrink-0 items-center justify-center rounded-[4px] border border-borda-controle bg-tela data-[state=checked]:border-tinta data-[state=checked]:bg-tinta data-[state=checked]:text-tela disabled:opacity-50"
         >
           <Checkbox.Indicator>
-            <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true">
+            <svg viewBox="0 0 24 24" className="size-3.5" aria-hidden="true">
               <motion.path
                 d="M5 12.5l4.5 4.5L19 7.5"
                 fill="none"
@@ -64,7 +66,7 @@ export function Caixa({
       {temTexto && (
         <div
           id={`${id}-texto`}
-          className="-mt-2 pb-2 pl-8 text-leitura wrap-anywhere"
+          className="-mt-2 pb-2 pl-7 text-leitura wrap-anywhere"
         >
           {ajuda}
           {motivo && <p className="text-apoio">{motivo}</p>}
