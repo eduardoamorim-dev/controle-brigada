@@ -117,18 +117,29 @@ export function lerAreas(digitado: string): string[] | null {
 
 export const ehMunicipio = (codigo: string) => /^\d{7}$/.test(codigo);
 
-/** Pedaços de letras, números e hífen (nunca na ponta), separados por ponto. */
-const NOME_DE_SERVIDOR =
-  /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
+/**
+ * Pedaços de letras, números e hífen (nunca na ponta), separados por ponto: pelo
+ * menos um ponto, e o último pedaço só de letras (ou um acento em punycode).
+ * É o último pedaço que barra o IP: o `URL` reescreve toda forma disfarçada
+ * (um número só, hexadecimal, octal, ponto no fim) nos quatro números.
+ */
+const NOME_PUBLICO =
+  /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:[a-z]{2,}|xn--[a-z0-9-]*[a-z0-9])$/;
+
+/** Terminações que só existem dentro de uma rede. */
+const NOME_INTERNO = /\.(?:localhost|local|internal|test|lan|home|corp)$/;
 
 /**
- * Só `https://`, sem usuário nem senha dentro: um dia vira link na tela de uma
- * empresa. Devolve o endereço como o `URL` o escreve. O `URL` aceita aspas e
- * outros sinais no nome do servidor, por isso ele é conferido à parte (nome com
- * acento já chega aqui em punycode).
+ * Só `https://` (a trava do banco também), para um nome público: um dia vira
+ * link na tela de uma empresa. Sem IP, porta, usuário nem senha. Devolve o
+ * endereço como o `URL` o escreve.
  */
 export function lerSite(digitado: string): string | null {
-  if (!/^https:\/\/\S+$/i.test(digitado)) return null;
+  // O que vem entre "https://" e a primeira "/", "?" ou "#", como foi digitado:
+  // o `URL` apaga a porta 443 e o "@" sem nome, e pula barra a mais.
+  const servidor = /^https:\/\/([^/?#\s]+)\S*$/i.exec(digitado)?.[1];
+  if (!servidor || servidor.includes("@") || servidor.includes(":"))
+    return null;
   // Aspas, sinais de marcação, barra invertida e o que não se vê: em parte alguma.
   if (/["'`<>\\\p{Cc}\p{Cf}]/u.test(digitado)) return null;
   let url: URL;
@@ -137,10 +148,8 @@ export function lerSite(digitado: string): string | null {
   } catch {
     return null;
   }
-  return url.protocol === "https:" &&
-    !url.username &&
-    !url.password &&
-    NOME_DE_SERVIDOR.test(url.hostname) &&
+  return NOME_PUBLICO.test(url.hostname) &&
+    !NOME_INTERNO.test(url.hostname) &&
     url.href.length <= TAMANHOS.site
     ? url.href
     : null;

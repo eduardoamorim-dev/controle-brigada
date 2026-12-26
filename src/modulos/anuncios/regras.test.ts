@@ -76,49 +76,93 @@ describe("categorias e áreas", () => {
 });
 
 describe("site, telefone e data", () => {
-  it("só https, sem usuário nem senha", () => {
-    expect(lerSite("https://exemplo.test")).toBe("https://exemplo.test/");
-    expect(lerSite("HTTPS://Exemplo.test/a?b=1")).toBe(
-      "https://exemplo.test/a?b=1",
+  it("aceita https com domínio público", () => {
+    expect(lerSite("https://exemplo.com.br")).toBe("https://exemplo.com.br/");
+    expect(lerSite("HTTPS://Exemplo.com/a?b=1")).toBe(
+      "https://exemplo.com/a?b=1",
     );
   });
 
   it("aceita hífen, número e acento no nome (que vira punycode)", () => {
-    expect(lerSite("https://a-1.exemplo.test:8443/x#y")).toBe(
-      "https://a-1.exemplo.test:8443/x#y",
+    expect(lerSite("https://a-1.exemplo.com/x:8#y@z")).toBe(
+      "https://a-1.exemplo.com/x:8#y@z",
     );
-    expect(lerSite("https://extinção.test")).toBe(
-      "https://xn--extino-7ta5a.test/",
+    expect(lerSite("https://extinção.com.br")).toBe(
+      "https://xn--extino-7ta5a.com.br/",
+    );
+    // Terminação com acento, e número no meio do nome.
+    expect(lerSite("https://exemplo.бел")).toBe("https://exemplo.xn--90ais/");
+    expect(lerSite("https://192.exemplo.com")).toBe("https://192.exemplo.com/");
+    // "test" e "home" só barram como terminação.
+    expect(lerSite("https://test.home.exemplo.com")).toBe(
+      "https://test.home.exemplo.com/",
     );
   });
 
   it.each([
-    "http://exemplo.test",
-    "exemplo.test",
-    "javascript:alert(1)",
-    "https://usuario@exemplo.test",
-    "https://usuario:senha@exemplo.test",
+    // IP: v4, v6 e as formas que o `URL` reescreve.
+    "https://192.168.0.1",
+    "https://8.8.8.8/a",
+    "https://2130706433",
+    "https://0x7f000001",
+    "https://0x7f.0.0.1",
+    "https://017700000001",
+    "https://0177.0.0.1",
+    "https://127.1",
+    "https://127.0.0.1.",
+    "https://%31%32%37.0.0.1",
+    "https://１２７.０.０.１",
+    "https://[::1]",
+    "https://[::ffff:127.0.0.1]",
+    "https://[2001:db8::1]/a",
+    // Porta escrita, mesmo a padrão.
+    "https://exemplo.com:8443",
+    "https://exemplo.com:443/a",
+    "https://exemplo.com:",
+    // Usuário e senha, mesmo vazios.
+    "https://usuario@exemplo.com",
+    "https://usuario:senha@exemplo.com",
+    "https://@exemplo.com",
+    // Barra a mais esconderia o servidor da conferência.
+    "https:///exemplo.com:443",
+    // Nome sem ponto e terminações de rede interna.
+    "https://intranet",
     "https://localhost",
+    "https://api.localhost",
+    "https://impressora.local",
+    "https://painel.internal",
+    "https://exemplo.test",
+    "https://roteador.lan",
+    "https://nas.home",
+    "https://erp.corp",
+    "https://ERP.CORP",
+  ])("recusa o endereço %s", (digitado) => {
+    expect(lerSite(digitado)).toBeNull();
+  });
+
+  it.each([
+    "http://exemplo.com",
+    "exemplo.com",
+    "javascript:alert(1)",
     // O `URL` aceita aspas e outros sinais no nome do servidor.
     'https://".co/',
     "https://a'b.co/",
     "https://a`b.co/",
     "https://a_b.co/",
     "https://a{b}.co/",
-    "https://-exemplo.test",
-    "https://exemplo-.test",
-    "https://exemplo..test",
-    "https://exemplo.test.",
-    "https://[::1]/",
+    "https://-exemplo.com",
+    "https://exemplo-.com",
+    "https://exemplo..com",
+    "https://exemplo.com.",
     // Também depois do nome do servidor: um dia vai para dentro de um link.
-    'https://exemplo.test/"onmouseover=x',
-    "https://exemplo.test/<b>",
-    "https://exemplo.test/a\\b",
-    "https://exemplo.test/\u0007",
-    "https://exem\u200bplo.test",
-    "https://exemplo.test/a b",
-    "https:exemplo.test",
-    `https://exemplo.test/${"a".repeat(200)}`,
+    'https://exemplo.com/"onmouseover=x',
+    "https://exemplo.com/<b>",
+    "https://exemplo.com/a\\b",
+    "https://exemplo.com/\u0007",
+    "https://exem\u200bplo.com",
+    "https://exemplo.com/a b",
+    "https:exemplo.com",
+    `https://exemplo.com/${"a".repeat(200)}`,
   ])("recusa o site %s", (digitado) => {
     expect(lerSite(digitado)).toBeNull();
   });
