@@ -462,12 +462,21 @@ async function semear(
       chave: novo(),
     });
   }
+  const processo = novo();
   await s("processo_de_regularizacao", {
-    id: novo(),
+    id: processo,
     edificacao_id: edificacao,
     tipo: "avcb",
     protocolado_em: "2025-01-02",
     situacao: "concluido",
+    arquivado_em: agora,
+    chave: novo(),
+  });
+  await s("exigencia_do_processo", {
+    id: novo(),
+    processo_id: processo,
+    prazo: "2025-02-01",
+    cumprida_em: "2025-02-02",
     arquivado_em: agora,
     chave: novo(),
   });

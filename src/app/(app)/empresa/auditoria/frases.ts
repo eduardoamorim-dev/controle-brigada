@@ -215,6 +215,16 @@ const FRASES: Record<string, (c: Campos) => string> = {
     `Processo${c.alvo ? ` de ${c.alvo}` : ""} alterado${em(c.onde)}`,
   "processo.arquivado": (c) =>
     `Processo${c.alvo ? ` de ${c.alvo}` : ""} arquivado${em(c.onde)}`,
+  "exigencia.registrada": (c) =>
+    `Exigência do processo${c.alvo ? ` de ${c.alvo}` : ""} registrada${em(c.onde)}`,
+  "exigencia.editada": (c) =>
+    `Exigência do processo${c.alvo ? ` de ${c.alvo}` : ""} alterada${em(c.onde)}`,
+  "exigencia.cumprida": (c) =>
+    `Exigência do processo${c.alvo ? ` de ${c.alvo}` : ""} marcada como cumprida${em(c.onde)}`,
+  "exigencia.reaberta": (c) =>
+    `Exigência do processo${c.alvo ? ` de ${c.alvo}` : ""} reaberta${em(c.onde)}`,
+  "exigencia.arquivada": (c) =>
+    `Exigência do processo${c.alvo ? ` de ${c.alvo}` : ""} arquivada${em(c.onde)}`,
   "documento.registrado": (c) =>
     `Documento${c.alvo ? ` ${c.alvo}` : ""} registrado${em(c.onde)}`,
   "documento.editado": (c) =>

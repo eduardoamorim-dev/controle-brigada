@@ -19,7 +19,11 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 import { comContexto, type Transacao } from "@/db/cliente";
 import { ehId } from "@/modulos/comum/id";
-import { type Data, hojeEmBrasilia } from "@/modulos/equipamentos/regras";
+import {
+  type Data,
+  hojeEmBrasilia,
+  somarDias,
+} from "@/modulos/equipamentos/regras";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
 import { AcessoNegado, type Ator } from "@/modulos/organizacoes/pode";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
@@ -28,6 +32,7 @@ import {
   avisaAte,
   CHAVES_DOS_TIPOS,
   DE_REGULARIDADE,
+  DIAS_DE_AVISO_DA_EXIGENCIA,
   DOCUMENTOS_POR_PAGINA,
   nomeDoDocumento,
   PROCESSOS_POR_PAGINA,
@@ -41,6 +46,7 @@ import {
 } from "./regras";
 import {
   documentoDeRegularizacao as documento,
+  exigenciaDoProcesso as exigencia,
   processoDeRegularizacao as processo,
 } from "./schema";
 
@@ -208,6 +214,65 @@ export async function listarProcessos(
       total,
       temMais: (pagina + 1) * PROCESSOS_POR_PAGINA < total,
     };
+  });
+}
+
+export type ExigenciaQueVence = {
+  id: string;
+  texto: string;
+  prazo: Data;
+  vencida: boolean;
+  unidadeId: string;
+  unidade: string;
+  edificacaoId: string;
+  edificacao: string;
+};
+
+/**
+ * As exigências abertas com o prazo passado ou chegando, só de processo em
+ * aberto e de prédio em uso que a pessoa vê. Para os Alertas e o Painel.
+ */
+export async function exigenciasQueVencem(
+  ator: Ator,
+  lugar: { unidadeId?: string; edificacaoId?: string } = {},
+  hoje: Data = hojeEmBrasilia(),
+): Promise<ExigenciaQueVence[]> {
+  if (!temRegularizacao(ator)) return [];
+  return comContexto(contextoDe(ator), async (tx) => {
+    const linhas = await tx
+      .select({
+        id: exigencia.id,
+        texto: exigencia.texto,
+        prazo: exigencia.prazo,
+        unidadeId: unidade.id,
+        unidade: unidade.nome,
+        edificacaoId: edificacao.id,
+        edificacao: edificacao.nome,
+      })
+      .from(exigencia)
+      .innerJoin(processo, eq(processo.id, exigencia.processoId))
+      .innerJoin(edificacao, eq(edificacao.id, processo.edificacaoId))
+      .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
+      .where(
+        and(
+          prediosQueVejo(ator),
+          isNull(exigencia.cumpridaEm),
+          isNull(exigencia.arquivadoEm),
+          lte(exigencia.prazo, somarDias(hoje, DIAS_DE_AVISO_DA_EXIGENCIA)),
+          emAberto,
+          isNull(processo.arquivadoEm),
+          isNull(edificacao.arquivadoEm),
+          isNull(unidade.arquivadoEm),
+          lugar.unidadeId ? eq(unidade.id, lugar.unidadeId) : undefined,
+          lugar.edificacaoId
+            ? eq(edificacao.id, lugar.edificacaoId)
+            : undefined,
+        ),
+      )
+      .orderBy(exigencia.prazo, exigencia.id);
+    return linhas.flatMap((l) =>
+      l.prazo ? [{ ...l, prazo: l.prazo, vencida: l.prazo < hoje }] : [],
+    );
   });
 }
 

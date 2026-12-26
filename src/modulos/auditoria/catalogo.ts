@@ -97,6 +97,11 @@ export const ACOES = {
   "processo.aberto": de("regularizacao", "Processo aberto"),
   "processo.editado": de("regularizacao", "Processo alterado"),
   "processo.arquivado": de("regularizacao", "Processo arquivado"),
+  "exigencia.registrada": de("regularizacao", "Exigência registrada"),
+  "exigencia.editada": de("regularizacao", "Exigência alterada"),
+  "exigencia.cumprida": de("regularizacao", "Exigência cumprida"),
+  "exigencia.reaberta": de("regularizacao", "Exigência reaberta"),
+  "exigencia.arquivada": de("regularizacao", "Exigência arquivada"),
   "edificacao.avcb_dispensado": de(
     "regularizacao",
     "Prédio dispensado de AVCB",

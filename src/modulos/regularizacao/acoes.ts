@@ -9,6 +9,7 @@ import { agir, texto } from "@/modulos/organizacoes/agir";
 import type { Ator } from "@/modulos/organizacoes/pode";
 import { MUDOU, SEM_ESTE, SEM_ESTE_PREDIO } from "./comum";
 import * as consulta from "./consulta";
+import * as exigencias from "./exigencias";
 import * as operacoes from "./operacoes";
 import * as processos from "./processos";
 
@@ -38,6 +39,7 @@ const RECUSAS: Record<string, EstadoDaRegularizacao["recusa"]> = {
   [SEM_ESTE_PREDIO]: "indisponivel",
   [processos.SEM_ESTE_PROCESSO]: "indisponivel",
   [processos.JA_ENVIADO]: "ja_registrado",
+  [exigencias.SEM_ESTA_EXIGENCIA]: "indisponivel",
 };
 
 /** Os campos de texto como vieram, para a tela não perder o que foi digitado. */
@@ -267,4 +269,76 @@ export async function listarMaisProcessos(
     ator,
     typeof filtros === "object" && filtros !== null ? filtros : {},
   );
+}
+
+const camposDaExigencia = (f: FormData) => ({
+  texto: texto(f, "texto"),
+  prazo: texto(f, "prazo"),
+});
+
+/** Campos: `chave`, `processoId`, `texto`, `prazo` (opcional). */
+export async function registrarExigencia(
+  _: EstadoDaRegularizacao,
+  f: FormData,
+) {
+  return fazer(f, async (ator, ip) => {
+    const { id } = await exigencias.registrarExigencia(
+      ator,
+      {
+        ...camposDaExigencia(f),
+        chave: texto(f, "chave"),
+        processoId: texto(f, "processoId"),
+      },
+      ip,
+    );
+    return { aviso: "Exigência registrada.", id };
+  });
+}
+
+/** Campos: `id`, `versao`, `texto`, `prazo`. */
+export async function editarExigencia(_: EstadoDaRegularizacao, f: FormData) {
+  return fazer(f, async (ator, ip) => {
+    const { mudou } = await exigencias.editarExigencia(
+      ator,
+      texto(f, "id"),
+      { ...camposDaExigencia(f), versao: inteiro(f, "versao") },
+      ip,
+    );
+    return { aviso: mudou ? "Exigência salva." : "Nada mudou." };
+  });
+}
+
+/** Campos: `id`, `versao` e `cumprida` ("sim" marca, o resto reabre). */
+export async function cumprirExigencia(_: EstadoDaRegularizacao, f: FormData) {
+  return fazer(f, async (ator, ip) => {
+    const cumprida = texto(f, "cumprida") === "sim";
+    await exigencias.cumprirExigencia(
+      ator,
+      texto(f, "id"),
+      { versao: inteiro(f, "versao"), cumprida },
+      ip,
+    );
+    return {
+      aviso: cumprida ? "Exigência cumprida." : "Exigência reaberta.",
+    };
+  });
+}
+
+/** Campos: `id` e `versao`. */
+export async function arquivarExigencia(_: EstadoDaRegularizacao, f: FormData) {
+  return fazer(f, async (ator, ip) => {
+    await exigencias.arquivarExigencia(
+      ator,
+      texto(f, "id"),
+      { versao: inteiro(f, "versao") },
+      ip,
+    );
+    return { aviso: "Exigência arquivada." };
+  });
+}
+
+/** As exigências de um processo, para quando a pessoa o abre. */
+export async function verExigencias(processoId: string) {
+  const { ator } = await exigirContexto();
+  return exigencias.listarExigencias(ator, String(processoId));
 }

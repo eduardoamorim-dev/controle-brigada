@@ -539,6 +539,20 @@ export const EXPORTADAS: readonly Tabela[] = [
     ordem: ["criado_em", "id"],
   },
   {
+    tabela: "exigencia_do_processo",
+    colunas: [
+      "id",
+      "processo_id",
+      "texto",
+      "prazo",
+      "cumprida_em",
+      "arquivado_em",
+      "criado_em",
+    ],
+    fora: { chave: REENVIO, envio: REENVIO, versao: TRAVA },
+    ordem: ["criado_em", "id"],
+  },
+  {
     tabela: "auditoria",
     colunas: ["id", "criado_em", "acao", "alvo_tipo"],
     autores: { ator_usuario_id: "autor" },

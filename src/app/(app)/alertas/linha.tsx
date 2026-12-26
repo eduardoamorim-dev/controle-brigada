@@ -90,6 +90,25 @@ function partes(
         ],
       };
     }
+    case "exigencia": {
+      const situacao = a.vencida ? "vencido" : "breve";
+      return {
+        // O texto é o que distingue uma exigência da outra.
+        titulo: a.texto,
+        // O prédio em Regularização, onde está o processo.
+        href: `/regularizacao?edificacaoId=${a.edificacaoId}`,
+        textos: [],
+        lugar: ondeFoiATurma(a.endereco),
+        etiquetas: [
+          <span key="e" className="flex flex-wrap items-center gap-2">
+            <EtiquetaDePrazo situacao={situacao}>
+              {textoDoPrazo(situacao, diasEntre(hoje, a.prazo))}
+            </EtiquetaDePrazo>
+            <span className="text-corpo">Exigência dos bombeiros</span>
+          </span>,
+        ],
+      };
+    }
     case "sem_documento":
       return {
         titulo: "Sem AVCB ou CLCB",
