@@ -107,7 +107,7 @@ export function Documentos({
 }: Lista & {
   processos: Omit<
     Parameters<typeof Processos>[0],
-    "ondeGerir" | "variasUnidades" | "hoje" | "aoAgir"
+    "ondeGerir" | "variasUnidades" | "hoje" | "aoAgir" | "aoRegistrarDocumento"
   >;
   filtros: { edificacaoId: string; tipo: string; situacao: string };
   hoje: Data;
@@ -272,6 +272,15 @@ export function Documentos({
           aoAgir={() => {
             agiu.current = true;
           }}
+          aoRegistrarDocumento={(p, foco) =>
+            setJanela({
+              o: "registrar",
+              foco,
+              edificacaoId: p.edificacaoId,
+              // As chaves dos tipos de processo são as dos documentos.
+              processo: { id: p.id, tipo: p.tipo },
+            })
+          }
         />
         <AvisoDeErro mensagem={situacao.recusa} resposta={situacao.estado} />
         {todos.length === 0 ? (
@@ -327,6 +336,13 @@ export function Documentos({
                             .filter(Boolean)
                             .join(" · ")}
                         </p>
+                        {d.processo && (
+                          <p className="text-corpo text-texto-suave">
+                            {d.processo.protocolo
+                              ? `Saiu do processo de protocolo ${d.processo.protocolo}`
+                              : "Saiu de um processo junto aos bombeiros"}
+                          </p>
+                        )}
                         {d.substituidoPor && (
                           <p className="text-corpo text-texto-suave">
                             Substituído por {d.substituidoPor.nome}

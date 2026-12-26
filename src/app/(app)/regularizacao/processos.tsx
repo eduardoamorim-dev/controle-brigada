@@ -430,6 +430,7 @@ export function Processos({
   variasUnidades,
   hoje,
   aoAgir,
+  aoRegistrarDocumento,
 }: Lista & {
   filtros: { edificacaoId: string; situacao?: string };
   ondeGerir: { id: string; nome: string }[];
@@ -437,6 +438,8 @@ export function Processos({
   hoje: Data;
   /** Uma linha pode sumir: quem chama cuida do foco. */
   aoAgir: () => void;
+  /** A janela do documento é de quem chama. */
+  aoRegistrarDocumento: (p: ProcessoNaLista, foco: HTMLElement) => void;
 }) {
   const [janela, setJanela] = useState<Janela>();
   // O que está à mostra: o id do processo (exigências) ou "v:" e o id
@@ -518,8 +521,23 @@ export function Processos({
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
+                    {p.documento && (
+                      <p>Documento registrado: {p.documento.nome}</p>
+                    )}
                   </div>
                   <Situacao p={p} />
+                  {p.podeRegistrarDocumento && (
+                    <Botao
+                      variante="secundario"
+                      aria-label={`Registrar o documento: ${nome}`}
+                      onClick={(e) => {
+                        aoAgir();
+                        aoRegistrarDocumento(p, e.currentTarget);
+                      }}
+                    >
+                      Registrar o documento
+                    </Botao>
+                  )}
                   <Botao
                     variante="secundario"
                     aria-expanded={abertos.includes(p.id)}
