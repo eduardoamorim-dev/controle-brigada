@@ -116,7 +116,9 @@ function texto<C extends string>(
   // Texto simples: nada que não se vê nem que inverte a leitura. Só a
   // observação pode ter mais de uma linha.
   const semQuebras =
-    campo === "observacao" ? limpo.replace(/\r?\n/g, " ") : limpo;
+    campo === "observacao" || campo === "texto"
+      ? limpo.replace(/\r?\n/g, " ")
+      : limpo;
   if (INVISIVEL.test(limpo) || CONTROLE.test(semQuebras)) {
     return { campo, mensagem: "Há um caractere que não vale." };
   }
@@ -231,4 +233,33 @@ export function lerCamposDoProcesso(
     return { campo: "protocoladoEm", mensagem: "Esta data ainda não chegou." };
   }
   return { protocolo, orgao, protocoladoEm };
+}
+
+// As exigências de um processo.
+
+export const MAXIMO_DA_EXIGENCIA = 500;
+
+/** Com quantos dias de antecedência o prazo de uma exigência vira aviso. */
+export const DIAS_DE_AVISO_DA_EXIGENCIA = 15;
+
+// PROVISÓRIOS.
+export const EXIGENCIAS_POR_PROCESSO = 100;
+export const EXIGENCIAS_POR_EMPRESA = 10_000;
+export const EXIGENCIAS_POR_PESSOA_POR_DIA = 200;
+
+export type CamposDaExigencia = { texto: string; prazo: Data | null };
+
+/** Lê o que veio da tela. A primeira falha diz o campo. */
+export function lerCamposDaExigencia(
+  dados: Partial<Record<keyof CamposDaExigencia, unknown>>,
+): CamposDaExigencia | { campo: keyof CamposDaExigencia; mensagem: string } {
+  const lido = texto(dados.texto, "texto", MAXIMO_DA_EXIGENCIA);
+  if (falhou(lido)) return lido;
+  if (!lido) {
+    return { campo: "texto", mensagem: "Escreva o que foi exigido." };
+  }
+  // O prazo pode já ter passado: registra-se também o que está atrasado.
+  const prazo = data(dados.prazo, "prazo");
+  if (falhou(prazo)) return prazo;
+  return { texto: lido, prazo };
 }

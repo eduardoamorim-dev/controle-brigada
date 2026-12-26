@@ -288,6 +288,13 @@
       "when": 1798238377142,
       "tag": "0040_processo_de_regularizacao",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798252268464,
+      "tag": "0041_exigencia_do_processo",
+      "breakpoints": true
     }
   ]
 }

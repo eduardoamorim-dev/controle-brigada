@@ -157,3 +157,47 @@ export const processoDeRegularizacao = pgTable(
     ),
   ],
 );
+
+// O que o bombeiro exige num processo, com prazo.
+export const exigenciaDoProcesso = pgTable(
+  "exigencia_do_processo",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizacaoId: uuid("organizacao_id")
+      .notNull()
+      .references(() => organizacao.id, { onDelete: "cascade" }),
+    processoId: uuid("processo_id").notNull(),
+    texto: text("texto").notNull(),
+    prazo: date("prazo", { mode: "string" }),
+    cumpridaEm: date("cumprida_em", { mode: "string" }),
+    arquivadoEm: momento("arquivado_em"),
+    chave: uuid("chave").notNull(),
+    envio: text("envio").notNull(),
+    versao: integer("versao").notNull().default(1),
+    criadoEm: momento("criado_em").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("exigencia_do_processo_org_id_uq").on(t.organizacaoId, t.id),
+    unique("exigencia_do_processo_chave_uq").on(t.organizacaoId, t.chave),
+    foreignKey({
+      name: "exigencia_do_processo_processo_fk",
+      columns: [t.organizacaoId, t.processoId],
+      foreignColumns: [
+        processoDeRegularizacao.organizacaoId,
+        processoDeRegularizacao.id,
+      ],
+    }),
+    // Pelo processo se lista; pelo prazo, os alertas das que estão abertas.
+    index("exigencia_do_processo_processo_idx").on(
+      t.organizacaoId,
+      t.processoId,
+    ),
+    index("exigencia_do_processo_prazo_idx")
+      .on(t.organizacaoId, t.prazo)
+      .where(sql`${t.cumpridaEm} IS NULL AND ${t.arquivadoEm} IS NULL`),
+    check(
+      "exigencia_do_processo_texto_ck",
+      sql`char_length(${t.texto}) BETWEEN 1 AND 500`,
+    ),
+  ],
+);

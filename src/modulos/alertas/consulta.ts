@@ -18,6 +18,7 @@ import { edificacao, membro, unidade } from "@/modulos/organizacoes/schema";
 import { alcancesDasEdificacoes } from "@/modulos/organizacoes/servico";
 import {
   documentosQueVencem,
+  exigenciasQueVencem,
   prediosSemAvcb,
 } from "@/modulos/regularizacao/consulta";
 import { nomeDoDocumento } from "@/modulos/regularizacao/regras";
@@ -41,6 +42,7 @@ import {
   type Assunto,
   alertas,
   alertasDeDocumento,
+  alertasDeExigencia,
   alertasDeFalta,
   alertasDeTreinamento,
   filtrar,
@@ -122,6 +124,9 @@ export async function levantar(
     ? []
     : await documentosQueVencem(ator, lugar, hoje);
   const semAvcb = lugar.tipo ? [] : await prediosSemAvcb(ator, lugar);
+  const exigencias = lugar.tipo
+    ? []
+    : await exigenciasQueVencem(ator, lugar, hoje);
   return [
     ...alertas({ ...fontes, rondas }, hoje),
     ...alertasDeDocumento(
@@ -130,6 +135,9 @@ export async function levantar(
         documentoId: id,
         documento: tipo,
       })),
+    ),
+    ...alertasDeExigencia(
+      exigencias.map(({ id, ...x }) => ({ ...x, exigenciaId: id })),
     ),
     ...alertasDeFalta(semAvcb),
   ];
@@ -236,7 +244,9 @@ async function doLugar(
       ? daquiPorCargo.has(a.chave)
       : a.linha === "ronda"
         ? daqui.has(a.rondaId)
-        : a.linha === "documento" || a.linha === "sem_documento"
+        : a.linha === "documento" ||
+            a.linha === "sem_documento" ||
+            a.linha === "exigencia"
           ? !tipo &&
             (!unidadeId || a.unidadeId === unidadeId) &&
             (!edificacaoId || a.edificacaoId === edificacaoId)
@@ -368,7 +378,9 @@ async function emLinhas(
     (a): LinhaDeAlerta => ({
       ...paraATela(a),
       endereco:
-        a.linha === "documento" || a.linha === "sem_documento"
+        a.linha === "documento" ||
+        a.linha === "sem_documento" ||
+        a.linha === "exigencia"
           ? // Quem levantou o documento ou a falta já conferiu quem vê o prédio.
             { unidade: a.unidade, edificacao: a.edificacao, caminho: [] }
           : enderecoDe(a),
@@ -481,6 +493,9 @@ export async function listarAlertas(
           // O documento traz o lugar consigo: o prédio é o endereço dele.
           a.linha === "documento"
             ? `${nomeDoDocumento({ tipo: a.documento, numero: a.numero })} ${a.unidade} ${a.edificacao}`
+            : "",
+          a.linha === "exigencia"
+            ? `${a.texto} ${a.unidade} ${a.edificacao}`
             : "",
           a.linha === "sem_documento"
             ? `sem AVCB CLCB ${a.unidade} ${a.edificacao}`

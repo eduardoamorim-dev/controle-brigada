@@ -670,6 +670,11 @@ function registroDe(l: Linha, n: Nomes, veNomes: boolean): RegistroCompleto {
     case "edificacao.avcb_exigido":
       campos.alvo = nomeDaEdificacao(alvo) ?? null;
       break;
+    case "exigencia.registrada":
+    case "exigencia.editada":
+    case "exigencia.cumprida":
+    case "exigencia.reaberta":
+    case "exigencia.arquivada":
     case "processo.aberto":
     case "processo.editado":
     case "processo.arquivado": {
