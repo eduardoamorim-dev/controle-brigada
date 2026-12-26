@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { importacoes } from "@/modulos/identidade/imports-do-arquivo";
+import { alvo, importacoes } from "@/modulos/identidade/imports-do-arquivo";
 
 // A trava da empresa suspensa fica na entrada: `acessoAEmpresa`. Quem põe uma
 // empresa no contexto do banco por OUTRO caminho passa ao largo dela. A lista
@@ -10,14 +10,24 @@ import { importacoes } from "@/modulos/identidade/imports-do-arquivo";
 //
 // O que conta como "pelo contexto": `comContexto(contextoDe(...))`, ou um
 // objeto escrito ali com `organizacaoId: ator.organizacaoId` ou sem empresa
-// nenhuma. Qualquer outra coisa conta como caminho à parte, e também o texto
-// que escreve `app.organizacao_id` direto, o `import * as` do banco (o
-// `x.comContexto` não se reconheceria) e um Ator montado à mão, que poria a
-// empresa que quisesse por dentro de `contextoDe`. Não é prova contra quem
-// queira esconder: segura o esquecimento. Passam, por exemplo:
-// `await import("@/db/cliente")`, `const c = comContexto`, `<Ator>x` e trocar a
-// empresa de um Ator depois (`copia.organizacaoId = x`, `Object.assign`) ou
-// espalhar um Ator guardado com outro nome (`{ ...eu, organizacaoId: x }`).
+// nenhuma. Qualquer outra coisa conta como caminho à parte, e também:
+// o texto que escreve `app.organizacao_id` direto; o módulo do banco inteiro
+// (`import * as`, reexportação, `import()` ou `require()`, inclusive com o
+// endereço numa variável, que não dá para ler); `comContexto` usado sem ser
+// chamado ali (apelido, passado adiante); e um Ator montado à mão ou afirmado
+// por tipo (`as`, `<Ator>x`, anotação, Ator com outro nome), que poria a
+// empresa que quisesse por dentro de `contextoDe`.
+//
+// A EMPRESA TROCADA num Ator que já existe é a forma mais grave: vazaria de uma
+// empresa para outra, e o isolamento do banco obedece a quem está no contexto.
+// Por isso conta toda atribuição a `.organizacaoId`, todo `Object.assign` que
+// a traga, e objeto escrito na hora entregue a `naFila` ou `contextoDe`.
+//
+// Não é prova contra quem queira esconder: segura o esquecimento. Passam, por
+// exemplo: um objeto que espalha um Ator de outro nome com a empresa trocada,
+// entregue a uma função que não seja `naFila` nem `contextoDe` (há muitas
+// linhas de banco com essa cara); um `contextoDe` próprio, com o mesmo nome,
+// em outro arquivo; e afirmar outro tipo (`as never`, `as any`).
 
 /** "arquivo · função": quantas vezes, e o que vale numa empresa suspensa. */
 const CAMINHOS: Record<string, [number, string]> = {
@@ -93,12 +103,40 @@ function dentroDe(no: ts.Node): string {
   return "(solto)";
 }
 
+/** Embrulhos que continuam sendo o mesmo tipo por dentro. */
+const EMBRULHOS = ["Readonly", "Partial", "Required", "NonNullable"];
+
+/** O tipo é `Ator`, sozinho ou junto de outro. `Pick<Ator, ...>` não é. */
+function ehAtor(t: ts.TypeNode | undefined): boolean {
+  if (!t) return false;
+  if (ts.isParenthesizedTypeNode(t)) return ehAtor(t.type);
+  if (ts.isUnionTypeNode(t) || ts.isIntersectionTypeNode(t)) {
+    return t.types.some(ehAtor);
+  }
+  if (ts.isImportTypeNode(t)) return t.qualifier?.getText() === "Ator";
+  // `ContextoDaEmpresa["ator"]`
+  if (ts.isIndexedAccessTypeNode(t)) {
+    return /^["']ator["']$/.test(t.indexType.getText());
+  }
+  if (!ts.isTypeReferenceNode(t)) return false;
+  const nome = t.typeName.getText().split(".").at(-1) ?? "";
+  if (EMBRULHOS.includes(nome)) return Boolean(t.typeArguments?.some(ehAtor));
+  return nome === "Ator";
+}
+
 /** Um Ator que não veio da entrada: asserção, anotação ou montado do zero. */
 function atorFeitoAMao(no: ts.Node): boolean {
-  const ehAtor = (t: ts.TypeNode | undefined) => t?.getText() === "Ator";
-  if (ts.isAsExpression(no) || ts.isSatisfiesExpression(no)) {
+  if (
+    ts.isAsExpression(no) ||
+    ts.isSatisfiesExpression(no) ||
+    // `<Ator>x`, a outra escrita de `x as Ator` (só existe em arquivo .ts).
+    ts.isTypeAssertionExpression(no)
+  ) {
     return ehAtor(no.type);
   }
+  // Ator com outro nome: a conferência pelo nome não o veria depois.
+  if (ts.isImportSpecifier(no)) return no.propertyName?.getText() === "Ator";
+  if (ts.isTypeAliasDeclaration(no)) return ehAtor(no.type);
   if (ts.isVariableDeclaration(no)) {
     return (
       ehAtor(no.type) &&
@@ -146,6 +184,94 @@ function peloContexto(arg: ts.Expression | undefined): boolean {
   });
 }
 
+const ehOrganizacaoId = (no: ts.Node) =>
+  (ts.isPropertyAccessExpression(no) && no.name.text === "organizacaoId") ||
+  (ts.isElementAccessExpression(no) &&
+    ts.isStringLiteralLike(no.argumentExpression) &&
+    no.argumentExpression.text === "organizacaoId");
+
+/** Objeto feito ali mesmo: escrito na hora ou juntado por `Object.assign`. */
+const feitoNaHora = (no: ts.Node) =>
+  ts.isObjectLiteralExpression(no) ||
+  (ts.isCallExpression(no) && no.expression.getText() === "Object.assign");
+
+/** Há no arquivo uma variável deste nome que nasce de um objeto feito na hora. */
+function guardadoFeitoNaHora(nome: ts.Identifier): boolean {
+  const procurar = (no: ts.Node): boolean =>
+    (ts.isVariableDeclaration(no) &&
+      no.name.getText() === nome.text &&
+      no.initializer !== undefined &&
+      feitoNaHora(no.initializer)) ||
+    Boolean(ts.forEachChild(no, (filho) => procurar(filho) || undefined));
+  return procurar(nome.getSourceFile());
+}
+
+/** Pôr outra empresa num objeto que já existe, ou numa cópia dele. */
+function empresaTrocada(no: ts.Node): boolean {
+  // `a.organizacaoId = x`, e também `??=`, `||=` e os outros.
+  if (ts.isBinaryExpression(no)) {
+    const sinal = no.operatorToken.kind;
+    return (
+      sinal >= ts.SyntaxKind.FirstAssignment &&
+      sinal <= ts.SyntaxKind.LastAssignment &&
+      ehOrganizacaoId(no.left)
+    );
+  }
+  if (!ts.isCallExpression(no)) return false;
+  const chamado = no.expression.getText();
+  if (chamado === "Object.assign") {
+    const [alvoDele] = no.arguments;
+    return (
+      // Por cima de um Ator, venha o que vier.
+      /ator$/i.test(alvoDele?.getText() ?? "") ||
+      no.arguments.some(
+        (a) =>
+          ts.isObjectLiteralExpression(a) &&
+          a.properties.some((p) => p.name?.getText() === "organizacaoId"),
+      )
+    );
+  }
+  // O Ator destas duas vem pronto: objeto feito na hora, ou juntado ali, é
+  // outro Ator, mesmo que passe antes por uma variável.
+  const [primeiro] = no.arguments;
+  if (!primeiro || (chamado !== "naFila" && chamado !== "contextoDe")) {
+    return false;
+  }
+  if (ts.isIdentifier(primeiro)) return guardadoFeitoNaHora(primeiro);
+  // Em `contextoDe` o objeto escrito na hora já é de `atorFeitoAMao`.
+  return chamado === "contextoDe" && ts.isObjectLiteralExpression(primeiro)
+    ? false
+    : feitoNaHora(primeiro);
+}
+
+/** `import()` ou `require()` que traz o banco, ou não se sabe o quê. */
+function trazOBancoEmExecucao(no: ts.Node, arquivo: string): boolean {
+  if (!ts.isCallExpression(no)) return false;
+  const ehImport = no.expression.kind === ts.SyntaxKind.ImportKeyword;
+  if (!ehImport && !/(^|\.)require$/.test(no.expression.getText())) {
+    return false;
+  }
+  const [de] = no.arguments;
+  if (!de || !ts.isStringLiteralLike(de)) return true;
+  return alvo(arquivo, de.text).replace(/\.tsx?$/, "") === "@/db/cliente";
+}
+
+/**
+ * `comContexto` escrito sem ser chamado ali: guardado em outro nome, passado
+ * adiante, tirado de um objeto. A conferência pelo nome da chamada o perderia.
+ */
+function usadoSemChamar(no: ts.Node): boolean {
+  if (!ts.isIdentifier(no) || no.text !== "comContexto") return false;
+  const pai = no.parent;
+  if (ts.isCallExpression(pai) && pai.expression === no) return false;
+  // O import comum é o normal; o renomeado é marcado à parte.
+  if (ts.isImportSpecifier(pai)) return false;
+  // `export ... from` também é marcado à parte.
+  if (ts.isExportSpecifier(pai)) return !pai.parent.parent.moduleSpecifier;
+  // Só o tipo: não roda.
+  return !ts.isTypeQueryNode(pai);
+}
+
 /** Os caminhos à parte de um arquivo, um item por ocorrência. */
 function caminhosDe(arquivo: string, texto: string): string[] {
   const fonte = ts.createSourceFile(
@@ -184,6 +310,9 @@ function caminhosDe(arquivo: string, texto: string): string[] {
       marcar(no);
     }
     if (atorFeitoAMao(no)) marcar(no);
+    if (empresaTrocada(no)) marcar(no);
+    if (trazOBancoEmExecucao(no, arquivo)) marcar(no);
+    if (usadoSemChamar(no)) marcar(no);
     if (
       (ts.isStringLiteralLike(no) ||
         ts.isTemplateHead(no) ||
@@ -197,6 +326,13 @@ function caminhosDe(arquivo: string, texto: string): string[] {
   };
   andar(fonte);
   return achados;
+}
+
+/** Abre conexão sua: `pg`, ou o `drizzle(endereço)`, que não o importa. */
+function abreConexao(texto: string, arquivo: string): boolean {
+  return importacoes(texto, arquivo).some(
+    (i) => i.de === "pg" || i.de.startsWith("drizzle-orm/node-postgres"),
+  );
 }
 
 function arquivos(pasta: string): string[] {
@@ -276,7 +412,37 @@ describe("os caminhos que põem uma empresa sem passar pelo contexto", () => {
     expect(caminhosDe("src/x.ts", codigo).length).toBeGreaterThan(0);
   });
 
+  // As três formas que a primeira versão deixava passar.
   it.each([
+    [
+      "import() do banco",
+      "const b = await import('@/db/cliente'); await b.comContexto(c, f)",
+    ],
+    ["import() relativo", "await import('./db/cliente')"],
+    ["require do banco", "require('@/db/cliente').db"],
+    ["import() que não se lê", "await import(modulo)"],
+    ["apelido", "const c = comContexto; await c(contexto, f)"],
+    ["passado adiante", "usar(comContexto, contexto)"],
+    ["guardado num objeto", "const banco = { abrir: comContexto }"],
+    ["chamado por call", "comContexto.call(null, contexto, f)"],
+    ["reexportado depois de importar", "export { comContexto }"],
+    ["<Ator>x", "g(<Ator>x)"],
+    ["as Ator ou nada", "g(x as Ator | null)"],
+    ["as Readonly<Ator>", "g(x as Readonly<Ator>)"],
+    ["as import().Ator", "g(x as import('./pode').Ator)"],
+    ["o ator de um contexto", "g(x as ContextoDaEmpresa['ator'])"],
+    ["Ator importado com outro nome", "import { type Ator as A } from './p'"],
+    ["outro nome para o tipo", "type Quem = Ator"],
+  ])("pega também: %s", (_nome, codigo) => {
+    expect(caminhosDe("src/x.ts", codigo).length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    "await import('@/modulos/organizacoes/convites')",
+    "import { comContexto } from '@/db/cliente'",
+    "type Abrir = typeof comContexto",
+    "const quem: Pick<Ator, 'membroId'> = { membroId }",
+    "g(x as Pick<Ator, 'membroId'>)",
     "comContexto(contextoDe(ator), f)",
     "comContexto({ usuarioId: ator.usuarioId, organizacaoId: ator.organizacaoId }, f)",
     "comContexto({ usuarioId }, f)",
@@ -308,13 +474,58 @@ describe("os caminhos que põem uma empresa sem passar pelo contexto", () => {
     expect(usaOQueEsconde(codigo)).toBe(true);
   });
 
+  // A empresa trocada num Ator que já existe: vazaria entre empresas.
+  it.each([
+    ["atribuída", "a.organizacaoId = x; await naFila(a, f)"],
+    ["atribuída por colchetes", "a['organizacaoId'] = x"],
+    ["atribuída só se faltar", "a.organizacaoId ??= x"],
+    [
+      "Object.assign",
+      "naFila(Object.assign({}, ator, { organizacaoId: x }), f)",
+    ],
+    ["Object.assign no próprio", "Object.assign(eu, { organizacaoId: x })"],
+    ["Object.assign com variável", "contextoDe(Object.assign({}, eu, troca))"],
+    ["espalhando outro nome", "naFila({ ...eu, organizacaoId: x }, f)"],
+    ["no contexto", "contextoDe({ ...eu, organizacaoId: x })"],
+    [
+      "guardado antes",
+      "const b = { ...eu, organizacaoId: x }; await naFila(b, f)",
+    ],
+    ["guardado, no contexto", "const b = { ...eu, ...troca }; contextoDe(b)"],
+    ["Object.assign por cima", "Object.assign(ator, troca)"],
+  ])("pega a empresa trocada: %s", (_nome, codigo) => {
+    expect(
+      caminhosDe("src/x.ts", `function f() { ${codigo} }`).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it.each([
+    "naFila(ator, f)",
+    "comContexto(contextoDe(ator), f)",
+    "const { ator } = await exigirContexto(); naFila(ator, f)",
+    "const ator = contexto.ator; contextoDe(ator)",
+    // Criar a empresa nova monta o contexto dela, sem Ator: não é troca (está
+    // na lista, contado pela chamada de `comContexto`).
+    "tx.insert(cargo).values({ ...novo, organizacaoId })",
+    "const x = a.organizacaoId; if (a.organizacaoId === x) g()",
+    "Object.assign(alvo, { nome })",
+  ])("não toma por troca: %s", (codigo) => {
+    expect(caminhosDe("src/x.ts", `function f() { ${codigo} }`)).toEqual([]);
+  });
+
+  it.each([
+    "import { drizzle } from 'drizzle-orm/node-postgres'",
+    "const { drizzle } = await import('drizzle-orm/node-postgres')",
+    "import { Client } from 'pg'",
+  ])("é conexão própria: %s", (codigo) => {
+    expect(abreConexao(codigo, "src/x.ts")).toBe(true);
+  });
+
   // Quem abre conexão PRÓPRIA não passa por `comContexto`, e a varredura de
   // cima não o vê. Também é lista fechada.
   it("quem abre conexão própria com o banco é só quem está na lista", () => {
     const abrem = DE_PRODUCAO.filter((arquivo) =>
-      importacoes(readFileSync(arquivo, "utf8"), arquivo).some(
-        (i) => i.de === "pg",
-      ),
+      abreConexao(readFileSync(arquivo, "utf8"), arquivo),
     ).sort();
     expect(abrem).toEqual([
       // Desenvolvimento: acha o convite, e o aceite é que recusa.
