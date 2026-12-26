@@ -571,7 +571,9 @@ export function Processos({
                       processoId={p.id}
                       processo={nome}
                       versaoDoProcesso={p.versao}
-                      emAberto={SITUACOES_ABERTAS.includes(p.situacao)}
+                      emAberto={
+                        !p.arquivado && SITUACOES_ABERTAS.includes(p.situacao)
+                      }
                       somenteVer={!p.gerir || p.arquivado}
                       hoje={hoje}
                     />

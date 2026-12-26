@@ -225,6 +225,12 @@ const FRASES: Record<string, (c: Campos) => string> = {
     `Exigência do processo${c.alvo ? ` de ${c.alvo}` : ""} reaberta${em(c.onde)}`,
   "exigencia.arquivada": (c) =>
     `Exigência do processo${c.alvo ? ` de ${c.alvo}` : ""} arquivada${em(c.onde)}`,
+  "vistoria.marcada": (c) =>
+    `Vistoria do processo${c.alvo ? ` de ${c.alvo}` : ""} marcada${em(c.onde)}`,
+  "vistoria.editada": (c) =>
+    `Vistoria do processo${c.alvo ? ` de ${c.alvo}` : ""} alterada${em(c.onde)}`,
+  "vistoria.arquivada": (c) =>
+    `Vistoria do processo${c.alvo ? ` de ${c.alvo}` : ""} arquivada${em(c.onde)}`,
   "documento.registrado": (c) =>
     `Documento${c.alvo ? ` ${c.alvo}` : ""} registrado${em(c.onde)}`,
   "documento.editado": (c) =>

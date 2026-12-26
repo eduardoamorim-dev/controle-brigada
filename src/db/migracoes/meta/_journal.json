@@ -302,6 +302,13 @@
       "when": 1798257529147,
       "tag": "0042_anunciantes",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798258680550,
+      "tag": "0043_vistoria_do_processo",
+      "breakpoints": true
     }
   ]
 }

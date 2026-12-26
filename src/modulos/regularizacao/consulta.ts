@@ -33,6 +33,7 @@ import {
   CHAVES_DOS_TIPOS,
   DE_REGULARIDADE,
   DIAS_DE_AVISO_DA_EXIGENCIA,
+  DIAS_DE_AVISO_DA_VISTORIA,
   DOCUMENTOS_POR_PAGINA,
   nomeDoDocumento,
   PROCESSOS_POR_PAGINA,
@@ -43,11 +44,13 @@ import {
   situacaoDoDocumento,
   type TipoDeDocumento,
   type TipoDeProcesso,
+  type TipoDeVistoria,
 } from "./regras";
 import {
   documentoDeRegularizacao as documento,
   exigenciaDoProcesso as exigencia,
   processoDeRegularizacao as processo,
+  vistoriaDoProcesso as vistoria,
 } from "./schema";
 
 export { temRegularizacao };
@@ -273,6 +276,64 @@ export async function exigenciasQueVencem(
     return linhas.flatMap((l) =>
       l.prazo ? [{ ...l, prazo: l.prazo, vencida: l.prazo < hoje }] : [],
     );
+  });
+}
+
+export type VistoriaPorVir = {
+  id: string;
+  tipo: TipoDeVistoria;
+  data: Data;
+  /** A data passou e ninguém disse o resultado. */
+  atrasada: boolean;
+  unidadeId: string;
+  unidade: string;
+  edificacaoId: string;
+  edificacao: string;
+};
+
+/**
+ * As vistorias sem resultado, marcadas até daqui a quinze dias ou já passadas,
+ * só de processo em aberto e de prédio em uso que a pessoa vê.
+ */
+export async function vistoriasSemResultado(
+  ator: Ator,
+  lugar: { unidadeId?: string; edificacaoId?: string } = {},
+  hoje: Data = hojeEmBrasilia(),
+): Promise<VistoriaPorVir[]> {
+  if (!temRegularizacao(ator)) return [];
+  return comContexto(contextoDe(ator), async (tx) => {
+    const linhas = await tx
+      .select({
+        id: vistoria.id,
+        tipo: vistoria.tipo,
+        data: vistoria.data,
+        unidadeId: unidade.id,
+        unidade: unidade.nome,
+        edificacaoId: edificacao.id,
+        edificacao: edificacao.nome,
+      })
+      .from(vistoria)
+      .innerJoin(processo, eq(processo.id, vistoria.processoId))
+      .innerJoin(edificacao, eq(edificacao.id, processo.edificacaoId))
+      .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
+      .where(
+        and(
+          prediosQueVejo(ator),
+          isNull(vistoria.resultado),
+          isNull(vistoria.arquivadoEm),
+          lte(vistoria.data, somarDias(hoje, DIAS_DE_AVISO_DA_VISTORIA)),
+          emAberto,
+          isNull(processo.arquivadoEm),
+          isNull(edificacao.arquivadoEm),
+          isNull(unidade.arquivadoEm),
+          lugar.unidadeId ? eq(unidade.id, lugar.unidadeId) : undefined,
+          lugar.edificacaoId
+            ? eq(edificacao.id, lugar.edificacaoId)
+            : undefined,
+        ),
+      )
+      .orderBy(vistoria.data, vistoria.id);
+    return linhas.map((l) => ({ ...l, atrasada: l.data < hoje }));
   });
 }
 

@@ -220,6 +220,9 @@ export async function painel(
   const exigencias = (lista ?? []).flatMap((a) =>
     a.linha === "exigencia" ? [a] : [],
   );
+  const vistorias = (lista ?? []).flatMap((a) =>
+    a.linha === "vistoria" ? [a] : [],
+  );
 
   const fimDoMes = somarDias(`${somarAoMes(mesDe(dasRondas), 1)}-01`, -1);
   const diasDoMes = diasEntre(dasRondas, fimDoMes);
@@ -367,6 +370,8 @@ export async function painel(
         !documentos.some((d) => d.vencido) &&
         // Nem exigência com o prazo passado.
         !exigencias.some((x) => x.vencida) &&
+        // Nem vistoria que passou sem resposta.
+        !vistorias.some((v) => v.atrasada) &&
         // Nem prédio sem AVCB.
         semAvcb.length === 0 &&
         !rondas.some((r) => r.situacao === "atrasada"),
@@ -404,13 +409,15 @@ export async function painel(
       // Null: sem a área. As linhas dos vencidos vêm no bloco "Vencidos".
       documentos: temRegularizacao(ator)
         ? {
-            // Documentos e exigências de processo, na mesma conta.
+            // Documentos, exigências e vistorias, na mesma conta.
             vencidos:
               documentos.filter((d) => d.vencido).length +
-              exigencias.filter((x) => x.vencida).length,
+              exigencias.filter((x) => x.vencida).length +
+              vistorias.filter((v) => v.atrasada).length,
             vencendo:
               documentos.filter((d) => !d.vencido).length +
-              exigencias.filter((x) => !x.vencida).length,
+              exigencias.filter((x) => !x.vencida).length +
+              vistorias.filter((v) => !v.atrasada).length,
             sem: semAvcb.length,
           }
         : null,

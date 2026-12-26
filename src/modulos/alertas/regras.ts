@@ -153,6 +153,18 @@ export type ExigenciaEmAlerta = {
   edificacao: string;
 };
 
+/** Uma vistoria sem resultado, marcada para breve ou já passada. */
+export type VistoriaEmAlerta = {
+  vistoriaId: string;
+  tipo: string;
+  data: Data;
+  atrasada: boolean;
+  unidadeId: string;
+  unidade: string;
+  edificacaoId: string;
+  edificacao: string;
+};
+
 export type Alerta = {
   chave: string;
   assunto: Assunto;
@@ -172,6 +184,7 @@ export type Alerta = {
   | ({ linha: "documento" } & DocumentoEmAlerta)
   | ({ linha: "sem_documento" } & PredioSemDocumentoEmAlerta)
   | ({ linha: "exigencia" } & ExigenciaEmAlerta)
+  | ({ linha: "vistoria" } & VistoriaEmAlerta)
 );
 
 export type Fontes = {
@@ -316,6 +329,21 @@ export function alertasDeExigencia(lista: ExigenciaEmAlerta[]): Alerta[] {
   });
 }
 
+export function alertasDeVistoria(lista: VistoriaEmAlerta[]): Alerta[] {
+  return lista.map((x) => {
+    const quando: Quando = x.atrasada ? "passou" : "proximos";
+    return {
+      ...x,
+      linha: "vistoria",
+      chave: `vistoria:${x.vistoriaId}`,
+      assunto: "regularizacao",
+      quando: [quando],
+      grupo: quando,
+      desempate: `${x.edificacao} ${x.tipo}`,
+    };
+  });
+}
+
 /**
  * O que falta não tem data. Conta como atraso (alguém deixou de registrar ou de
  * dispensar), e vai depois do que tem data, no fim do grupo.
@@ -371,7 +399,8 @@ const vence = (a: Alerta) =>
   a.linha === "prazo" ||
   a.linha === "treinamento" ||
   a.linha === "documento" ||
-  a.linha === "exigencia";
+  a.linha === "exigencia" ||
+  a.linha === "vistoria";
 
 /** "3 vencidos, 2 atrasados, 5 nos próximos 30 dias." */
 export function numerosDosAlertas(lista: Alerta[]) {

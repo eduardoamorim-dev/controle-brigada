@@ -480,6 +480,15 @@ async function semear(
     arquivado_em: agora,
     chave: novo(),
   });
+  await s("vistoria_do_processo", {
+    id: novo(),
+    processo_id: processo,
+    data: "2025-02-03",
+    tipo: "bombeiros",
+    resultado: "aprovada",
+    arquivado_em: agora,
+    chave: novo(),
+  });
   // As tabelas que não saem também levam marca.
   await s("checklist_rascunho", {
     tipo: "hidrante",
