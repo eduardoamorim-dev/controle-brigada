@@ -445,23 +445,6 @@ async function semear(
     chave: novo(),
   });
   await s("leitura_de_aviso", { aviso_id: aviso, membro_id: mCpf, versao: 1 });
-  const antigo = novo();
-  const atual = novo();
-  for (const [id, substituido_por] of [
-    [atual, null],
-    [antigo, atual],
-  ]) {
-    await s("documento_de_regularizacao", {
-      id,
-      edificacao_id: edificacao,
-      tipo: "avcb",
-      emitido_em: "2025-01-01",
-      vence_em: "2028-01-01",
-      substituido_por,
-      arquivado_em: agora,
-      chave: novo(),
-    });
-  }
   const processo = novo();
   await s("processo_de_regularizacao", {
     id: processo,
@@ -472,6 +455,24 @@ async function semear(
     arquivado_em: agora,
     chave: novo(),
   });
+  const antigo = novo();
+  const atual = novo();
+  for (const [id, substituido_por] of [
+    [atual, null],
+    [antigo, atual],
+  ]) {
+    await s("documento_de_regularizacao", {
+      id,
+      processo_id: processo,
+      edificacao_id: edificacao,
+      tipo: "avcb",
+      emitido_em: "2025-01-01",
+      vence_em: "2028-01-01",
+      substituido_por,
+      arquivado_em: agora,
+      chave: novo(),
+    });
+  }
   await s("exigencia_do_processo", {
     id: novo(),
     processo_id: processo,

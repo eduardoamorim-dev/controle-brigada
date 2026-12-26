@@ -98,7 +98,7 @@ const camposDe = (f: FormData) => ({
 /**
  * Campos: `chave` (um uuid por formulário aberto), `edificacaoId`, `tipo`,
  * `numero`, `orgao`, `emitidoEm`, `venceEm`, `observacao` e, na renovação,
- * `substituiId` e `substituiVersao`.
+ * `substituiId` e `substituiVersao`. `processoId` quando sai de um processo.
  */
 export async function registrarDocumento(
   _a: EstadoDaRegularizacao,
@@ -114,6 +114,7 @@ export async function registrarDocumento(
         tipo: texto(f, "tipo"),
         substituiId: texto(f, "substituiId") || undefined,
         substituiVersao: inteiro(f, "substituiVersao"),
+        processoId: texto(f, "processoId") || undefined,
       },
       ip,
     );
