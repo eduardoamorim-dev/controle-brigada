@@ -9,13 +9,13 @@ import {
   ne,
   sql,
 } from "drizzle-orm";
-import type { Transacao } from "@/db/cliente";
+import { comContexto, type Transacao } from "@/db/cliente";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
 import { auditoria } from "@/modulos/auditoria/schema";
 import { ehId } from "@/modulos/comum/id";
 import { resumoDe } from "@/modulos/comum/resumo";
 import { type Data, hojeEmBrasilia } from "@/modulos/equipamentos/regras";
-import { naFila } from "@/modulos/organizacoes/equipe";
+import { contextoDe, naFila } from "@/modulos/organizacoes/equipe";
 import { AcessoNegado, type Ator } from "@/modulos/organizacoes/pode";
 import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
@@ -226,7 +226,7 @@ async function conferirProcesso(
   }
   if (await doMesmoProcesso(tx, processoId)) {
     throw new RegraDeNegocio(
-      "Este processo já tem o documento registrado. Arquive-o para registrar outro.",
+      "Este processo já tem o documento. Desligue-o ou arquive-o antes de pôr outro.",
     );
   }
 }
@@ -656,3 +656,145 @@ export const dispensarAvcb = (ator: Ator, edificacaoId: string, ip: string) =>
 
 export const exigirAvcb = (ator: Ator, edificacaoId: string, ip: string) =>
   mudarDispensa(ator, edificacaoId, false, ip);
+
+/**
+ * Liga a um processo concluído um documento que já estava cadastrado. As regras
+ * são as de quem registra a partir do processo, e a fila da empresa faz de dois
+ * pedidos juntos um depois do outro. Prédio arquivado não trava: é histórico.
+ */
+export async function ligarDocumento(
+  ator: Ator,
+  id: string,
+  dados: { versao: number; processoId: string },
+  ip: string,
+): Promise<{ mudou: boolean }> {
+  exigirEmAlgumLugar(ator);
+  if (!ehId(id)) throw new RegraDeNegocio(SEM_ESTE);
+  if (!ehId(dados.processoId)) throw new RegraDeNegocio(SEM_ESTE_PROCESSO);
+  const processoId = dados.processoId.toLowerCase();
+  return naFila(ator, async (tx, ator) => {
+    exigirEmAlgumLugar(ator);
+    const atual = await achar(tx, ator, id);
+    // O mesmo pedido de novo não grava nem audita.
+    if (atual.processoId === processoId) return { mudou: false };
+    if (atual.versao !== dados.versao) throw new RegraDeNegocio(MUDOU);
+    if (atual.arquivadoEm) {
+      throw new RegraDeNegocio(
+        "Este documento está arquivado. Reative antes de ligar.",
+      );
+    }
+    if (atual.processoId) {
+      throw new RegraDeNegocio(
+        "Este documento já está em outro processo. Desligue-o de lá antes.",
+      );
+    }
+    await conferirProcesso(
+      tx,
+      processoId,
+      atual.edificacaoId,
+      atual.tipo as TipoDeDocumento,
+    );
+    await mudarVinculo(tx, ator, atual, processoId, ip);
+    return { mudou: true };
+  });
+}
+
+/** Solta o documento do processo. Vale em qualquer estado: conserta engano. */
+export async function desligarDocumento(
+  ator: Ator,
+  id: string,
+  dados: { versao: number },
+  ip: string,
+): Promise<{ mudou: boolean }> {
+  exigirEmAlgumLugar(ator);
+  if (!ehId(id)) throw new RegraDeNegocio(SEM_ESTE);
+  return naFila(ator, async (tx, ator) => {
+    exigirEmAlgumLugar(ator);
+    const atual = await achar(tx, ator, id);
+    if (!atual.processoId) return { mudou: false };
+    if (atual.versao !== dados.versao) throw new RegraDeNegocio(MUDOU);
+    await mudarVinculo(tx, ator, atual, null, ip);
+    return { mudou: true };
+  });
+}
+
+/** Grava o vínculo novo (ou nenhum) e audita com o processo envolvido. */
+async function mudarVinculo(
+  tx: Transacao,
+  ator: Ator,
+  atual: typeof documento.$inferSelect,
+  processoId: string | null,
+  ip: string,
+) {
+  await tx
+    .update(documento)
+    .set({ processoId, versao: proximaVersao })
+    .where(eq(documento.id, atual.id));
+  await registrarAuditoria(tx, {
+    organizacaoId: ator.organizacaoId,
+    atorUsuarioId: ator.usuarioId,
+    acao: processoId ? "documento.ligado" : "documento.desligado",
+    alvoTipo: "documento",
+    alvoId: atual.id,
+    dados: {
+      tipo: atual.tipo,
+      edificacaoId: atual.edificacaoId,
+      processoId: processoId ?? atual.processoId,
+    },
+    ip,
+  });
+}
+
+export type DocumentoParaLigar = {
+  id: string;
+  versao: number;
+  nome: string;
+  emitidoEm: Data | null;
+  venceEm: Data | null;
+  /** Já há outro no lugar dele. Liga do mesmo jeito: é histórico. */
+  substituido: boolean;
+};
+
+/**
+ * Os documentos que este processo pode receber: do mesmo prédio e tipo, não
+ * arquivados e sem processo. Só para quem cuida do prédio. O teto é o de
+ * documentos por prédio.
+ */
+export async function documentosParaLigar(
+  ator: Ator,
+  processoId: string,
+): Promise<DocumentoParaLigar[]> {
+  exigirEmAlgumLugar(ator);
+  if (!ehId(processoId)) throw new RegraDeNegocio(SEM_ESTE_PROCESSO);
+  return comContexto(contextoDe(ator), async (tx) => {
+    const achado = await doProcesso(tx, processoId);
+    if (!achado || !veEm(ator, achado.lugar)) {
+      throw new RegraDeNegocio(SEM_ESTE_PROCESSO);
+    }
+    if (!gereEm(ator, achado.lugar)) throw new AcessoNegado(GERIR);
+    const { edificacaoId } = achado.p;
+    const tipo = achado.p.tipo as TipoDeDocumento;
+    await conferirProcesso(tx, achado.p.id, edificacaoId, tipo);
+    const linhas = await tx
+      .select()
+      .from(documento)
+      .where(
+        and(
+          eq(documento.edificacaoId, edificacaoId),
+          eq(documento.tipo, tipo),
+          isNull(documento.arquivadoEm),
+          isNull(documento.processoId),
+        ),
+      )
+      .orderBy(desc(documento.criadoEm), documento.id)
+      .limit(DOCUMENTOS_POR_EDIFICACAO);
+    return linhas.map((d) => ({
+      id: d.id,
+      versao: d.versao,
+      nome: nomeDoDocumento({ tipo, numero: d.numero }),
+      emitidoEm: d.emitidoEm,
+      venceEm: d.venceEm,
+      substituido: d.substituidoPor !== null,
+    }));
+  });
+}

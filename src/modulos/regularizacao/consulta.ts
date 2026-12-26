@@ -142,9 +142,13 @@ export type ProcessoNaLista = {
   gerir: boolean;
   arquivado: boolean;
   /** O documento não arquivado que saiu dele. */
-  documento: { id: string; nome: string } | null;
+  documento: { id: string; versao: number; nome: string } | null;
   /** Concluído, sem documento, em prédio em uso e a pessoa cuida. */
   podeRegistrarDocumento: boolean;
+  /** Concluído, sem documento e a pessoa cuida. Vale em prédio arquivado. */
+  podeLigarDocumento: boolean;
+  /** Tem documento e a pessoa cuida: pode soltá-lo, em qualquer estado. */
+  podeDesligarDocumento: boolean;
   /** Em aberto e com exigência por cumprir. */
   comExigencia: boolean;
   /** Em aberto e com vistoria sem resultado. */
@@ -220,6 +224,7 @@ export async function listarProcessos(
         )}`,
         documentoId: documento.id,
         documentoNumero: documento.numero,
+        documentoVersao: documento.versao,
         predioArquivado: sql<boolean>`${edificacao.arquivadoEm} is not null or ${unidade.arquivadoEm} is not null`,
       })
       .from(processo)
@@ -265,12 +270,27 @@ export async function listarProcessos(
         documento: l.documentoId
           ? {
               id: l.documentoId,
+              versao: l.documentoVersao as number,
               nome: nomeDoDocumento({
                 tipo: p.tipo as TipoDeDocumento,
                 numero: l.documentoNumero,
               }),
             }
           : null,
+        podeDesligarDocumento:
+          Boolean(l.documentoId) &&
+          gereEm(ator, {
+            unidadeId: l.unidadeId,
+            edificacaoId: p.edificacaoId,
+          }),
+        podeLigarDocumento:
+          !l.documentoId &&
+          !p.arquivadoEm &&
+          p.situacao === "concluido" &&
+          gereEm(ator, {
+            unidadeId: l.unidadeId,
+            edificacaoId: p.edificacaoId,
+          }),
         podeRegistrarDocumento:
           !l.documentoId &&
           !p.arquivadoEm &&
