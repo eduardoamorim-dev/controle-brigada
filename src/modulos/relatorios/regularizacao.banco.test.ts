@@ -16,6 +16,7 @@ import { urlDoDono } from "@/db/teste/endereco";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { hojeEmBrasilia, somarDias } from "@/modulos/equipamentos/regras";
 import { criarEdificacao } from "@/modulos/estrutura/edificacoes";
+import { criarUnidade } from "@/modulos/estrutura/unidades";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
 import { criarCargo } from "@/modulos/organizacoes/cargos";
 import type { Ator } from "@/modulos/organizacoes/pode";
@@ -257,6 +258,21 @@ beforeAll(async () => {
   });
   const { id: fora } = await documento(a, a.sede, "outro", "ARQUIVADO");
   await docs.arquivarDocumento(a.ator, fora, { versao: 1 }, ip);
+  // Substituído e DEPOIS arquivado: vale o arquivamento, e só ele.
+  const { id: antigo } = await documento(a, a.sede, "art", "SUBST-ARQUIVADO");
+  await documento(a, a.sede, "art", "NOVA-ART", {
+    substituiId: antigo,
+    substituiVersao: 1,
+  });
+  const trocado = (
+    await listarDocumentos(a.ator, { situacao: "substituido" })
+  ).itens.find((d) => d.id === antigo);
+  await docs.arquivarDocumento(
+    a.ator,
+    antigo,
+    { versao: trocado?.versao ?? 0 },
+    ip,
+  );
   await documento(a, a.anexo, "clcb", "DO-ANEXO", {
     venceEm: somarDias(hoje, 700),
   });
@@ -348,6 +364,15 @@ describe("relatório de documentos", () => {
         );
       }
     }
+  });
+
+  it("o substituído que foi arquivado é só arquivado", async () => {
+    expect(await numeros(a.ator, { situacao: "substituido" })).toEqual([
+      "VELHO",
+    ]);
+    expect(await numeros(a.ator, { situacao: "arquivado" })).toContain(
+      "SUBST-ARQUIVADO",
+    );
   });
 
   it("os dois lados de cada limite", async () => {
@@ -502,6 +527,20 @@ describe("teto e folha", () => {
         ["PSCIP (projeto)", "Em elaboração"],
       ],
     ] as const;
+    // Vistoria que já passou sem resposta: o papel diz, junto da data. No CSV
+    // a data segue limpa, com a coluna "Sem resposta".
+    const coluna = async (ator: Ator) => {
+      const folha = await folhaDoRelatorio(
+        ator,
+        "processos",
+        { edificacaoId: a.sede },
+        ip,
+      );
+      return folha.linhas[0][folha.colunas.indexOf("Próxima vistoria")];
+    };
+    expect(await coluna(a.ator)).toBe(
+      `${br(somarDias(hoje, -2))} (já passou, sem resposta)`,
+    );
     for (const quem of [a.ator, daSede]) {
       for (const [qual, filtros, rotulos, valores] of casos) {
         const folha = await folhaDoRelatorio(quem, qual, filtros, ip);
@@ -534,6 +573,100 @@ describe("teto e folha", () => {
         [],
       ]);
     }
+  });
+});
+
+describe("duas unidades e o documento que saiu do processo", () => {
+  let e: Empresa;
+  let filial: string;
+  let galpao: string;
+
+  beforeAll(async () => {
+    e = await empresa();
+    filial = (await criarUnidade(e.ator, "Filial", ip)).id;
+    galpao = (
+      await criarEdificacao(
+        e.ator,
+        { unidadeId: filial, nome: "Galpão", pavimentos: ["Térreo"] },
+        ip,
+      )
+    ).id;
+    for (const [predio, nome] of [
+      [e.sede, "MATRIZ"],
+      [galpao, "FILIAL"],
+    ]) {
+      await documento(e, predio, "laudo", `LAUDO-${nome}`);
+      const id = await processo(e, predio, "pscip", `P-${nome}`);
+      await exigir(e, id, `Exigência da ${nome}`);
+    }
+    await vistoriar(
+      e,
+      await processo(e, galpao, "clcb", "P-FUTURA"),
+      somarDias(hoje, 5),
+      "interna",
+    );
+
+    // Processo concluído com um documento arquivado e outro no lugar.
+    const concluido = await processo(e, e.sede, "avcb", "P-CONCLUIDO");
+    await processos.atualizarProcesso(
+      e.ator,
+      concluido,
+      { versao: 1, situacao: "concluido", protocolo: "P-CONCLUIDO" },
+      ip,
+    );
+    const doProcesso = (numero: string) =>
+      docs.registrarDocumento(
+        e.ator,
+        {
+          chave: randomUUID(),
+          edificacaoId: e.sede,
+          tipo: "avcb",
+          numero,
+          processoId: concluido,
+        },
+        ip,
+      );
+    const { id: errado } = await doProcesso("ERRADO");
+    await docs.arquivarDocumento(e.ator, errado, { versao: 1 }, ip);
+    await doProcesso("CERTO");
+  }, 120_000);
+
+  it("o filtro por unidade traz só a unidade pedida, nos três", async () => {
+    for (const qual of DOS_TRES) {
+      const unidades = async (filtros: FiltrosDoRelatorio) =>
+        new Set((await linhas(e.ator, qual, filtros)).map((l) => l.Unidade));
+      expect(await unidades({}), qual).toEqual(new Set(["Matriz", "Filial"]));
+      expect(await unidades({ unidadeId: filial }), qual).toEqual(
+        new Set(["Filial"]),
+      );
+    }
+    // Unidade de uma com prédio da outra: nada.
+    expect(
+      await linhas(e.ator, "documentos", {
+        unidadeId: filial,
+        edificacaoId: e.sede,
+      }),
+    ).toEqual([]);
+  });
+
+  it("'Documento gerado' é só o não arquivado: o processo sai em uma linha", async () => {
+    const dele = (await linhas(e.ator, "processos")).filter(
+      (l) => l.Protocolo === "P-CONCLUIDO",
+    );
+    expect(dele).toHaveLength(1);
+    expect(dele[0]["Documento gerado"]).toContain("CERTO");
+  });
+
+  it("vistoria que ainda vem não leva aviso no papel", async () => {
+    const folha = await folhaDoRelatorio(
+      e.ator,
+      "processos",
+      { tipo: "clcb" },
+      ip,
+    );
+    expect(folha.linhas[0][folha.colunas.indexOf("Próxima vistoria")]).toBe(
+      br(somarDias(hoje, 5)),
+    );
   });
 });
 

@@ -1406,6 +1406,21 @@ function semSinalNaFolha(tabela: Tabela) {
 }
 
 /**
+ * O papel de processos não leva a coluna "Sem resposta" do CSV: sem este aviso,
+ * uma data que já passou se lê como vistoria por vir. Em palavras, junto da
+ * data, porque o papel costuma sair em preto e branco.
+ */
+function comAvisoDeVistoria({ colunas, linhas }: Tabela): string[][] {
+  const data = colunas.indexOf("Próxima vistoria");
+  const passou = colunas.indexOf("Sem resposta");
+  return linhas.map((l) =>
+    l[passou] === "Sim"
+      ? l.map((v, i) => (i === data ? `${v} (já passou, sem resposta)` : v))
+      : l,
+  );
+}
+
+/**
  * O relatório para a folha de impressão: as mesmas linhas do CSV, com as
  * colunas do papel e o cabeçalho montado aqui (a tela não inventa empresa,
  * lugar, autor nem hora).
@@ -1456,7 +1471,10 @@ export async function folhaDoRelatorio(
           geradoEm: `${diaDe(agora)} ${horaDe.format(agora)}`,
         },
         colunas: indices.map((i) => tabela.colunas[i]),
-        linhas: tabela.linhas.map((l) => indices.map((i) => noPapel(l[i]))),
+        linhas: (naFolha === "processos"
+          ? comAvisoDeVistoria(tabela)
+          : tabela.linhas
+        ).map((l) => indices.map((i) => noPapel(l[i]))),
         colunasNoCsv: tabela.colunas.length,
         total: tabela.total,
         cortado: tabela.total > tabela.linhas.length,
