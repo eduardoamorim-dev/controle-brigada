@@ -313,14 +313,22 @@ describe("anunciantes:listar e editar", () => {
   it("listar mostra sem dado de pessoa e não grava trilha", async () => {
     const a = await cadastrar();
     const tela = terminal([]);
-    const antes = await dono.query("select count(*)::int as n from auditoria");
-    expect(await listarAnunciantes(tela.t, dono)).toBe(true);
+    // A tabela de auditoria é de todos os arquivos, que rodam ao mesmo tempo no
+    // mesmo banco. Com a foto fixa (repeatable read), a contagem só muda pelo
+    // que ESTA conexão gravar, com qualquer ação.
+    const contar = async () =>
+      (await dono.query("select count(*)::int as n from auditoria")).rows[0].n;
+    await dono.query("begin isolation level repeatable read");
+    try {
+      const antes = await contar();
+      expect(await listarAnunciantes(tela.t, dono)).toBe(true);
+      expect(await contar()).toBe(antes);
+    } finally {
+      await dono.query("rollback");
+    }
     const minha = tela.ditos.find((l) => l.startsWith(a.id));
     expect(minha).toContain(`${a.nome}  [ativo]  epi,extintores  3106200,MG`);
     semPessoa(a.p, tela.ditos);
-    expect(
-      await dono.query("select count(*)::int as n from auditoria"),
-    ).toEqual(expect.objectContaining({ rows: antes.rows }));
   });
 
   it("sem responder 's', o contato não aparece; com 's', fica registrado antes", async () => {

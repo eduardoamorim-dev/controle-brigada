@@ -650,11 +650,33 @@ describe("empresas:listar", () => {
       ids.push(id);
       empresas.push(id);
     }
-    const antes = await ler<{ n: number }>(
-      "select count(*)::int as n from auditoria where organizacao_id is null and acao = 'plataforma.empresas_listadas'",
-    );
+    // Outros arquivos também listam as empresas, ao mesmo tempo e no mesmo
+    // banco. Com a foto fixa (repeatable read), só aparece de novo na trilha o
+    // que ESTA conexão gravar. A transação do comando vira um ponto de volta
+    // dentro dela, e no fim tudo se desfaz.
+    const DE_PASSO: Record<string, string> = {
+      begin: "savepoint passo",
+      commit: "release savepoint passo",
+      rollback: "rollback to savepoint passo",
+    };
+    const naFoto: Dono = {
+      query: (sql, valores) =>
+        dono.query(DE_PASSO[sql] ?? sql, valores) as never,
+    };
+    const listadas = () =>
+      ler<{ id: string }>(
+        "select id, ator_usuario_id, alvo_id, dados from auditoria where organizacao_id is null and acao = 'plataforma.empresas_listadas'",
+      );
     const { t, ditos } = terminal([]);
-    expect(await listarEmpresas(t, dono)).toBe(true);
+    let novas: unknown[] = [];
+    await dono.query("begin isolation level repeatable read");
+    try {
+      const antes = new Set((await listadas()).map((l) => l.id));
+      expect(await listarEmpresas(t, naFoto)).toBe(true);
+      novas = (await listadas()).filter((l) => !antes.has(l.id));
+    } finally {
+      await dono.query("rollback");
+    }
 
     const minhas = ditos.filter((l) => l.includes(marca));
     expect(minhas).toHaveLength(2);
@@ -670,18 +692,14 @@ describe("empresas:listar", () => {
     const quantas = Number(ditos.at(-1)?.split(" ")[0]);
     expect(quantas).toBe(ditos.length - 1);
 
-    const depois = await ler<{ n: number }>(
-      "select count(*)::int as n from auditoria where organizacao_id is null and acao = 'plataforma.empresas_listadas'",
-    );
-    expect(depois[0].n).toBe(antes[0].n + 1);
-    const [ultima] = await ler(
-      "select ator_usuario_id, alvo_id, dados from auditoria where organizacao_id is null and acao = 'plataforma.empresas_listadas' order by criado_em desc, id desc limit 1",
-    );
-    expect(ultima).toEqual({
-      ator_usuario_id: null,
-      alvo_id: null,
-      dados: { origem: "comando no servidor", quantas },
-    });
+    expect(novas).toEqual([
+      {
+        id: expect.anything(),
+        ator_usuario_id: null,
+        alvo_id: null,
+        dados: { origem: "comando no servidor", quantas },
+      },
+    ]);
   });
 });
 
