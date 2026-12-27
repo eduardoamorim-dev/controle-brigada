@@ -32,7 +32,11 @@ export function TelaDeEstado({
       </span>
       <h1 className="mt-4 text-titulo wrap-anywhere">{titulo}</h1>
       <p className="mt-2 text-pretty text-corpo text-texto-suave">{texto}</p>
-      <div className="mt-6 flex flex-wrap justify-center gap-3">{children}</div>
+      {/* Largura inteira, com as ações no centro: quem quer o botão na largura
+          da coluna (as telas de entrada) passa um filho com `w-full`. */}
+      <div className="mt-6 flex w-full flex-wrap justify-center gap-3">
+        {children}
+      </div>
     </div>
   );
 }

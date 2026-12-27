@@ -58,7 +58,7 @@ export function FormularioDeCadastro() {
       <BotaoEnviar tamanho="grande" className="mt-1 w-full">
         Criar conta
       </BotaoEnviar>
-      <p className="text-center text-corpo text-texto-suave">
+      <p className="text-center text-corpo text-apoio">
         Já tem conta?{" "}
         <Link
           href="/entrar" // Recuo em linha aumenta o alvo do dedo sem mexer na frase.

@@ -28,7 +28,7 @@ export function GuardadasNoAparelho() {
   if (quantas === 0) return null;
 
   return (
-    <output className="mb-5 block rounded-controle border border-linha bg-fundo-recuo px-4 py-3 text-corpo">
+    <output className="mb-5 block rounded-controle border border-borda bg-recuado px-4 py-3 text-corpo">
       {quantas === 1
         ? "Há 1 inspeção feita sem sinal guardada neste aparelho. Ela continua aqui e é enviada depois que quem a fez entrar."
         : `Há ${quantas} inspeções feitas sem sinal guardadas neste aparelho. Elas continuam aqui e são enviadas depois que quem as fez entrar.`}

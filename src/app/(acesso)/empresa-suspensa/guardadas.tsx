@@ -32,7 +32,7 @@ export function Guardadas({ chaveLocal }: { chaveLocal: string }) {
 
   if (!texto) return null;
   return (
-    <output className="mb-6 block rounded-cartao border border-linha bg-atencao-suave p-4 text-corpo text-atencao text-pretty">
+    <output className="mb-6 block rounded-cartao border border-borda bg-atencao-suave p-4 text-corpo text-atencao text-pretty">
       {texto}
     </output>
   );

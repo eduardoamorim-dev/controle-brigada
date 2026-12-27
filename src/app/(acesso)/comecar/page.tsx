@@ -52,7 +52,7 @@ async function Conteudo() {
           titulo="Sua conta não está em uma empresa"
           texto="O seu acesso com CPF depende da empresa que cadastrou você. Fale com quem cuida da brigada lá."
         />
-        <div className="mb-6 rounded-cartao border border-linha bg-fundo-recuo p-4 text-corpo text-pretty">
+        <div className="mb-6 rounded-cartao border border-borda bg-recuado p-4 text-corpo text-pretty">
           <p className="font-semibold">Quer criar uma empresa?</p>
           <p>Saia e crie uma conta com o seu e-mail.</p>
         </div>
@@ -67,7 +67,7 @@ async function Conteudo() {
         titulo="Sua empresa"
         texto="Crie a empresa que você vai administrar. Você será o Master: decide o que cada pessoa pode fazer."
       />
-      <div className="mb-6 flex items-start gap-3 rounded-cartao border border-linha bg-fundo-recuo p-4 text-corpo">
+      <div className="mb-6 flex items-start gap-3 rounded-cartao border border-borda bg-recuado p-4 text-corpo">
         <Mail className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
         <p className="min-w-0 text-pretty">
           <span className="block font-semibold">Recebeu um convite?</span>

@@ -25,7 +25,7 @@ const inicial: EstadoDoFormulario = {};
 function LinkInvalido({ mensagem }: { mensagem?: string }) {
   return (
     <LinkSemValidade titulo="Nova senha" mensagem={mensagem}>
-      <div className="grid grid-cols-1 gap-3">
+      <div className="grid w-full grid-cols-1 gap-3">
         <Link
           href="/esqueci-a-senha"
           className={classesDoBotao({ tamanho: "grande" })}

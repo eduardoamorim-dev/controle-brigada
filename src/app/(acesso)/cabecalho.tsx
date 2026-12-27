@@ -8,7 +8,7 @@ export function Cabecalho({
   return (
     <div className="mb-6 wrap-anywhere">
       <h1 className="text-titulo">{titulo}</h1>
-      <p className="mt-2 text-pretty text-corpo text-texto-suave">{texto}</p>
+      <p className="mt-2 text-pretty text-corpo text-apoio">{texto}</p>
     </div>
   );
 }

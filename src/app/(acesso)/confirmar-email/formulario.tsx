@@ -1,5 +1,6 @@
 "use client";
 
+import { Link2Off } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect } from "react";
@@ -11,6 +12,7 @@ import { AvisoDeErro, AvisoDeSucesso } from "@/ui/aviso";
 import { BotaoEnviar } from "@/ui/botao";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { LinkIsolado } from "@/ui/link-isolado";
+import { TelaDeEstado } from "@/ui/tela-de-estado";
 import { AvisoFocado } from "../aviso-focado";
 import { Cabecalho } from "../cabecalho";
 import { Carregando } from "../carregando-link";
@@ -22,7 +24,8 @@ const inicial: EstadoDoFormulario = {};
 
 function SemSaidaPeloLink() {
   return (
-    <div className="grid grid-cols-1 gap-3">
+    // Largura inteira: dentro da tela de estado os filhos não esticam sozinhos.
+    <div className="grid w-full grid-cols-1 gap-3">
       <Link
         href="/confira-seu-email"
         className={classesDoBotao({ tamanho: "grande" })}
@@ -120,13 +123,13 @@ export function Confirmacao({ logado }: { logado: boolean }) {
 
   if (!token) {
     return (
-      <>
-        <Cabecalho
-          titulo="Link incompleto"
-          texto="Abra de novo o link que enviamos por e-mail, ou peça um novo."
-        />
+      <TelaDeEstado
+        icone={Link2Off}
+        titulo="Link incompleto"
+        texto="Abra de novo o link que enviamos por e-mail, ou peça um novo."
+      >
         <SemSaidaPeloLink />
-      </>
+      </TelaDeEstado>
     );
   }
 

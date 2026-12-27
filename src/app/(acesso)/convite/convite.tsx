@@ -1,5 +1,6 @@
 "use client";
 
+import { Building2, Link2Off, type LucideIcon, MailX } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,6 +12,7 @@ import {
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { classesDoBotao } from "@/ui/classes-botao";
+import { TelaDeEstado } from "@/ui/tela-de-estado";
 import { AvisoFocado } from "../aviso-focado";
 import { Cabecalho } from "../cabecalho";
 import { Carregando } from "../carregando-link";
@@ -27,35 +29,40 @@ export type DadosDoConvite = Extract<
 
 type Sessao = { logado: boolean; comEmpresa: boolean };
 
-/** Quando não há o que aceitar: um título, a explicação e um caminho. */
+/**
+ * Quando não há o que aceitar: a tela de estado, dentro da coluna de entrada,
+ * com um título, a explicação e um caminho. O foco vai para ela.
+ */
 function SemConvite({
+  icone,
   titulo,
   paragrafos,
   logado,
 }: {
+  icone: LucideIcon;
   titulo: string;
   paragrafos: string[];
   logado: boolean;
 }) {
   return (
-    <>
-      <AvisoFocado>
-        <Cabecalho titulo={titulo} texto={paragrafos[0]} />
-      </AvisoFocado>
-      <div className="grid grid-cols-1 gap-5">
-        {paragrafos.slice(1).map((p) => (
-          <p key={p} className="text-pretty text-corpo text-texto-suave">
-            {p}
-          </p>
-        ))}
-        <Link
-          href={logado ? "/painel" : "/entrar"}
-          className={classesDoBotao({ tamanho: "grande" })}
-        >
-          {logado ? "Ir para o painel" : "Ir para a entrada"}
-        </Link>
-      </div>
-    </>
+    <AvisoFocado>
+      <TelaDeEstado icone={icone} titulo={titulo} texto={paragrafos[0]}>
+        {/* Largura inteira: aqui os filhos não esticam sozinhos. */}
+        <div className="grid w-full grid-cols-1 gap-5">
+          {paragrafos.slice(1).map((p) => (
+            <p key={p} className="text-pretty text-corpo text-apoio">
+              {p}
+            </p>
+          ))}
+          <Link
+            href={logado ? "/painel" : "/entrar"}
+            className={classesDoBotao({ tamanho: "grande" })}
+          >
+            {logado ? "Ir para o painel" : "Ir para a entrada"}
+          </Link>
+        </div>
+      </TelaDeEstado>
+    </AvisoFocado>
   );
 }
 
@@ -107,6 +114,7 @@ function ComToken({ token, logado }: { token: string; logado: boolean }) {
   if (invalido) {
     return (
       <SemConvite
+        icone={MailX}
         titulo="Este convite não vale mais"
         paragrafos={[
           "Ele pode ter vencido, sido cancelado ou já ter sido usado. Se recebeu mais de um, abra o mais recente. Senão, peça outro a quem convidou você.",
@@ -119,6 +127,7 @@ function ComToken({ token, logado }: { token: string; logado: boolean }) {
   if (recusado || dados?.modo === "outra-empresa") {
     return (
       <SemConvite
+        icone={Building2}
         titulo="Você já faz parte de uma empresa"
         paragrafos={[
           "Por enquanto, cada conta participa de uma empresa só. O convite não foi aceito, e nada mudou na sua conta.",
@@ -189,6 +198,7 @@ export function Convite({ logado, comEmpresa }: Sessao) {
   if (!token) {
     return (
       <SemConvite
+        icone={Link2Off}
         titulo="Link incompleto"
         paragrafos={[
           "Abra de novo o link do convite que chegou no seu e-mail.",

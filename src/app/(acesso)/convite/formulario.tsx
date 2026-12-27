@@ -46,7 +46,7 @@ const MUDOU = "Sua situação mudou. Confira e continue.";
 function Dado({ rotulo, valor }: { rotulo: string; valor: string }) {
   return (
     <div>
-      <dt className="text-texto-suave">{rotulo}</dt>
+      <dt className="text-apoio">{rotulo}</dt>
       <dd className="font-semibold wrap-anywhere">{valor}</dd>
     </div>
   );
@@ -139,7 +139,7 @@ export function Formulario({
         )}
         <AvisoDeErro mensagem={erro} />
 
-        <dl className="grid grid-cols-1 gap-3 rounded-cartao border border-linha bg-fundo-recuo p-4 text-corpo">
+        <dl className="grid grid-cols-1 gap-3 rounded-cartao border border-borda bg-recuado p-4 text-corpo">
           <Dado rotulo="Empresa" valor={dados.empresa} />
           <Dado rotulo="E-mail convidado" valor={dados.email} />
           {modo === "outra-conta" && (
@@ -219,7 +219,7 @@ export function Formulario({
                 <LinkIsolado href="/esqueci-a-senha">
                   Esqueci minha senha
                 </LinkIsolado>
-                <p className="text-corpo text-texto-suave">
+                <p className="text-corpo text-apoio">
                   Depois de criar a senha nova, abra o link do convite outra
                   vez.
                 </p>
@@ -229,7 +229,7 @@ export function Formulario({
         )}
 
         {modo !== "outra-conta" && (
-          <p className="text-pretty text-corpo text-texto-suave">
+          <p className="text-pretty text-corpo text-apoio">
             Não esperava este convite? Feche esta página. Nada acontece até você
             aceitar.
           </p>
