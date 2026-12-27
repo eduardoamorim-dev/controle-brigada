@@ -157,6 +157,13 @@ function Filtro({
   );
 }
 
+// A marca das entradas de histórico que esta tela empilha para uma janela
+// (pessoa, "Por lugar"). Fica guardada pelo navegador junto com a entrada.
+const POR_CIMA = { janelaDePessoas: true };
+const estaPorCima = () =>
+  (window.history.state as { janelaDePessoas?: boolean } | null)
+    ?.janelaDePessoas === true;
+
 /** O lugar escolhido no filtro: unidade ("u:id") ou prédio ("p:id"). */
 // Com o recorte exato (o de "Por lugar"), o filtro comum fica em "Todos": ele
 // diria "a unidade toda", e a lista mostra só quem tem cargo dado na unidade
@@ -848,6 +855,9 @@ export function ListaDePessoas({
   // A pessoa cuja janela ESTA tela abriu, com uma entrada nova no histórico.
   // Fechar desfaz essa entrada, em vez de deixar para trás um "voltar" que
   // não muda nada. Quem chegou pelo link não tem entrada a desfazer.
+  // A entrada leva também uma marca (`POR_CIMA`), que o navegador guarda com
+  // ela: depois de recarregar a página ou de "avançar", a memória desta tela
+  // se foi, mas a marca continua dizendo que por baixo está a lista.
   const empurrada = useRef<string | null>(null);
   useEffect(() => {
     // O "voltar" do navegador fechou a janela: a entrada já se foi.
@@ -863,14 +873,14 @@ export function ListaDePessoas({
     empurrada.current = pessoa.id;
     setNaJanela(pessoa.id);
     window.history.pushState(
-      null,
+      { ...POR_CIMA },
       "",
       enderecoDePessoas({ ...atual.current, pessoa: pessoa.id }),
     );
   };
   const fecharJanela = () => {
     setNaJanela(null);
-    if (naJanela && empurrada.current === naJanela) {
+    if ((naJanela && empurrada.current === naJanela) || estaPorCima()) {
       empurrada.current = null;
       window.history.back();
       return;
@@ -902,14 +912,14 @@ export function ListaDePessoas({
     abriuPorLugar.current = true;
     setPorLugar(true);
     window.history.pushState(
-      null,
+      { ...POR_CIMA },
       "",
       enderecoDePessoas({ ...atual.current, pessoa: null, porLugar: true }),
     );
   };
   const fecharPorLugar = () => {
     setPorLugar(false);
-    if (abriuPorLugar.current) {
+    if (abriuPorLugar.current || estaPorCima()) {
       abriuPorLugar.current = false;
       window.history.back();
       return;
@@ -933,6 +943,11 @@ export function ListaDePessoas({
 
   // A JANELA DE ADICIONAR. Abre pelo endereço (`?adicionar=uma`), e essa troca
   // vai ao servidor: é quando a página busca os lugares do formulário.
+  // Os dados da janela só vêm do servidor com ela aberta. Guardados aqui, a
+  // janela continua montada depois de fechar: se o "voltar" do navegador a
+  // fechou com um rascunho, o que foi digitado ainda está lá para perguntar.
+  const [paraAdicionar, guardarParaAdicionar] = useState(adicionar);
+  if (adicionar && adicionar !== paraAdicionar) guardarParaAdicionar(adicionar);
   const abriuAdicionar = useRef(false);
   const focoDeAdicionar = useRef<HTMLElement | null>(null);
   const [abrindo, esperarAdicionar] = useTransition();
@@ -1171,7 +1186,13 @@ export function ListaDePessoas({
                 autoComplete="off"
                 value={texto}
                 onChange={(e) => buscar(e.target.value)}
-                className={cn(CONTROLE, "w-0 flex-1 md:w-64 md:flex-none")}
+                className={cn(
+                  CONTROLE,
+                  "w-0 flex-1 md:w-64 md:flex-none",
+                  // No celular, com "Por lugar" e "Filtros" ao lado, a busca
+                  // encolhia demais: fica com a linha inteira.
+                  arvore && "max-sm:basis-full",
+                )}
               />
               {arvore && (
                 <Botao
@@ -1431,9 +1452,9 @@ export function ListaDePessoas({
           devolverFocoA={focoDePorLugar.current}
         />
       )}
-      {adicionar && (
+      {paraAdicionar && (
         <JanelaDeAdicionar
-          {...adicionar}
+          {...paraAdicionar}
           aberta={estado.adicionar === "uma"}
           aoFechar={fecharAdicionar}
           devolverFocoA={focoDeAdicionar.current}

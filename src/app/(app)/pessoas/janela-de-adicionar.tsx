@@ -60,13 +60,47 @@ export function JanelaDeAdicionar(props: Props) {
   const [vez, setVez] = useState(0);
   // Quantas pessoas entraram desde que a janela abriu.
   const feitas = useRef(0);
+  // O formulário continua montado com a janela fechada (ver a lista), para o
+  // "voltar" do navegador não jogar fora um rascunho. Quem fechou de
+  // propósito recomeça em branco, mas só na próxima abertura: trocar o
+  // formulário com a janela ainda fechando cortaria a saída dela.
+  const [limpar, setLimpar] = useState(false);
+  const [estavaAberta, setEstavaAberta] = useState(props.aberta);
+  if (props.aberta !== estavaAberta) {
+    setEstavaAberta(props.aberta);
+    if (props.aberta && limpar) {
+      setLimpar(false);
+      setVez((v) => v + 1);
+    }
+  }
+  // Fechada de propósito, o que ficou no formulário (nome, CPF, a senha
+  // provisória) não fica guardado à toa: sai assim que a janela terminou de
+  // fechar. A troca acima cobre quem reabre antes disso.
+  useEffect(() => {
+    if (props.aberta || !limpar) return;
+    const espera = setTimeout(() => {
+      setLimpar(false);
+      setVez((v) => v + 1);
+    }, 600);
+    return () => clearTimeout(espera);
+  }, [props.aberta, limpar]);
+  // Ligado na hora em que a janela fecha de propósito, antes de qualquer
+  // desenho: o "voltar" que o próprio fechar dispara não pode ser lido como
+  // o "voltar" de quem ainda tem um rascunho.
+  const fechando = useRef(false);
+  useEffect(() => {
+    if (!props.aberta) fechando.current = false;
+  }, [props.aberta]);
   return (
     <Formulario
       key={vez}
       {...props}
+      fechando={fechando}
       aoFechar={() => {
         const mudou = feitas.current > 0;
         feitas.current = 0;
+        fechando.current = true;
+        setLimpar(true);
         props.aoFechar(mudou);
       }}
       aoCriar={() => {
@@ -88,7 +122,9 @@ function Formulario({
   lugares,
   aoCriar,
   outra,
+  fechando,
 }: Omit<Props, "aoFechar"> & {
+  fechando: { current: boolean };
   aoFechar: () => void;
   aoCriar: () => void;
   outra: () => void;
@@ -147,6 +183,30 @@ function Formulario({
 
   const primeiroNome = nome.trim().split(/\s+/)[0];
   const { senha } = acesso.estado;
+
+  // O "VOLTAR" DO NAVEGADOR. Ele tira `adicionar` do endereço e fecharia a
+  // janela sem perguntar, jogando fora o rascunho; pior, a senha provisória,
+  // que só aparece uma vez. O "voltar" não se cancela, então a tela avança de
+  // novo para a entrada da janela e pergunta, como o Esc. Com a senha à
+  // vista, só volta para ela: essa janela só fecha pelo botão.
+  const vivo = useRef({ aberta, preenchido, senha: Boolean(senha) });
+  vivo.current = { aberta, preenchido, senha: Boolean(senha) };
+  useEffect(() => {
+    const aoAndar = () => {
+      const agora = vivo.current;
+      if (fechando.current) return;
+      if (!agora.aberta || !(agora.preenchido || agora.senha)) return;
+      const endereco = new URL(window.location.href);
+      if (endereco.searchParams.get("adicionar") === "uma") return;
+      // Só quando o "voltar" ficou na lista: se saiu da tela, não há janela
+      // para onde voltar.
+      if (endereco.pathname !== "/pessoas") return;
+      window.history.forward();
+      if (!agora.senha) setSaindo(true);
+    };
+    window.addEventListener("popstate", aoAndar);
+    return () => window.removeEventListener("popstate", aoAndar);
+  }, [fechando]);
 
   // A senha só aparece agora. Esta janela é de confirmação: não fecha com
   // Esc nem com toque fora, só pelo botão de quem já anotou.
@@ -356,7 +416,7 @@ function Formulario({
             Tem uma lista?{" "}
             <Link
               href="/pessoas/adicionar-varias"
-              className="font-medium text-tinta underline underline-offset-4"
+              className="link-sublinhado inline-flex min-h-comando items-center font-medium text-tinta"
             >
               Adicionar várias de uma vez
             </Link>

@@ -54,7 +54,10 @@ const dia = new Intl.DateTimeFormat("pt-BR", {
 const quantas = (n: number, uma: string, varias: string) =>
   `${n} ${n === 1 ? uma : varias}`;
 
-const ELO = "link-sublinhado font-medium";
+// O link fica com a altura do texto, mas o alvo de toque cresce para cima e
+// para baixo (o `after`), sem empurrar as linhas vizinhas.
+const ELO =
+  "link-sublinhado relative font-medium after:absolute after:inset-x-0 after:-inset-y-3.5 after:content-['']";
 
 /**
  * Um bloco da ficha. Sem o módulo, não aparece. Com falha, diz que falhou só
@@ -118,7 +121,10 @@ function Bloco<T>({
       )}
       {origem && (
         <p>
-          <Link href={origem.href} className="link-sublinhado">
+          <Link
+            href={origem.href}
+            className="link-sublinhado inline-flex min-h-comando items-center"
+          >
             {origem.rotulo}
           </Link>
         </p>
