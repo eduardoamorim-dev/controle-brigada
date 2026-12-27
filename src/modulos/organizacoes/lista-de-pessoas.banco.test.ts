@@ -1,12 +1,24 @@
 import "@/db/teste/ambiente";
 import { randomUUID } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { comContexto } from "@/db/cliente";
-import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
+import {
+  apagarUsuarios,
+  cpfAleatorio,
+  emailAleatorio,
+  ipAleatorio,
+} from "@/db/teste/dados";
+import { urlDoDono } from "@/db/teste/endereco";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { hojeEmBrasilia, somarDias } from "@/modulos/equipamentos/regras";
 import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
-import { criarEdificacao } from "@/modulos/estrutura/edificacoes";
+import {
+  arquivarEdificacao,
+  criarEdificacao,
+} from "@/modulos/estrutura/edificacoes";
+import { arquivarUnidade, criarUnidade } from "@/modulos/estrutura/unidades";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
 import {
   situacaoDasPessoas,
@@ -16,7 +28,12 @@ import * as treinos from "@/modulos/treinamentos/operacoes";
 import { criarCargo } from "./cargos";
 import { convidar } from "./convites";
 import { listarPessoas } from "./lista-de-pessoas";
-import { listarEquipe } from "./pessoas";
+import {
+  criarAcessoPorCpf,
+  listarCargosParaDar,
+  listarEquipe,
+  type Pessoa,
+} from "./pessoas";
 import { AcessoNegado, type Ator } from "./pode";
 import { atribuicaoCargo, membro } from "./schema";
 import { carregarContextoDaEmpresa, criarOrganizacao } from "./servico";
@@ -99,10 +116,10 @@ async function pessoa(
   return atorDe(conta.id);
 }
 
-/** A lista sem a coluna nova: tem de ser a de hoje. */
+/** A lista sem as colunas novas: tem de ser a de hoje. */
 const semTreinamento = (
   itens: Awaited<ReturnType<typeof listarPessoas>>["itens"],
-) => itens.map(({ treinamento: _fora, ...p }) => p);
+) => itens.map(({ treinamento: _fora, ultimoMaster: _tambem, ...p }) => p);
 
 let dono: Ator;
 let unidadeId: string;
@@ -333,5 +350,528 @@ describe("listarPessoas", () => {
     expect(
       (await listarPessoas(dono, { pagina: -5 }, { porPagina: 3 })).itens,
     ).toEqual(p0.itens);
+  });
+});
+
+// O que a tela de hoje calcula com a lista inteira, e a lista por página não
+// deixa mais calcular no navegador.
+describe("listarPessoas, o que a tela pediu ao servidor", () => {
+  /** A conta da tela de hoje (`lista-de-pessoas.tsx`), sobre a lista inteira. */
+  async function ultimosPelaTela(ator: Ator) {
+    const pessoas = await listarEquipe(ator);
+    const masters = (await listarCargosParaDar(ator))
+      .filter((c) => c.master)
+      .map((c) => c.id);
+    const ativo = (p: Pessoa) =>
+      p.situacao === "ativo" &&
+      p.cargos.some((c) => !c.unidadeId && masters.includes(c.id));
+    return pessoas
+      .filter(
+        (p) =>
+          ativo(p) &&
+          !pessoas.some(
+            (o) =>
+              o.id !== p.id &&
+              ativo(o) &&
+              (p.acesso === "cpf" || o.acesso === "email"),
+          ),
+      )
+      .map((p) => p.id);
+  }
+  const ultimos = async (ator: Ator) =>
+    (await listarPessoas(ator)).itens
+      .filter((p) => p.ultimoMaster)
+      .map((p) => p.id);
+
+  it("marca o último Master como a tela de hoje, com a equipe inteira e não com a página", async () => {
+    expect(await ultimos(dono)).toEqual([dono.membroId]);
+    for (const ator of [dono, atribuidor]) {
+      expect(await ultimos(ator)).toEqual(await ultimosPelaTela(ator));
+    }
+    // Na página em que o dono não está, ninguém é marcado; na dele, ele é.
+    const paginas = await Promise.all(
+      [0, 1, 2].map((pagina) =>
+        listarPessoas(dono, { pagina }, { porPagina: 3 }),
+      ),
+    );
+    expect(
+      paginas.flatMap((p) => p.itens.filter((i) => i.ultimoMaster)),
+    ).toHaveLength(1);
+    // Quem não dá cargos não vê quais cargos são Master: sempre falso.
+    expect(await ultimos(chefeDaSede)).toEqual([]);
+  });
+
+  it("com dois Masters ativos que entram por e-mail, nenhum é o último", async () => {
+    const master = (await listarCargosParaDar(dono)).find((c) => c.master);
+    if (!master) throw new Error("sem cargo Master");
+    await comContexto(dono, (tx) =>
+      tx.insert(atribuicaoCargo).values({
+        organizacaoId: dono.organizacaoId,
+        membroId: bia.membroId,
+        cargoId: master.id,
+      }),
+    );
+    try {
+      expect(await ultimos(dono)).toEqual([]);
+      expect(await ultimosPelaTela(dono)).toEqual([]);
+    } finally {
+      await comContexto(dono, (tx) =>
+        tx
+          .delete(atribuicaoCargo)
+          .where(
+            and(
+              eq(atribuicaoCargo.membroId, bia.membroId),
+              eq(atribuicaoCargo.cargoId, master.id),
+            ),
+          ),
+      );
+    }
+    expect(await ultimos(dono)).toEqual([dono.membroId]);
+  });
+
+  it("dá as opções dos filtros só com o que as linhas mostram", async () => {
+    const { opcoes } = await listarPessoas(dono);
+    expect(opcoes.unidades).toEqual([
+      {
+        id: unidadeId,
+        nome: "Matriz",
+        arquivado: false,
+        edificacoes: [
+          { id: anexo, nome: "Anexo", arquivado: false },
+          { id: sede, nome: "Sede", arquivado: false },
+        ],
+      },
+    ]);
+    expect(opcoes.cargos.map((c) => c.id)).toContain(brigadista);
+    // Não mudam com filtro nem com página.
+    expect(
+      (await listarPessoas(dono, { aba: "convite", busca: "Conv", pagina: 9 }))
+        .opcoes,
+    ).toEqual(opcoes);
+    // Quem só vê a brigada da Sede: só os cargos e lugares das linhas dela.
+    const dela = await listarPessoas(chefeDaSede);
+    const nasLinhas = (await listarEquipe(chefeDaSede)).flatMap(
+      (p) => p.cargos,
+    );
+    expect(dela.opcoes.cargos.map((c) => c.id).sort()).toEqual(
+      [...new Set(nasLinhas.map((c) => c.id))].sort(),
+    );
+    expect(dela.opcoes.unidades.flatMap((u) => u.edificacoes)).toEqual([
+      { id: sede, nome: "Sede", arquivado: false },
+    ]);
+    expect(JSON.stringify(dela.opcoes)).not.toContain(anexo);
+  });
+
+  it("filtra quem não tem cargo, e não busca por algarismo", async () => {
+    const nomes = async (filtros: Parameters<typeof listarPessoas>[1]) =>
+      (await listarPessoas(dono, filtros)).itens.map((p) => p.nome);
+    expect(await nomes({ cargoId: "sem" })).toEqual(["Caio sem cargo"]);
+    // Um CPF digitado junto do nome não entra na busca.
+    expect(await nomes({ busca: "José 123.456.789-09" })).toEqual([
+      "José da Sede",
+    ]);
+    expect(await nomes({ busca: "12345678909" })).toHaveLength(8);
+  });
+
+  it("filtra pela situação com a regra dos grupos da lista antiga, cada pessoa num só", async () => {
+    const tudo = await listarEquipe(dono);
+    // A regra da lista antiga, escrita aqui de novo.
+    const PENDENTES = [
+      "convite-vencido",
+      "convite-nao-enviado",
+      "senha-vencida",
+      "aguardando-senha",
+    ];
+    const grupo = (p: Pessoa) =>
+      p.situacao === "suspenso"
+        ? "suspensas"
+        : p.cargos.length === 0 || PENDENTES.includes(p.situacao)
+          ? "atencao"
+          : p.situacao === "ativo"
+            ? "ativas"
+            : "esperam";
+    const ids = async (ator: Ator, situacao: string) =>
+      (await listarPessoas(ator, { situacao })).itens.map((p) => p.id).sort();
+    let soma = 0;
+    for (const s of ["atencao", "esperam", "ativas", "suspensas"]) {
+      const esperados = tudo.filter((p) => grupo(p) === s).map((p) => p.id);
+      expect(await ids(dono, s)).toEqual(esperados.sort());
+      soma += esperados.length;
+    }
+    expect(soma).toBe(tudo.length);
+    // O Caio, sem cargo, pede atenção; a convidada ainda não entrou.
+    const nomes = async (situacao: string) =>
+      (await listarPessoas(dono, { situacao })).itens.map((p) => p.nome);
+    expect(await nomes("atencao")).toEqual(["Caio sem cargo"]);
+    expect(await nomes("esperam")).toEqual(["Convidada"]);
+    expect(await nomes("suspensas")).toEqual([]);
+    // As abas acompanham o filtro; situação torta é ignorada.
+    expect((await listarPessoas(dono, { situacao: "esperam" })).abas).toEqual({
+      todas: 1,
+      brigada: 0,
+      treinamento: 0,
+      convite: 1,
+    });
+    expect((await listarPessoas(dono, { situacao: "x" })).total).toBe(8);
+    // Quem só vê a brigada da Sede filtra só entre os que já vê.
+    const dela = (await listarEquipe(chefeDaSede)).map((p) => p.id).sort();
+    const vistos = [
+      ...(await ids(chefeDaSede, "atencao")),
+      ...(await ids(chefeDaSede, "esperam")),
+      ...(await ids(chefeDaSede, "ativas")),
+      ...(await ids(chefeDaSede, "suspensas")),
+    ].sort();
+    expect(vistos).toEqual(dela);
+  });
+
+  it("suspensa vai para 'suspensas', e 'aguardando senha' acha quem a lista já marca assim", async () => {
+    await comContexto(dono, (tx) =>
+      tx
+        .update(membro)
+        .set({ situacao: "suspenso", situacaoAnterior: "ativo" })
+        .where(eq(membro.id, jose.membroId)),
+    );
+    try {
+      const suspensas = await listarPessoas(dono, { situacao: "suspensas" });
+      expect(suspensas.itens.map((p) => p.nome)).toEqual(["José da Sede"]);
+      expect(
+        (await listarPessoas(dono, { situacao: "ativas" })).itens.some(
+          (p) => p.id === jose.membroId,
+        ),
+      ).toBe(false);
+    } finally {
+      await comContexto(dono, (tx) =>
+        tx
+          .update(membro)
+          .set({ situacao: "ativo", situacaoAnterior: null })
+          .where(eq(membro.id, jose.membroId)),
+      );
+    }
+    for (const ator of [dono, atribuidor, chefeDaSede]) {
+      const marcadas = (await listarEquipe(ator))
+        .filter((p) => p.situacao === "aguardando-senha")
+        .map((p) => p.id)
+        .sort();
+      const filtradas = (
+        await listarPessoas(ator, { situacao: "aguardando-senha" })
+      ).itens
+        .map((p) => p.id)
+        .sort();
+      expect(filtradas).toEqual(marcadas);
+    }
+  });
+
+  it("homônimos saem sempre na mesma ordem, pelo id, e as páginas não se cruzam", async () => {
+    const iguais = [
+      await pessoa(dono, "Zé Igual", null),
+      await pessoa(dono, "Zé Igual", null),
+      await pessoa(dono, "Zé Igual", null),
+    ].map((a) => a.membroId);
+    const pagina = async (n: number) =>
+      (
+        await listarPessoas(
+          dono,
+          { busca: "Zé Igual", pagina: n },
+          { porPagina: 1 },
+        )
+      ).itens.map((p) => p.id);
+    const vistos = [
+      ...(await pagina(0)),
+      ...(await pagina(1)),
+      ...(await pagina(2)),
+    ];
+    expect(vistos).toEqual([...iguais].sort());
+    expect(await pagina(0)).toEqual([vistos[0]]);
+  });
+});
+
+// O que a revisão da T-134s achou sem teste, mais os dois acertos dela. Empresa
+// própria, com uma pessoa em cada situação.
+describe("listarPessoas, situações, último Master e opções nas bordas", () => {
+  let chefe: Ator;
+  let matriz: string;
+  let aSede: string;
+  let oAnexo: string;
+  let brig: string;
+  let master: string;
+  let sara: Ator;
+  let cid: string;
+  let cida: string;
+
+  /** Só o dono do banco muda estas colunas direto. */
+  async function noBanco(sql: string, valores: unknown[]) {
+    const banco = new Client({ connectionString: urlDoDono() });
+    await banco.connect();
+    try {
+      await banco.query(sql, valores);
+    } finally {
+      await banco.end();
+    }
+  }
+  const situacaoDe = (membroId: string, situacao: string) =>
+    noBanco(
+      `update membro set situacao = $2,
+         situacao_anterior = case when $2 = 'suspenso' then 'ativo' end
+       where id = $1`,
+      [membroId, situacao],
+    );
+  const darCargo = (membroId: string, cargoId: string, predio?: string) =>
+    comContexto(chefe, (tx) =>
+      tx.insert(atribuicaoCargo).values({
+        organizacaoId: chefe.organizacaoId,
+        membroId,
+        cargoId,
+        unidadeId: predio ? matriz : null,
+        edificacaoId: predio ?? null,
+      }),
+    );
+  const tirarCargo = (membroId: string, cargoId: string) =>
+    comContexto(chefe, (tx) =>
+      tx
+        .delete(atribuicaoCargo)
+        .where(
+          and(
+            eq(atribuicaoCargo.membroId, membroId),
+            eq(atribuicaoCargo.cargoId, cargoId),
+          ),
+        ),
+    );
+  const nomes = async (filtros: Parameters<typeof listarPessoas>[1]) =>
+    (await listarPessoas(chefe, filtros)).itens.map((p) => p.nome).sort();
+  const ultimos = async (ator: Ator) =>
+    (await listarPessoas(ator)).itens
+      .filter((p) => p.ultimoMaster)
+      .map((p) => p.nome)
+      .sort();
+  /** A conta da tela de hoje, com os cargos que `listarCargosParaDar` dá. */
+  async function ultimosPelaTela(ator: Ator) {
+    const pessoas = await listarEquipe(ator);
+    const masters = (await listarCargosParaDar(ator))
+      .filter((c) => c.master)
+      .map((c) => c.id);
+    const ativo = (p: Pessoa) =>
+      p.situacao === "ativo" &&
+      p.cargos.some((c) => !c.unidadeId && masters.includes(c.id));
+    return pessoas
+      .filter(
+        (p) =>
+          ativo(p) &&
+          !pessoas.some(
+            (o) =>
+              o.id !== p.id &&
+              ativo(o) &&
+              (p.acesso === "cpf" || o.acesso === "email"),
+          ),
+      )
+      .map((p) => p.nome)
+      .sort();
+  }
+
+  beforeAll(async () => {
+    ({ ator: chefe, unidadeId: matriz } = await novaEmpresa("Pessoas C"));
+    const predio = async (nome: string, unidadeId = matriz) =>
+      (
+        await criarEdificacao(
+          chefe,
+          { unidadeId, nome, pavimentos: ["Térreo"] },
+          ip,
+        )
+      ).id;
+    aSede = await predio("Sede");
+    oAnexo = await predio("Anexo");
+    brig = await novoCargo(chefe, ["rondas.inspecionar"]);
+    master = (await listarCargosParaDar(chefe)).find((c) => c.master)?.id ?? "";
+
+    // Suspensa e sem cargo: é "suspensa", não "precisa de atenção".
+    sara = await pessoa(chefe, "Sara Suspensa", null);
+    await situacaoDe(sara.membroId, "suspenso");
+
+    // Por CPF, com cargo. Criadas pelo Master: a senha foi entregue.
+    const porCpf = async (nome: string) =>
+      (
+        await criarAcessoPorCpf(
+          chefe,
+          { nome, cpf: cpfAleatorio(), cargoId: brig, edificacaoId: aSede },
+          ip,
+        )
+      ).membroId;
+    await porCpf("Pedro Primeiro Acesso");
+    const vencida = await porCpf("Vera Senha Vencida");
+    await noBanco(
+      `update "user" set senha_provisoria_ate = now() - interval '1 day'
+        where id = (select usuario_id from membro where id = $1)`,
+      [vencida],
+    );
+    cid = await porCpf("Cid do CPF");
+    cida = await porCpf("Cida do CPF");
+    // Cadastrada por quem não vê senha: espera o Master gerar.
+    const cadastra = await pessoa(
+      chefe,
+      "Carla Cadastra",
+      // Tem a permissão do cargo que vai dar, senão não pode dá-lo.
+      await novoCargo(chefe, ["brigada.cadastrar", "rondas.inspecionar"]),
+    );
+    await criarAcessoPorCpf(
+      cadastra,
+      {
+        nome: "Ada Aguardando",
+        cpf: cpfAleatorio(),
+        cargoId: brig,
+        edificacaoId: aSede,
+      },
+      ip,
+    );
+
+    // Convites com cargo: um que o provedor recusou, um vencido, um bom.
+    const convite = async (nome: string) => {
+      await convidar(
+        chefe,
+        { nome, email: emailAleatorio(), cargoId: brig, edificacaoId: aSede },
+        ip,
+      );
+    };
+    await convite("Nei Não Enviado");
+    await convite("Vito Vencido");
+    await convite("Bento Bom");
+    await aguardarEnvios();
+    await noBanco(
+      "update convite set envio_falhou = true where nome = $1 and organizacao_id = $2",
+      ["Nei Não Enviado", chefe.organizacaoId],
+    );
+    await noBanco(
+      "update convite set expira_em = now() - interval '1 day' where nome = $1 and organizacao_id = $2",
+      ["Vito Vencido", chefe.organizacaoId],
+    );
+    await pessoa(chefe, "João 2 Ativo", brig, matriz, aSede);
+  }, 240_000);
+
+  it("cada situação cai no grupo da lista antiga", async () => {
+    const linhas = Object.fromEntries(
+      (await listarEquipe(chefe)).map((p) => [p.nome, p.situacao]),
+    );
+    expect(linhas).toMatchObject({
+      "Sara Suspensa": "suspenso",
+      "Pedro Primeiro Acesso": "primeiro-acesso",
+      "Vera Senha Vencida": "senha-vencida",
+      "Ada Aguardando": "aguardando-senha",
+      "Nei Não Enviado": "convite-nao-enviado",
+      "Vito Vencido": "convite-vencido",
+      "Bento Bom": "convite-enviado",
+    });
+    // Sem cargo, mas suspensa: fica só em "suspensas".
+    expect(await nomes({ situacao: "suspensas" })).toEqual(["Sara Suspensa"]);
+    // Todas com cargo: estão em "atenção" pela pendência, e só por ela.
+    expect(await nomes({ situacao: "atencao" })).toEqual([
+      "Ada Aguardando",
+      "Nei Não Enviado",
+      "Vera Senha Vencida",
+      "Vito Vencido",
+    ]);
+    expect(await nomes({ situacao: "esperam" })).toEqual([
+      "Bento Bom",
+      "Cid do CPF",
+      "Cida do CPF",
+      "Pedro Primeiro Acesso",
+    ]);
+    expect(await nomes({ situacao: "aguardando-senha" })).toEqual([
+      "Ada Aguardando",
+    ]);
+  });
+
+  it("acha pelo nome inteiro quem tem algarismo no nome, e algarismo sozinho não busca", async () => {
+    for (const busca of ["João 2 Ativo", "joao 2", "Joao Ativo", "2 ativo"]) {
+      expect(await nomes({ busca })).toEqual(["João 2 Ativo"]);
+    }
+    const todos = (await listarPessoas(chefe)).total;
+    expect((await listarPessoas(chefe, { busca: "2" })).total).toBe(todos);
+    expect(
+      (await listarPessoas(chefe, { busca: "123.456.789-09" })).total,
+    ).toBe(todos);
+  });
+
+  it("quem só dá cargo num prédio não recebe a marca de último Master", async () => {
+    const noAnexo = await pessoa(
+      chefe,
+      "Ana Atribui no Anexo",
+      await novoCargo(chefe, ["empresa.atribuir"]),
+      matriz,
+      oAnexo,
+    );
+    expect(await ultimos(chefe)).toHaveLength(1);
+    expect(await ultimos(noAnexo)).toEqual([]);
+    expect(await ultimosPelaTela(noAnexo)).toEqual([]);
+  });
+
+  it("Master suspenso e convite com o cargo Master não salvam o último", async () => {
+    const dono = (await ultimos(chefe))[0];
+    await darCargo(sara.membroId, master);
+    await convidar(
+      chefe,
+      {
+        nome: "Mia Convidada Master",
+        email: emailAleatorio(),
+        cargoId: master,
+      },
+      ip,
+    );
+    await aguardarEnvios();
+    try {
+      expect(await ultimos(chefe)).toEqual([dono]);
+      expect(await ultimosPelaTela(chefe)).toEqual([dono]);
+    } finally {
+      await tirarCargo(sara.membroId, master);
+    }
+  });
+
+  it("Master de CPF não salva o de e-mail; entre os de CPF, basta outro", async () => {
+    const dono = (await ultimos(chefe))[0];
+    // Um Master ativo por CPF ao lado do dono (e-mail): o dono continua o
+    // último (CPF não recupera senha), e o de CPF não é.
+    await situacaoDe(cid, "ativo");
+    await darCargo(cid, master);
+    expect(await ultimos(chefe)).toEqual([dono]);
+    expect(await ultimosPelaTela(chefe)).toEqual([dono]);
+    // Sem o dono ativo, só o de CPF: ele é o último.
+    await situacaoDe(chefe.membroId, "suspenso");
+    try {
+      expect(await ultimos(chefe)).toEqual(["Cid do CPF"]);
+      // Dois de CPF: um salva o outro.
+      await situacaoDe(cida, "ativo");
+      await darCargo(cida, master);
+      expect(await ultimos(chefe)).toEqual([]);
+    } finally {
+      await situacaoDe(chefe.membroId, "ativo");
+      await tirarCargo(cid, master);
+      await tirarCargo(cida, master);
+    }
+    expect(await ultimos(chefe)).toEqual([dono]);
+  });
+
+  it("as opções marcam a unidade e o prédio arquivados", async () => {
+    const { id: filial } = await criarUnidade(chefe, "Filial", ip);
+    const galpao = (
+      await criarEdificacao(
+        chefe,
+        { unidadeId: filial, nome: "Galpão", pavimentos: ["Térreo"] },
+        ip,
+      )
+    ).id;
+    await pessoa(chefe, "Gil do Galpão", brig, filial, galpao);
+    await pessoa(chefe, "Ula da Filial", brig, filial);
+    const daFilial = async () =>
+      (await listarPessoas(chefe)).opcoes.unidades.find((u) => u.id === filial);
+    expect(await daFilial()).toEqual({
+      id: filial,
+      nome: "Filial",
+      arquivado: false,
+      edificacoes: [{ id: galpao, nome: "Galpão", arquivado: false }],
+    });
+    await arquivarEdificacao(chefe, galpao, true, ip);
+    expect((await daFilial())?.edificacoes).toEqual([
+      { id: galpao, nome: "Galpão", arquivado: true },
+    ]);
+    expect((await daFilial())?.arquivado).toBe(false);
+    await arquivarUnidade(chefe, filial, true, ip);
+    expect((await daFilial())?.arquivado).toBe(true);
   });
 });
