@@ -19,6 +19,7 @@ import { Campo } from "@/ui/campo";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { cn } from "@/ui/cn";
 import { Selecao } from "@/ui/selecao";
+import { Travavel } from "@/ui/travavel";
 import { useChave } from "../equipamentos/dialogo";
 import { useAcao } from "../treinamentos/comum";
 import { type Lugares, lerLugar, opcoesDeLugar } from "../treinamentos/lugares";
@@ -239,8 +240,8 @@ export function FormularioDeAta({
           esquerda e as pessoas numa lateral de largura fixa. A segunda linha
           da grade fica com a altura que sobra. No celular é uma coluna, na
           ordem de sempre: a ata, as pessoas, as deliberações. */}
-      <fieldset
-        disabled={enviando}
+      <Travavel
+        travado={enviando}
         className="grid min-w-0 grid-cols-1 content-start items-start gap-4 @5xl/ata:grid-cols-[minmax(0,1fr)_340px] @5xl/ata:grid-rows-[auto_1fr]"
       >
         <Moldura className="grid grid-cols-1 items-start gap-4 @2xl/ata:grid-cols-2">
@@ -406,7 +407,7 @@ export function FormularioDeAta({
             </div>
           </fieldset>
         </Moldura>
-      </fieldset>
+      </Travavel>
 
       {/* No celular os botões se empilham, com o principal em cima. */}
       <BarraDeAcoes largura="w-full" empilhada>

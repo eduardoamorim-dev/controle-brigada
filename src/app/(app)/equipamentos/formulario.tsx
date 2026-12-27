@@ -49,6 +49,7 @@ import { cn } from "@/ui/cn";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
+import { Travavel } from "@/ui/travavel";
 import {
   type EdificacaoParaEscolher,
   EscolherLocal,
@@ -620,8 +621,11 @@ export function FormularioDeEquipamento({
             )}
           </div>
         )}
-        <fieldset
-          disabled={enviando}
+        {/* Trava os campos durante o envio. A grade fica no div de dentro
+            do `Travavel` (ver a peça): o bloco "Cada um dos N" aparece e
+            some, e não pode ser filho direto de um fieldset. */}
+        <Travavel
+          travado={enviando}
           className="grid min-w-0 grid-cols-1 gap-4 md:gap-6"
         >
           <Bloco titulo="O que é">
@@ -859,7 +863,7 @@ export function FormularioDeEquipamento({
               data.
             </p>
           )}
-        </fieldset>
+        </Travavel>
 
         {/* No celular os botões se empilham, com o principal em cima. */}
         <BarraDeAcoes largura="w-full" empilhada>
