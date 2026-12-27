@@ -32,7 +32,6 @@ const PRINCIPAIS = [
   "/rondas",
   "/nao-conformidades",
   "/treinamentos",
-  "/regularizacao",
   "/atas",
   "/mural",
   "/pessoas",

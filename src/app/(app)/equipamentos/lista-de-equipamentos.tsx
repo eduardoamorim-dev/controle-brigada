@@ -339,8 +339,24 @@ export function ListaDeEquipamentos({
   veRondas,
   doFiltro,
   aberta,
+  base,
+  predioFixo,
   ...janelas
 }: DasJanelas & {
+  /**
+   * O endereço em que a lista mora, quando não é `/equipamentos`: a aba
+   * Equipamentos da ficha do prédio. Pode já ter busca (`?aba=…`); os filtros
+   * entram depois. Sem ela, nada muda na tela de Equipamentos.
+   */
+  base?: string;
+  /**
+   * A lista é de um prédio só (o da ficha). Some o que é da página: cabeçalho
+   * e ações de topo. Some o filtro Prédio; o de Local, que é de dentro do
+   * prédio, fica. O prédio não vai ao endereço: quem o fixa é o servidor, que
+   * lê o estado e força este prédio antes de consultar. "Limpar filtros" e as
+   * buscas continuam nele, porque o `estado` que chega já o traz.
+   */
+  predioFixo?: string;
   /** O equipamento do `item` do endereço; `null` se não há ou não existe. */
   aberta: FichaAberta | null;
   resultado: Resultado;
@@ -360,6 +376,13 @@ export function ListaDeEquipamentos({
   const router = useRouter();
   const recado = useRecado();
   const estreito = useEstreito();
+  const fixo = predioFixo ?? null;
+  /** O endereço de um estado, na base desta lista e sem o prédio fixo. */
+  const montar = (e: Partial<EstadoDaLista>) =>
+    enderecoDaLista(
+      fixo ? { ...e, unidadeId: null, edificacaoId: null } : e,
+      base,
+    );
   const [indo, transicao] = useTransition();
   // A aba troca na hora do clique; a lista chega logo depois.
   const [aba, verAba] = useOptimistic(estado.aba ?? "todos");
@@ -410,7 +433,7 @@ export function ListaDeEquipamentos({
   const porAcao = buscaVemPorAcao(texto, estado.busca);
   // O que muda a lista sem contar a página: troca disto recomeça a seleção.
   // A busca fica de fora, como sempre ficou: procurar não desmarca ninguém.
-  const chaveDosFiltros = enderecoDaLista({
+  const chaveDosFiltros = montar({
     ...estado,
     busca: "",
     pagina: 0,
@@ -567,7 +590,7 @@ export function ListaDeEquipamentos({
     buscaPedida.current = nova;
     transicao(() =>
       router.replace(
-        enderecoDaLista({
+        montar({
           ...atual.current,
           busca: nova,
           pagina: 0,
@@ -591,7 +614,7 @@ export function ListaDeEquipamentos({
     transicao(() => {
       if ("aba" in muda) verAba(muda.aba ?? "todos");
       router.push(
-        enderecoDaLista({
+        montar({
           ...agora(),
           pagina: 0,
           ...muda,
@@ -637,8 +660,7 @@ export function ListaDeEquipamentos({
   useEffect(() => {
     if (!navegando) esperada.current = undefined;
   }, [navegando]);
-  const enderecoDoItem = (item: Linha) =>
-    enderecoDaLista({ ...estado, item: item.id });
+  const enderecoDoItem = (item: Linha) => montar({ ...estado, item: item.id });
   const abrirItem = (item: Linha, foco: HTMLElement | null) => {
     origem.current = foco;
     esperada.current = item.id;
@@ -648,7 +670,7 @@ export function ListaDeEquipamentos({
     pelaTela.current = buscaPedida.current === null;
     verNaJanela(item.id);
     transicaoDaJanela(() => {
-      router.push(enderecoDaLista({ ...agora(), item: item.id }), {
+      router.push(montar({ ...agora(), item: item.id }), {
         scroll: false,
       });
     });
@@ -670,7 +692,7 @@ export function ListaDeEquipamentos({
     if (voltar) return router.back();
     // Quem chegou pelo link (ou mudou algo): troca a entrada, sem empilhar.
     transicaoDaJanela(() => {
-      router.replace(enderecoDaLista({ ...agora(), item: null }), {
+      router.replace(montar({ ...agora(), item: null }), {
         scroll: false,
       });
     });
@@ -872,7 +894,10 @@ export function ListaDeEquipamentos({
     });
   }
 
-  const ligados = filtrosLigados(estado);
+  // O prédio fixo não é filtro da pessoa: não conta nem acende o "Limpar".
+  const ligados = filtrosLigados(
+    fixo ? { ...estado, unidadeId: null, edificacaoId: null } : estado,
+  );
   const comFiltro = ligados > 0 || texto !== "";
   const ocupado = indo || procurando;
   const locais = useLocais(estado.edificacaoId);
@@ -890,7 +915,8 @@ export function ListaDeEquipamentos({
         }),
   };
 
-  const cabecalho = (
+  // Dentro da ficha do prédio o cabeçalho é o da ficha.
+  const cabecalho = fixo ? null : (
     <CabecalhoDaPagina
       titulo="Equipamentos"
       // No celular o "Ler QR" já está na barra de baixo, e três botões no
@@ -1154,7 +1180,7 @@ export function ListaDeEquipamentos({
               >
                 {opcoesDeTipo}
               </Filtro>
-              {doFiltro.length > 1 && (
+              {doFiltro.length > 1 && !fixo && (
                 <Filtro
                   rotulo="Prédio"
                   value={lugarDe(estado)}
@@ -1704,7 +1730,7 @@ export function ListaDeEquipamentos({
           >
             {opcoesDeTipo}
           </Selecao>
-          {doFiltro.length > 1 && (
+          {doFiltro.length > 1 && !fixo && (
             <Selecao
               rotulo="Prédio"
               value={lugarDe(estado)}

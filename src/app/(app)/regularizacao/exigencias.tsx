@@ -27,7 +27,7 @@ import { useRecado } from "@/ui/recado";
 import { dataPorExtenso } from "../equipamentos/textos";
 import { useEnvio } from "../use-envio";
 
-type Janela = { foco: HTMLElement } & (
+export type PedidoDeExigencia = { foco: HTMLElement } & (
   | { o: "registrar" }
   // Como estava quando a pessoa pediu: a janela não some com a linha.
   | { o: "editar" | "arquivar"; item: ExigenciaNaLista }
@@ -35,7 +35,7 @@ type Janela = { foco: HTMLElement } & (
 
 const NAO_LEU = "Não foi possível ler as exigências.";
 
-function JanelaDaExigencia({
+export function JanelaDaExigencia({
   processoId,
   processo,
   editando,
@@ -195,7 +195,7 @@ function JanelaDaExigencia({
   );
 }
 
-function ConfirmarArquivo({
+export function ConfirmarArquivo({
   item,
   sumiu,
   foco,
@@ -273,7 +273,7 @@ function ConfirmarArquivo({
   );
 }
 
-function Situacao({
+export function SituacaoDaExigencia({
   x,
   hoje,
   emAberto,
@@ -313,6 +313,7 @@ export function Exigencias({
   somenteVer,
   hoje,
   aoSaber,
+  aoPedir,
 }: {
   id: string;
   processoId: string;
@@ -326,13 +327,16 @@ export function Exigencias({
   hoje: Data;
   /** A cada leitura: ainda há o que esperar? A marca da linha segue daqui. */
   aoSaber: (pendente: boolean) => void;
+  /** Quem já está numa janela recebe o pedido e abre o formulário no lugar
+      dela: nunca há janela sobre janela. */
+  aoPedir?: (j: PedidoDeExigencia) => void;
 }) {
   const router = useRouter();
   const recado = useRecado();
   const [dados, setDados] =
     useState<Awaited<ReturnType<typeof verExigencias>>>();
   const [falhou, setFalhou] = useState(false);
-  const [janela, setJanela] = useState<Janela>();
+  const [janela, setJanela] = useState<PedidoDeExigencia>();
   const painel = useRef<HTMLDivElement>(null);
   const pedido = useRef(0);
   // Para onde o foco volta se a releitura tirar ou mover o botão usado.
@@ -392,11 +396,12 @@ export function Exigencias({
       : marcar.recusa;
 
   const podeAgir = Boolean(dados?.gerir) && !somenteVer;
-  const pedir = (j: Janela) => {
+  const pedir = (j: PedidoDeExigencia) => {
     // A recusa de um toque anterior não vale para o que vem agora.
     marcar.limpar();
     voltarA.current = j.foco;
-    setJanela(j);
+    if (aoPedir) aoPedir(j);
+    else setJanela(j);
   };
   // O da lista de agora; sem ele, a exigência saiu dela.
   const escolhido =
@@ -445,7 +450,7 @@ export function Exigencias({
               <p className="min-w-0 flex-1 basis-64 whitespace-pre-wrap wrap-anywhere">
                 {x.texto}
               </p>
-              <Situacao x={x} hoje={hoje} emAberto={emAberto} />
+              <SituacaoDaExigencia x={x} hoje={hoje} emAberto={emAberto} />
               {podeAgir && (
                 <span className="flex flex-wrap gap-3">
                   <Botao

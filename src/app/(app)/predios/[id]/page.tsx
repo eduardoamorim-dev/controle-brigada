@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import {
   estruturaDaEmpresa,
   pessoasSoAqui,
@@ -8,11 +9,16 @@ import {
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
 import { podeAbrirPredios } from "@/modulos/predios/abas";
-import { lerEstadoDaFicha } from "@/modulos/predios/endereco";
+import {
+  ABAS_DA_FICHA,
+  type AbaDaFicha,
+  lerEstadoDaFicha,
+} from "@/modulos/predios/endereco";
 import { fichaDoPredio } from "@/modulos/predios/ficha";
 import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import Carregando from "../../loading";
 import { SemAcesso } from "../../sem-acesso";
+import { ConteudoDaAba } from "../_regularizacao/na-ficha";
 import { FichaDoPredio } from "./ficha";
 
 export const metadata: Metadata = { title: "Prédio" };
@@ -28,7 +34,20 @@ async function Conteudo({ params, searchParams }: Props) {
   // O arquivado só volta para quem mexe nele: o servidor filtra.
   const ficha = await fichaDoPredio(ator, id);
   if (!ficha) notFound();
-  const estado = lerEstadoDaFicha(await searchParams);
+  const busca = await searchParams;
+  const estado = lerEstadoDaFicha(busca);
+  // Aba que a pessoa não vê não existe: quem a pede cai na Visão geral.
+  const abas = ABAS_DA_FICHA.filter((a) =>
+    a === "geral" || a === "locais"
+      ? true
+      : a === "equipamentos"
+        ? ficha.pode.verEquipamentos
+        : ficha.pode.verRegularizacao,
+  );
+  const aba: AbaDaFicha = abas.includes(estado.aba) ? estado.aba : "geral";
+  const emUso = !ficha.unidade.arquivado && !ficha.edificacao.arquivado;
+  const gerir = ficha.pode.gerirRegularizacao && emUso;
+  const hoje = hojeEmBrasilia();
 
   // Para "Mudar de unidade" e para o aviso do "Arquivar": só quem edita.
   const edita = ficha.pode.editar;
@@ -60,12 +79,27 @@ async function Conteudo({ params, searchParams }: Props) {
         soAqui={soAqui[ficha.edificacao.id] ?? 0}
         // Só quem cuida da empresa inteira reativa a unidade.
         daEmpresa={pode(ator, "empresa.estrutura", {})}
-        // Nesta primeira parte a ficha tem duas abas. As outras (documentos,
-        // processos, exigências, vistorias, equipamentos) chegam depois; até
-        // lá, quem as pede no endereço cai na Visão geral.
-        aba={estado.aba === "locais" ? "locais" : "geral"}
-        andares={estado.aba === "locais" && estado.andares}
-      />
+        abas={abas}
+        aba={aba}
+        andares={aba === "locais" && estado.andares}
+        hoje={hoje}
+      >
+        {aba !== "locais" && (
+          <ConteudoDaAba
+            aba={aba}
+            predio={{
+              id: ficha.edificacao.id,
+              nome: ficha.edificacao.nome,
+              unidade: ficha.unidade.nome,
+            }}
+            estado={estado}
+            busca={busca}
+            veRegularizacao={ficha.pode.verRegularizacao}
+            gerir={gerir}
+            hoje={hoje}
+          />
+        )}
+      </FichaDoPredio>
     </LimparAoSair>
   );
 }

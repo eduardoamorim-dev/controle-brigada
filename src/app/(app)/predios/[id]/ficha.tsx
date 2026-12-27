@@ -1,10 +1,26 @@
 "use client";
 
-import { Archive, ArrowRightLeft, Layers, Pencil, Plus } from "lucide-react";
+import {
+  Archive,
+  ArrowRightLeft,
+  Layers,
+  Pencil,
+  Plus,
+  ShieldCheck,
+  ShieldOff,
+} from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  type ReactNode,
+  useOptimistic,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import type { PrazosDoPredio } from "@/modulos/equipamentos/consulta";
 import { enderecoDaLista } from "@/modulos/equipamentos/endereco-da-lista";
+import type { Data } from "@/modulos/equipamentos/regras";
 import {
   arquivarEdificacao,
   reativarEdificacao,
@@ -12,6 +28,7 @@ import {
 } from "@/modulos/estrutura/acoes";
 import type { NoEdificacao } from "@/modulos/estrutura/consulta";
 import {
+  type AbaDaFicha,
   enderecoDaFicha,
   enderecoDePredios,
   lerEstadoDaFicha,
@@ -29,8 +46,13 @@ import { classesDoBotao } from "@/ui/classes-botao";
 import { Etiqueta } from "@/ui/etiqueta";
 import { FAIXA_DE_NUMEROS, Numero } from "@/ui/numero";
 import { useRecado } from "@/ui/recado";
+import { Selecao } from "@/ui/selecao";
+import { useEstreito } from "@/ui/use-estreito";
 import { useFocoSalvo } from "../../empresa/estrutura/foco";
+import { type Aberta, JanelaDoDocumento } from "../../regularizacao/janela";
 import { useEnvio, useRecusa } from "../../use-envio";
+import { JanelaDoAvcb } from "../_regularizacao/janela-do-avcb";
+import { JanelaDoProcesso } from "../_regularizacao/janelas-do-processo";
 import { resumo, vivos } from "../arvore";
 import { DialogoArquivar, dadosDe } from "../dialogos";
 import { JanelaDeAndares } from "../janela-de-andares";
@@ -41,7 +63,6 @@ import {
   RenomearNo,
   textoDeArquivarPredio,
 } from "../lista-de-predios";
-import { enderecoDaRegularizacao } from "../regularizacao-de-hoje";
 import {
   dataCurta,
   EtiquetaDoAvcb,
@@ -50,13 +71,18 @@ import {
 } from "../situacao";
 import { Locais, type PedidoDeLocais } from "./locais";
 
-// A FICHA DO PRÉDIO: página com abas. Nesta primeira parte, "Visão geral" e
-// "Andares e locais" (a árvore da tela antiga da Estrutura). Documentos,
-// processos, exigências, vistorias e equipamentos entram como abas depois;
-// até lá, a Visão geral aponta para a Regularização e para a lista de
-// Equipamentos, já com o prédio escolhido.
+// A FICHA DO PRÉDIO: página com abas. O que cada aba mostra chega pronto do
+// servidor (`children`), menos "Andares e locais", que já vem com o prédio.
 
-type AbaDaqui = "geral" | "locais";
+const NOME_DA_ABA: Record<AbaDaFicha, string> = {
+  geral: "Visão geral",
+  documentos: "Documentos",
+  processos: "Processos",
+  exigencias: "Exigências",
+  vistorias: "Vistorias",
+  equipamentos: "Equipamentos",
+  locais: "Andares e locais",
+};
 
 type Aberto = {
   o: "renomear" | "mover" | "arquivar";
@@ -72,8 +98,11 @@ export function FichaDoPredio({
   destinos,
   soAqui,
   daEmpresa,
+  abas,
   aba: abaDoEndereco,
   andares: andaresDoEndereco,
+  hoje,
+  children,
 }: {
   unidade: { id: string; nome: string; arquivada: boolean };
   /** Com os locais em árvore. */
@@ -93,8 +122,13 @@ export function FichaDoPredio({
   /** Quantas pessoas têm cargo só neste prédio. */
   soAqui: number;
   daEmpresa: boolean;
-  aba: AbaDaqui;
+  /** As abas que a pessoa vê, na ordem. */
+  abas: AbaDaFicha[];
+  aba: AbaDaFicha;
   andares: boolean;
+  hoje: Data;
+  /** O conteúdo da aba, lido no servidor. Vazio em "Andares e locais". */
+  children: ReactNode;
 }) {
   const recado = useRecado();
   const foraDoAr = unidade.arquivada || edificacao.arquivado;
@@ -109,17 +143,32 @@ export function FichaDoPredio({
   });
   const antesDeReativar = useRecusa(reativar);
 
-  // A aba. As duas já vieram com a página: trocar só acerta o endereço, sem
-  // empilhar histórico.
-  const [aba, setAba] = useState<AbaDaqui>(abaDoEndereco);
-  const trocarDeAba = (nova: AbaDaqui) => {
-    setAba(nova);
-    window.history.replaceState(
-      null,
-      "",
-      enderecoDaFicha(edificacao.id, { aba: nova }),
-    );
+  // A aba. Cada uma tem dados do servidor: trocar navega, sem empilhar
+  // histórico. A marca troca no clique; o conteúdo chega em seguida.
+  const router = useRouter();
+  const estreito = useEstreito();
+  const [indo, transicao] = useTransition();
+  const [aba, verAba] = useOptimistic(abaDoEndereco);
+  const trocarDeAba = (nova: AbaDaFicha) => {
+    transicao(() => {
+      verAba(nova);
+      router.replace(enderecoDaFicha(edificacao.id, { aba: nova }), {
+        scroll: false,
+      });
+    });
   };
+
+  // As janelas de registrar documento e abrir processo, do cabeçalho.
+  const gerir = pode.gerirRegularizacao && !foraDoAr;
+  const aqui = [{ id: edificacao.id, nome: edificacao.nome }];
+  const [documentoNovo, setDocumentoNovo] = useState<Aberta>();
+  const [processoNovo, setProcessoNovo] = useState<{
+    foco: HTMLElement | null;
+  }>();
+  const [avcb, setAvcb] = useState<{
+    o: "dispensar" | "exigir";
+    foco: HTMLElement | null;
+  }>();
 
   // A JANELA "CRIAR VÁRIOS ANDARES", com endereço próprio na aba dos locais.
   const controle: ControleDoRascunho = useRef({
@@ -134,16 +183,25 @@ export function FichaDoPredio({
     rascunho: () => controle.current.sujo,
     aoSegurar: () => controle.current.perguntar(),
   });
-  const criarAndares = (foco: HTMLElement | null) => {
-    // A janela mora na aba dos locais: o endereço dela já diz isso.
-    setAba("locais");
-    andares.abrir(true, foco);
-  };
+  // Só a aba dos locais oferece o botão.
+  const criarAndares = (foco: HTMLElement | null) => andares.abrir(true, foco);
 
   // "Adicionar locais" mora na árvore; o botão do cabeçalho só pede.
   const [pedido, setPedido] = useState<PedidoDeLocais>();
 
   const mais: (AcaoDoCabecalho | false)[] = [
+    gerir &&
+      regularizacao?.situacao === "sem_documento" && {
+        rotulo: "Este prédio não precisa de AVCB",
+        icone: <ShieldOff aria-hidden="true" />,
+        fazer: (foco) => setAvcb({ o: "dispensar", foco }),
+      },
+    gerir &&
+      regularizacao?.situacao === "dispensado" && {
+        rotulo: "Voltar a exigir",
+        icone: <ShieldCheck aria-hidden="true" />,
+        fazer: (foco) => setAvcb({ o: "exigir", foco }),
+      },
     edita && {
       rotulo: "Renomear",
       icone: <Pencil aria-hidden="true" />,
@@ -163,9 +221,29 @@ export function FichaDoPredio({
     },
   ];
 
-  // O principal muda com a aba. Na Visão geral, por enquanto, não há: o
-  // "Registrar documento" chega com as abas da regularização.
+  // O principal muda com a aba.
   const nosLocais = aba === "locais" && edita && raiz.length > 0;
+  const registrar =
+    gerir && (aba === "geral" || aba === "documentos")
+      ? {
+          rotulo: "Registrar documento",
+          icone: <Plus aria-hidden="true" />,
+          cria: true,
+          fazer: (foco: HTMLElement | null) =>
+            setDocumentoNovo({
+              o: "registrar",
+              foco: foco as HTMLElement,
+              edificacaoId: edificacao.id,
+            }),
+        }
+      : gerir && ["processos", "exigencias", "vistorias"].includes(aba)
+        ? {
+            rotulo: "Abrir processo",
+            icone: <Plus aria-hidden="true" />,
+            cria: true,
+            fazer: (foco: HTMLElement | null) => setProcessoNovo({ foco }),
+          }
+        : false;
 
   const documento = regularizacao?.documento;
 
@@ -177,12 +255,14 @@ export function FichaDoPredio({
         nomeDoMenu={`Mais ações de ${edificacao.nome}`}
         mais={mais.filter((a) => a !== false)}
         primario={
-          nosLocais && {
-            rotulo: "Adicionar locais",
-            icone: <Plus aria-hidden="true" />,
-            cria: true,
-            fazer: (foco) => setPedido({ onde: "", foco }),
-          }
+          nosLocais
+            ? {
+                rotulo: "Adicionar locais",
+                icone: <Plus aria-hidden="true" />,
+                cria: true,
+                fazer: (foco) => setPedido({ onde: "", foco }),
+              }
+            : registrar
         }
         secundario={
           nosLocais && {
@@ -192,7 +272,6 @@ export function FichaDoPredio({
           }
         }
       />
-
       <div className="@container/main flex flex-col gap-4 pt-4 md:gap-6 md:pt-6">
         {/* Onde fica e como está: unidade, AVCB e, se for o caso, arquivada. */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -254,75 +333,126 @@ export function FichaDoPredio({
                 key={grupo}
                 rotulo={rotulo}
                 valor={String(equipamentos[grupo])}
-                href={enderecoDaLista({
-                  edificacaoId: edificacao.id,
-                  aba: grupo,
-                })}
+                href={enderecoDaLista(
+                  { aba: grupo },
+                  enderecoDaFicha(edificacao.id, { aba: "equipamentos" }),
+                )}
               />
             ))}
           </div>
         )}
 
-        <Abas valor={aba} aoMudar={(v) => trocarDeAba(v as AbaDaqui)}>
-          <ListaDeAbas rotulo="Partes da ficha do prédio">
-            <Aba valor="geral">Visão geral</Aba>
-            <Aba valor="locais">Andares e locais</Aba>
-          </ListaDeAbas>
-
-          <PainelDeAba valor="geral">
-            <Bloco
-              titulo="Dados do prédio"
-              acao={
-                pode.verRegularizacao && (
-                  <Link
-                    href={enderecoDaRegularizacao(edificacao.id)}
-                    className="link-sublinhado inline-flex min-h-comando shrink-0 items-center text-sm"
-                  >
-                    Abrir a regularização
-                  </Link>
-                )
-              }
+        {(() => {
+          // No celular, mais de quatro abas viram um seletor.
+          const seletor = estreito && abas.length > 4;
+          const corpo = (
+            <div
+              aria-busy={indo || undefined}
+              className="flex flex-col gap-4 md:gap-6"
             >
-              <dl className="grid grid-cols-1 gap-x-6 gap-y-4 p-4 sm:grid-cols-2">
-                <Par rotulo="Unidade">{unidade.nome}</Par>
-                <Par rotulo="Locais">{resumo(edificacao.totais)}</Par>
-                {regularizacao && (
-                  <Par rotulo="AVCB ou CLCB em vigor">
-                    {documento
-                      ? `${nomeDoDocumento(documento)}${
-                          documento.venceEm
-                            ? `, vence em ${dataCurta(documento.venceEm)}`
-                            : ", sem vencimento"
-                        }`
-                      : regularizacao.situacao === "dispensado"
-                        ? "Dispensado"
-                        : textoDaSituacao(regularizacao.situacao)}
-                  </Par>
-                )}
-                <Par rotulo="Situação">
-                  {unidade.arquivada
-                    ? "Unidade arquivada"
-                    : edificacao.arquivado
-                      ? "Arquivada"
-                      : "Em uso"}
-                </Par>
-              </dl>
-            </Bloco>
-          </PainelDeAba>
-
-          <PainelDeAba valor="locais">
-            <Locais
-              edificacao={edificacao}
-              edita={edita}
-              veEquipamentos={pode.verEquipamentos}
-              pedido={pedido}
-              aoAtender={() => setPedido(undefined)}
-              aoCriarAndares={criarAndares}
-            />
-          </PainelDeAba>
-        </Abas>
+              {aba === "geral" && (
+                <Bloco titulo="Dados do prédio">
+                  <dl className="grid grid-cols-1 gap-x-6 gap-y-4 p-4 sm:grid-cols-2">
+                    <Par rotulo="Unidade">{unidade.nome}</Par>
+                    <Par rotulo="Locais">{resumo(edificacao.totais)}</Par>
+                    {regularizacao && (
+                      <Par rotulo="AVCB ou CLCB em vigor">
+                        {documento
+                          ? `${nomeDoDocumento(documento)}${
+                              documento.venceEm
+                                ? `, vence em ${dataCurta(documento.venceEm)}`
+                                : ", sem vencimento"
+                            }`
+                          : regularizacao.situacao === "dispensado"
+                            ? "Dispensado"
+                            : textoDaSituacao(regularizacao.situacao)}
+                      </Par>
+                    )}
+                    <Par rotulo="Situação">
+                      {unidade.arquivada
+                        ? "Unidade arquivada"
+                        : edificacao.arquivado
+                          ? "Arquivada"
+                          : "Em uso"}
+                    </Par>
+                  </dl>
+                </Bloco>
+              )}
+              {aba !== abaDoEndereco ? (
+                <output className="text-apoio">Carregando…</output>
+              ) : aba === "locais" ? (
+                <Locais
+                  edificacao={edificacao}
+                  edita={edita}
+                  veEquipamentos={pode.verEquipamentos}
+                  pedido={pedido}
+                  aoAtender={() => setPedido(undefined)}
+                  aoCriarAndares={criarAndares}
+                />
+              ) : (
+                children
+              )}
+            </div>
+          );
+          if (seletor) {
+            return (
+              <>
+                <Selecao
+                  rotulo="Parte da ficha"
+                  value={aba}
+                  onChange={(e) => trocarDeAba(e.target.value as AbaDaFicha)}
+                >
+                  {abas.map((a) => (
+                    <option key={a} value={a}>
+                      {NOME_DA_ABA[a]}
+                    </option>
+                  ))}
+                </Selecao>
+                {corpo}
+              </>
+            );
+          }
+          return (
+            <Abas valor={aba} aoMudar={(v) => trocarDeAba(v as AbaDaFicha)}>
+              <ListaDeAbas rotulo="Partes da ficha do prédio">
+                {abas.map((a) => (
+                  <Aba key={a} valor={a}>
+                    {NOME_DA_ABA[a]}
+                  </Aba>
+                ))}
+              </ListaDeAbas>
+              <PainelDeAba valor={aba}>{corpo}</PainelDeAba>
+            </Abas>
+          );
+        })()}
       </div>
-
+      {documentoNovo && (
+        <JanelaDoDocumento
+          aberta={documentoNovo}
+          documento={undefined}
+          ondeGerir={aqui}
+          hoje={hoje}
+          aoFechar={() => setDocumentoNovo(undefined)}
+        />
+      )}
+      {processoNovo && (
+        <JanelaDoProcesso
+          processo={undefined}
+          ondeGerir={aqui}
+          edificacaoInicial={edificacao.id}
+          hoje={hoje}
+          foco={processoNovo.foco}
+          aoFechar={() => setProcessoNovo(undefined)}
+        />
+      )}
+      {avcb && (
+        <JanelaDoAvcb
+          o={avcb.o}
+          predio={{ id: edificacao.id, nome: edificacao.nome }}
+          foco={avcb.foco}
+          aoFechar={() => setAvcb(undefined)}
+        />
+      )}
       {andares.valor && edita && (
         <JanelaDeAndares
           edificacao={{ id: edificacao.id, nome: edificacao.nome }}

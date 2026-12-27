@@ -13,6 +13,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { LinhaDeAlerta } from "@/modulos/alertas/consulta";
 import { DO_PRAZO, DO_TIPO, diasEntre } from "@/modulos/equipamentos/regras";
+import { enderecoDaFicha } from "@/modulos/predios/endereco";
 import {
   CHAVES_DAS_VISTORIAS,
   nomeDoDocumento,
@@ -88,7 +89,7 @@ function partes(a: LinhaDeAlerta, hoje: string): Partes {
       return {
         titulo: nomeDoDocumento({ tipo: a.documento, numero: a.numero }),
         // A lista do prédio: o documento não tem página só dele.
-        href: `/regularizacao?edificacaoId=${a.edificacaoId}`,
+        href: enderecoDaFicha(a.edificacaoId, { aba: "documentos" }),
         textos: [],
         // O documento é do prédio inteiro: unidade e prédio, sem caminho.
         lugar: ondeFoiATurma(a.endereco),
@@ -107,8 +108,8 @@ function partes(a: LinhaDeAlerta, hoje: string): Partes {
       return {
         // O texto é o que distingue uma exigência da outra.
         titulo: a.texto,
-        // O prédio em Regularização, onde está o processo.
-        href: `/regularizacao?edificacaoId=${a.edificacaoId}`,
+        // A aba do prédio onde está a exigência.
+        href: enderecoDaFicha(a.edificacaoId, { aba: "exigencias" }),
         textos: [],
         lugar: ondeFoiATurma(a.endereco),
         etiquetas: [
@@ -126,8 +127,8 @@ function partes(a: LinhaDeAlerta, hoje: string): Partes {
       const falta = diasEntre(hoje, a.data);
       return {
         titulo: `Vistoria: ${tipo.toLocaleLowerCase("pt-BR")}`,
-        // O prédio em Regularização, onde está o processo.
-        href: `/regularizacao?edificacaoId=${a.edificacaoId}`,
+        // A aba do prédio onde está a vistoria.
+        href: enderecoDaFicha(a.edificacaoId, { aba: "vistorias" }),
         textos: [`Marcada para ${dataPorExtenso(a.data)}`],
         lugar: ondeFoiATurma(a.endereco),
         // Vistoria não vence: o que atrasa é anotar o resultado dela.
@@ -150,8 +151,8 @@ function partes(a: LinhaDeAlerta, hoje: string): Partes {
     case "sem_documento":
       return {
         titulo: "Sem AVCB ou CLCB",
-        // O prédio em Regularização, com o botão de registrar.
-        href: `/regularizacao?edificacaoId=${a.edificacaoId}`,
+        // A ficha do prédio, com o botão de registrar.
+        href: enderecoDaFicha(a.edificacaoId),
         textos: a.processoEmAndamento ? ["Processo em andamento"] : [],
         lugar: ondeFoiATurma(a.endereco),
         // Não há data: o documento nem foi registrado.

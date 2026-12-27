@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import type { PredioNoInicio } from "@/modulos/painel/inicio";
+import { enderecoDaFicha } from "@/modulos/predios/endereco";
 import { Bloco, TABELA, TD, TH, TR } from "@/ui/bloco";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { cn } from "@/ui/cn";
@@ -574,7 +575,7 @@ export function BlocoPorPredio({
               <td className={cn(TD, "truncate font-medium")}>
                 {p.regularizacao ? (
                   <Link
-                    href={`/regularizacao?edificacaoId=${p.id}`}
+                    href={enderecoDaFicha(p.id)}
                     className="block truncate underline underline-offset-4"
                   >
                     {nome}

@@ -5,14 +5,18 @@ import {
   ArrowRightLeft,
   ArrowUpDown,
   Building2,
+  FileCheck,
   Pencil,
   Plus,
+  ShieldCheck,
+  ShieldOff,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import type { PrazosDoPredio } from "@/modulos/equipamentos/consulta";
 import { enderecoDaLista } from "@/modulos/equipamentos/endereco-da-lista";
+import type { Data } from "@/modulos/equipamentos/regras";
 import {
   arquivarEdificacao,
   arquivarUnidade,
@@ -48,7 +52,10 @@ import { Selecao } from "@/ui/selecao";
 import { useEstreito } from "@/ui/use-estreito";
 import { useFocoSalvo } from "../empresa/estrutura/foco";
 import { type Acao, MaisAcoes } from "../empresa/estrutura/mais-acoes";
+import { type Aberta, JanelaDoDocumento } from "../regularizacao/janela";
 import { useEnvio, useRecusa } from "../use-envio";
+import { AbasDePredios } from "./_regularizacao/abas-de-predios";
+import { JanelaDoAvcb } from "./_regularizacao/janela-do-avcb";
 import { listaDeNomes, quantidades } from "./afetados";
 import { plural, resumo } from "./arvore";
 import {
@@ -104,7 +111,12 @@ const locaisDe = ({ totais }: NoEdificacao) =>
 const DE_768 = "hidden @3xl/predios:table-cell";
 const DE_1024 = "hidden @5xl/predios:table-cell";
 
-type Colunas = { regularizacao: boolean; equipamentos: boolean };
+type Colunas = {
+  regularizacao: boolean;
+  equipamentos: boolean;
+  /** Quem só lê não ganha a coluna "Ações" vazia. */
+  acoes: boolean;
+};
 
 function LinhaDoPredio({
   e,
@@ -174,19 +186,24 @@ function LinhaDoPredio({
         router.push(ficha);
       }}
     >
-      <td className={cn(TD, "truncate")}>
+      {/* Nome e locais quebram em até duas linhas: cortar escondia o nome. */}
+      <td className={cn(TD, "py-1")}>
         <Link
           ref={nome}
           href={ficha}
           data-abre
-          className="max-w-full truncate rounded-md align-middle font-medium"
+          className="inline-block max-w-full rounded-md align-middle font-medium"
           title={e.nome}
         >
-          {e.nome}
+          <span className="line-clamp-2 whitespace-normal wrap-anywhere">
+            {e.nome}
+          </span>
         </Link>
       </td>
-      <td className={cn(TD, DE_1024, "truncate text-apoio")}>
-        {resumo(e.totais)}
+      <td className={cn(TD, DE_1024, "py-1 text-apoio")}>
+        <span className="line-clamp-2 whitespace-normal">
+          {resumo(e.totais)}
+        </span>
       </td>
       {colunas.regularizacao && (
         <>
@@ -212,9 +229,11 @@ function LinhaDoPredio({
           </td>
         </>
       )}
-      <td className={cn(TD, "px-1 text-right")}>
-        <MaisAcoes de={e.nome} acoes={acoes} />
-      </td>
+      {colunas.acoes && (
+        <td className={cn(TD, "px-1 text-right")}>
+          {acoes.length > 0 && <MaisAcoes de={e.nome} acoes={acoes} />}
+        </td>
+      )}
     </tr>
   );
 }
@@ -274,6 +293,9 @@ export function ListaDePredios({
   daEmpresa,
   veEquipamentos,
   estado,
+  hoje,
+  comRegularizacao,
+  gere,
 }: {
   unidades: UnidadeDaLista[];
   soAqui: Record<string, number>;
@@ -281,6 +303,11 @@ export function ListaDePredios({
   /** Ids das unidades e edificações em que a pessoa vê os equipamentos. */
   veEquipamentos: string[];
   estado: EstadoDePredios;
+  hoje: Data;
+  /** Vê ou cuida da regularização em algum lugar: há as três abas. */
+  comRegularizacao: boolean;
+  /** Ids dos prédios em uso em que a pessoa cuida da regularização. */
+  gere: string[];
 }) {
   const estreito = useEstreito();
   const [aberto, setAberto] = useState<Aberto>();
@@ -297,11 +324,16 @@ export function ListaDePredios({
   const todos = ativas.flatMap(edificacoesDe);
   // Quem não vê o assunto em prédio nenhum não ganha uma coluna de traços.
   const colunas: Colunas = {
+    // Editar um prédio ou cuidar da regularização dele dá o que fazer.
+    acoes: todos.some((e) => e.podeEditar || gere.includes(e.id)),
     regularizacao: todos.some((e) => e.regularizacao),
     equipamentos: todos.some((e) => e.equipamentos),
   };
   const quantasColunas =
-    3 + (colunas.regularizacao ? 2 : 0) + (colunas.equipamentos ? 2 : 0);
+    2 +
+    (colunas.acoes ? 1 : 0) +
+    (colunas.regularizacao ? 2 : 0) +
+    (colunas.equipamentos ? 2 : 0);
 
   const arquivados: Arquivado[] = [
     ...unidades
@@ -417,10 +449,48 @@ export function ListaDePredios({
     return acoes.filter((a) => a !== false);
   };
 
+  // As janelas da regularização pedidas pela linha.
+  const [documento, setDocumento] = useState<Aberta>();
+  const [avcb, setAvcb] = useState<{
+    o: "dispensar" | "exigir";
+    predio: { id: string; nome: string };
+    foco: HTMLElement | null;
+  }>();
+
+  const daRegularizacao = (e: PredioDaLista): Acao[] => {
+    if (!gere.includes(e.id)) return [];
+    const predio = { id: e.id, nome: e.nome };
+    const situacao = e.regularizacao?.situacao;
+    const acoes: (Acao | false)[] = [
+      {
+        rotulo: "Registrar documento",
+        icone: FileCheck,
+        fazer: (foco) =>
+          setDocumento({
+            o: "registrar",
+            foco: foco as HTMLElement,
+            edificacaoId: e.id,
+          }),
+      },
+      situacao === "sem_documento" && {
+        rotulo: "Este prédio não precisa de AVCB",
+        icone: ShieldOff,
+        fazer: (foco) => setAvcb({ o: "dispensar", predio, foco }),
+      },
+      situacao === "dispensado" && {
+        rotulo: "Voltar a exigir",
+        icone: ShieldCheck,
+        fazer: (foco) => setAvcb({ o: "exigir", predio, foco }),
+      },
+    ];
+    return acoes.filter((a) => a !== false);
+  };
+
   const daEdificacao = (u: UnidadeDaLista, e: PredioDaLista): Acao[] => {
-    if (!e.podeEditar) return [];
+    if (!e.podeEditar) return daRegularizacao(e);
     const em = { unidade: u, edificacao: e };
     const acoes: (Acao | false)[] = [
+      ...daRegularizacao(e),
       {
         rotulo: "Renomear",
         icone: Pencil,
@@ -499,163 +569,202 @@ export function ListaDePredios({
       />
 
       <div className="@container/predios flex flex-col gap-4 pt-4 md:pt-6">
-        {arquivados.length > 0 && (
-          <Abas
-            valor={mostraArquivados ? "arquivados" : "uso"}
-            aoMudar={(v) => trocarDeAba(v === "arquivados")}
-          >
-            <ListaDeAbas rotulo="Prédios em uso ou arquivados">
-              <Aba valor="uso">Em uso</Aba>
-              <Aba valor="arquivados" conta={arquivados.length}>
-                Arquivados
-              </Aba>
-            </ListaDeAbas>
-          </Abas>
-        )}
-
-        <AvisoDeErro mensagem={recusa} />
-
-        {mostraArquivados ? (
-          <div
-            data-moldura-da-lista
-            className="overflow-hidden rounded-cartao border border-borda bg-tela"
-          >
-            <ul aria-label="Arquivados">
-              {arquivados.map((item) => (
-                <LinhaArquivada
-                  key={item.id}
-                  item={item}
-                  aoRecusar={setRecusa}
-                />
-              ))}
-            </ul>
-          </div>
-        ) : (
-          <>
-            {/* Sem prédio nenhum: o convite a criar o primeiro. As unidades
-                continuam embaixo, com o "⋯" de cada uma. */}
-            {semNenhuma && (
-              <EstadoVazio
-                icone={Building2}
-                titulo={
-                  edita
-                    ? "Comece pelo primeiro prédio"
-                    : "Ainda não há edificações"
-                }
-                texto={
-                  edita
-                    ? "Crie a edificação com todos os andares de uma vez."
-                    : "Quem administra a empresa cuida desta parte."
-                }
-              >
-                {edita ? (
-                  <Botao onClick={(e) => novaEdificacao(e.currentTarget)}>
-                    <Plus aria-hidden="true" />
-                    Adicionar edificação
-                  </Botao>
-                ) : undefined}
-              </EstadoVazio>
-            )}
-            <div
-              data-moldura-da-lista
-              className="overflow-hidden rounded-cartao border border-borda bg-tela"
-            >
-              {estreito ? (
-                ativas.map((u) => (
-                  <section
-                    key={u.id}
-                    aria-label={u.nome}
-                    className="border-b border-borda last:border-b-0"
-                  >
-                    <h2 className="border-b border-borda text-leitura">
-                      {tituloDaUnidade(u)}
-                    </h2>
-                    {edificacoesDe(u).length > 0 ? (
-                      <ul>
-                        {edificacoesDe(u).map((e) => (
-                          <LinhaDoPredio
-                            key={e.id}
-                            e={e}
-                            acoes={daEdificacao(u, e)}
-                            colunas={colunas}
-                            estreito
-                          />
-                        ))}
-                      </ul>
-                    ) : (
-                      semEdificacao(u)
-                    )}
-                  </section>
-                ))
-              ) : (
-                <table className={TABELA}>
-                  <caption className="sr-only">Prédios, por unidade</caption>
-                  <thead>
-                    <tr>
-                      <th className={TH}>Prédio</th>
-                      <th className={cn(TH, DE_1024, "w-72")}>Locais</th>
-                      {colunas.regularizacao && (
-                        <>
-                          <th className={cn(TH, "w-44")}>AVCB ou CLCB</th>
-                          <th className={cn(TH, DE_768, "w-28 text-right")}>
-                            Vence em
-                          </th>
-                        </>
-                      )}
-                      {colunas.equipamentos && (
-                        <>
-                          <th className={cn(TH, "w-24 text-right")}>
-                            Vencidos
-                          </th>
-                          <th className={cn(TH, DE_768, "w-24 text-right")}>
-                            A vencer
-                          </th>
-                        </>
-                      )}
-                      <th className={cn(TH, "w-12 px-1")}>
-                        <span className="sr-only">Ações</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  {ativas.map((u) => (
-                    <tbody key={u.id} data-unidade={u.id}>
-                      <tr>
-                        <th
-                          scope="rowgroup"
-                          colSpan={quantasColunas}
-                          className="border-b border-borda p-0 text-left font-normal"
-                        >
-                          {tituloDaUnidade(u)}
-                        </th>
-                      </tr>
-                      {edificacoesDe(u).length > 0 ? (
-                        edificacoesDe(u).map((e) => (
-                          <LinhaDoPredio
-                            key={e.id}
-                            e={e}
-                            acoes={daEdificacao(u, e)}
-                            colunas={colunas}
-                            estreito={false}
-                          />
-                        ))
-                      ) : (
-                        <tr>
-                          <td
-                            colSpan={quantasColunas}
-                            className="border-b border-borda p-0"
-                          >
-                            {semEdificacao(u)}
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  ))}
-                </table>
+        {(() => {
+          const miolo = (
+            <>
+              {arquivados.length > 0 && (
+                <Abas
+                  valor={mostraArquivados ? "arquivados" : "uso"}
+                  aoMudar={(v) => trocarDeAba(v === "arquivados")}
+                >
+                  <ListaDeAbas rotulo="Prédios em uso ou arquivados">
+                    <Aba valor="uso">Em uso</Aba>
+                    <Aba valor="arquivados" conta={arquivados.length}>
+                      Arquivados
+                    </Aba>
+                  </ListaDeAbas>
+                </Abas>
               )}
-            </div>
-          </>
-        )}
+
+              <AvisoDeErro mensagem={recusa} />
+
+              {mostraArquivados ? (
+                <div
+                  data-moldura-da-lista
+                  className="overflow-hidden rounded-cartao border border-borda bg-tela"
+                >
+                  <ul aria-label="Arquivados">
+                    {arquivados.map((item) => (
+                      <LinhaArquivada
+                        key={item.id}
+                        item={item}
+                        aoRecusar={setRecusa}
+                      />
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <>
+                  {/* Sem prédio nenhum: o convite a criar o primeiro. As unidades
+                continuam embaixo, com o "⋯" de cada uma. */}
+                  {semNenhuma && (
+                    <EstadoVazio
+                      icone={Building2}
+                      titulo={
+                        edita
+                          ? "Comece pelo primeiro prédio"
+                          : "Ainda não há edificações"
+                      }
+                      texto={
+                        edita
+                          ? "Crie a edificação com todos os andares de uma vez."
+                          : "Quem administra a empresa cuida desta parte."
+                      }
+                    >
+                      {edita ? (
+                        <Botao onClick={(e) => novaEdificacao(e.currentTarget)}>
+                          <Plus aria-hidden="true" />
+                          Adicionar edificação
+                        </Botao>
+                      ) : undefined}
+                    </EstadoVazio>
+                  )}
+                  <div
+                    data-moldura-da-lista
+                    className="overflow-hidden rounded-cartao border border-borda bg-tela"
+                  >
+                    {estreito ? (
+                      ativas.map((u) => (
+                        <section
+                          key={u.id}
+                          aria-label={u.nome}
+                          className="border-b border-borda last:border-b-0"
+                        >
+                          <h2 className="border-b border-borda text-leitura">
+                            {tituloDaUnidade(u)}
+                          </h2>
+                          {edificacoesDe(u).length > 0 ? (
+                            <ul>
+                              {edificacoesDe(u).map((e) => (
+                                <LinhaDoPredio
+                                  key={e.id}
+                                  e={e}
+                                  acoes={daEdificacao(u, e)}
+                                  colunas={colunas}
+                                  estreito
+                                />
+                              ))}
+                            </ul>
+                          ) : (
+                            semEdificacao(u)
+                          )}
+                        </section>
+                      ))
+                    ) : (
+                      <table className={TABELA}>
+                        <caption className="sr-only">
+                          Prédios, por unidade
+                        </caption>
+                        <thead>
+                          <tr>
+                            <th className={TH}>Prédio</th>
+                            <th className={cn(TH, DE_1024, "w-52")}>Locais</th>
+                            {colunas.regularizacao && (
+                              <>
+                                <th className={cn(TH, "w-44")}>AVCB ou CLCB</th>
+                                <th
+                                  className={cn(TH, DE_768, "w-28 text-right")}
+                                >
+                                  Vence em
+                                </th>
+                              </>
+                            )}
+                            {colunas.equipamentos && (
+                              <>
+                                <th className={cn(TH, "w-24 text-right")}>
+                                  Vencidos
+                                </th>
+                                <th
+                                  className={cn(TH, DE_768, "w-24 text-right")}
+                                >
+                                  A vencer
+                                </th>
+                              </>
+                            )}
+                            {colunas.acoes && (
+                              <th className={cn(TH, "w-14 px-1")}>
+                                <span className="sr-only">Ações</span>
+                              </th>
+                            )}
+                          </tr>
+                        </thead>
+                        {ativas.map((u) => (
+                          <tbody key={u.id} data-unidade={u.id}>
+                            <tr>
+                              <th
+                                scope="rowgroup"
+                                colSpan={quantasColunas}
+                                className="border-b border-borda p-0 text-left font-normal"
+                              >
+                                {tituloDaUnidade(u)}
+                              </th>
+                            </tr>
+                            {edificacoesDe(u).length > 0 ? (
+                              edificacoesDe(u).map((e) => (
+                                <LinhaDoPredio
+                                  key={e.id}
+                                  e={e}
+                                  acoes={daEdificacao(u, e)}
+                                  colunas={colunas}
+                                  estreito={false}
+                                />
+                              ))
+                            ) : (
+                              <tr>
+                                <td
+                                  colSpan={quantasColunas}
+                                  className="border-b border-borda p-0"
+                                >
+                                  {semEdificacao(u)}
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        ))}
+                      </table>
+                    )}
+                  </div>
+                </>
+              )}
+            </>
+          );
+          return comRegularizacao ? (
+            <AbasDePredios aba="predios">{miolo}</AbasDePredios>
+          ) : (
+            miolo
+          );
+        })()}
       </div>
+
+      {documento && (
+        <JanelaDoDocumento
+          aberta={documento}
+          documento={undefined}
+          ondeGerir={todos
+            .filter((e) => gere.includes(e.id))
+            .map(({ id, nome }) => ({ id, nome }))}
+          hoje={hoje}
+          aoFechar={() => setDocumento(undefined)}
+        />
+      )}
+      {avcb && (
+        <JanelaDoAvcb
+          o={avcb.o}
+          predio={avcb.predio}
+          foco={avcb.foco}
+          aoFechar={() => setAvcb(undefined)}
+        />
+      )}
 
       {janela?.janela === "edificacao" && (
         <JanelaDeEdificacao

@@ -40,16 +40,16 @@ import { Selecao } from "@/ui/selecao";
 import { dataPorExtenso } from "../equipamentos/textos";
 import { useEnvio } from "../use-envio";
 
-type Janela = { foco: HTMLElement } & (
+export type PedidoDeVistoria = { foco: HTMLElement } & (
   | { o: "marcar" }
   // Como estava quando a pessoa pediu: a janela não some com a linha.
   | { o: "editar" | "arquivar"; item: VistoriaNaLista }
 );
 
-const nomeDa = (v: VistoriaNaLista) =>
+export const nomeDa = (v: VistoriaNaLista) =>
   `Vistoria: ${CHAVES_DAS_VISTORIAS[v.tipo].toLocaleLowerCase("pt-BR")}, ${dataPorExtenso(v.data)}`;
 
-function JanelaDaVistoria({
+export function JanelaDaVistoria({
   processoId,
   processo,
   editando,
@@ -266,7 +266,7 @@ function JanelaDaVistoria({
   );
 }
 
-function ConfirmarArquivo({
+export function ConfirmarArquivo({
   item,
   sumiu,
   foco,
@@ -344,7 +344,7 @@ function ConfirmarArquivo({
   );
 }
 
-function Situacao({
+export function SituacaoDaVistoria({
   x,
   hoje,
   emAberto,
@@ -390,6 +390,7 @@ export function Vistorias({
   somenteVer,
   hoje,
   aoSaber,
+  aoPedir,
 }: {
   id: string;
   processoId: string;
@@ -403,11 +404,14 @@ export function Vistorias({
   hoje: Data;
   /** A cada leitura: ainda há o que esperar? A marca da linha segue daqui. */
   aoSaber: (pendente: boolean) => void;
+  /** Quem já está numa janela recebe o pedido e abre o formulário no lugar
+      dela: nunca há janela sobre janela. */
+  aoPedir?: (j: PedidoDeVistoria) => void;
 }) {
   const [dados, setDados] =
     useState<Awaited<ReturnType<typeof verVistorias>>>();
   const [falhou, setFalhou] = useState(false);
-  const [janela, setJanela] = useState<Janela>();
+  const [janela, setJanela] = useState<PedidoDeVistoria>();
   const painel = useRef<HTMLDivElement>(null);
   const pedido = useRef(0);
   // Para onde o foco volta se a releitura tirar ou mover o botão usado.
@@ -451,9 +455,10 @@ export function Vistorias({
   }, [dados]);
 
   const podeAgir = Boolean(dados?.gerir) && !somenteVer;
-  const pedir = (j: Janela) => {
+  const pedir = (j: PedidoDeVistoria) => {
     voltarA.current = j.foco;
-    setJanela(j);
+    if (aoPedir) aoPedir(j);
+    else setJanela(j);
   };
   // O da lista de agora; sem ele, a vistoria saiu dela.
   const escolhido =
@@ -511,7 +516,7 @@ export function Vistorias({
                     </p>
                   )}
                 </div>
-                <Situacao x={x} hoje={hoje} emAberto={emAberto} />
+                <SituacaoDaVistoria x={x} hoje={hoje} emAberto={emAberto} />
                 {podeAgir && (
                   <span className="flex flex-wrap gap-3">
                     <Botao

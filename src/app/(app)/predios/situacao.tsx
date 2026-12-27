@@ -54,3 +54,9 @@ export const dataCurta = (data: string) => data.split("-").reverse().join("/");
 
 /** Quem não vê o assunto lê um traço: não é zero nem "sem documento". */
 export const TRACO = "—";
+
+/**
+ * Nome que não cabe numa linha da tabela: a célula não quebra (`TD`), quem
+ * quebra é o conteúdo. Vai com `title`, para o que ainda passar de duas.
+ */
+export const DUAS_LINHAS = "line-clamp-2 whitespace-normal wrap-anywhere";

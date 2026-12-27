@@ -4,7 +4,6 @@ import { podeAbrirPessoas } from "@/modulos/organizacoes/pessoas";
 import { type Ator, pode } from "@/modulos/organizacoes/pode";
 import { tipoDePainel } from "@/modulos/painel/comece";
 import { vePrediosNoMenu } from "@/modulos/predios/abas";
-import { temRegularizacao } from "@/modulos/regularizacao/comum";
 import { podeExportarRelatorio } from "@/modulos/relatorios/consulta";
 import { RELATORIOS } from "@/modulos/relatorios/tipos";
 import { abasDeRondas } from "@/modulos/rondas/abas";
@@ -67,12 +66,6 @@ export function gruposDoMenu(
           icone: "treinamentos",
         }),
         ...se(temAtas, { href: "/atas", rotulo: "Atas", icone: "atas" }),
-        // Ver ou cuidar dos documentos, em algum lugar.
-        ...se(temRegularizacao(ator), {
-          href: "/regularizacao",
-          rotulo: "Regularização",
-          icone: "regularizacao",
-        }),
       ],
     },
     {

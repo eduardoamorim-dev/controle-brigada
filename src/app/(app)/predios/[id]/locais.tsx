@@ -373,7 +373,7 @@ export function Locais({
                     >
                       Dentro
                     </th>
-                    <th className={cn(TH, "w-12 px-1")}>
+                    <th className={cn(TH, "w-14 px-1")}>
                       <span className="sr-only">Ações</span>
                     </th>
                   </tr>

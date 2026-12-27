@@ -24,6 +24,7 @@ import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
 import { dataPorExtenso } from "../equipamentos/textos";
+import { origemNoProcesso } from "../predios/_regularizacao/situacao-do-documento";
 import { useEnvio } from "../use-envio";
 
 export type Aberta = { foco: HTMLElement | null } & (
@@ -260,6 +261,17 @@ export function JanelaDoDocumento({
           <output className="block rounded-controle bg-atencao-suave px-3 py-3 text-corpo text-atencao wrap-anywhere">
             {`Outra pessoa salvou antes de você. Ficou gravado: ${mudouPorFora.join("; ")}. Salvar grava o que está nos campos abaixo por cima.`}
           </output>
+        )}
+        {/* De leitura: quem edita também precisa saber de onde veio. */}
+        {editando && documento?.substituidoPor && (
+          <p className="text-corpo text-texto-suave wrap-anywhere">
+            Substituído por {documento.substituidoPor.nome}
+          </p>
+        )}
+        {editando && documento?.processo && (
+          <p className="text-corpo text-texto-suave wrap-anywhere">
+            {origemNoProcesso(documento.processo)}
+          </p>
         )}
         {doProcesso ? (
           <p className="text-corpo wrap-anywhere">
