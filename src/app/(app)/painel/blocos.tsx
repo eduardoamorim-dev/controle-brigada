@@ -24,7 +24,12 @@ import {
   type PedidoDeAlertas,
 } from "../alertas/endereco";
 import { partesDaLinha } from "../alertas/linha";
-import { mesPorExtenso, nomeDoMes } from "../rondas/textos";
+import {
+  diaEMes,
+  EtiquetaDaRonda,
+  mesPorExtenso,
+  nomeDoMes,
+} from "../rondas/textos";
 import type { DoPainel } from "./partes";
 import { ParteComFalha } from "./tentar-de-novo";
 import { comUnidade, conta, nomeDoTipo } from "./textos";
@@ -52,6 +57,31 @@ function Falhou() {
 
 const VAZIO = "px-4 py-3 text-leitura text-apoio";
 
+type Atalho = { n?: number; texto: string; href: string };
+
+/**
+ * Os atalhos que a tela antiga tinha em cada contagem e que não cabem num
+ * cartão (o cartão inteiro já é um link só). Só aparece o que tem quantidade.
+ */
+function Atalhos({ itens }: { itens: Atalho[] }) {
+  const comAlgo = itens.filter((i) => i.n === undefined || i.n > 0);
+  if (comAlgo.length === 0) return null;
+  return (
+    <ul data-atalhos className="flex flex-wrap gap-x-6 text-leitura">
+      {comAlgo.map((i) => (
+        <li key={i.texto}>
+          <Link
+            href={i.href}
+            className="inline-flex min-h-10 items-center underline underline-offset-4 max-md:min-h-11"
+          >
+            {i.n === undefined ? i.texto : `${i.n} ${i.texto}`}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function Numeros({
   d,
   vePrazos,
@@ -70,69 +100,157 @@ export function Numeros({
   mes: string;
   unidadeId?: string;
 }) {
-  // Sem a leitura não se inventa zero.
-  if (!d.atencao) return <ParteComFalha />;
-  const { prazos, ncs } = d.atencao;
   const rondas = d.rondas;
   const feitos = (rondas ?? []).reduce((s, r) => s + r.resolvidos, 0);
   const previstos = (rondas ?? []).reduce((s, r) => s + r.total, 0);
   const concluidas = (rondas ?? []).filter(
     (r) => r.situacao === "concluida",
   ).length;
+  // As rondas vêm de outra leitura: o cartão delas não depende das contagens.
+  const dasRondas = veRondas && (
+    <Numero
+      rotulo={`Rondas de ${nomeDoMes(mes)}`}
+      valor={rondas ? `${feitos} de ${previstos}` : "?"}
+      contexto={
+        rondas
+          ? `${concluidas} de ${conta(rondas.length, "ronda concluída", "rondas concluídas")}`
+          : "Não foi possível carregar"
+      }
+      href={comUnidade("/rondas", unidadeId)}
+    />
+  );
+  // Sem a leitura das contagens não se inventa zero; o que carregou fica.
+  if (!d.atencao) {
+    return (
+      <>
+        <ParteComFalha />
+        {dasRondas && <div className={FAIXA_DE_NUMEROS}>{dasRondas}</div>}
+      </>
+    );
+  }
+  const { prazos, ncs, documentos } = d.atencao;
   // Nenhum cartão para mostrar: a faixa não deixa um espaço vazio.
-  if (!vePrazos && !ncs && !veRondas) return null;
+  if (!vePrazos && !ncs && !veRondas && !documentos) return null;
+  const naRegularizacao = (quando: "passou" | "proximos") =>
+    naAbaVencimentos({ assunto: "regularizacao", quando }, unidadeId);
   return (
-    <div className={FAIXA_DE_NUMEROS}>
-      {vePrazos && (
-        <>
+    <div className="flex flex-col gap-2">
+      <div className={FAIXA_DE_NUMEROS}>
+        {vePrazos && (
+          <>
+            <Numero
+              rotulo="Vencidos"
+              valor={String(prazos.vencidos)}
+              contexto="equipamentos com prazo vencido"
+              href={naAbaVencimentos(
+                { assunto: "prazos", quando: "passou" },
+                unidadeId,
+              )}
+            />
+            <Numero
+              rotulo="A vencer em 30 dias"
+              valor={String(prazos.vencendo)}
+              contexto="equipamentos com prazo perto"
+              href={naAbaVencimentos(
+                { assunto: "prazos", quando: "proximos" },
+                unidadeId,
+              )}
+            />
+          </>
+        )}
+        {/* Null: a pessoa não vê a regularização dos prédios. O número soma o
+            que já pede ação: vencidos (documentos, exigências e vistorias) e
+            prédios sem AVCB ou CLCB. Cada parcela está nos atalhos abaixo. */}
+        {documentos && (
           <Numero
-            rotulo="Vencidos"
-            valor={String(prazos.vencidos)}
+            rotulo="Regularização vencida ou em falta"
+            valor={String(documentos.vencidos + documentos.sem)}
             contexto={
-              prazos.semData > 0
-                ? `${prazos.semData} sem data informada`
-                : "equipamentos com prazo vencido"
+              documentos.vencendo > 0
+                ? `${documentos.vencendo} ${documentos.vencendo === 1 ? "vence" : "vencem"} em breve`
+                : "nos prédios que você vê"
             }
-            href={naAbaVencimentos(
-              { assunto: "prazos", quando: "passou" },
-              unidadeId,
-            )}
+            href={naRegularizacao("passou")}
           />
+        )}
+        {ncs && (
           <Numero
-            rotulo="A vencer em 30 dias"
-            valor={String(prazos.vencendo)}
-            contexto="equipamentos com prazo perto"
-            href={naAbaVencimentos(
-              { assunto: "prazos", quando: "proximos" },
-              unidadeId,
-            )}
+            rotulo="Não-conformidades abertas"
+            valor={ncs === "falhou" ? "?" : String(ncs.abertas)}
+            contexto={
+              ncs === "falhou"
+                ? "Não foi possível carregar"
+                : `${ncs.semResponsavel} sem responsável`
+            }
+            href={comUnidade("/nao-conformidades", unidadeId)}
           />
-        </>
-      )}
-      {ncs && (
-        <Numero
-          rotulo="Não-conformidades abertas"
-          valor={ncs === "falhou" ? "?" : String(ncs.abertas)}
-          contexto={
-            ncs === "falhou"
-              ? "Não foi possível carregar"
-              : `${ncs.semResponsavel} sem responsável`
-          }
-          href={comUnidade("/nao-conformidades", unidadeId)}
-        />
-      )}
-      {veRondas && (
-        <Numero
-          rotulo={`Rondas de ${nomeDoMes(mes)}`}
-          valor={rondas ? `${feitos} de ${previstos}` : "?"}
-          contexto={
-            rondas
-              ? `${concluidas} de ${conta(rondas.length, "ronda concluída", "rondas concluídas")}`
-              : "Não foi possível carregar"
-          }
-          href={comUnidade("/rondas", unidadeId)}
-        />
-      )}
+        )}
+        {dasRondas}
+      </div>
+      <Atalhos
+        itens={[
+          ...(vePrazos
+            ? [
+                {
+                  n: prazos.semData,
+                  texto: "sem data informada",
+                  href: naAbaVencimentos(
+                    { assunto: "prazos", quando: "sem_data" },
+                    unidadeId,
+                  ),
+                },
+              ]
+            : []),
+          ...(documentos
+            ? [
+                {
+                  n: documentos.vencidos,
+                  texto:
+                    documentos.vencidos === 1
+                      ? "vencido na regularização"
+                      : "vencidos na regularização",
+                  href: naRegularizacao("passou"),
+                },
+                {
+                  n: documentos.vencendo,
+                  texto:
+                    documentos.vencendo === 1
+                      ? "vence em breve na regularização"
+                      : "vencem em breve na regularização",
+                  href: naRegularizacao("proximos"),
+                },
+                {
+                  n: documentos.sem,
+                  texto:
+                    documentos.sem === 1
+                      ? "prédio sem AVCB ou CLCB"
+                      : "prédios sem AVCB ou CLCB",
+                  href: naRegularizacao("passou"),
+                },
+              ]
+            : []),
+          ...(ncs && ncs !== "falhou"
+            ? [
+                {
+                  n: ncs.semResponsavel,
+                  texto: "sem responsável",
+                  href: comUnidade(
+                    "/nao-conformidades?sem_responsavel=1",
+                    unidadeId,
+                  ),
+                },
+              ]
+            : []),
+          ...(vePrazos
+            ? [
+                {
+                  texto: "Ver todos os prazos",
+                  href: naAbaVencimentos({ assunto: "prazos" }, unidadeId),
+                },
+              ]
+            : []),
+        ]}
+      />
     </div>
   );
 }
@@ -296,16 +414,19 @@ export function BlocoRondas({
                     COLUNAS_DA_BARRA,
                   )}
                 >
-                  <span className="flex min-w-0 items-center gap-2">
-                    {atrasada && (
-                      <CircleAlert
-                        className="size-4 shrink-0 text-vencido"
-                        aria-hidden="true"
-                      />
-                    )}
+                  <span className="flex min-w-0 flex-col gap-1 py-2">
                     <span className="truncate">
                       {capital(tipo)} · {r.unidade}
-                      {atrasada && <span className="sr-only">, atrasada</span>}
+                    </span>
+                    {/* O prazo e a situação de cada ronda, como na tela
+                        antiga: "Fazer até" e quantos dias faltam. */}
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-apoio">
+                      Fazer até {diaEMes(r.fazerAte)}
+                      <EtiquetaDaRonda
+                        situacao={r.situacao}
+                        dias={r.dias}
+                        faltam={r.total - r.resolvidos}
+                      />
                     </span>
                   </span>
                   <span
@@ -375,18 +496,20 @@ export function BlocoPorPredio({
       </Bloco>
     );
   }
-  // Empresa com muitos prédios: o bloco mostra os que mais pedem cuidado
-  // (documento em falta ou vencido, depois mais equipamento vencido) e diz
-  // quantos ficaram de fora. A ordem da empresa desempata.
+  // Empresa com muitos prédios: o bloco mostra os que mais pedem cuidado e
+  // diz quantos ficaram de fora. Conta o que já venceu ou falta (cada
+  // equipamento vencido e o documento em falta ou vencido valem um); depois o
+  // que está para vencer. Assim um prédio só sem documento não passa na
+  // frente de outro com vários equipamentos vencidos. A ordem da empresa
+  // desempata.
+  const doDocumento = (p: PredioNoInicio, ...quais: string[]) =>
+    p.regularizacao && quais.includes(p.regularizacao.situacao) ? 1 : 0;
   const peso = (p: PredioNoInicio) =>
-    (p.regularizacao
-      ? ({ sem_documento: 3, vencido: 3, breve: 2 }[
-          p.regularizacao.situacao as string
-        ] ?? 0)
-      : 0) *
+    ((p.equipamentos?.vencido ?? 0) +
+      doDocumento(p, "sem_documento", "vencido")) *
       1_000_000 +
-    (p.equipamentos?.vencido ?? 0) * 1_000 +
-    (p.equipamentos?.breve ?? 0);
+    (p.equipamentos?.breve ?? 0) +
+    doDocumento(p, "breve");
   const todos = predios;
   const ordenados = todos
     .map((p, i) => ({ p, i }))
@@ -434,6 +557,18 @@ export function BlocoPorPredio({
             ? `${e.vencido} vencidos, ${e.breve} a vencer, ${e.sem_data} sem data, ${emDia} em dia`
             : "";
           const nome = comUnidades ? `${p.nome} · ${p.unidade.nome}` : p.nome;
+          const barra = e && e.total > 0 && (
+            <div
+              role="img"
+              aria-label={frase}
+              className="flex h-2 w-full overflow-hidden rounded-full bg-borda"
+            >
+              <span className="bg-vencido" style={{ flexGrow: e.vencido }} />
+              <span className="bg-avencer" style={{ flexGrow: e.breve }} />
+              <span className="bg-semdado" style={{ flexGrow: e.sem_data }} />
+              <span className="bg-emdia" style={{ flexGrow: emDia }} />
+            </div>
+          );
           return (
             <tr key={p.id} className={TR}>
               <td className={cn(TD, "truncate font-medium")}>
@@ -447,6 +582,16 @@ export function BlocoPorPredio({
                 ) : (
                   nome
                 )}
+                {/* No bloco estreito as colunas de equipamento não cabem ao
+                    lado da regularização: a barra e o total descem para cá. */}
+                {temRegularizacao && e && (
+                  <span className="mt-1 flex items-center gap-2 text-sm font-normal text-apoio @md/bloco:hidden">
+                    <span className="w-24 shrink-0">{barra}</span>
+                    <span className="tabular-nums">
+                      {conta(e.total, "equipamento", "equipamentos")}
+                    </span>
+                  </span>
+                )}
               </td>
               {temRegularizacao && (
                 <td className={TD}>
@@ -459,32 +604,7 @@ export function BlocoPorPredio({
               )}
               {temEquipamentos && (
                 <>
-                  <td className={cn(TD, dosEquipamentos, "pr-0")}>
-                    {e && e.total > 0 && (
-                      <div
-                        role="img"
-                        aria-label={frase}
-                        className="flex h-2 w-full overflow-hidden rounded-full bg-borda"
-                      >
-                        <span
-                          className="bg-vencido"
-                          style={{ flexGrow: e.vencido }}
-                        />
-                        <span
-                          className="bg-avencer"
-                          style={{ flexGrow: e.breve }}
-                        />
-                        <span
-                          className="bg-semdado"
-                          style={{ flexGrow: e.sem_data }}
-                        />
-                        <span
-                          className="bg-emdia"
-                          style={{ flexGrow: emDia }}
-                        />
-                      </div>
-                    )}
-                  </td>
+                  <td className={cn(TD, dosEquipamentos, "pr-0")}>{barra}</td>
                   <td
                     className={cn(
                       TD,

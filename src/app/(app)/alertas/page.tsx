@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { temAlertas } from "@/modulos/alertas/consulta";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import Carregando from "../loading";
+import { SemAcesso } from "../sem-acesso";
 import { lerPedido, naAbaVencimentos } from "./endereco";
 
 export const metadata: Metadata = { title: "Alertas" };
@@ -15,11 +16,11 @@ type Busca = PageProps<"/alertas">["searchParams"];
  * continua valendo (está em links guardados e nas outras telas) e leva para
  * a aba com os filtros que a lista conhece: assunto, quando, tipo, lugar e
  * página. O que mais vier no endereço é descartado pelo leitor. Quem não
- * tem Alertas cai no Início, sem a aba.
+ * tem Alertas vê o aviso de sempre: "Você não tem acesso a esta página".
  */
-async function Conteudo({ busca }: { busca: Busca }): Promise<never> {
+async function Conteudo({ busca }: { busca: Busca }) {
   const { ator } = await exigirContexto();
-  if (!temAlertas(ator)) redirect("/painel");
+  if (!temAlertas(ator)) return <SemAcesso />;
   const { pedido, pagina } = lerPedido(await busca);
   redirect(naAbaVencimentos(pedido, pagina));
 }
