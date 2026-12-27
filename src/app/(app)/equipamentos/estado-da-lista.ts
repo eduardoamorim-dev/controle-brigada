@@ -2,7 +2,11 @@
 // testadas. O que mora no endereço é lido por `lerEstadoDaLista`, no módulo.
 
 import type { Filtros, PrazoNaTela } from "@/modulos/equipamentos/consulta";
-import type { EstadoDaLista } from "@/modulos/equipamentos/endereco-da-lista";
+import {
+  buscaVaiAoEndereco,
+  type EstadoDaLista,
+  limparBusca,
+} from "@/modulos/equipamentos/endereco-da-lista";
 import type {
   ColunaDeOrdem,
   Data,
@@ -47,8 +51,29 @@ export function filtrosDoEstado(e: EstadoDaLista): Filtros {
     localId: e.localId ?? undefined,
     situacao: e.situacao ?? undefined,
     grupo: e.aba ?? undefined,
+    // A busca do endereço: o servidor filtra por ela. Vazia: sem busca.
+    busca: e.busca || undefined,
   };
 }
+
+/**
+ * O que se escreve no endereço quando a pessoa CONFIRMA a busca (Enter, ou
+ * sair do campo): o texto limpo, ou nada se ele traz um CPF. Enquanto ela
+ * digita, nada é escrito: o começo de um CPF não tem como ser reconhecido, e
+ * com nove algarismos já se tem o CPF inteiro (os dois últimos são conta).
+ */
+export const buscaParaOEndereco = (digitado: string): string =>
+  buscaVaiAoEndereco(digitado) ? limparBusca(digitado) : "";
+
+/**
+ * A lista vem por ação, sem passar pelo endereço? Sim, enquanto o que está
+ * escrito no campo não é o que o servidor já filtrou (está sendo digitado, ou
+ * é um CPF, que nunca chega ao endereço). Campo vazio não busca.
+ */
+export const buscaVemPorAcao = (digitado: string, doEndereco: string) => {
+  const texto = limparBusca(digitado);
+  return texto !== "" && texto !== doEndereco;
+};
 
 /** Um clique sobe, outro desce, o terceiro volta à ordem padrão. */
 export function proximaOrdem(

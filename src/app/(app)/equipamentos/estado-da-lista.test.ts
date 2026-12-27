@@ -4,6 +4,8 @@ import {
   lerEstadoDaLista,
 } from "@/modulos/equipamentos/endereco-da-lista";
 import {
+  buscaParaOEndereco,
+  buscaVemPorAcao,
   contarEquipamentos,
   estadoDaTela,
   filtrosDoEstado,
@@ -35,6 +37,43 @@ describe("estado da lista de equipamentos", () => {
     expect(filtrosDoEstado(estado)).not.toHaveProperty("tipo");
     // O filtro antigo de "algum prazo assim" não entra na lista nova.
     expect(filtrosDoEstado(estado)).not.toHaveProperty("prazo");
+  });
+
+  it("a busca do endereço vira filtro; vazia, não entra", () => {
+    expect(
+      filtrosDoEstado(lerEstadoDaLista({ busca: " EXT-001 " })).busca,
+    ).toBe("EXT-001");
+    expect(filtrosDoEstado(lerEstadoDaLista({})).busca).toBeUndefined();
+    expect(
+      filtrosDoEstado(lerEstadoDaLista({ busca: "   " })).busca,
+    ).toBeUndefined();
+  });
+
+  it("busca confirmada vai ao endereço limpa; com CPF, não vai", () => {
+    expect(buscaParaOEndereco("  EXT-001 ")).toBe("EXT-001");
+    expect(buscaParaOEndereco("")).toBe("");
+    // CPF de exemplo, válido pela conta: solto, pontuado e no meio do texto.
+    expect(buscaParaOEndereco("52998224725")).toBe("");
+    expect(buscaParaOEndereco("529.982.247-25")).toBe("");
+    expect(buscaParaOEndereco("selo 52998224725")).toBe("");
+    // Onze algarismos que não fecham a conta são um selo: vão.
+    expect(buscaParaOEndereco("52998224700")).toBe("52998224700");
+  });
+
+  it("enquanto se digita, a lista vem por ação e nada vai ao endereço", () => {
+    // Cada pedaço de um CPF digitado devagar: sempre por ação.
+    const cpf = "52998224725";
+    for (let n = 1; n <= cpf.length; n++) {
+      expect(buscaVemPorAcao(cpf.slice(0, n), "")).toBe(true);
+    }
+    // Confirmada e lida pelo servidor: deixa de vir por ação.
+    expect(buscaVemPorAcao("EXT-001", "EXT-001")).toBe(false);
+    expect(buscaVemPorAcao(" EXT-001 ", "EXT-001")).toBe(false);
+    // Mudou depois de confirmada: volta a vir por ação.
+    expect(buscaVemPorAcao("EXT-0012", "EXT-001")).toBe(true);
+    // Campo vazio não busca.
+    expect(buscaVemPorAcao("", "EXT-001")).toBe(false);
+    expect(buscaVemPorAcao("   ", "")).toBe(false);
   });
 
   it("sem_prazo não tem aba: o endereço que a pede abre Todos", () => {

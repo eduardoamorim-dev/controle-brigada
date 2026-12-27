@@ -42,6 +42,7 @@ import {
   type EstadoDaLista,
   enderecoDaLista,
   LISTA_SEM_FILTRO,
+  limparBusca,
 } from "@/modulos/equipamentos/endereco-da-lista";
 import {
   CADASTRO_POR_VEZ,
@@ -78,6 +79,8 @@ import { type DasJanelas, useAcoesDoItem } from "./acoes-do-item";
 import { DialogoDeServico } from "./dialogos";
 import {
   ABAS,
+  buscaParaOEndereco,
+  buscaVemPorAcao,
   contarEquipamentos,
   filtrosDoEstado,
   filtrosLigados,
@@ -105,8 +108,10 @@ import { DA_TELA, descrever, enderecoDe } from "./tipos";
 // numa barra só; tabela na largura toda, com a página fatiada no servidor.
 //
 // Tudo o que escolhe o que a lista mostra (aba, tipo, lugar, situação, ordem,
-// página) mora no endereço, e é o servidor que filtra e fatia. Só a busca por
-// texto fica na tela, como já era: ela vem por ação, uma página de cada vez.
+// página, busca) mora no endereço, e é o servidor que filtra e fatia. A busca
+// só é escrita no endereço quando a pessoa a confirma (Enter, ou ao sair do
+// campo); enquanto ela digita, e sempre que o texto traz um CPF, a lista vem
+// por ação, uma página de cada vez, e nada do que foi digitado vai ao endereço.
 
 type Resultado = Awaited<ReturnType<typeof listarEquipamentos>>;
 
@@ -124,6 +129,9 @@ const SEM_REDE =
 // que conta é a da própria lista (o menu lateral toma um pedaço da tela).
 const DE_1024 = "hidden @5xl/equipamentos:table-cell";
 const DE_1280 = "hidden @7xl/equipamentos:table-cell";
+// Abaixo de 1024 a coluna Tipo não cabe: o tipo desce para a segunda linha da
+// célula do código, e continua à vista.
+const ATE_1024 = "@5xl/equipamentos:hidden";
 
 // O controle da barra de filtros: como o Campo e a Selecao, sem o rótulo em
 // cima (quem não vê lê o `aria-label`).
@@ -165,11 +173,11 @@ const nomeDoTipo = (tipo: Tipo) => {
   return um.charAt(0).toLocaleUpperCase("pt-BR") + um.slice(1);
 };
 
-/** A carga do extintor ("6 kg"). Os outros tipos não têm capacidade. */
-const capacidadeDe = (item: Linha) =>
-  item.tipo === "extintor"
-    ? descrever("extintor", item.atributos).split(", ").slice(1).join(", ")
-    : "";
+/** O tipo e o que é próprio dele: "Extintor · CO₂, 6 kg". */
+const tipoPorExtenso = (item: Linha) =>
+  [nomeDoTipo(item.tipo), descrever(item.tipo, item.atributos)]
+    .filter(Boolean)
+    .join(" · ");
 
 const localDe = (item: Linha) =>
   [item.caminho.join(" › "), item.referencia].filter(Boolean).join(" · ");
@@ -372,8 +380,23 @@ export function ListaDeEquipamentos({
     return () => clearTimeout(depois);
   }, []);
 
-  // A busca não vai no endereço: vem por ação, com a página guardada aqui.
-  const [busca, setBusca] = useState("");
+  // A BUSCA. Enquanto a pessoa digita, a lista vem por ação e o endereço não
+  // muda: escrever a cada pausa mandaria ao endereço (e aos registros do
+  // servidor) o começo de um CPF antes de dar para saber que é um. A busca só
+  // vai ao endereço quando é confirmada, no Enter ou ao sair do campo, e aí
+  // passa por `buscaVaiAoEndereco`: com CPF, continua só na tela. Confirmada,
+  // o link e o recarregar a guardam, e quem filtra é o servidor.
+  const [busca, setBusca] = useState(estado.busca);
+  const [buscaLida, setBuscaLida] = useState(estado.busca);
+  /** A busca que esta tela mandou ao endereço e ainda não voltou. */
+  const buscaPedida = useRef<string | null>(null);
+  if (buscaLida !== estado.busca) {
+    setBuscaLida(estado.busca);
+    // O endereço mudou sem ser por aqui (voltar, avançar, limpar): o campo o
+    // segue. Se foi por aqui, o campo já tem o que a pessoa escreveu.
+    if (buscaPedida.current !== estado.busca) setBusca(estado.busca);
+    buscaPedida.current = null;
+  }
   const [paginaDaBusca, setPaginaDaBusca] = useState(0);
   const [trazida, setTrazida] = useState<
     Dados & { busca: string; pagina: number }
@@ -381,11 +404,15 @@ export function ListaDeEquipamentos({
   const [procurando, setProcurando] = useState(false);
   const [falha, setFalha] = useState<string>();
   const [tentativa, setTentativa] = useState(0);
-  const texto = busca.trim();
-  const porAcao = texto !== "";
+  // A mesma limpeza do leitor: o que vai ao endereço volta igual.
+  const texto = limparBusca(busca);
+  // O servidor já filtrou por este texto? Senão, a lista vem por ação.
+  const porAcao = buscaVemPorAcao(texto, estado.busca);
   // O que muda a lista sem contar a página: troca disto recomeça a seleção.
+  // A busca fica de fora, como sempre ficou: procurar não desmarca ninguém.
   const chaveDosFiltros = enderecoDaLista({
     ...estado,
+    busca: "",
     pagina: 0,
     ordem: null,
     item: null,
@@ -529,13 +556,43 @@ export function ListaDeEquipamentos({
     limparSelecao();
   };
 
+  /** O estado de agora, já com a busca que está a caminho do endereço. */
+  const agora = (): EstadoDaLista => ({
+    ...atual.current,
+    busca: buscaPedida.current ?? atual.current.busca,
+  });
+  /** Escreve a busca no endereço, trocando a entrada e voltando à página 1. */
+  const escreverBusca = (nova: string) => {
+    if (nova === agora().busca) return;
+    buscaPedida.current = nova;
+    transicao(() =>
+      router.replace(
+        enderecoDaLista({
+          ...atual.current,
+          busca: nova,
+          pagina: 0,
+          item: null,
+        }),
+        { scroll: false },
+      ),
+    );
+  };
+  /** Enter ou saída do campo: só agora a busca pode ir ao endereço. */
+  const confirmarBusca = () => escreverBusca(buscaParaOEndereco(texto));
+  // Campo esvaziado: a busca sai do endereço na hora (não há o que vazar), ou
+  // a lista continuaria filtrada pelo que não está mais escrito.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: só quando o texto ou o endereço mudam
+  useEffect(() => {
+    if (texto === "" && estado.busca !== "") escreverBusca("");
+  }, [texto, estado.busca]);
+
   /** Muda a lista: vai ao servidor. Filtro, aba ou ordem voltam à página 1. */
   const ir = (muda: Partial<EstadoDaLista>) =>
     transicao(() => {
       if ("aba" in muda) verAba(muda.aba ?? "todos");
       router.push(
         enderecoDaLista({
-          ...atual.current,
+          ...agora(),
           pagina: 0,
           ...muda,
           item: null,
@@ -547,28 +604,77 @@ export function ListaDeEquipamentos({
   // lê o equipamento é a página, no servidor. O clique abre a janela na hora,
   // com o código da linha, e o resto chega com a página. Transição à parte: a
   // lista de trás não esmaece enquanto a janela carrega.
-  const [naJanela, verNaJanela] = useOptimistic(estado.item);
-  const [, transicaoDaJanela] = useTransition();
+  //
+  // Quem está aberto mora no estado da tela, e o endereço acompanha: abrir
+  // empurra uma entrada no histórico, e fechar VOLTA a ela (não deixa uma
+  // entrada sem efeito a cada equipamento aberto). O "voltar" e o "avançar" do
+  // navegador chegam pelo endereço que o servidor leu, e a tela os segue.
+  const [naJanela, verNaJanela] = useState(estado.item);
+  const [doEndereco, setDoEndereco] = useState(estado.item);
+  const [navegando, transicaoDaJanela] = useTransition();
   const origem = useRef<HTMLElement | null>(null);
+  /** Para onde a navegação da própria tela vai; `undefined`: nenhuma no ar. */
+  const esperada = useRef<string | null | undefined>(undefined);
+  /** A entrada do histórico em que estamos foi posta pelo clique na linha. */
+  const pelaTela = useRef(false);
+  /** A lista como chegou junto com a janela: se for relida, algo mudou. */
+  const daAbertura = useRef<Resultado | null>(null);
+  if (doEndereco !== estado.item) {
+    setDoEndereco(estado.item);
+    if (esperada.current === undefined) {
+      // Voltar ou avançar do navegador: a tela segue o endereço.
+      pelaTela.current = false;
+      verNaJanela(estado.item);
+    } else if (esperada.current === estado.item) {
+      esperada.current = undefined;
+      daAbertura.current = resultado;
+    }
+    // Senão é o passo do meio de quem abriu e fechou depressa: a janela fica
+    // como a pessoa a deixou.
+  }
+  // A navegação acabou sem mudar o endereço (foi trocada por outra): nada mais
+  // está no ar, e o próximo "voltar" do navegador volta a ser seguido.
+  useEffect(() => {
+    if (!navegando) esperada.current = undefined;
+  }, [navegando]);
   const enderecoDoItem = (item: Linha) =>
     enderecoDaLista({ ...estado, item: item.id });
   const abrirItem = (item: Linha, foco: HTMLElement | null) => {
     origem.current = foco;
+    esperada.current = item.id;
+    // Com a busca ainda a caminho do endereço (a pessoa saiu do campo clicando
+    // na linha), a entrada de trás não tem a busca: fechar troca a entrada, em
+    // vez de voltar, para a busca não se perder.
+    pelaTela.current = buscaPedida.current === null;
+    verNaJanela(item.id);
     transicaoDaJanela(() => {
-      verNaJanela(item.id);
-      router.push(enderecoDaLista({ ...atual.current, item: item.id }), {
+      router.push(enderecoDaLista({ ...agora(), item: item.id }), {
         scroll: false,
       });
     });
   };
-  // `replace`: fechar não deixa uma segunda lista igual no Voltar.
-  const fecharJanela = () =>
+  const fecharJanela = () => {
+    // Voltar só vale se a entrada de agora é a que o clique pôs, já com este
+    // item no endereço, e se a lista não foi relida com a janela aberta: o
+    // "voltar" mostra a lista guardada, que estaria velha depois de um serviço
+    // registrado ou de uma retirada.
+    const noEndereco = new URLSearchParams(window.location.search).get("item");
+    const voltar =
+      pelaTela.current &&
+      noEndereco !== null &&
+      noEndereco === naJanela &&
+      daAbertura.current === resultado;
+    pelaTela.current = false;
+    esperada.current = null;
+    verNaJanela(null);
+    if (voltar) return router.back();
+    // Quem chegou pelo link (ou mudou algo): troca a entrada, sem empilhar.
     transicaoDaJanela(() => {
-      verNaJanela(null);
-      router.replace(enderecoDaLista({ ...atual.current, item: null }), {
+      router.replace(enderecoDaLista({ ...agora(), item: null }), {
         scroll: false,
       });
     });
+  };
   /** O link abre a janela; com Ctrl, Shift ou o botão do meio, a aba nova. */
   const aoClicarNoItem =
     (item: Linha) => (e: React.MouseEvent<HTMLAnchorElement>) => {
@@ -597,6 +703,8 @@ export function ListaDeEquipamentos({
   };
   const limparFiltros = () => {
     setBusca("");
+    // A busca sai do endereço junto com os filtros, numa navegação só.
+    buscaPedida.current = "";
     // A aba não é filtro: quem limpa continua na aba em que está.
     filtrar({ ...LISTA_SEM_FILTRO, aba: atual.current.aba });
   };
@@ -979,7 +1087,7 @@ export function ListaDeEquipamentos({
   // Quem só vê não tem o que fazer na linha: a coluna do "⋯" nem aparece.
   const temAcoes = itens.some((i) => acoes.acoesDe(i).length > 0);
   const quantasColunas =
-    7 + Number(temMarcavel) + Number(veRondas) + Number(temAcoes);
+    6 + Number(temMarcavel) + Number(veRondas) + Number(temAcoes);
 
   return (
     <>
@@ -1016,6 +1124,13 @@ export function ListaDeEquipamentos({
             placeholder="Buscar código ou referência"
             autoComplete="off"
             value={busca}
+            onBlur={confirmarBusca}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                confirmarBusca();
+              }
+            }}
             onChange={(e) => {
               setBusca(e.target.value);
               setPaginaDaBusca(0);
@@ -1136,8 +1251,9 @@ export function ListaDeEquipamentos({
                 <span>{vazio}</span>
               </p>
             ) : (
-              // Lista de duas linhas: código, tipo e situação em cima; prédio
-              // e local embaixo. O prazo está na ficha, a um toque.
+              // Código, tipo e situação em cima; o que é próprio do tipo
+              // ("CO₂, 6 kg") no meio, quando há; prédio e local embaixo. O
+              // prazo está na ficha, a um toque.
               <ul aria-label="Equipamentos">
                 {itens.map((item) => (
                   <li
@@ -1173,6 +1289,11 @@ export function ListaDeEquipamentos({
                         {item.codigo} · {nomeDoTipo(item.tipo)}
                       </span>
                       <SituacaoDaLinha item={item} />
+                      {descrever(item.tipo, item.atributos) && (
+                        <span className="col-span-2 truncate text-sm">
+                          {descrever(item.tipo, item.atributos)}
+                        </span>
+                      )}
                       <span className="col-span-2 truncate text-sm text-apoio">
                         {item.edificacao.nome}
                         {localDe(item) && ` · ${localDe(item)}`}
@@ -1205,7 +1326,7 @@ export function ListaDeEquipamentos({
                     coluna="codigo"
                     ordem={estado.ordem}
                     aoOrdenar={ordenar}
-                    className="w-28"
+                    className="w-52 @5xl/equipamentos:w-28"
                   >
                     Código
                   </Ordenavel>
@@ -1213,7 +1334,7 @@ export function ListaDeEquipamentos({
                     coluna="tipo"
                     ordem={estado.ordem}
                     aoOrdenar={ordenar}
-                    className={cn(DE_1024, "w-32 @7xl/equipamentos:w-48")}
+                    className={cn(DE_1024, "w-56 @7xl/equipamentos:w-64")}
                   >
                     Tipo
                   </Ordenavel>
@@ -1228,9 +1349,6 @@ export function ListaDeEquipamentos({
                   >
                     Prédio
                   </Ordenavel>
-                  <th scope="col" className={cn(TH, DE_1280, "w-32")}>
-                    Capacidade
-                  </th>
                   <th scope="col" className={cn(TH, "w-36")}>
                     Situação
                   </th>
@@ -1274,7 +1392,7 @@ export function ListaDeEquipamentos({
                 ) : (
                   itens.map((item) => {
                     const proximo = proximoPrazo(item.prazos);
-                    const capacidade = capacidadeDe(item);
+                    const descricao = descrever(item.tipo, item.atributos);
                     const local = localDe(item);
                     return (
                       <tr
@@ -1328,12 +1446,23 @@ export function ListaDeEquipamentos({
                           >
                             <span className="truncate">{item.codigo}</span>
                           </Link>
+                          <span
+                            className={cn(
+                              ATE_1024,
+                              "block truncate pb-1.5 text-sm text-apoio",
+                            )}
+                          >
+                            {tipoPorExtenso(item)}
+                          </span>
                         </td>
                         <td
                           className={cn(TD, DE_1024, "truncate")}
-                          title={descrever(item.tipo, item.atributos)}
+                          title={tipoPorExtenso(item)}
                         >
                           {nomeDoTipo(item.tipo)}
+                          {descricao && (
+                            <span className="text-apoio"> · {descricao}</span>
+                          )}
                         </td>
                         <td
                           className={cn(TD, "truncate")}
@@ -1354,9 +1483,6 @@ export function ListaDeEquipamentos({
                         </td>
                         <td className={cn(TD, DE_1280, "truncate")}>
                           {item.edificacao.nome}
-                        </td>
-                        <td className={cn(TD, DE_1280, "truncate")}>
-                          {capacidade || <Traco quer="não se aplica" />}
                         </td>
                         <td className={TD}>
                           <SituacaoDaLinha item={item} />
@@ -1453,7 +1579,10 @@ export function ListaDeEquipamentos({
             exit={{ opacity: 0, y: 24 }}
             transition={{ duration: 0.22 }}
             data-barra-do-lote
-            className="sticky bottom-0 z-10 -mx-pagina mt-4 flex flex-wrap items-center gap-2 border-t border-borda bg-tela px-pagina pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
+            // No celular a barra de baixo (os atalhos) ocupa o pé da tela, com
+            // 4rem mais a área segura: esta para logo acima dela, e a área
+            // segura fica por conta da de baixo.
+            className="sticky bottom-0 z-10 -mx-pagina mt-4 flex flex-wrap items-center gap-2 border-t border-borda bg-tela px-pagina pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-md:bottom-[calc(4rem+env(safe-area-inset-bottom))] max-md:pb-3"
           >
             {/* Mede a barra: o ref do motion.div não devolve a limpeza. */}
             <span hidden ref={medirPai} />
