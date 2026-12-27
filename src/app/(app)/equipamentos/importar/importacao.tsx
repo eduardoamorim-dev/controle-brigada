@@ -1,6 +1,13 @@
 "use client";
 
+// Importar planilha, no molde novo (T-135d, desenho da Planta): três blocos
+// numerados, lado a lado quando a área de conteúdo é larga; o resultado
+// embaixo, na largura toda, com os erros em tabela; e os botões na barra presa
+// no pé. As regras, os textos e as ações de servidor são os de antes: mudou só
+// o desenho.
+
 import { Download } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import {
@@ -17,9 +24,13 @@ import {
 } from "@/modulos/equipamentos/planilha";
 import { DO_TIPO, TIPOS, type Tipo } from "@/modulos/equipamentos/regras";
 import { AvisoDeErro } from "@/ui/aviso";
+import { BarraDeAcoes } from "@/ui/barra-de-acoes";
+import { Bloco, TABELA, TH } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
+import { classesDoBotao } from "@/ui/classes-botao";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
+import { useEstreito } from "@/ui/use-estreito";
 import type { LocalEscolhido } from "../../escolher-local";
 import { useEnvio } from "../../use-envio";
 import { BuscaDeLocal } from "../busca-de-local";
@@ -41,6 +52,15 @@ function baixarModelo(tipo: Tipo) {
   setTimeout(() => URL.revokeObjectURL(endereco), 1000);
 }
 
+/** O miolo de um passo: o recuo do cartão e 16 entre os campos. */
+const PASSO = "grid min-w-0 grid-cols-1 content-start gap-4 p-4";
+// A célula de erro quebra a linha: a mensagem é uma frase. Não parte do `TD`
+// do molde, que fixa a altura e proíbe a quebra: duas classes que se
+// contradizem não se resolvem pela ordem em que são escritas, e a mensagem
+// longa saía cortada.
+const CELULA =
+  "border-b border-borda px-4 py-2 align-middle wrap-anywhere group-last:border-b-0";
+
 const MUDOU = "O arquivo mudou depois de escolhido. Escolha o arquivo de novo.";
 const GRANDE_DEMAIS =
   "O arquivo passa de 1 MB. Divida a planilha em arquivos menores.";
@@ -54,6 +74,7 @@ export function Importacao({
 }) {
   const router = useRouter();
   const recado = useRecado();
+  const estreito = useEstreito();
   const doArquivo = useId();
   const [tipo, setTipo] = useState<Tipo>(tipoInicial);
   const [local, setLocal] = useState<LocalEscolhido | null>(null);
@@ -198,7 +219,12 @@ export function Importacao({
     <form
       ref={formulario}
       noValidate
-      className="mt-secao grid max-w-formulario grid-cols-1 gap-secao text-corpo"
+      // Sem JavaScript o envio não pode ir pelo endereço; quem confere e
+      // importa são as ações.
+      method="post"
+      // Largura total: o recipiente com nome decide quando os três passos
+      // ficam lado a lado.
+      className="@container/importar mt-4 flex grow flex-col"
       onSubmit={(e) => {
         e.preventDefault();
         setTentou(true);
@@ -226,176 +252,236 @@ export function Importacao({
           });
       }}
     >
-      <fieldset disabled={ocupado} className="grid min-w-0 grid-cols-1 gap-4">
-        <legend className="mb-4 text-secao">1. Prepare a planilha</legend>
-        <Selecao
-          rotulo="Tipo de equipamento"
-          value={tipo}
-          onChange={(e) => {
-            const novo = TIPOS.find((t) => t === e.target.value);
-            if (!novo) return;
-            setTipo(novo);
-            recomecar();
-          }}
-          erro={recusa?.campos?.tipo}
-        >
-          {TIPOS.map((t) => (
-            <option key={t} value={t}>
-              {DO_TIPO[t].nome}
-            </option>
-          ))}
-        </Selecao>
-        <p className="text-texto-suave">
-          Um tipo e um local por arquivo, até {LINHAS_POR_PLANILHA} linhas.
-          Salve como CSV. As colunas deste tipo:{" "}
-          <span className="wrap-anywhere">
-            {colunasDe(tipo)
-              .map((c) => c.titulo)
-              .join(", ")}
-            .
-          </span>
-        </p>
-        <div>
-          <Botao variante="secundario" onClick={() => baixarModelo(tipo)}>
-            <Download className="size-5 shrink-0" aria-hidden="true" />
-            Baixar planilha modelo
-          </Botao>
-        </div>
-      </fieldset>
+      {/* O vão entre os blocos (16, e 24 a partir de 672 de conteúdo) segue a
+          largura do recipiente, e não a da janela: com a barra de rolagem, a
+          janela de 768 vale 753 e o degrau `md:` não chegava. Um recipiente
+          não consulta a si mesmo, por isso esta caixa por dentro dele. */}
+      <div className="flex grow flex-col gap-4 @2xl/importar:gap-6">
+        {/* Três colunas iguais e da mesma altura no degrau largo. */}
+        <div className="grid grid-cols-1 gap-4 @2xl/importar:gap-6 @5xl/importar:grid-cols-3">
+          <Bloco titulo="1. Prepare a planilha">
+            <fieldset disabled={ocupado} className={PASSO}>
+              <Selecao
+                rotulo="Tipo de equipamento"
+                value={tipo}
+                onChange={(e) => {
+                  const novo = TIPOS.find((t) => t === e.target.value);
+                  if (!novo) return;
+                  setTipo(novo);
+                  recomecar();
+                }}
+                erro={recusa?.campos?.tipo}
+              >
+                {TIPOS.map((t) => (
+                  <option key={t} value={t}>
+                    {DO_TIPO[t].nome}
+                  </option>
+                ))}
+              </Selecao>
+              <p className="text-apoio">
+                Um tipo e um local por arquivo, até {LINHAS_POR_PLANILHA}{" "}
+                linhas. Salve como CSV. As colunas deste tipo:{" "}
+                <span className="wrap-anywhere">
+                  {colunasDe(tipo)
+                    .map((c) => c.titulo)
+                    .join(", ")}
+                  .
+                </span>
+              </p>
+              <div>
+                <Botao variante="secundario" onClick={() => baixarModelo(tipo)}>
+                  <Download className="size-5 shrink-0" aria-hidden="true" />
+                  Baixar planilha modelo
+                </Botao>
+              </div>
+            </fieldset>
+          </Bloco>
 
-      <fieldset disabled={ocupado} className="grid min-w-0 grid-cols-1 gap-4">
-        <legend className="mb-4 text-secao">2. Escolha onde eles ficam</legend>
+          <Bloco titulo="2. Escolha onde eles ficam">
+            <fieldset disabled={ocupado} className={PASSO}>
+              <div
+                aria-invalid={erroDoLocal ? true : undefined}
+                tabIndex={-1}
+                className="min-w-0"
+              >
+                <BuscaDeLocal
+                  comUnidade={comUnidade}
+                  valor={local}
+                  aoMudar={(l) => {
+                    setLocal(l);
+                    recomecar();
+                  }}
+                />
+                <AvisoDeErro mensagem={erroDoLocal} />
+              </div>
+            </fieldset>
+          </Bloco>
+
+          <Bloco titulo="3. Envie o arquivo">
+            <fieldset disabled={ocupado} className={PASSO}>
+              <div className="grid grid-cols-1 gap-2">
+                <label htmlFor={doArquivo} className="text-sm font-medium">
+                  Arquivo CSV
+                </label>
+                <input
+                  id={doArquivo}
+                  name="arquivo"
+                  ref={campoDoArquivo}
+                  type="file"
+                  accept=".csv,text/csv"
+                  aria-invalid={erroDoArquivo ? true : undefined}
+                  aria-describedby={
+                    erroDoArquivo ? `${doArquivo}-erro` : undefined
+                  }
+                  className="min-h-comando w-full rounded-controle border border-borda-controle bg-tela px-3 py-2 text-leitura text-tinta file:mr-3 file:rounded-controle file:border-0 file:bg-recuado file:px-3 file:py-1 file:text-tinta aria-invalid:border-critico"
+                  onChange={(e) => {
+                    setArquivo(e.target.files?.[0] ?? null);
+                    setNaLeitura(undefined);
+                    recomecar();
+                  }}
+                />
+                {erroDoArquivo && (
+                  <p
+                    id={`${doArquivo}-erro`}
+                    className="text-critico wrap-anywhere"
+                  >
+                    {erroDoArquivo}
+                  </p>
+                )}
+              </div>
+            </fieldset>
+          </Bloco>
+        </div>
+
         <div
-          aria-invalid={erroDoLocal ? true : undefined}
+          ref={resultado}
           tabIndex={-1}
-          className="min-w-0"
+          className="grid min-w-0 grid-cols-1 gap-4 rounded-controle focus-visible:outline-none"
         >
-          <BuscaDeLocal
-            comUnidade={comUnidade}
-            valor={local}
-            aoMudar={(l) => {
-              setLocal(l);
-              recomecar();
-            }}
-          />
-          <AvisoDeErro mensagem={erroDoLocal} />
-        </div>
-      </fieldset>
-
-      <fieldset disabled={ocupado} className="grid min-w-0 grid-cols-1 gap-4">
-        <legend className="mb-4 text-secao">3. Envie o arquivo</legend>
-        <div className="grid grid-cols-1 gap-2">
-          <label htmlFor={doArquivo} className="font-medium">
-            Arquivo CSV
-          </label>
-          <input
-            id={doArquivo}
-            name="arquivo"
-            ref={campoDoArquivo}
-            type="file"
-            accept=".csv,text/csv"
-            aria-invalid={erroDoArquivo ? true : undefined}
-            aria-describedby={erroDoArquivo ? `${doArquivo}-erro` : undefined}
-            className="min-h-campo w-full rounded-controle border border-linha-forte bg-painel px-3 py-2 text-corpo text-texto file:mr-3 file:rounded-controle file:border-0 file:bg-fundo-recuo file:px-3 file:py-2 file:text-corpo file:text-texto aria-invalid:border-critico"
-            onChange={(e) => {
-              setArquivo(e.target.files?.[0] ?? null);
-              setNaLeitura(undefined);
-              recomecar();
-            }}
-          />
-          {erroDoArquivo && (
-            <p id={`${doArquivo}-erro`} className="text-critico wrap-anywhere">
-              {erroDoArquivo}
-            </p>
-          )}
-        </div>
-        <div>
-          <Botao
-            type="submit"
-            tamanho="grande"
-            variante={chave ? "secundario" : "primario"}
-            carregando={conferir.enviando}
-          >
-            {previa ? "Conferir de novo" : "Conferir planilha"}
-          </Botao>
-        </div>
-      </fieldset>
-
-      <div
-        ref={resultado}
-        tabIndex={-1}
-        className="grid min-w-0 grid-cols-1 gap-4 rounded-controle focus-visible:outline-none"
-      >
-        <AvisoDeErro mensagem={recusa?.erro} resposta={recusa} />
-        {previa && (
-          <section
-            aria-labelledby={`${doArquivo}-previa`}
-            className="grid min-w-0 grid-cols-1 gap-4"
-          >
-            <h2 id={`${doArquivo}-previa`} className="text-secao">
-              {previa.totalDeErros === 0
-                ? "Planilha conferida"
-                : "A planilha tem erros"}
-            </h2>
-            {previa.totalDeErros === 0 ? (
-              <>
+          <AvisoDeErro mensagem={recusa?.erro} resposta={recusa} />
+          {previa && (
+            <section
+              aria-labelledby={`${doArquivo}-previa`}
+              className="grid min-w-0 grid-cols-1 gap-4"
+            >
+              <h2 id={`${doArquivo}-previa`} className="text-secao">
+                {previa.totalDeErros === 0
+                  ? "Planilha conferida"
+                  : "A planilha tem erros"}
+              </h2>
+              {previa.totalDeErros === 0 ? (
                 <p className="wrap-anywhere">
                   {previa.total === 1
                     ? `1 linha, sem erro. Vai para ${local?.caminho}.`
                     : `${previa.total} linhas, sem erro. Vão para ${local?.caminho}.`}{" "}
                   Nada foi gravado ainda.
                 </p>
-                {chave && (
-                  <div>
-                    <Botao
-                      tamanho="grande"
-                      carregando={importar.enviando}
-                      disabled={ocupado}
-                      onClick={() =>
-                        // A cópia conferida, e não o arquivo como está agora.
-                        conferido &&
-                        importar.enviar(dados(conferido.copia, chave))
-                      }
-                    >
-                      Importar {nome(previa.total)}
-                    </Botao>
-                  </div>
-                )}
-              </>
-            ) : (
-              <>
-                <p>
-                  {previa.totalDeErros === 1
-                    ? "1 erro"
-                    : `${previa.totalDeErros} erros`}{" "}
-                  em {previa.total === 1 ? "1 linha" : `${previa.total} linhas`}
-                  . Nada foi gravado. Corrija na planilha e envie o arquivo de
-                  novo.
-                </p>
-                {previa.erros.length < previa.totalDeErros && (
-                  <p className="text-texto-suave">
-                    Aparecem os primeiros {previa.erros.length}.
+              ) : (
+                <>
+                  <p>
+                    {previa.totalDeErros === 1
+                      ? "1 erro"
+                      : `${previa.totalDeErros} erros`}{" "}
+                    em{" "}
+                    {previa.total === 1 ? "1 linha" : `${previa.total} linhas`}.
+                    Nada foi gravado. Corrija na planilha e envie o arquivo de
+                    novo.
                   </p>
-                )}
-                <ul className="divide-y divide-linha rounded-controle border border-linha">
-                  {previa.erros.map((e, i) => (
-                    <li
-                      // biome-ignore lint/suspicious/noArrayIndexKey: a lista não muda de ordem
-                      key={i}
-                      className="px-3 py-3 wrap-anywhere"
-                    >
-                      <span className="font-medium">
-                        Linha {e.linha}
-                        {e.coluna ? `, ${e.coluna}` : ""}:
-                      </span>{" "}
-                      {e.mensagem}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </section>
-        )}
+                  {previa.erros.length < previa.totalDeErros && (
+                    <p className="text-apoio">
+                      Aparecem os primeiros {previa.erros.length}.
+                    </p>
+                  )}
+                  {estreito ? (
+                    // No celular, duas linhas por erro: onde, e o que é.
+                    <ul className="divide-y divide-borda rounded-cartao border border-borda">
+                      {previa.erros.map((e, i) => (
+                        <li
+                          // biome-ignore lint/suspicious/noArrayIndexKey: a lista não muda de ordem
+                          key={i}
+                          className="px-4 py-3 wrap-anywhere"
+                        >
+                          <p className="font-medium">
+                            Linha {e.linha}
+                            {e.coluna ? `, ${e.coluna}` : ""}
+                          </p>
+                          <p>{e.mensagem}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <div className="overflow-hidden rounded-cartao border border-borda">
+                      <table className={TABELA}>
+                        <thead>
+                          <tr>
+                            <th scope="col" className={`${TH} w-24`}>
+                              Linha
+                            </th>
+                            <th scope="col" className={`${TH} w-56`}>
+                              Coluna
+                            </th>
+                            <th scope="col" className={TH}>
+                              Erro
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {previa.erros.map((e, i) => (
+                            <tr
+                              // biome-ignore lint/suspicious/noArrayIndexKey: a lista não muda de ordem
+                              key={i}
+                              className="group"
+                            >
+                              <td className={`${CELULA} tabular-nums`}>
+                                {e.linha}
+                              </td>
+                              <td className={CELULA}>{e.coluna ?? ""}</td>
+                              <td className={CELULA}>{e.mensagem}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </>
+              )}
+            </section>
+          )}
+        </div>
+
+        {/* Um botão principal só: antes de conferir, e com erro, é conferir;
+          conferida sem erro, é importar, e conferir de novo vira secundário. */}
+        {/* No celular os botões se empilham, com o principal em cima. */}
+        <BarraDeAcoes largura="w-full" empilhada>
+          <Link
+            href="/equipamentos"
+            className={classesDoBotao({ variante: "secundario" })}
+          >
+            Cancelar
+          </Link>
+          <Botao
+            type="submit"
+            variante={chave ? "secundario" : "primario"}
+            carregando={conferir.enviando}
+            disabled={importar.enviando}
+            className={chave && previa ? undefined : "max-md:order-first"}
+          >
+            {previa ? "Conferir de novo" : "Conferir planilha"}
+          </Botao>
+          {chave && previa && (
+            <Botao
+              carregando={importar.enviando}
+              disabled={ocupado}
+              className="max-md:order-first"
+              onClick={() =>
+                // A cópia conferida, e não o arquivo como está agora.
+                conferido && importar.enviar(dados(conferido.copia, chave))
+              }
+            >
+              Importar {nome(previa.total)}
+            </Botao>
+          )}
+        </BarraDeAcoes>
       </div>
     </form>
   );

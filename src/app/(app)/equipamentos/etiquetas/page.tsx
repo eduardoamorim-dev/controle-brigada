@@ -8,6 +8,7 @@ import { listarEtiquetas } from "@/modulos/etiquetas/impressao";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
 import { passosDeComeco } from "@/modulos/painel/passos";
+import { Bloco } from "@/ui/bloco";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { EntradaSuave } from "@/ui/entrada-suave";
@@ -47,7 +48,7 @@ async function Conteudo({ busca }: { busca: Busca }) {
     return (
       <EntradaSuave>
         {cabecalho}
-        <div className="mt-secao">
+        <div className="@container/etiquetas mt-4 flex flex-col gap-4 md:gap-6">
           <EscolhidosNaTela empresa={organizacao.nome} />
         </div>
       </EntradaSuave>
@@ -115,10 +116,15 @@ async function Conteudo({ busca }: { busca: Busca }) {
     },
   ];
 
+  // Os filtros moram dentro do bloco "O que imprimir", na largura dele.
+  const osFiltros = <FiltrosNoEndereco filtros={filtros} largura="w-full" />;
+
   return (
     <EntradaSuave>
       {cabecalho}
-      <div className="mt-secao flex flex-col gap-secao corpo-de-formulario">
+      {/* Largura total (T-135d): o recipiente com nome é quem decide quando
+          os dois blocos ficam lado a lado. */}
+      <div className="@container/etiquetas mt-4 flex flex-col gap-4 md:gap-6">
         {semNenhum ? (
           <EstadoVazio
             icone={FireExtinguisher}
@@ -126,26 +132,25 @@ async function Conteudo({ busca }: { busca: Busca }) {
             texto="Cada um ganha a sua etiqueta."
           >
             {pode(ator, "equipamentos.editar") && (
-              <Link
-                href="/equipamentos"
-                className={classesDoBotao({ tamanho: "grande" })}
-              >
+              <Link href="/equipamentos" className={classesDoBotao()}>
                 Cadastrar equipamento
               </Link>
             )}
           </EstadoVazio>
         ) : (
           <>
-            <FiltrosNoEndereco
-              filtros={filtros}
-              largura="max-w-formulario md:grid-cols-2"
-            />
+            {dados.itens.length === 0 && (
+              <Bloco titulo="O que imprimir">
+                <div className="p-4">{osFiltros}</div>
+              </Bloco>
+            )}
             {dados.itens.length > 0 ? (
               // Outro filtro é outra folha: as marcações recomeçam.
               <TelaDeImpressao
                 key={`${tipo}:${unidadeId}:${edificacaoId}:${mostrar}`}
                 {...dados}
                 empresa={organizacao.nome}
+                filtros={osFiltros}
               />
             ) : mostrar === "faltam" && !filtrando ? (
               <EstadoVazio
@@ -155,10 +160,7 @@ async function Conteudo({ busca }: { busca: Busca }) {
               >
                 <Link
                   href="/equipamentos/etiquetas?mostrar=todas"
-                  className={classesDoBotao({
-                    variante: "secundario",
-                    tamanho: "grande",
-                  })}
+                  className={classesDoBotao({ variante: "secundario" })}
                 >
                   Mostrar todas
                 </Link>

@@ -70,7 +70,7 @@ export function BuscaDeLocal({
         // Enter aqui não move: a janela inteira é um formulário.
         onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
       />
-      <p className="text-corpo wrap-anywhere">
+      <p className="wrap-anywhere">
         {valor ? `Vai para: ${valor.caminho}` : "Nenhum local escolhido."}
       </p>
       {falhou ? (
@@ -81,19 +81,17 @@ export function BuscaDeLocal({
           </Botao>
         </div>
       ) : !achados ? (
-        <output className="text-corpo text-texto-suave">Procurando…</output>
+        <output className="text-apoio">Procurando…</output>
       ) : achados.locais.length === 0 ? (
-        <output className="text-corpo text-texto-suave">
-          Nenhum local encontrado.
-        </output>
+        <output className="text-apoio">Nenhum local encontrado.</output>
       ) : (
         <fieldset className="min-w-0">
           <legend className="sr-only">Locais encontrados</legend>
-          <div className="max-h-64 overflow-y-auto rounded-controle border border-linha">
+          <div className="max-h-64 overflow-y-auto rounded-controle border border-borda">
             {achados.locais.map((l) => (
               <label
                 key={l.id}
-                className="flex min-h-toque items-center gap-3 border-b border-linha px-3 py-2 text-corpo wrap-anywhere last:border-b-0 has-checked:bg-fundo-recuo"
+                className="flex min-h-toque items-center gap-3 border-b border-borda px-3 py-2 wrap-anywhere last:border-b-0 has-checked:bg-recuado"
               >
                 <input
                   type="radio"
@@ -106,14 +104,14 @@ export function BuscaDeLocal({
                       caminho: caminhoDe(l),
                     })
                   }
-                  className="size-5 shrink-0 accent-texto"
+                  className="size-5 shrink-0 accent-tinta"
                 />
                 <span className="min-w-0">{caminhoDe(l)}</span>
               </label>
             ))}
           </div>
           {achados.temMais && (
-            <p className="text-corpo text-texto-suave">
+            <p className="mt-2 text-apoio">
               Há mais locais. Escreva mais para achar.
             </p>
           )}

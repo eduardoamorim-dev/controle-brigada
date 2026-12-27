@@ -1,10 +1,18 @@
 "use client";
 
+// Adicionar e editar equipamento, no molde novo (T-135d, desenho da Planta):
+// largura total, cada seção num bloco, grade de 1, 2 ou 3 colunas pela largura
+// da área de conteúdo, "Cada um dos N" em linhas e a barra presa no pé. As
+// regras, os textos, as ações e os endereços são os de antes: mudou só o
+// desenho.
+
+import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   type ReactNode,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -37,6 +45,7 @@ import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { Campo } from "@/ui/campo";
 import { classesDoBotao } from "@/ui/classes-botao";
+import { cn } from "@/ui/cn";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
@@ -47,7 +56,6 @@ import {
 } from "../escolher-local";
 import { useEnvio } from "../use-envio";
 import { AvisosDaRecarga } from "./avisos";
-import { Bloco } from "./bloco";
 import { dadosDe, useChave } from "./dialogo";
 import {
   ENDERECO_DOS_ESCOLHIDOS,
@@ -154,12 +162,86 @@ function CampoDinamico({
   );
 }
 
-function Grupo({ titulo, children }: { titulo: string; children: ReactNode }) {
+/** O miolo de uma seção: o recuo do cartão e 16 entre o que vai dentro. */
+const MIOLO = "grid min-w-0 grid-cols-1 gap-4 p-4";
+
+/**
+ * A moldura de uma seção, igual à do `Bloco` do molde (`src/ui/bloco.tsx`),
+ * mas SEM o recipiente de consulta dele (`@container/bloco`). Com o
+ * recipiente, quando entra o bloco "Cada um dos N" o navegador deixa de
+ * desenhar os blocos cujo conteúdo mudou ("O que é" e "Onde fica" ficavam com
+ * 2 px, sem campo nenhum, até recarregar). Aqui ninguém consulta a largura do
+ * bloco: as colunas saem do recipiente do formulário.
+ */
+function Bloco({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-4">
-      <h2 className="text-secao">{titulo}</h2>
+    <section
+      data-bloco
+      className="flex min-w-0 flex-col overflow-hidden rounded-cartao border border-borda bg-tela"
+    >
+      <header className="flex h-12 shrink-0 items-center border-b border-borda px-4">
+        <h2 className="truncate text-base font-semibold">{titulo}</h2>
+      </header>
       {children}
-    </div>
+    </section>
+  );
+}
+
+/**
+ * Seção que abre e fecha, com a mesma moldura do `Bloco` do molde: o título é
+ * o botão. Fechada, continua no HTML (os campos guardam o que foi digitado).
+ */
+function BlocoQueAbre({
+  titulo,
+  texto,
+  aberto,
+  aoAlternar,
+  children,
+}: {
+  titulo: string;
+  texto?: string;
+  aberto: boolean;
+  aoAlternar: () => void;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <section
+      data-bloco
+      className="min-w-0 overflow-hidden rounded-cartao border border-borda bg-tela"
+    >
+      <h2>
+        <button
+          type="button"
+          aria-expanded={aberto}
+          aria-controls={id}
+          onClick={aoAlternar}
+          className={cn(
+            "flex min-h-12 w-full items-center gap-2 px-4 py-2 text-left hover:bg-recuado",
+            aberto && "border-b border-borda",
+          )}
+        >
+          <ChevronRight
+            className={cn(
+              "size-4 shrink-0 text-apoio motion-safe:transition-transform motion-safe:duration-200",
+              aberto && "rotate-90",
+            )}
+            aria-hidden="true"
+          />
+          <span className="min-w-0">
+            <span className="block text-base font-semibold">{titulo}</span>
+            {texto && (
+              <span className="block text-sm font-normal text-apoio">
+                {texto}
+              </span>
+            )}
+          </span>
+        </button>
+      </h2>
+      <div id={id} className={cn(!aberto && "hidden")}>
+        {children}
+      </div>
+    </section>
   );
 }
 
@@ -174,7 +256,15 @@ function nomeNoBotao(tipo: Tipo, quantos: number, escolhido?: string) {
   return quantos === 1 ? nome : `${quantos} ${nome}`;
 }
 
-const GRADE = "grid grid-cols-1 gap-5 max-w-formulario md:grid-cols-2";
+// A grade dos campos: 1 coluna no celular, 2 no primeiro degrau da área de
+// conteúdo, 3 no largo. Quem mede é o recipiente do formulário, e não a tela:
+// o menu lateral toma um pedaço dela.
+const GRADE =
+  "grid grid-cols-1 gap-4 @xl/formulario:grid-cols-2 @5xl/formulario:grid-cols-3";
+// Os prazos vão sempre aos pares: a data que vence ao lado da que a gerou.
+const PARES = "grid grid-cols-1 gap-4 @xl/formulario:grid-cols-2";
+/** Campo largo: ocupa a linha toda da grade. */
+const LINHA_TODA = "col-span-full";
 
 export function FormularioDeEquipamento({
   tipo,
@@ -495,7 +585,7 @@ export function FormularioDeEquipamento({
         ]}
       />
       {editando && (
-        <p className="mt-6 text-corpo text-texto-suave">
+        <p className="mt-4 text-apoio">
           Os prazos mudam pelo serviço ou pela correção de data.
         </p>
       )}
@@ -503,7 +593,11 @@ export function FormularioDeEquipamento({
       <form
         ref={formulario}
         noValidate
-        className="mt-secao grid grid-cols-1 gap-secao corpo-de-formulario"
+        // Sem JavaScript o envio não pode ir pelo endereço (GET poria os
+        // campos nele); quem grava é a ação, no `onSubmit`.
+        method="post"
+        // Largura total; o recipiente com nome decide as colunas da grade.
+        className="@container/formulario mt-4 flex grow flex-col gap-4 md:gap-6"
         onChange={() => setMudou(true)}
         onSubmit={(e) => {
           e.preventDefault();
@@ -511,7 +605,7 @@ export function FormularioDeEquipamento({
         }}
       >
         {(estado.erro || semLugar) && (
-          <div data-aviso tabIndex={-1} className="max-w-formulario">
+          <div data-aviso tabIndex={-1}>
             <AvisoDeErro mensagem={estado.erro ?? semLugar} resposta={estado} />
             {estado.jaGravado && (
               <Link
@@ -528,10 +622,10 @@ export function FormularioDeEquipamento({
         )}
         <fieldset
           disabled={enviando}
-          className="grid min-w-0 grid-cols-1 gap-secao"
+          className="grid min-w-0 grid-cols-1 gap-4 md:gap-6"
         >
-          <Grupo titulo="O que é">
-            <div className={GRADE}>
+          <Bloco titulo="O que é">
+            <div className={cn(MIOLO, GRADE)}>
               {campos.filter((c) => !c.detalhe).map(dinamico)}
               {!editando && (
                 <Campo
@@ -567,105 +661,110 @@ export function FormularioDeEquipamento({
                 erro={erro("codigo")}
               />
             </div>
-          </Grupo>
+          </Bloco>
 
-          <Grupo titulo="Onde fica">
-            {!editando && (
-              <div className="grid max-w-formulario grid-cols-1 gap-2">
-                <Botao
-                  variante="secundario"
-                  tamanho="campo"
-                  aria-invalid={erro("localId") ? true : undefined}
-                  aria-describedby={
-                    erro("localId") ? "erro-do-local" : undefined
-                  }
-                  className="justify-start px-3! whitespace-normal text-left wrap-anywhere aria-invalid:border-critico"
-                  onClick={(e) => setEscolhendo(e.currentTarget)}
-                >
-                  {local ? local.caminho : "Escolher o local"}
-                </Botao>
-                {erro("localId") && (
-                  <p id="erro-do-local" className="text-corpo text-critico">
-                    {erro("localId")}
-                  </p>
-                )}
-              </div>
-            )}
-            {!varios && (
-              <div className={GRADE}>
-                <Campo
-                  rotulo="Ponto de referência (opcional)"
-                  name="referencia"
-                  autoComplete="off"
-                  maxLength={120}
-                  value={referencia}
-                  onChange={(e) => setReferencia(e.target.value)}
-                  ajuda="Exemplo: ao lado do elevador."
-                  erro={erro("referencia") ?? erro("cada.referencia")}
-                />
-              </div>
-            )}
-          </Grupo>
+          <Bloco titulo="Onde fica">
+            <div className={MIOLO}>
+              {!editando && (
+                <div className="grid grid-cols-1 gap-2">
+                  <Botao
+                    variante="secundario"
+                    tamanho="campo"
+                    aria-invalid={erro("localId") ? true : undefined}
+                    aria-describedby={
+                      erro("localId") ? "erro-do-local" : undefined
+                    }
+                    className="justify-start px-3! whitespace-normal text-left wrap-anywhere aria-invalid:border-critico"
+                    onClick={(e) => setEscolhendo(e.currentTarget)}
+                  >
+                    {local ? local.caminho : "Escolher o local"}
+                  </Botao>
+                  {erro("localId") && (
+                    <p id="erro-do-local" className="text-critico">
+                      {erro("localId")}
+                    </p>
+                  )}
+                </div>
+              )}
+              {!varios && (
+                <div className={GRADE}>
+                  <Campo
+                    rotulo="Ponto de referência (opcional)"
+                    name="referencia"
+                    autoComplete="off"
+                    maxLength={120}
+                    value={referencia}
+                    onChange={(e) => setReferencia(e.target.value)}
+                    ajuda="Exemplo: ao lado do elevador."
+                    erro={erro("referencia") ?? erro("cada.referencia")}
+                  />
+                </div>
+              )}
+            </div>
+          </Bloco>
 
           {prazos.length > 0 && (
-            <Grupo titulo="Prazos">
-              {prazos.map((p) => (
-                <div key={p} className={GRADE}>
-                  <Campo
-                    rotulo={DOS_PRAZOS[p].feito}
-                    name={`${p}.feitoEm`}
-                    type="date"
-                    max={hoje}
-                    value={datas[p]?.feitoEm ?? ""}
-                    onChange={(e) =>
-                      setDatas((d) => ({
-                        ...d,
-                        [p]: { ...d[p], feitoEm: e.target.value },
-                      }))
-                    }
-                    ajuda={
-                      p === "ensaio_mangueira" && Number(valores.mangueiras) > 1
-                        ? "Se as datas forem diferentes, use a da mangueira que vence primeiro."
-                        : DOS_PRAZOS[p].ajuda
-                    }
-                    erro={erro(`${p}.feitoEm`)}
-                  />
-                  <div>
+            <Bloco titulo="Prazos">
+              <div className={MIOLO}>
+                {prazos.map((p) => (
+                  <div key={p} className={PARES}>
                     <Campo
-                      rotulo={DOS_PRAZOS[p].vence}
-                      name={`${p}.venceEm`}
+                      rotulo={DOS_PRAZOS[p].feito}
+                      name={`${p}.feitoEm`}
                       type="date"
-                      value={venceEm(p)}
+                      max={hoje}
+                      value={datas[p]?.feitoEm ?? ""}
                       onChange={(e) =>
                         setDatas((d) => ({
                           ...d,
-                          [p]: { ...d[p], venceEm: e.target.value },
+                          [p]: { ...d[p], feitoEm: e.target.value },
                         }))
                       }
-                      ajuda={DOS_PRAZOS[p].ajudaDoVence}
-                      erro={erro(`${p}.venceEm`)}
+                      ajuda={
+                        p === "ensaio_mangueira" &&
+                        Number(valores.mangueiras) > 1
+                          ? "Se as datas forem diferentes, use a da mangueira que vence primeiro."
+                          : DOS_PRAZOS[p].ajuda
+                      }
+                      erro={erro(`${p}.feitoEm`)}
                     />
-                    {p === "recarga" && (
-                      <AvisosDaRecarga
-                        cadastro
-                        agente={valores.agente}
-                        feitoEm={datas.recarga?.feitoEm}
-                        venceEm={venceEm("recarga")}
-                        testeVenceEm={venceEm("teste_hidrostatico")}
+                    <div>
+                      <Campo
+                        rotulo={DOS_PRAZOS[p].vence}
+                        name={`${p}.venceEm`}
+                        type="date"
+                        value={venceEm(p)}
+                        onChange={(e) =>
+                          setDatas((d) => ({
+                            ...d,
+                            [p]: { ...d[p], venceEm: e.target.value },
+                          }))
+                        }
+                        ajuda={DOS_PRAZOS[p].ajudaDoVence}
+                        erro={erro(`${p}.venceEm`)}
                       />
-                    )}
+                      {p === "recarga" && (
+                        <AvisosDaRecarga
+                          cadastro
+                          agente={valores.agente}
+                          feitoEm={datas.recarga?.feitoEm}
+                          venceEm={venceEm("recarga")}
+                          testeVenceEm={venceEm("teste_hidrostatico")}
+                        />
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
-            </Grupo>
+                ))}
+              </div>
+            </Bloco>
           )}
 
-          <Bloco
+          <BlocoQueAbre
             titulo="Mais detalhes"
             aberto={detalhes}
             aoAlternar={() => setDetalhes(!detalhes)}
           >
-            <div className={GRADE}>
+            <div className={cn(MIOLO, GRADE)}>
               {campos.filter((c) => c.detalhe).map(dinamico)}
               {tipo === "extintor" && !varios && (
                 <Campo
@@ -678,25 +777,29 @@ export function FormularioDeEquipamento({
                   erro={erro("dado.selo") ?? erro("cada.selo")}
                 />
               )}
-              <AreaDeTexto
-                rotulo="Observação"
-                rows={3}
-                maxLength={500}
-                value={observacao}
-                onChange={(e) => setObservacao(e.target.value)}
-                erro={erro("observacao")}
-              />
+              <div className={LINHA_TODA}>
+                <AreaDeTexto
+                  rotulo="Observação"
+                  rows={3}
+                  maxLength={500}
+                  value={observacao}
+                  onChange={(e) => setObservacao(e.target.value)}
+                  erro={erro("observacao")}
+                />
+              </div>
             </div>
-          </Bloco>
+          </BlocoQueAbre>
 
           {varios && codigos && (
-            <Bloco
+            <BlocoQueAbre
               titulo={`Cada um dos ${quantosValem}`}
               texto="Opcional. Dá para preencher depois."
               aberto={deCadaUm}
               aoAlternar={() => setDeCadaUm(!deCadaUm)}
             >
-              <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-grade">
+              {/* Uma linha por equipamento: o código fixo à esquerda e os
+                  campos ao lado; no celular, um sobre o outro. */}
+              <ul>
                 {deCadaUm &&
                   codigos.map((c, i) => {
                     const um = cada[i] ?? { referencia: "", selo: "" };
@@ -709,9 +812,17 @@ export function FormularioDeEquipamento({
                     return (
                       <li
                         key={c}
-                        className="grid min-w-0 grid-cols-1 gap-4 rounded-cartao border border-linha p-cartao"
+                        className={cn(
+                          "grid min-w-0 grid-cols-1 items-start gap-x-4 gap-y-2 border-b border-borda p-4 last:border-b-0",
+                          tipo === "extintor"
+                            ? "@xl/formulario:grid-cols-[10rem_minmax(0,1fr)_minmax(0,1fr)]"
+                            : "@xl/formulario:grid-cols-[10rem_minmax(0,1fr)]",
+                        )}
                       >
-                        <h3 className="text-subtitulo wrap-anywhere">{c}</h3>
+                        {/* Alinhado com o campo, que tem o rótulo em cima. */}
+                        <h3 className="font-medium wrap-anywhere @xl/formulario:pt-8">
+                          {c}
+                        </h3>
                         <Campo
                           rotulo="Ponto de referência"
                           name={`referencia-${i}`}
@@ -738,11 +849,11 @@ export function FormularioDeEquipamento({
                     );
                   })}
               </ul>
-            </Bloco>
+            </BlocoQueAbre>
           )}
 
           {semData && (
-            <p className="text-corpo">
+            <p>
               Sem as datas,{" "}
               {varios ? "eles ficam marcados" : "ele fica marcado"} como Sem
               data.
@@ -750,18 +861,20 @@ export function FormularioDeEquipamento({
           )}
         </fieldset>
 
-        <BarraDeAcoes>
+        {/* No celular os botões se empilham, com o principal em cima. */}
+        <BarraDeAcoes largura="w-full" empilhada>
           <Link
             href={voltarPara}
             onNavigate={segurarSaida}
-            className={classesDoBotao({
-              variante: "secundario",
-              tamanho: "grande",
-            })}
+            className={classesDoBotao({ variante: "secundario" })}
           >
             Cancelar
           </Link>
-          <Botao type="submit" tamanho="grande" carregando={enviando}>
+          <Botao
+            type="submit"
+            carregando={enviando}
+            className="max-md:order-first"
+          >
             {botao}
           </Botao>
         </BarraDeAcoes>
