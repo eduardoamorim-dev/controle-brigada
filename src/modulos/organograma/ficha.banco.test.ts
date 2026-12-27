@@ -1,6 +1,6 @@
 import "@/db/teste/ambiente";
 import { randomUUID } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { Client } from "pg";
 import {
   afterAll,
@@ -32,7 +32,8 @@ import {
   criarEdificacao,
 } from "@/modulos/estrutura/edificacoes";
 import { local } from "@/modulos/estrutura/schema";
-import { REGRAS } from "@/modulos/identidade/limite";
+import { contadorDasFichas, REGRAS } from "@/modulos/identidade/limite";
+import { tentativaEntrada } from "@/modulos/identidade/schema";
 import { fichaDoAviso, importantesPorLerDe } from "@/modulos/mural/consulta";
 import * as mural from "@/modulos/mural/operacoes";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
@@ -102,9 +103,14 @@ vi.mock("@/modulos/auditoria/registrar", async (original) => {
   return { ...real, registrarUmaVezPorDia };
 });
 
-/** A ficha, com o ip do teste. */
-const abrir = (quem: Ator, membroId: string, hoje?: string) =>
-  fichaDoBrigadista(quem, membroId, ip, hoje);
+/** As chaves do freio de quem este arquivo fez abrir ficha. */
+const chavesDoFreio = new Set<string>();
+
+/** A ficha, com o ip do teste. Toda abertura do arquivo passa por aqui. */
+const abrir = (quem: Ator, membroId: string, hoje?: string) => {
+  chavesDoFreio.add(contadorDasFichas(quem).chave);
+  return fichaDoBrigadista(quem, membroId, ip, hoje);
+};
 
 const usuarios: string[] = [];
 const ip = ipAleatorio();
@@ -851,11 +857,14 @@ describe("cada bloco segue a tela do módulo de origem", () => {
 
 // O freio das fichas é por pessoa e por minuto, e os testes abrem muitas com
 // a mesma: cada um começa com os contadores zerados. O teste do freio enche o
-// dele dentro do próprio teste.
+// dele dentro do próprio teste. Só os contadores das pessoas deste arquivo: os
+// arquivos de banco rodam ao mesmo tempo, e apagar todos zerava, no meio da
+// contagem, o freio que outro arquivo estava testando.
 beforeEach(async () => {
-  await db.execute(
-    sql`delete from tentativa_entrada where chave like 'fichas:%'`,
-  );
+  if (chavesDoFreio.size === 0) return;
+  await db
+    .delete(tentativaEntrada)
+    .where(inArray(tentativaEntrada.chave, [...chavesDoFreio]));
 });
 
 describe("o freio das fichas", () => {

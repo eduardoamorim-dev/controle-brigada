@@ -1,8 +1,6 @@
 import "@/db/teste/ambiente";
 import { randomUUID } from "node:crypto";
-import { sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { db } from "@/db/cliente";
 import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { requisicao } from "@/db/teste/requisicao";
@@ -46,9 +44,9 @@ beforeEach(async () => {
   requisicao.ip = ipAleatorio();
   requisicao.cookie = "";
   requisicao.gravados.clear();
-  await db.execute(
-    sql`delete from tentativa_entrada where chave like 'fichas:%'`,
-  );
+  // Não há contador de ficha a limpar: cada caso cria a conta dele e só abre
+  // fichas com ela, e o contador é por pessoa. E nunca se apaga o dos outros:
+  // os arquivos de banco rodam ao mesmo tempo.
 });
 
 afterAll(async () => {

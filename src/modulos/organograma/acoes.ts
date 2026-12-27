@@ -5,6 +5,7 @@
 
 import { ipDaRequisicao } from "@/modulos/identidade/ip";
 import { exigirContexto } from "@/modulos/identidade/sessao";
+import type { Ator } from "@/modulos/organizacoes/pode";
 import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import { fichaDoBrigadista, MUITAS_FICHAS } from "./ficha";
 
@@ -33,9 +34,28 @@ export type RespostaDaFicha =
  */
 export async function abrirFicha(membroId: string): Promise<RespostaDaFicha> {
   const { ator } = await exigirContexto();
+  return responder(ator, membroId);
+}
+
+/**
+ * A ficha de quem está logado, para o Perfil. Não recebe id: a pessoa vem da
+ * sessão, e o navegador não tem o que trocar. Passa pelo mesmo freio (toda
+ * abertura conta, a da própria ficha também) e, como é a própria, não grava
+ * auditoria, como já é em `fichaDoBrigadista`.
+ */
+export async function abrirMinhaFicha(): Promise<RespostaDaFicha> {
+  const { ator } = await exigirContexto();
+  return responder(ator, ator.membroId);
+}
+
+// NÃO exporte esta função. Num arquivo "use server", toda função exportada
+// vira um endereço que qualquer navegador chama, e esta recebe o ator por
+// parâmetro: exportada, deixaria quem chama dizer quem é. As ações de cima
+// tiram o ator da sessão antes de chegar aqui.
+async function responder(ator: Ator, membroId: string) {
   try {
     return {
-      ok: true,
+      ok: true as const,
       ficha: await fichaDoBrigadista(ator, membroId, await ipDaRequisicao()),
     };
   } catch (erro) {
@@ -43,6 +63,6 @@ export async function abrirFicha(membroId: string): Promise<RespostaDaFicha> {
     if (!(erro instanceof RegraDeNegocio && erro.campo === MUITAS_FICHAS)) {
       throw erro;
     }
-    return { ok: false, mensagem: erro.message };
+    return { ok: false as const, mensagem: erro.message };
   }
 }

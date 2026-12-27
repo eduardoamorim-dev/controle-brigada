@@ -212,7 +212,17 @@ export async function listarPessoas(
     hoje = hojeEmBrasilia(),
     // Só os testes mudam: a página vem do endereço, o tamanho dela não.
     porPagina = PESSOAS_POR_PAGINA,
-  }: { hoje?: Data; porPagina?: number } = {},
+    pessoa,
+  }: {
+    hoje?: Data;
+    porPagina?: number;
+    /**
+     * O id (de membro) da pessoa aberta na janela, vindo do endereço. A linha
+     * dela volta em `aberta`, mesmo que os filtros ou a página a deixem de
+     * fora de `itens`.
+     */
+    pessoa?: string | null;
+  } = {},
 ) {
   const aba = ABAS_DE_PESSOAS.find((a) => a === filtros.aba) ?? "todas";
   // Só nome: algarismo sai, para um CPF digitado não virar busca.
@@ -313,6 +323,19 @@ export async function listarPessoas(
     itens,
     total: daAba.length,
     temMais: desde + itens.length < daAba.length,
+    /**
+     * A linha da pessoa aberta na janela, igual à que viria em `itens`. Null:
+     * não foi pedida, não existe, é de outra empresa ou quem pede não a vê na
+     * lista, sem diferença. É dado de LISTA, o mesmo que a pessoa já recebe
+     * percorrendo as páginas: não é a ficha, não passa pelo freio e não grava
+     * auditoria. Convite não abre janela de pessoa.
+     */
+    aberta:
+      (ehId(pessoa) &&
+        todas.find(
+          (p) => p.tipo === "membro" && p.id === pessoa.toLowerCase(),
+        )) ||
+      null,
     /** Do que a pessoa vê na lista inteira, sem filtro nenhum. */
     opcoes: opcoesDe(todas),
     /** Com os filtros da barra, sem o da aba: cada número é o que a aba abre. */
