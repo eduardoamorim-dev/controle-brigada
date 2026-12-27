@@ -7,7 +7,7 @@ import { revalidatePath } from "next/cache";
 import type { EstadoDoFormulario } from "@/modulos/identidade/acoes";
 import { ipDaRequisicao } from "@/modulos/identidade/ip";
 import { exigirContexto } from "@/modulos/identidade/sessao";
-import { agir as agirCom, texto, textos } from "./agir";
+import { agir as agirCom, type Revalidar, texto, textos } from "./agir";
 import * as cargos from "./cargos";
 import * as convites from "./convites";
 import * as empresa from "./dados-da-empresa";
@@ -23,13 +23,14 @@ export type EstadoDaEquipe = EstadoDoFormulario & {
 };
 
 const agir = (
-  pagina: string,
+  pagina: string | readonly Revalidar[],
   operacao: (ator: Ator, ip: string) => Promise<EstadoDaEquipe>,
   valores?: Record<string, string>,
 ) => agirCom<EstadoDaEquipe>(pagina, operacao, valores);
 
-const CARGOS = "/empresa/cargos";
-const DADOS = "/empresa/dados";
+// Os endereços de hoje e o de Configurações, enquanto as duas telas existirem.
+const CARGOS = ["/empresa/cargos", "/configuracoes"] as const;
+const DADOS = ["/empresa/dados", "/configuracoes"] as const;
 const PESSOAS = "/pessoas";
 
 function dadosDoCargo(f: FormData) {
@@ -57,7 +58,8 @@ export async function editarCargo(_a: EstadoDaEquipe, f: FormData) {
   const dados = dadosDoCargo(f);
   const { nome, descricao } = dados;
   return agir(
-    CARGOS,
+    // Mudar as permissões muda o menu de quem tem o cargo.
+    [...CARGOS, { layout: "/(app)" }],
     async (ator, ip) => {
       const versao = texto(f, "versao");
       await cargos.editarCargo(ator, texto(f, "id"), { ...dados, versao }, ip);

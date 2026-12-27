@@ -20,7 +20,9 @@ export type EstadoDoAviso<T = unknown> = EstadoDoFormulario & {
   jaGravado?: true;
 };
 
-const PAGINA = "/mural";
+// O aviso aparece também no Início, na ficha em Pessoas e no contador do menu
+// (que mora no layout).
+const PAGINA = ["/mural", "/painel", "/pessoas", { layout: "/(app)" }] as const;
 
 function fazer<P extends object, T>(
   pedido: P,

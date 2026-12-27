@@ -165,8 +165,13 @@ export async function mural(
 ) {
   const desde = paginaDe(pagina) * AVISOS_POR_PAGINA;
   return comContexto(contextoDe(ator), async (tx) => {
-    const todos = await vigentes(tx, ator, hoje);
     const lidos = await minhasLeituras(tx, ator);
+    // Os não lidos primeiro, ANTES de cortar a página: ordenando depois, um
+    // aviso antigo por ler ficaria escondido na segunda. Dentro de cada
+    // metade vale a ordem de `vigentes` (o `sort` não a desfaz).
+    const todos = (await vigentes(tx, ator, hoje)).sort(
+      (a, b) => Number(!!lidos.lidoEm(a)) - Number(!!lidos.lidoEm(b)),
+    );
     const lugar = await nomesDosLugares(tx);
     const daPagina = todos.slice(desde, desde + AVISOS_POR_PAGINA);
     const textos = await textosDe(

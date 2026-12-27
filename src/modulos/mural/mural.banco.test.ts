@@ -928,3 +928,35 @@ describe("quem cuida: o corte no banco", () => {
     }
   }, 180_000);
 });
+
+describe("não lidos primeiro, antes da página", () => {
+  it("um não lido antigo vem na primeira página, à frente dos já lidos", async () => {
+    const e = await empresa();
+    const org = e.ator.organizacaoId;
+    await em(e.ator, async (tx) => {
+      // Cinquenta de hoje, um deles importante, todos lidos.
+      await tx.execute(sql`insert into aviso
+        (organizacao_id, titulo, texto, prioridade, vale_de, publicado_por, chave, envio)
+        select ${org}, 'Lido ' || n, 'texto',
+          case when n = 1 then 'importante' else 'normal' end,
+          ${HOJE}::date, 'outra-pessoa', gen_random_uuid(), 'x'
+          from generate_series(1, 50) n`);
+      await tx.execute(sql`insert into leitura_de_aviso
+        (organizacao_id, aviso_id, membro_id, versao)
+        select ${org}, id, ${e.ator.membroId}, 1 from aviso`);
+      await tx.execute(sql`insert into aviso
+        (organizacao_id, titulo, texto, vale_de, publicado_por, chave, envio)
+        values (${org}, 'Antigo por ler', 'texto', ${HOJE}::date - 300,
+          'outra-pessoa', gen_random_uuid(), 'x')`);
+    });
+    const primeira = await consulta.mural(e.ator, 0, HOJE);
+    expect(primeira.total).toBe(51);
+    expect(primeira.itens.slice(0, 2).map((i) => i.titulo)).toEqual([
+      "Antigo por ler",
+      // Entre os lidos, o importante continua na frente.
+      "Lido 1",
+    ]);
+    const segunda = await consulta.mural(e.ator, 1, HOJE);
+    expect(segunda.itens.map((i) => i.lidoEm === null)).toEqual([false]);
+  });
+});

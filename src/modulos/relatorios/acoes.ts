@@ -15,11 +15,15 @@ import type {
 export type EstadoDoRelatorio = EstadoDoFormulario &
   Partial<ArquivoDoRelatorio>;
 
+// Onde aparece o registro da exportação: a Auditoria, no endereço de hoje e no
+// de Configurações, enquanto as duas telas existirem.
+const AUDITORIA = ["/empresa/auditoria", "/configuracoes"] as const;
+
 export async function exportarRelatorio(
   qual: Relatorio,
   filtros: FiltrosDoRelatorio = {},
 ): Promise<EstadoDoRelatorio> {
-  return agir<EstadoDoRelatorio>("/empresa/auditoria", async (ator, ip) => ({
+  return agir<EstadoDoRelatorio>(AUDITORIA, async (ator, ip) => ({
     ok: true,
     // O serviço confere cada filtro e recusa o que não reconhece.
     ...(await consulta.exportarRelatorio(ator, qual, filtros, ip)),
@@ -37,7 +41,7 @@ export async function prepararFolha(
   qual: Relatorio,
   filtros: FiltrosDoRelatorio = {},
 ): Promise<EstadoDaFolha> {
-  return agir<EstadoDaFolha>("/empresa/auditoria", async (ator, ip) => ({
+  return agir<EstadoDaFolha>(AUDITORIA, async (ator, ip) => ({
     ok: true,
     ...(await consulta.folhaDoRelatorio(ator, qual, filtros, ip)),
   }));

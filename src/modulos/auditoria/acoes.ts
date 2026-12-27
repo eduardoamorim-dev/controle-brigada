@@ -37,6 +37,9 @@ export async function detalharRegistro(id: string) {
 export type EstadoDaExportacao = EstadoDoFormulario &
   Partial<Awaited<ReturnType<typeof consulta.exportarRegistros>>>;
 
+// A tela de hoje e a de Configurações, enquanto as duas existirem.
+const AUDITORIA = ["/empresa/auditoria", "/configuracoes"] as const;
+
 /**
  * Grava `auditoria.exportada` e devolve as linhas; a tela monta o arquivo com
  * as frases dela e `montarCsv`.
@@ -44,7 +47,7 @@ export type EstadoDaExportacao = EstadoDoFormulario &
 export async function exportarAuditoria(
   filtros: FiltrosDeAuditoria,
 ): Promise<EstadoDaExportacao> {
-  return agir<EstadoDaExportacao>("/empresa/auditoria", async (ator, ip) => ({
+  return agir<EstadoDaExportacao>(AUDITORIA, async (ator, ip) => ({
     ok: true,
     ...(await consulta.exportarRegistros(ator, lidos(filtros), ip)),
   }));
