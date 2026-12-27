@@ -8,7 +8,7 @@ import type {
   LinhaDeAuditoria,
   RegistroCompleto,
 } from "@/modulos/auditoria/catalogo";
-import { DO_TIPO } from "@/modulos/equipamentos/regras";
+import { enderecoDaLista } from "@/modulos/equipamentos/endereco-da-lista";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { classesDoBotao } from "@/ui/classes-botao";
@@ -39,7 +39,8 @@ function botaoDe(r: RegistroCompleto): [string, string] | null {
       return tipo && d.id
         ? [
             `Abrir ${r.itens?.[0]?.codigo ?? r.campos.alvo ?? "o equipamento"}`,
-            `/equipamentos/${DO_TIPO[tipo].endereco}/${d.id}`,
+            // O equipamento abre em janela, por cima da lista (T-135).
+            enderecoDaLista({ item: d.id }),
           ]
         : null;
     }
@@ -100,7 +101,7 @@ function Itens({ r, abre }: { r: RegistroCompleto; abre: boolean }) {
           <li key={i.id}>
             {abre && tipo ? (
               <Link
-                href={`/equipamentos/${DO_TIPO[tipo].endereco}/${i.id}`}
+                href={enderecoDaLista({ item: i.id })}
                 className="inline-flex min-h-campo items-center font-medium link-sublinhado"
               >
                 {i.codigo}

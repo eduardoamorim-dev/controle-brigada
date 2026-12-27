@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { diasEntre, type Tipo } from "@/modulos/equipamentos/regras";
+import { enderecoDaLista } from "@/modulos/equipamentos/endereco-da-lista";
+import { diasEntre } from "@/modulos/equipamentos/regras";
 import {
   concluirNaoConformidade,
   definirResponsavel,
@@ -41,7 +42,6 @@ import { MarcaDesenhada } from "@/ui/marca-desenhada";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
 import { dataPorExtenso } from "../../equipamentos/textos";
-import { enderecoDe } from "../../equipamentos/tipos";
 import { urlDaFoto } from "../../rondas/use-fotos";
 import {
   EtiquetaDaGravidade,
@@ -155,9 +155,8 @@ export function Ficha({ ficha, hoje }: { ficha: Dados; hoje: string }) {
       rotulo: "Abrir ficha do equipamento",
       icone: FireExtinguisher,
       fazer: () =>
-        router.push(
-          `${enderecoDe(equipamento.tipo as Tipo)}/${equipamento.id}`,
-        ),
+        // O equipamento abre em janela, por cima da lista (T-135).
+        router.push(enderecoDaLista({ item: equipamento.id })),
     },
   ];
 

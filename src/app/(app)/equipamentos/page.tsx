@@ -17,7 +17,11 @@ import { pode } from "@/modulos/organizacoes/pode";
 import { CabecalhoEsperando } from "@/ui/cabecalho-da-pagina";
 import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import { SemAcesso } from "../sem-acesso";
-import { estadoDaTela, filtrosDoEstado } from "./estado-da-lista";
+import {
+  enderecoSemCpfNaBusca,
+  estadoDaTela,
+  filtrosDoEstado,
+} from "./estado-da-lista";
 import { lerFichaAberta } from "./ficha-aberta";
 import { ListaDeEquipamentos } from "./lista-de-equipamentos";
 
@@ -34,6 +38,11 @@ async function Conteudo({ busca }: { busca: Busca }) {
   // Do endereço sai só o que a lista mostra: tudo passa por listas fechadas e
   // por conferência de id, e a consulta corta de novo pelo alcance da pessoa.
   const lido = await busca;
+  // Um link que chega com CPF na busca: o leitor a descarta, mas o número
+  // ficaria na barra e no histórico. Desvia para o mesmo endereço sem ela,
+  // antes de qualquer leitura da lista.
+  const semCpf = enderecoSemCpfNaBusca(lido);
+  if (semCpf) redirect(semCpf);
   const estado = estadoDaTela(lerEstadoDaLista(lido));
   const hoje = hojeEmBrasilia();
   const [resultado, doFiltro, doCadastro, empresa, montada, aberta] =

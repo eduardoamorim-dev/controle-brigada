@@ -5,6 +5,8 @@ import type { Filtros, PrazoNaTela } from "@/modulos/equipamentos/consulta";
 import {
   buscaVaiAoEndereco,
   type EstadoDaLista,
+  enderecoDaLista,
+  lerEstadoDaLista,
   limparBusca,
 } from "@/modulos/equipamentos/endereco-da-lista";
 import type {
@@ -64,6 +66,21 @@ export function filtrosDoEstado(e: EstadoDaLista): Filtros {
  */
 export const buscaParaOEndereco = (digitado: string): string =>
   buscaVaiAoEndereco(digitado) ? limparBusca(digitado) : "";
+
+/**
+ * Um link que JÁ CHEGA com um CPF na busca (colado, guardado de outro lugar).
+ * O leitor do módulo descarta essa busca, mas o CPF continuaria escrito na
+ * barra do navegador e no histórico. Devolve o endereço para onde a página
+ * desvia: o mesmo estado, sem a busca. Sem CPF na busca, devolve `null` e a
+ * página segue. Olha todos os valores, porque o endereço pode repetir a chave.
+ */
+export function enderecoSemCpfNaBusca(
+  parametros: Record<string, string | string[] | undefined>,
+): string | null {
+  const buscas = [parametros.busca ?? []].flat();
+  if (buscas.every(buscaVaiAoEndereco)) return null;
+  return enderecoDaLista(estadoDaTela(lerEstadoDaLista(parametros)));
+}
 
 /**
  * A lista vem por ação, sem passar pelo endereço? Sim, enquanto o que está

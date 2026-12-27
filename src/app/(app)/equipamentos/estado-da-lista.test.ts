@@ -7,6 +7,7 @@ import {
   buscaParaOEndereco,
   buscaVemPorAcao,
   contarEquipamentos,
+  enderecoSemCpfNaBusca,
   estadoDaTela,
   filtrosDoEstado,
   filtrosLigados,
@@ -146,6 +147,46 @@ describe("estado da lista de equipamentos", () => {
         situacao: "retirado",
       }),
     ).toBe(4);
+  });
+
+  it("link que chega com CPF na busca desvia para o mesmo endereço sem ela", () => {
+    // Sem busca, ou com busca comum: a página segue.
+    expect(enderecoSemCpfNaBusca({})).toBeNull();
+    expect(
+      enderecoSemCpfNaBusca({ busca: "EXT-001", tipo: "extintor" }),
+    ).toBeNull();
+    // Onze algarismos com dígito errado são número de selo.
+    expect(enderecoSemCpfNaBusca({ busca: "52998224700" })).toBeNull();
+
+    // CPF de exemplo, válido pela conta: o resto do endereço fica.
+    const destino = enderecoSemCpfNaBusca({
+      busca: "529.982.247-25",
+      tipo: "extintor",
+      aba: "vencido",
+      pagina: "2",
+      item: ID,
+    });
+    expect(destino).toBe(
+      `/equipamentos?tipo=extintor&aba=vencido&pagina=2&item=${ID}`,
+    );
+    expect(enderecoSemCpfNaBusca({ busca: "selo 52998224725" })).toBe(
+      "/equipamentos",
+    );
+    // Chave repetida: o CPF pode vir no segundo valor. O leitor fica com o
+    // primeiro, e o destino só leva esse.
+    expect(enderecoSemCpfNaBusca({ busca: ["EXT", "52998224725"] })).toBe(
+      "/equipamentos?busca=EXT",
+    );
+    expect(enderecoSemCpfNaBusca({ busca: ["52998224725", "EXT"] })).toBe(
+      "/equipamentos",
+    );
+    // Nenhum destino carrega os algarismos.
+    for (const d of [
+      destino,
+      enderecoSemCpfNaBusca({ busca: "52998224725" }),
+    ]) {
+      expect(d?.replace(/\D/g, "")).not.toContain("52998224725");
+    }
   });
 
   it("conta no singular e no plural", () => {

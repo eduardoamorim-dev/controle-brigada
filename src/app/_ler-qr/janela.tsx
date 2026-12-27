@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Dialog } from "radix-ui";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { enderecoDaLista } from "@/modulos/equipamentos/endereco-da-lista";
 import { DO_TIPO } from "@/modulos/equipamentos/regras";
 import { buscarPorCodigo, lerNaRonda } from "@/modulos/etiquetas/acoes";
 import { caminhoDaEtiqueta, ehCodigoDoQr } from "@/modulos/etiquetas/endereco";
@@ -41,7 +42,8 @@ function codigoDaEtiqueta(texto: string) {
 }
 
 const ficha = (l: { tipo: keyof typeof DO_TIPO; equipamentoId: string }) =>
-  `/equipamentos/${DO_TIPO[l.tipo].endereco}/${l.equipamentoId}`;
+  // O equipamento abre em janela, por cima da lista (T-135).
+  enderecoDaLista({ item: l.equipamentoId });
 
 const quando = (d: Date) => {
   const em = new Date(d);
