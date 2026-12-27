@@ -112,7 +112,9 @@ describe("o que as ações do mural mandam atualizar", () => {
     );
     await fazer("arquivarAviso", MURAL, () => acoes.arquivarAviso({ id }));
     // Ação nova sem caso aqui: atualizar esta lista.
+    // `abrirAviso` só lê (ver janela.banco.test.ts).
     expect(Object.keys(acoes).sort()).toEqual([
+      "abrirAviso",
       "arquivarAviso",
       "criarAviso",
       "editarAviso",

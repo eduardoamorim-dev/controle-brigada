@@ -5,9 +5,11 @@
 
 import { JaGravado } from "@/modulos/equipamentos/comum";
 import type { EstadoDoFormulario } from "@/modulos/identidade/acoes";
+import { exigirContexto } from "@/modulos/identidade/sessao";
 import { agir } from "@/modulos/organizacoes/agir";
 import type { Ator } from "@/modulos/organizacoes/pode";
 import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
+import { avisoDaJanela } from "./consulta";
 import * as operacoes from "./operacoes";
 
 export type EstadoDoAviso<T = unknown> = EstadoDoFormulario & {
@@ -56,6 +58,15 @@ export async function editarAviso(
 
 export async function arquivarAviso(pedido: { id: string }) {
   return fazer(pedido, operacoes.arquivarAviso, "Aviso arquivado.");
+}
+
+/**
+ * O aviso para a janela. É ação, e não leitura da página pelo endereço: a busca
+ * antecipada do Next não pode abrir aviso de ninguém. Só lê, sem revalidar.
+ */
+export async function abrirAviso(id: string) {
+  const { ator } = await exigirContexto();
+  return avisoDaJanela(ator, id);
 }
 
 /** Sem recado: a tela chama ao abrir o aviso. */

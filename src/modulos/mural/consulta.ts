@@ -20,6 +20,7 @@ import { type Ator, concessoesPara, pode } from "@/modulos/organizacoes/pode";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
 import { pessoasDaEmpresa } from "@/modulos/treinamentos/comum";
 import { lugaresDosCargos } from "./comum";
+import { PAGINA_MAXIMA_DO_MURAL } from "./endereco";
 import {
   AVISOS_POR_PAGINA,
   cuidaDoMural,
@@ -33,7 +34,7 @@ import { aviso, leituraDeAviso } from "./schema";
 type Linha = typeof aviso.$inferSelect;
 
 const paginaDe = (v: unknown) =>
-  Math.min(Math.max(0, Math.trunc(Number(v) || 0)), 100_000);
+  Math.min(Math.max(0, Math.trunc(Number(v) || 0)), PAGINA_MAXIMA_DO_MURAL);
 
 async function nomesDosLugares(tx: Transacao) {
   const unidades = new Map(
@@ -470,4 +471,53 @@ export async function importantesPorLerDe(
       unidadeId: a.unidadeId,
       edificacaoId: a.edificacaoId,
     }));
+}
+
+const soNomeEHora = (lista: { nome: string; lidoEm: Date }[] | null) =>
+  lista?.map(({ nome, lidoEm }) => ({ nome, lidoEm })) ?? null;
+
+/**
+ * O que a janela do aviso recebe, campo a campo: o que sai daqui chega ao
+ * navegador, então nada entra por espalhamento da ficha. Null como na ficha.
+ * Só lê: quem marca como lido é `marcarComoLido`.
+ */
+export async function avisoDaJanela(
+  ator: Ator,
+  id: string,
+  hoje: Data = hojeEmBrasilia(),
+) {
+  const f = await fichaDoAviso(ator, id, hoje);
+  if (!f) return null;
+  const opcoes = f.pode.editar ? await opcoesDoAviso(ator) : null;
+  return {
+    aviso: {
+      id: f.id,
+      versao: f.versao,
+      titulo: f.titulo,
+      texto: f.texto,
+      prioridade: f.prioridade,
+      valeDe: f.valeDe,
+      valeAte: f.valeAte,
+      lugar: f.lugar,
+      situacao: f.situacao,
+      publicadoPor: f.publicadoPor,
+      mudouDepoisDeLido: f.mudouDepoisDeLido,
+      leituras: f.leituras,
+      leiturasAntesDaEdicao: f.leiturasAntesDaEdicao,
+      quemLeu: soNomeEHora(f.quemLeu),
+      quemLeuAntesDaEdicao: soNomeEHora(f.quemLeuAntesDaEdicao),
+      pode: {
+        editar: f.pode.editar,
+        arquivar: f.pode.arquivar,
+        marcarComoLido: f.pode.marcarComoLido,
+      },
+      // O lugar em id é do formulário: só para quem edita.
+      ...(f.pode.editar && {
+        unidadeId: f.unidadeId,
+        edificacaoId: f.edificacaoId,
+      }),
+    },
+    /** O que o passo Editar pede, para não fazer outra ida. */
+    edicao: opcoes && { opcoes, hoje },
+  };
 }
