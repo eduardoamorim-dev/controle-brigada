@@ -356,3 +356,223 @@ describe("listarPessoas, o recorte exato de lugar", () => {
     ).toEqual([outra.ator.membroId]);
   });
 });
+
+// Quem vê só parte da árvore, com gente que tem cargo em dois lugares que nem
+// todos veem. É o caso que pegaria um vazamento se alguém mexesse no corte dos
+// cargos: o recorte não pode servir de sonda para o lugar que a pessoa não vê.
+// Empresa própria, para não mexer nos números do bloco de cima. (Casos da
+// sonda da Sentinela na T-134v.)
+describe("listarPessoas, o recorte exato para quem vê só parte da árvore", () => {
+  let chefe: Ator;
+  let aMatriz: string;
+  let aFilial: string;
+  let aSede: string;
+  let oAnexo: string;
+  let oGalpao: string;
+  const atores: Record<string, Ator> = {};
+  const TUDO = { porPagina: 500 };
+
+  beforeAll(async () => {
+    ({ ator: chefe, unidadeId: aMatriz } = await novaEmpresa("Lugar C"));
+    const predio = async (unidadeId: string, nome: string) =>
+      (
+        await criarEdificacao(
+          chefe,
+          { unidadeId, nome, pavimentos: ["Térreo"] },
+          ip,
+        )
+      ).id;
+    aSede = await predio(aMatriz, "Sede");
+    oAnexo = await predio(aMatriz, "Anexo");
+    ({ id: aFilial } = await criarUnidade(chefe, "Filial", ip));
+    oGalpao = await predio(aFilial, "Galpão");
+    const b = await novoCargo(chefe, ["rondas.inspecionar"]);
+    const l = await novoCargo(chefe, ["rondas.ver"]);
+    const ver = await novoCargo(chefe, ["brigada.ver"]);
+    // Uma pessoa em cada lugar.
+    await pessoa(chefe, "Eva da Empresa", [b]);
+    await pessoa(chefe, "Mara da Matriz", [b, aMatriz]);
+    await pessoa(chefe, "Sara da Sede", [b, aMatriz, aSede]);
+    await pessoa(chefe, "Ari do Anexo", [b, aMatriz, oAnexo]);
+    await pessoa(chefe, "Fábio da Filial", [l, aFilial]);
+    await pessoa(chefe, "Gil do Galpão", [b, aFilial, oGalpao]);
+    // Gente em dois lugares que nem todos veem.
+    await pessoa(
+      chefe,
+      "Duda Sede e Anexo",
+      [b, aMatriz, aSede],
+      [b, aMatriz, oAnexo],
+    );
+    await pessoa(chefe, "Téo Sede e Filial", [b, aMatriz, aSede], [l, aFilial]);
+    await pessoa(chefe, "Quim Empresa e Galpão", [l], [b, aFilial, oGalpao]);
+    // Quem olha.
+    atores["o Master"] = chefe;
+    atores["quem vê só a Sede"] = await pessoa(chefe, "Chefe da Sede", [
+      ver,
+      aMatriz,
+      aSede,
+    ]);
+    atores["quem vê a Matriz sem a empresa"] = await pessoa(
+      chefe,
+      "Chefe da Matriz",
+      [ver, aMatriz],
+    );
+    atores["quem vê só o Galpão"] = await pessoa(chefe, "Chefe do Galpão", [
+      ver,
+      aFilial,
+      oGalpao,
+    ]);
+  }, 240_000);
+
+  // O que cada um vê na árvore: [lugar, pessoas].
+  const ARVORES: [string, [string, number][]][] = [
+    [
+      "o Master",
+      [
+        ["empresa", 3],
+        ["Matriz", 2],
+        ["Sede", 4],
+        ["Anexo", 2],
+        ["Filial", 2],
+        ["Galpão", 3],
+      ],
+    ],
+    // Quem vê um prédio vê também os lugares de cima: a unidade em si e a
+    // empresa inteira. Já era a regra da árvore e da lista.
+    [
+      "quem vê só a Sede",
+      [
+        ["empresa", 3],
+        ["Matriz", 2],
+        ["Sede", 4],
+      ],
+    ],
+    [
+      "quem vê a Matriz sem a empresa",
+      [
+        ["empresa", 3],
+        ["Matriz", 2],
+        ["Sede", 4],
+        ["Anexo", 2],
+      ],
+    ],
+    [
+      "quem vê só o Galpão",
+      [
+        ["empresa", 3],
+        ["Filial", 2],
+        ["Galpão", 3],
+      ],
+    ],
+  ];
+  const chave = (n: NoDaBrigada) => `${n.unidadeId}/${n.edificacaoId}`;
+  const rotulo = (n: NoDaBrigada) => n.nome ?? "empresa";
+
+  for (const [quem, esperada] of ARVORES) {
+    it(`${quem}: a árvore é a esperada, cada lugar bate com a lista e o recorte só restringe`, async () => {
+      const ator = atores[quem];
+      const { nos } = await brigadaPorLugar(ator);
+      const ordem = (a: [string, number], z: [string, number]) =>
+        a[0].localeCompare(z[0]);
+      expect(
+        nos.map((n): [string, number] => [rotulo(n), n.pessoas]).sort(ordem),
+      ).toEqual([...esperada].sort(ordem));
+
+      const meus = new Map(nos.map((n) => [chave(n), n]));
+      const semRecorte = new Set(
+        (await listarPessoas(ator, { aba: "brigada" }, TUDO)).itens.map(
+          (p) => p.id,
+        ),
+      );
+      // Os SEIS lugares da empresa, não só os que este ator vê.
+      const { nos: todos } = await brigadaPorLugar(chefe);
+      expect(todos).toHaveLength(6);
+      for (const no of todos) {
+        const recorte = recorteDe(no);
+        const lista = await listarPessoas(ator, recorte, TUDO);
+        const meu = meus.get(chave(no));
+        // O número do nó; zero no lugar que a árvore dele não mostra.
+        expect([rotulo(no), lista.total]).toEqual([
+          rotulo(no),
+          meu?.pessoas ?? 0,
+        ]);
+        for (const p of lista.itens) {
+          // Só restringe: ninguém que não viria sem o recorte.
+          expect(semRecorte.has(p.id)).toBe(true);
+          // Quem vem tem, entre os cargos que a lista mostra a este ator, um
+          // dado exatamente ali.
+          expect(
+            p.cargos.some(
+              (c) =>
+                (c.unidadeId ?? null) === no.unidadeId &&
+                (c.edificacaoId ?? null) === no.edificacaoId,
+            ),
+          ).toBe(true);
+        }
+        // Com o cargo junto: o número do cargo no nó; zero onde não vê.
+        for (const c of no.cargos) {
+          const dele = meu?.cargos.find((m) => m.id === c.id)?.pessoas ?? 0;
+          expect([
+            rotulo(no),
+            c.nome,
+            (await listarPessoas(ator, { ...recorte, cargoId: c.id }, TUDO))
+              .total,
+          ]).toEqual([rotulo(no), c.nome, dele]);
+        }
+      }
+    });
+  }
+
+  it("quem tem cargo em dois lugares não aparece pelo lugar que quem pede não vê", async () => {
+    const nomesDe = async (quem: string, filtros: FiltrosDePessoas) =>
+      (await listarPessoas(atores[quem], filtros, TUDO)).itens
+        .map((p) => p.nome)
+        .sort();
+    const noAnexo = { lugar: "predio", edificacaoId: oAnexo };
+    const naFilial = { lugar: "unidade", unidadeId: aFilial };
+    const noGalpao = { lugar: "predio", edificacaoId: oGalpao };
+    // A Duda é da Sede e do Anexo: quem vê só a Sede a vê na Sede, não no Anexo.
+    expect(await nomesDe("quem vê só a Sede", noAnexo)).toEqual([]);
+    expect(
+      await nomesDe("quem vê só a Sede", {
+        lugar: "predio",
+        edificacaoId: aSede,
+      }),
+    ).toContain("Duda Sede e Anexo");
+    // O Téo é da Sede e da Filial: quem vê a Matriz não o acha pela Filial.
+    expect(await nomesDe("quem vê a Matriz sem a empresa", naFilial)).toEqual(
+      [],
+    );
+    expect(await nomesDe("quem vê a Matriz sem a empresa", noAnexo)).toEqual([
+      "Ari do Anexo",
+      "Duda Sede e Anexo",
+    ]);
+    // O Quim é da empresa e do Galpão: quem vê só a Sede o acha pela empresa,
+    // e não pelo Galpão.
+    expect(await nomesDe("quem vê só a Sede", { lugar: "empresa" })).toContain(
+      "Quim Empresa e Galpão",
+    );
+    expect(await nomesDe("quem vê só a Sede", noGalpao)).toEqual([]);
+    // Quem vê só o Galpão não acha ninguém pela Matriz, pela Sede nem pelo
+    // Anexo, e acha o Téo pela Filial (o nó de cima do Galpão).
+    for (const recorte of [
+      { lugar: "unidade", unidadeId: aMatriz },
+      { lugar: "predio", edificacaoId: aSede },
+      noAnexo,
+    ]) {
+      expect(await nomesDe("quem vê só o Galpão", recorte)).toEqual([]);
+    }
+    expect(await nomesDe("quem vê só o Galpão", naFilial)).toEqual([
+      "Fábio da Filial",
+      "Téo Sede e Filial",
+    ]);
+    // E o cargo que a lista mostra de quem veio é só o do lugar visto: do Téo,
+    // quem vê só o Galpão recebe o da Filial, não o da Sede.
+    const teo = (
+      await listarPessoas(atores["quem vê só o Galpão"], naFilial, TUDO)
+    ).itens.find((p) => p.nome === "Téo Sede e Filial");
+    expect(teo?.cargos.map((c) => c.edificacaoId ?? c.unidadeId)).toEqual([
+      aFilial,
+    ]);
+  });
+});
