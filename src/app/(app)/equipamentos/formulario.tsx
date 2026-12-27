@@ -16,6 +16,7 @@ import {
 } from "@/modulos/equipamentos/acoes";
 import { ESQUEMAS } from "@/modulos/equipamentos/atributos";
 import type { Ficha } from "@/modulos/equipamentos/consulta";
+import { enderecoDaLista } from "@/modulos/equipamentos/endereco-da-lista";
 import {
   CADASTRO_POR_VEZ,
   conferirDatas,
@@ -198,8 +199,10 @@ export function FormularioDeEquipamento({
   const formulario = useRef<HTMLFormElement>(null);
   const editando = !!ficha;
   const doTipo = DA_TELA[tipo];
-  const lista = enderecoDe(tipo);
-  const voltarPara = ficha ? `${lista}/${ficha.id}` : lista;
+  // A lista é uma só (T-135): o tipo é um filtro dela, e o equipamento abre
+  // em janela, por cima dela.
+  const lista = enderecoDaLista({ tipo });
+  const voltarPara = ficha ? enderecoDaLista({ item: ficha.id }) : lista;
 
   const [valores, setValores] = useState<Valores>(() =>
     ficha ? emTexto(ficha.atributos) : { ...doTipo.iniciais },
@@ -267,7 +270,7 @@ export function FormularioDeEquipamento({
                   rotulo: "Adicionar outros",
                   fazer: () => {
                     guardarRepeticao(repetir);
-                    router.push(`${lista}/novo`);
+                    router.push(`${enderecoDe(tipo)}/novo`);
                   },
                 },
               ]
@@ -478,7 +481,7 @@ export function FormularioDeEquipamento({
           ...(ficha
             ? [
                 {
-                  href: enderecoDe(tipo),
+                  href: lista,
                   rotulo: DO_TIPO[tipo].nome,
                   aoNavegar: segurarSaida,
                 },

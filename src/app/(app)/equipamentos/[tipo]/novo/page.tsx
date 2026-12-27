@@ -5,6 +5,7 @@ import {
   edificacoesParaEquipamentos,
   proximoCodigo,
 } from "@/modulos/equipamentos/consulta";
+import { enderecoDaLista } from "@/modulos/equipamentos/endereco-da-lista";
 import { hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
@@ -12,7 +13,7 @@ import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import Carregando from "../../../loading";
 import { SemAcesso } from "../../../sem-acesso";
 import { FormularioDeEquipamento } from "../../formulario";
-import { enderecoDe, tipoDoEndereco } from "../../tipos";
+import { tipoDoEndereco } from "../../tipos";
 
 export const metadata: Metadata = { title: "Adicionar equipamento" };
 
@@ -29,7 +30,7 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
     proximoCodigo(ator, qual),
   ]);
   // Sem onde pôr, a lista explica o que falta.
-  if (edificacoes.length === 0) redirect(enderecoDe(qual));
+  if (edificacoes.length === 0) redirect(enderecoDaLista({ tipo: qual }));
 
   return (
     <LimparAoSair key={qual}>

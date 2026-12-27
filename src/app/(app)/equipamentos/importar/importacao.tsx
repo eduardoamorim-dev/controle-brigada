@@ -8,6 +8,7 @@ import {
   type EstadoDeEquipamentos,
   importarEquipamentos,
 } from "@/modulos/equipamentos/acoes";
+import { enderecoDaLista } from "@/modulos/equipamentos/endereco-da-lista";
 import {
   BYTES_DA_PLANILHA,
   colunasDe,
@@ -23,7 +24,7 @@ import type { LocalEscolhido } from "../../escolher-local";
 import { useEnvio } from "../../use-envio";
 import { BuscaDeLocal } from "../busca-de-local";
 import { marcarNovos } from "../memoria";
-import { enderecoDe, nomeCurto } from "../tipos";
+import { nomeCurto } from "../tipos";
 
 type Previa = NonNullable<EstadoDeEquipamentos["previa"]>;
 
@@ -113,7 +114,7 @@ export function Importacao({
       }
       marcarNovos(r.ids ?? []);
       if (r.aviso) recado(r.aviso);
-      router.push(enderecoDe(tipo));
+      router.push(enderecoDaLista({ tipo }));
     },
     (r) => {
       setRecusa(r);

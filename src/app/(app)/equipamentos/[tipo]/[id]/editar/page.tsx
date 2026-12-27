@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { fichaDoEquipamento } from "@/modulos/equipamentos/consulta";
+import { enderecoDaLista } from "@/modulos/equipamentos/endereco-da-lista";
 import { hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
@@ -9,7 +10,7 @@ import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import Carregando from "../../../../loading";
 import { SemAcesso } from "../../../../sem-acesso";
 import { FormularioDeEquipamento } from "../../../formulario";
-import { enderecoDe, tipoDoEndereco } from "../../../tipos";
+import { tipoDoEndereco } from "../../../tipos";
 
 export const metadata: Metadata = { title: "Editar equipamento" };
 
@@ -25,7 +26,7 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
   if (!ficha || ficha.tipo !== qual) notFound();
   if (!ficha.podeEditar) return <SemAcesso />;
   // Retirado só abre para leitura.
-  if (ficha.situacao === "retirado") redirect(`${enderecoDe(qual)}/${id}`);
+  if (ficha.situacao === "retirado") redirect(enderecoDaLista({ item: id }));
 
   return (
     <LimparAoSair key={id}>
