@@ -1770,3 +1770,17 @@ describe("massa", () => {
     );
   }, 180_000);
 });
+
+describe("vejo outras", () => {
+  it("só quem tem alcance em algum lugar vê atas além das suas", async () => {
+    const e = await empresa();
+    const vejo = async (quem: Ator) =>
+      (await consulta.listarAtas(quem)).vejoOutras;
+    expect(await vejo(e.ator)).toBe(true);
+    expect(await vejo(await pessoa(e, ["brigada.ver"], e.matriz, e.p1))).toBe(
+      true,
+    );
+    expect(await vejo(await pessoa(e, ["brigada.atas"], e.matriz))).toBe(true);
+    expect(await vejo(await pessoa(e, []))).toBe(false);
+  });
+});

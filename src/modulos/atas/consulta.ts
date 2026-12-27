@@ -9,6 +9,7 @@ import { type Ator, pode } from "@/modulos/organizacoes/pode";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
 import { pessoasDaEmpresa } from "@/modulos/treinamentos/comum";
 import { alcancaNoBanco, papelNaAta } from "./comum";
+import { PAGINA_MAXIMA_DE_ATAS } from "./endereco";
 import {
   ATAS_POR_PAGINA,
   assinou,
@@ -30,7 +31,7 @@ import {
 } from "./schema";
 
 const paginaDe = (v: unknown) =>
-  Math.min(Math.max(0, Math.trunc(Number(v) || 0)), 100_000);
+  Math.min(Math.max(0, Math.trunc(Number(v) || 0)), PAGINA_MAXIMA_DE_ATAS);
 
 const porNome = (a: { nome: string }, b: { nome: string }) =>
   a.nome.localeCompare(b.nome, "pt-BR");
@@ -167,6 +168,8 @@ export async function listarAtas(ator: Ator, filtros: FiltrosDeAtas = {}) {
       total,
       temMais: desde + daPagina.length < total,
       podeCriar: pode(ator, "brigada.atas"),
+      /** Falso: só vê as atas em que está; o filtro "Mostrar" não serve. */
+      vejoOutras: temAlcance(ator),
       itens: daPagina.map((a) => {
         const cuido = cuidaDasAtas(ator, a);
         return {
