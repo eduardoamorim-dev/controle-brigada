@@ -24,6 +24,7 @@ import { mesPorExtenso, nomeDoMes } from "../rondas/textos";
 import type { DoPainel } from "./partes";
 import { ParteComFalha } from "./tentar-de-novo";
 import { comUnidade, conta, nomeDoTipo } from "./textos";
+import { TodosOsPredios } from "./todos-os-predios";
 
 const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
@@ -378,11 +379,11 @@ export function BlocoPorPredio({
     (p.equipamentos?.vencido ?? 0) * 1_000 +
     (p.equipamentos?.breve ?? 0);
   const todos = predios;
-  const naTela = todos
+  const ordenados = todos
     .map((p, i) => ({ p, i }))
     .sort((a, b) => peso(b.p) - peso(a.p) || a.i - b.i)
-    .slice(0, PREDIOS_NO_INICIO)
     .map(({ p }) => p);
+  const naTela = ordenados.slice(0, PREDIOS_NO_INICIO);
   const deFora = todos.length - naTela.length;
   // Uma coluna só existe se a pessoa vê aquela parte em algum prédio: quem
   // não vê a regularização fica com o bloco mais estreito, sem coluna vazia.
@@ -390,126 +391,125 @@ export function BlocoPorPredio({
   const temEquipamentos = todos.some((p) => p.equipamentos);
   // Com a regularização ao lado, a barra e o total só cabem no bloco largo.
   const dosEquipamentos = temRegularizacao ? SO_LARGO : "";
-  return (
-    <Bloco titulo="Por prédio">
-      <table className={TABELA}>
-        <thead>
-          <tr>
-            <th className={TH}>Prédio</th>
-            {temRegularizacao && (
-              <th className={cn(TH, "w-40")}>Regularização</th>
-            )}
-            {temEquipamentos && (
-              <>
-                <th className={cn(TH, dosEquipamentos, "w-[112px] pr-0")}>
-                  Equipamentos
-                </th>
-                <th
-                  className={cn(
-                    TH,
-                    dosEquipamentos,
-                    "w-[72px] pl-3 text-right",
-                  )}
-                >
-                  Total
-                </th>
-              </>
-            )}
-          </tr>
-        </thead>
-        <tbody>
-          {naTela.map((p) => {
-            const e = p.equipamentos;
-            const r =
-              p.regularizacao && DA_REGULARIZACAO[p.regularizacao.situacao];
-            // "Em dia" junta o que não tem prazo: a barra soma o total.
-            const emDia = e ? e.em_dia + e.sem_prazo : 0;
-            const frase = e
-              ? `${e.vencido} vencidos, ${e.breve} a vencer, ${e.sem_data} sem data, ${emDia} em dia`
-              : "";
-            const nome = comUnidades ? `${p.nome} · ${p.unidade.nome}` : p.nome;
-            return (
-              <tr key={p.id} className={TR}>
-                <td className={cn(TD, "truncate font-medium")}>
-                  {p.regularizacao ? (
-                    <Link
-                      href={`/regularizacao?edificacaoId=${p.id}`}
-                      className="block truncate underline underline-offset-4"
-                    >
-                      {nome}
-                    </Link>
-                  ) : (
-                    nome
-                  )}
-                </td>
-                {temRegularizacao && (
-                  <td className={TD}>
-                    {r ? (
-                      <Etiqueta tom={r.tom} icone={r.icone}>
-                        {r.texto}
-                      </Etiqueta>
-                    ) : null}
-                  </td>
-                )}
-                {temEquipamentos && (
-                  <>
-                    <td className={cn(TD, dosEquipamentos, "pr-0")}>
-                      {e && e.total > 0 && (
-                        <div
-                          role="img"
-                          aria-label={frase}
-                          className="flex h-2 w-full overflow-hidden rounded-full bg-borda"
-                        >
-                          <span
-                            className="bg-vencido"
-                            style={{ flexGrow: e.vencido }}
-                          />
-                          <span
-                            className="bg-avencer"
-                            style={{ flexGrow: e.breve }}
-                          />
-                          <span
-                            className="bg-semdado"
-                            style={{ flexGrow: e.sem_data }}
-                          />
-                          <span
-                            className="bg-emdia"
-                            style={{ flexGrow: emDia }}
-                          />
-                        </div>
-                      )}
-                    </td>
-                    <td
-                      className={cn(
-                        TD,
-                        dosEquipamentos,
-                        "pl-3 text-right tabular-nums",
-                      )}
-                    >
-                      {e ? e.total : null}
-                    </td>
-                  </>
-                )}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      {deFora > 0 && (
-        <p className="border-t border-borda px-4 py-2 text-leitura text-apoio">
-          {deFora === 1 ? "Mais 1 prédio" : `Mais ${deFora} prédios`}
+  // A mesma tabela serve ao bloco (os primeiros) e à janela (todos).
+  const tabela = (linhas: PredioNoInicio[]) => (
+    <table className={TABELA}>
+      <thead>
+        <tr>
+          <th className={TH}>Prédio</th>
           {temRegularizacao && (
+            <th className={cn(TH, "w-40")}>Regularização</th>
+          )}
+          {temEquipamentos && (
             <>
-              {" · "}
-              <Link
-                href="/regularizacao"
-                className="text-tinta underline underline-offset-4"
+              <th className={cn(TH, dosEquipamentos, "w-[112px] pr-0")}>
+                Equipamentos
+              </th>
+              <th
+                className={cn(TH, dosEquipamentos, "w-[72px] pl-3 text-right")}
               >
-                Ver a regularização de todos
-              </Link>
+                Total
+              </th>
             </>
           )}
-        </p>
+        </tr>
+      </thead>
+      <tbody>
+        {linhas.map((p) => {
+          const e = p.equipamentos;
+          const r =
+            p.regularizacao && DA_REGULARIZACAO[p.regularizacao.situacao];
+          // "Em dia" junta o que não tem prazo: a barra soma o total.
+          const emDia = e ? e.em_dia + e.sem_prazo : 0;
+          const frase = e
+            ? `${e.vencido} vencidos, ${e.breve} a vencer, ${e.sem_data} sem data, ${emDia} em dia`
+            : "";
+          const nome = comUnidades ? `${p.nome} · ${p.unidade.nome}` : p.nome;
+          return (
+            <tr key={p.id} className={TR}>
+              <td className={cn(TD, "truncate font-medium")}>
+                {p.regularizacao ? (
+                  <Link
+                    href={`/regularizacao?edificacaoId=${p.id}`}
+                    className="block truncate underline underline-offset-4"
+                  >
+                    {nome}
+                  </Link>
+                ) : (
+                  nome
+                )}
+              </td>
+              {temRegularizacao && (
+                <td className={TD}>
+                  {r ? (
+                    <Etiqueta tom={r.tom} icone={r.icone}>
+                      {r.texto}
+                    </Etiqueta>
+                  ) : null}
+                </td>
+              )}
+              {temEquipamentos && (
+                <>
+                  <td className={cn(TD, dosEquipamentos, "pr-0")}>
+                    {e && e.total > 0 && (
+                      <div
+                        role="img"
+                        aria-label={frase}
+                        className="flex h-2 w-full overflow-hidden rounded-full bg-borda"
+                      >
+                        <span
+                          className="bg-vencido"
+                          style={{ flexGrow: e.vencido }}
+                        />
+                        <span
+                          className="bg-avencer"
+                          style={{ flexGrow: e.breve }}
+                        />
+                        <span
+                          className="bg-semdado"
+                          style={{ flexGrow: e.sem_data }}
+                        />
+                        <span
+                          className="bg-emdia"
+                          style={{ flexGrow: emDia }}
+                        />
+                      </div>
+                    )}
+                  </td>
+                  <td
+                    className={cn(
+                      TD,
+                      dosEquipamentos,
+                      "pl-3 text-right tabular-nums",
+                    )}
+                  >
+                    {e ? e.total : null}
+                  </td>
+                </>
+              )}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+  return (
+    <Bloco titulo="Por prédio">
+      {tabela(naTela)}
+      {deFora > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-borda px-4 py-2 text-leitura text-apoio">
+          <p>
+            {deFora === 1 ? "Mais 1 prédio" : `Mais ${deFora} prédios`} fora
+            desta lista.
+          </p>
+          <TodosOsPredios quantos={todos.length}>
+            {/* A janela é o contêiner das colunas, como o bloco é aqui; as
+                margens negativas encostam a tabela nas bordas dela. */}
+            <div className="@container/bloco -mx-4 sm:-mx-6">
+              {tabela(ordenados)}
+            </div>
+          </TodosOsPredios>
+        </div>
       )}
     </Bloco>
   );
