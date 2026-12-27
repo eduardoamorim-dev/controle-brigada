@@ -1,27 +1,30 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
+import { ehId } from "@/modulos/comum/id";
 import { exigirContexto } from "@/modulos/identidade/sessao";
-import { fichaDoAviso } from "@/modulos/mural/consulta";
-import { LimparAoSair } from "@/ui/limpar-ao-sair";
+import { enderecoNovoDoAviso } from "@/modulos/mural/endereco";
 import Carregando from "../../loading";
-import { Aviso } from "./aviso";
 
 export const metadata: Metadata = { title: "Aviso" };
 
 type Parametros = PageProps<"/mural/[id]">["params"];
 
-async function Conteudo({ parametros }: { parametros: Parametros }) {
-  const { ator } = await exigirContexto();
+/**
+ * O aviso abre em janela, por cima do mural. Este endereço continua valendo
+ * (está no Início e na ficha em Pessoas) e leva para o mural com a janela
+ * aberta. O desvio não lê o aviso: quem lê é a janela, e quem não o alcança
+ * recebe dela o mesmo "não encontrado" de um id qualquer.
+ */
+async function Conteudo({
+  parametros,
+}: {
+  parametros: Parametros;
+}): Promise<never> {
+  await exigirContexto();
   const { id } = await parametros;
-  // Quem não o alcança recebe o mesmo "não encontrado" de um id qualquer.
-  const ficha = await fichaDoAviso(ator, id);
-  if (!ficha) notFound();
-  return (
-    <LimparAoSair key={id}>
-      <Aviso ficha={ficha} />
-    </LimparAoSair>
-  );
+  if (!ehId(id)) notFound();
+  return redirect(enderecoNovoDoAviso(id));
 }
 
 export default function Pagina({ params }: PageProps<"/mural/[id]">) {

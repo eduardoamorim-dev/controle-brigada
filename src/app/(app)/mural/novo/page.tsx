@@ -1,29 +1,19 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { exigirContexto } from "@/modulos/identidade/sessao";
-import { opcoesDoAviso } from "@/modulos/mural/consulta";
-import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
-import { LimparAoSair } from "@/ui/limpar-ao-sair";
+import { enderecoDoMural } from "@/modulos/mural/endereco";
 import Carregando from "../../loading";
-import { SemAcesso } from "../../sem-acesso";
-import { FormularioDeAviso } from "../formulario";
 
 export const metadata: Metadata = { title: "Novo aviso" };
 
-async function Conteudo() {
-  const { ator } = await exigirContexto();
-  const opcoes = await opcoesDoAviso(ator);
-  if (!opcoes) return <SemAcesso />;
-  return (
-    <LimparAoSair>
-      <CabecalhoDaPagina
-        titulo="Novo aviso"
-        caminho={[{ href: "/mural", rotulo: "Mural" }]}
-      />
-      <FormularioDeAviso opcoes={opcoes} hoje={hojeEmBrasilia()} />
-    </LimparAoSair>
-  );
+/**
+ * "Novo aviso" é uma janela do mural. Este endereço leva para o mural com ela
+ * aberta. Quem não publica cai no mural: é a página de lá que confere.
+ */
+async function Conteudo(): Promise<never> {
+  await exigirContexto();
+  return redirect(enderecoDoMural({ novo: true }));
 }
 
 export default function Pagina() {

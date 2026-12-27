@@ -1,7 +1,5 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { criarAviso, editarAviso } from "@/modulos/mural/acoes";
 import {
@@ -12,14 +10,12 @@ import {
 } from "@/modulos/mural/regras";
 import { AreaDeTexto } from "@/ui/area-de-texto";
 import { AvisoDeErro } from "@/ui/aviso";
-import { BarraDeAcoes } from "@/ui/barra-de-acoes";
 import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
-import { classesDoBotao } from "@/ui/classes-botao";
+import { BotoesDoDialogo } from "@/ui/dialogo";
 import { Selecao } from "@/ui/selecao";
 import { useChave } from "../equipamentos/dialogo";
 import { useAcao } from "../treinamentos/comum";
-import { pedirFoco } from "../treinamentos/foco";
 import { type Lugares, lerLugar, opcoesDeLugar } from "../treinamentos/lugares";
 
 export type Opcoes = Lugares & { empresaInteira: boolean };
@@ -42,17 +38,31 @@ const PRIORIDADE: Record<Prioridade, string> = {
   importante: "Importante",
 };
 
+/**
+ * O formulário de um aviso, novo ou editado, para caber no corpo de uma
+ * janela: os botões vêm no fim, e quem o abre diz o que fazer ao cancelar e
+ * ao dar certo.
+ */
 export function FormularioDeAviso({
   opcoes,
   hoje,
   editado,
+  aoCancelar,
+  aoDarCerto,
 }: {
   opcoes: Opcoes;
   hoje: string;
   editado?: AvisoEditado;
+  aoCancelar: () => void;
+  /** Com o id do aviso publicado ou salvo. */
+  aoDarCerto: (id: string) => void;
 }) {
-  const router = useRouter();
   const [chave, renovarChave] = useChave();
+  // A versão com que o formulário ABRIU, a do texto que está nos campos. A
+  // janela relê o aviso com o formulário aberto (ao marcar como lido), e
+  // `editado.versao` passa a ser a nova: mandá-la faria o servidor aceitar o
+  // texto antigo por cima da mudança de outra pessoa, sem aviso.
+  const [versao] = useState(editado?.versao);
   const lugarAtual = editado?.edificacaoId
     ? `e:${editado.edificacaoId}`
     : editado?.unidadeId
@@ -74,15 +84,11 @@ export function FormularioDeAviso({
   const [lugar, setLugar] = useState(lugarAtual);
   const [faltaLugar, setFaltaLugar] = useState(false);
 
-  const irParaOAviso = (id: string) => {
-    pedirFoco("titulo");
-    router.push(`/mural/${id}`);
-  };
   const criar = useAcao(criarAviso, (r) => {
-    if (r.feito) irParaOAviso(r.feito.id);
+    if (r.feito) aoDarCerto(r.feito.id);
   });
   const editar = useAcao(editarAviso, () => {
-    if (editado) irParaOAviso(editado.id);
+    if (editado) aoDarCerto(editado.id);
   });
   const { estado, enviando } = editado ? editar : criar;
   const erros = estado.campos ?? {};
@@ -119,7 +125,7 @@ export function FormularioDeAviso({
     };
     if (editado) {
       editar.mandar(
-        { ...campos, id: editado.id, versao: editado.versao },
+        { ...campos, id: editado.id, versao: versao ?? editado.versao },
         editado.id,
       );
     } else {
@@ -131,7 +137,7 @@ export function FormularioDeAviso({
     <form
       ref={formulario}
       noValidate
-      className="mt-secao flex flex-1 flex-col gap-secao"
+      className="grid grid-cols-1 gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         enviar();
@@ -159,6 +165,7 @@ export function FormularioDeAviso({
         <AreaDeTexto
           rotulo="Texto do aviso"
           name="texto"
+          rows={6}
           maxLength={TEXTO_MAXIMO}
           ajuda={`${texto.length.toLocaleString("pt-BR")} de ${TEXTO_MAXIMO.toLocaleString("pt-BR")} letras.`}
           value={texto}
@@ -213,20 +220,19 @@ export function FormularioDeAviso({
           />
         </div>
       </fieldset>
-      <BarraDeAcoes largura="">
-        <Link
-          href={editado ? `/mural/${editado.id}` : "/mural"}
-          className={classesDoBotao({
-            variante: "secundario",
-            tamanho: "grande",
-          })}
-        >
-          Cancelar
-        </Link>
+      <BotoesDoDialogo>
         <Botao type="submit" tamanho="grande" carregando={enviando}>
           {editado ? "Salvar" : "Publicar aviso"}
         </Botao>
-      </BarraDeAcoes>
+        <Botao
+          type="button"
+          variante="secundario"
+          tamanho="grande"
+          onClick={aoCancelar}
+        >
+          Cancelar
+        </Botao>
+      </BotoesDoDialogo>
     </form>
   );
 }

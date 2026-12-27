@@ -1,127 +1,92 @@
-import { ListChecks, Megaphone, Plus } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { exigirContexto } from "@/modulos/identidade/sessao";
-import { mural } from "@/modulos/mural/consulta";
+import { avisosQueCuido, mural, opcoesDoAviso } from "@/modulos/mural/consulta";
+import { enderecoDoMural, lerEstadoDoMural } from "@/modulos/mural/endereco";
 import { AVISOS_POR_PAGINA } from "@/modulos/mural/regras";
-import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
-import { classesDoBotao } from "@/ui/classes-botao";
-import { EstadoVazio } from "@/ui/estado-vazio";
-import Carregando from "../loading";
-import { FocoAoChegar, LinkDePagina } from "../treinamentos/foco";
-import { EtiquetaImportante, EtiquetaNaoLido, periodo } from "./textos";
+import { CabecalhoEsperando } from "@/ui/cabecalho-da-pagina";
+import { LimparAoSair } from "@/ui/limpar-ao-sair";
+import { ListaDoMural } from "./lista-do-mural";
+import { cuidoParaATela, muralParaATela } from "./para-a-tela";
 
 export const metadata: Metadata = { title: "Mural" };
 
 type Busca = PageProps<"/mural">["searchParams"];
 
 async function Conteudo({ busca }: { busca: Busca }) {
-  // Sem permissão também entra: o mural é de quem tem cargo no lugar do aviso.
+  // A sessão vem antes de qualquer leitura (CLAUDE.md). Sem permissão também
+  // entra: o mural é de quem tem cargo no lugar do aviso, e a consulta corta.
   const { ator } = await exigirContexto();
-  const pedido = (await busca).pagina;
-  const pagina = Math.max(0, Math.trunc(Number(pedido) || 0));
-  const { itens, total, temMais, podePublicar } = await mural(ator, pagina);
-  const daPagina = (n: number) => (n > 0 ? `/mural?pagina=${n}` : "/mural");
-  if (total > 0 && itens.length === 0) {
-    redirect(daPagina(Math.ceil(total / AVISOS_POR_PAGINA) - 1));
+  const estado = lerEstadoDoMural(await busca);
+
+  // A PÁGINA NÃO LÊ O AVISO DO ENDEREÇO. Quem lê é a janela, depois de montada
+  // no navegador: a busca antecipada e a pré-renderização do Next passam por
+  // aqui sem ninguém ver, e ler o aviso é o primeiro passo de marcá-lo como
+  // lido. Daqui sai só a lista da aba.
+  const cuido = estado.aba === "cuido";
+  const lista = cuido
+    ? await avisosQueCuido(ator, estado.pagina)
+    : await mural(ator, estado.pagina);
+  // A aba Avisos que cuido é de quem publica: sem a permissão, a pessoa cai
+  // no mural (com o aviso que estivesse aberto).
+  if (!lista) redirect(enderecoDoMural({ ...estado, aba: null, pagina: 0 }));
+
+  // Página além do fim (a lista encolheu, ou o endereço é velho): vai para a
+  // última que existe.
+  if (lista.total > 0 && lista.itens.length === 0) {
+    redirect(
+      enderecoDoMural({
+        ...estado,
+        pagina: Math.ceil(lista.total / AVISOS_POR_PAGINA) - 1,
+      }),
+    );
   }
-  // Não lidos primeiro; dentro de cada metade, a ordem do servidor
-  // (importantes antes, o mais novo antes).
-  const emOrdem = [...itens].sort(
-    (a, b) => Number(Boolean(a.lidoEm)) - Number(Boolean(b.lidoEm)),
-  );
-  const secundario = classesDoBotao({ variante: "secundario" });
+
+  const podePublicar = "podePublicar" in lista ? lista.podePublicar : true;
+  // A janela Novo aviso pede os lugares em que a pessoa publica. Não é
+  // leitura por id e não grava nada; só acontece com `novo=1` no endereço.
+  const opcoes = estado.novo && podePublicar ? await opcoesDoAviso(ator) : null;
+  if (estado.novo && !opcoes) {
+    redirect(enderecoDoMural({ ...estado, novo: false }));
+  }
 
   return (
-    <>
-      <CabecalhoDaPagina
-        titulo="Mural"
-        primario={
-          podePublicar
-            ? {
-                rotulo: "Novo aviso",
-                href: "/mural/novo",
-                icone: <Plus aria-hidden="true" />,
-                cria: true,
-              }
-            : undefined
+    <LimparAoSair>
+      <ListaDoMural
+        estado={estado}
+        // Só o que a lista usa sai do servidor (ver `para-a-tela.ts`).
+        lista={
+          "podePublicar" in lista
+            ? muralParaATela(lista)
+            : cuidoParaATela(lista)
         }
-        secundario={
-          podePublicar
-            ? {
-                rotulo: "Avisos que cuido",
-                href: "/mural/cuidar",
-                icone: <ListChecks aria-hidden="true" />,
-              }
-            : undefined
-        }
+        podePublicar={podePublicar}
+        opcoes={opcoes}
+        porPagina={AVISOS_POR_PAGINA}
+        hoje={hojeEmBrasilia()}
       />
-      <FocoAoChegar key={pagina} onde="lista" />
-      <div className="mt-secao grid grid-cols-1 gap-secao text-corpo">
-        {itens.length === 0 ? (
-          <EstadoVazio
-            icone={Megaphone}
-            titulo="Nenhum aviso no mural"
-            texto="Quando houver um aviso para você, ele aparece aqui."
-          >
-            {podePublicar && (
-              <Link
-                href="/mural/novo"
-                className={classesDoBotao({ tamanho: "grande" })}
-              >
-                Novo aviso
-              </Link>
-            )}
-          </EstadoVazio>
-        ) : (
-          <ul aria-label="Avisos" className="divide-y divide-linha">
-            {emOrdem.map((a) => (
-              <li
-                key={a.id}
-                className="grid grid-cols-1 gap-2 py-4 wrap-anywhere"
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  {a.prioridade === "importante" && <EtiquetaImportante />}
-                  {!a.lidoEm && <EtiquetaNaoLido mudou={a.mudouDepoisDeLido} />}
-                </div>
-                <Link
-                  href={`/mural/${a.id}`}
-                  className="flex min-h-12 items-center text-subtitulo underline underline-offset-4"
-                >
-                  {a.titulo}
-                </Link>
-                <p className="line-clamp-3 whitespace-pre-line">{a.texto}</p>
-                <p className="text-texto-suave">
-                  {a.lugar ?? "Empresa inteira"} · {periodo(a)}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-        {(pagina > 0 || temMais) && (
-          <nav aria-label="Páginas" className="flex flex-wrap gap-3">
-            {pagina > 0 && (
-              <LinkDePagina href={daPagina(pagina - 1)} className={secundario}>
-                Anteriores
-              </LinkDePagina>
-            )}
-            {temMais && (
-              <LinkDePagina href={daPagina(pagina + 1)} className={secundario}>
-                Próximos
-              </LinkDePagina>
-            )}
-          </nav>
-        )}
+    </LimparAoSair>
+  );
+}
+
+function Esperando() {
+  return (
+    <div aria-busy="true" aria-live="polite">
+      <span className="sr-only">Carregando</span>
+      <CabecalhoEsperando comBotao />
+      <div className="mt-4 grid animate-pulse grid-cols-1 gap-4">
+        <div className="h-9 w-72 max-w-full rounded-controle bg-recuado" />
+        <div className="h-96 rounded-cartao border border-borda bg-recuado" />
       </div>
-    </>
+    </div>
   );
 }
 
 export default function Pagina({ searchParams }: PageProps<"/mural">) {
   return (
-    <Suspense fallback={<Carregando comBotao />}>
+    <Suspense fallback={<Esperando />}>
       <Conteudo busca={searchParams} />
     </Suspense>
   );
