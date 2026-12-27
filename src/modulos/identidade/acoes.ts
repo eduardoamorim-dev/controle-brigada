@@ -989,14 +989,11 @@ export async function entrarEAceitarConvite(
   redirect("/painel");
 }
 
-/** Como `sair`, para a tela do convite, que não pode perder o token. */
+/**
+ * Encerra a sessão sem redirecionar: a tela decide para onde ir, e a do convite
+ * não pode perder o token.
+ */
 export async function sairSemRedirecionar(): Promise<void> {
   await auth.api.signOut({ headers: await headers() });
   await esquecerVolta();
-}
-
-export async function sair(): Promise<void> {
-  await auth.api.signOut({ headers: await headers() });
-  await esquecerVolta();
-  redirect("/entrar");
 }

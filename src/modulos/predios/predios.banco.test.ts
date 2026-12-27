@@ -29,7 +29,7 @@ import {
   listarCargos,
 } from "@/modulos/organizacoes/servico";
 import { porPredio } from "@/modulos/painel/inicio";
-import { gereEm, veEm } from "@/modulos/regularizacao/comum";
+import { gereEm, temRegularizacao, veEm } from "@/modulos/regularizacao/comum";
 import {
   documentoPeloId,
   listarDocumentos,
@@ -54,7 +54,7 @@ import {
   listarVistorias,
   marcarVistoria,
 } from "@/modulos/regularizacao/vistorias";
-import { abasDePredios, podeAbrirPredios, vePrediosNoMenu } from "./abas";
+import { podeAbrirPredios, vePrediosNoMenu } from "./abas";
 import { ABAS_DA_FICHA } from "./endereco";
 import { fichaDoPredio } from "./ficha";
 
@@ -298,19 +298,22 @@ describe("quem abre /predios e as abas da lista", () => {
     }
     expect(semCargo.concessoes).toEqual([]);
     expect(podeAbrirPredios(semCargo)).toBe(false);
-    expect(abasDePredios(semCargo)).toMatchObject({ abas: [], primeira: null });
-    expect(abasDePredios(semCargo).mostrar("predios")).toBeNull();
+    expect(temRegularizacao(semCargo)).toBe(false);
   });
 
   it("Documentos e Processos, só para quem as listas de hoje aceitam", async () => {
     const vistas: Record<string, string> = {};
     for (const [nome, ator] of Object.entries({ ...perfis, semCargo })) {
-      const { abas } = abasDePredios(ator);
-      expect([nome, abas.includes("documentos")]).toEqual([
+      // As abas da página: Prédios a quem a abre, as outras duas juntas.
+      const abas = [
+        ...(podeAbrirPredios(ator) ? ["predios"] : []),
+        ...(temRegularizacao(ator) ? ["documentos", "processos"] : []),
+      ];
+      expect([nome, temRegularizacao(ator)]).toEqual([
         nome,
         await aceita(() => listarDocumentos(ator)),
       ]);
-      expect([nome, abas.includes("processos")]).toEqual([
+      expect([nome, temRegularizacao(ator)]).toEqual([
         nome,
         await aceita(() => listarProcessos(ator)),
       ]);
@@ -361,17 +364,6 @@ describe("quem abre /predios e as abas da lista", () => {
     const brigadista = perfis.Brigadista;
     if (!brigadista) throw new Error("sem o cargo Brigadista");
     expect(podeAbrirPredios(brigadista)).toBe(true);
-  });
-
-  it("mostra a aba pedida a quem a vê, e a primeira a quem não vê", () => {
-    const master = abasDePredios(dono);
-    expect(master.primeira).toBe("predios");
-    expect(master.mostrar("processos")).toBe("processos");
-    const semRegularizacao = abasDePredios(
-      perfis["só vê equipamentos, no Galpão"],
-    );
-    expect(semRegularizacao.mostrar("documentos")).toBe("predios");
-    expect(semRegularizacao.mostrar("predios")).toBe("predios");
   });
 });
 
@@ -686,7 +678,7 @@ describe("o que as abas de regularização da tela leem", () => {
     expect(todos.total).toBe(2);
     expect(doProcessos.total).toBe(4);
     for (const [nome, ator] of Object.entries({ ...perfis, semCargo, outra })) {
-      const ve = abasDePredios(ator).abas.includes("documentos");
+      const ve = temRegularizacao(ator);
       const documentos = ve
         ? (await listarDocumentos(ator, { situacao: "todos" })).itens
         : [];

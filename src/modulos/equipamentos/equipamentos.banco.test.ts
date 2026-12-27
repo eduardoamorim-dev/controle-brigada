@@ -42,6 +42,8 @@ import {
   criarOrganizacao,
   listarCargos,
 } from "@/modulos/organizacoes/servico";
+import { porPredio } from "@/modulos/painel/inicio";
+import { passosDeComeco } from "@/modulos/painel/passos";
 import * as acoes from "./acoes";
 import {
   adicionarEquipamentos,
@@ -51,7 +53,6 @@ import {
 import {
   edificacoesParaEquipamentos,
   equipamentosParaMarcar,
-  equipamentosPorEdificacao,
   equipamentosPorIds,
   fichaDoEquipamento,
   historicoDoEquipamento,
@@ -59,7 +60,6 @@ import {
   procurarLocais,
   proximoCodigo,
   resumoPorTipo,
-  temEquipamento,
   ultimaEmpresa,
 } from "./consulta";
 import {
@@ -217,10 +217,18 @@ async function recusa(acao: () => Promise<unknown>) {
 const versaoDe = async (ator: Ator, id: string) =>
   (await fichaDoEquipamento(ator, id, HOJE))?.versao ?? 0;
 
+/** O total por prédio do "Por prédio", só dos que a pessoa vê equipamentos. */
+const porPredioVisto = async (ator: Ator) =>
+  Object.fromEntries(
+    (await porPredio(ator, {}, HOJE)).flatMap((p) =>
+      p.equipamentos ? [[p.id, p.equipamentos.total]] : [],
+    ),
+  );
+
 describe("cadastro", () => {
   it("cria vários com prazos, histórico e uma linha de auditoria", async () => {
     const e = await empresa();
-    expect(await temEquipamento(e.ator)).toBe(false);
+    expect((await passosDeComeco(e.ator)).equipamentos).toBe(false);
     expect(await proximoCodigo(e.ator, "extintor")).toBe("EXT-001");
 
     const { ids, codigos } = await adicionar(e.ator, e.cozinha, {
@@ -232,7 +240,7 @@ describe("cadastro", () => {
       cada: [{}, { referencia: "Ao fundo", selo: "123" }],
     });
     expect(codigos).toEqual(["EXT-009", "EXT-010", "EXT-011"]);
-    expect(await temEquipamento(e.ator)).toBe(true);
+    expect((await passosDeComeco(e.ator)).equipamentos).toBe(true);
     expect(await proximoCodigo(e.ator, "extintor")).toBe("EXT-012");
 
     const ficha = await fichaDoEquipamento(e.ator, ids[1], HOJE);
@@ -959,7 +967,7 @@ describe("todos os tipos, marcar e procurar local", () => {
     );
   });
 
-  it("conta por edificação só o que a pessoa vê, sem os retirados", async () => {
+  it("o Por prédio conta só o que a pessoa vê, sem os retirados", async () => {
     const e = await empresa();
     const anexo = await novoPredio(e.ator, e.matriz, "Anexo");
     const vazio = await novoPredio(e.ator, e.matriz, "Vazio");
@@ -976,10 +984,11 @@ describe("todos os tipos, marcar e procurar local", () => {
       ip,
       HOJE,
     );
-    expect(await equipamentosPorEdificacao(e.ator)).toEqual({
-      [e.predio]: { emUso: 3, manutencao: 0 },
-      [anexo.predio]: { emUso: 0, manutencao: 1 },
-      [vazio.predio]: { emUso: 0, manutencao: 0 },
+    expect(await porPredioVisto(e.ator)).toEqual({
+      [e.predio]: 3,
+      // Em manutenção conta; o retirado, não.
+      [anexo.predio]: 1,
+      [vazio.predio]: 0,
     });
     const zelador = await pessoaNoPredio(
       e.ator,
@@ -987,8 +996,8 @@ describe("todos os tipos, marcar e procurar local", () => {
       e.matriz,
       anexo.predio,
     );
-    expect(await equipamentosPorEdificacao(zelador)).toEqual({
-      [anexo.predio]: { emUso: 0, manutencao: 1 },
+    expect(await porPredioVisto(zelador)).toEqual({
+      [anexo.predio]: 1,
     });
     // Vê a estrutura do prédio, mas não os equipamentos: sem número.
     const semVer = await pessoaNoPredio(
@@ -997,10 +1006,10 @@ describe("todos os tipos, marcar e procurar local", () => {
       e.matriz,
       e.predio,
     );
-    expect(await equipamentosPorEdificacao(semVer)).toEqual({});
+    expect(await porPredioVisto(semVer)).toEqual({});
     const outra = await empresa();
-    expect(await equipamentosPorEdificacao(outra.ator)).toEqual({
-      [outra.predio]: { emUso: 0, manutencao: 0 },
+    expect(await porPredioVisto(outra.ator)).toEqual({
+      [outra.predio]: 0,
     });
   });
 
@@ -1065,8 +1074,8 @@ describe("todos os tipos, marcar e procurar local", () => {
     const ali = await alcanceDaEdificacao(emB, item.edificacao.id);
     if (!ali) throw new Error("sem alcance");
     expect(item.podeEditar).toBe(pode(emB, "equipamentos.editar", ali));
-    expect(await equipamentosPorEdificacao(emB)).toEqual({
-      [b.predio]: { emUso: 1, manutencao: 0 },
+    expect(await porPredioVisto(emB)).toEqual({
+      [b.predio]: 1,
     });
   });
 
@@ -1360,7 +1369,7 @@ describe("alcance e isolamento", () => {
     const b = await empresa();
     const { ids } = await adicionar(a.ator, a.terreo);
     expect((await lista(b.ator)).total).toBe(0);
-    expect(await temEquipamento(b.ator)).toBe(false);
+    expect((await passosDeComeco(b.ator)).equipamentos).toBe(false);
     expect(await fichaDoEquipamento(b.ator, ids[0], HOJE)).toBeNull();
     await recusa(() => adicionar(b.ator, a.terreo));
     await recusa(() => enviarParaManutencao(b.ator, ids[0], { versao: 1 }, ip));
@@ -1642,7 +1651,7 @@ describe("o que a revisão pediu", () => {
     expect((await lista(zelador)).itens).toMatchObject([
       { id: ids[0], podeEditar: true, podeRetirar: false },
     ]);
-    expect(await temEquipamento(zelador)).toBe(true);
+    expect((await passosDeComeco(zelador)).equipamentos).toBe(true);
     for (const para of ["ver", "editar"] as const) {
       expect(
         (await edificacoesParaEquipamentos(zelador, para)).map((p) => p.id),

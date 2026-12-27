@@ -39,6 +39,7 @@ import * as mural from "@/modulos/mural/operacoes";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
 import { criarCargo } from "@/modulos/organizacoes/cargos";
 import { convidar } from "@/modulos/organizacoes/convites";
+import { listarPessoas } from "@/modulos/organizacoes/lista-de-pessoas";
 import {
   criarAcessoPorCpf,
   emailDaPessoa,
@@ -65,7 +66,7 @@ import {
   turmasDaPessoa,
 } from "@/modulos/treinamentos/consulta";
 import * as treinos from "@/modulos/treinamentos/operacoes";
-import { cargosDaPessoa, pessoasDoLugar } from "./consulta";
+import { cargosDaPessoa } from "./consulta";
 import { fichaDoBrigadista, ITENS_POR_BLOCO, mesesDeRonda } from "./ficha";
 
 vi.mock("server-only", () => ({}));
@@ -413,14 +414,11 @@ describe("quem abre a ficha", () => {
   it("quem não vê a pessoa, id que não existe e de outra empresa respondem igual", async () => {
     // A Sara é só da Sede: o chefe do Anexo não a vê, e ela some das páginas.
     expect(await ver(chefeDoAnexo, sara)).toBeNull();
-    expect(
-      (
-        await pessoasDoLugar(chefeDoAnexo, {
-          unidadeId: e.unidadeId,
-          edificacaoId: e.sede.id,
-        })
-      )?.itens ?? null,
-    ).toBeNull();
+    const daSede = await listarPessoas(chefeDoAnexo, {
+      lugar: "predio",
+      edificacaoId: e.sede.id,
+    });
+    expect(daSede.itens).toEqual([]);
     expect(await abrir(chefeDoAnexo, randomUUID())).toBeNull();
     expect(await abrir(chefeDoAnexo, "torto")).toBeNull();
     expect(await abrir(chefeDoAnexo, "")).toBeNull();
@@ -511,18 +509,21 @@ describe("quem abre a ficha", () => {
         .filter((l) => l.temFicha)
         .map((l) => l.nome),
     ).toEqual(["Só atribui"]);
-    // Toda linha da Brigada por lugar abre a ficha.
+    // Toda linha do recorte por prédio abre a ficha.
+    let doPredio = 0;
     for (const quem of [chefeDaSede, chefeDoAnexo]) {
       for (const predio of [e.sede.id, e.anexo.id]) {
-        const r = await pessoasDoLugar(quem, {
-          unidadeId: e.unidadeId,
+        const r = await listarPessoas(quem, {
+          lugar: "predio",
           edificacaoId: predio,
         });
-        for (const i of r?.itens ?? []) {
-          expect(await abrir(quem, i.membroId)).not.toBeNull();
+        for (const i of r.itens.filter((p) => p.tipo === "membro")) {
+          expect(await abrir(quem, i.id)).not.toBeNull();
+          doPredio += 1;
         }
       }
     }
+    expect(doPredio).toBeGreaterThan(0);
   });
 
   it("a própria pessoa abre a dela, com o que já é dela", async () => {

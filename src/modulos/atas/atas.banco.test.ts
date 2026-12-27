@@ -549,6 +549,22 @@ describe("alcance", () => {
 });
 
 describe("assinatura", () => {
+  it("só falta a assinatura em ata publicada, e de quem está na lista", async () => {
+    const e = await empresa();
+    const leitor = await pessoa(e, ["brigada.ver"]);
+    const id = await criar(e, { participantes: [e.ator.membroId] });
+    const falta = async (quem: Ator) =>
+      (await consulta.listarAtas(quem)).itens.map(
+        (i) => i.faltaMinhaAssinatura,
+      );
+    expect(await falta(e.ator)).toEqual([false]);
+    await op.publicarAta(e.ator, { id, versao: 1 }, ip, HOJE);
+    expect(await falta(e.ator)).toEqual([true]);
+    expect(await falta(leitor)).toEqual([false]);
+    await op.cancelarAta(e.ator, { id }, ip);
+    expect(await falta(e.ator)).toEqual([false]);
+  });
+
   it("uma vez por pessoa, só de quem está na lista, só de ata publicada", async () => {
     const e = await empresa();
     const participante = await pessoa(e, [], e.matriz);

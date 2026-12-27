@@ -10,7 +10,6 @@ import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { levantar, listarAlertas } from "@/modulos/alertas/consulta";
 import {
   equipamentosParaMarcar,
-  equipamentosPorEdificacao,
   listarEquipamentos,
   procurarLocais,
   resumoPorTipo,
@@ -28,6 +27,7 @@ import {
   criarOrganizacao,
 } from "@/modulos/organizacoes/servico";
 import { painel } from "@/modulos/painel/consulta";
+import { porPredio } from "@/modulos/painel/inicio";
 import {
   esperandoVoce,
   listarNaoConformidades,
@@ -370,7 +370,7 @@ describe("alertas, painel e listas com a estatística velha", () => {
       },
       marcar: () => equipamentosParaMarcar(ator, null),
       locais: () => procurarLocais(ator, "p 5 terreo"),
-      porPredio: () => equipamentosPorEdificacao(ator),
+      porPredio: () => porPredio(ator),
     };
     const lerTudo = async (limite?: number) => {
       const saidas: unknown[] = [];

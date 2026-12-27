@@ -1,10 +1,9 @@
 import "server-only";
 import { type Ator, pode } from "@/modulos/organizacoes/pode";
 import { temRegularizacao } from "@/modulos/regularizacao/comum";
-import { ABAS_DE_PREDIOS, type AbaDePredios } from "./endereco";
 
-// Quem abre `/predios` e quais abas da lista vê. Uma função só, para a página,
-// os desvios dos endereços antigos e o menu.
+// Quem abre `/predios` e quem ganha o item no menu. As abas Documentos e
+// Processos são de quem passa em `temRegularizacao`.
 //
 // As regras são as das duas páginas de antes, sem mudar quem vê o quê:
 //   Prédios      /empresa/estrutura   qualquer pessoa com cargo (só para ver)
@@ -27,31 +26,3 @@ export const podeAbrirPredios = (ator: Ator) => ator.concessoes.length > 0;
  */
 export const vePrediosNoMenu = (ator: Ator) =>
   pode(ator, "empresa.estrutura") || temRegularizacao(ator);
-
-const VE: Record<AbaDePredios, (ator: Ator) => boolean> = {
-  predios: podeAbrirPredios,
-  documentos: temRegularizacao,
-  processos: temRegularizacao,
-};
-
-export type AbasDePredios = {
-  /** As que a pessoa vê, na ordem da tela. Vazia: não abre `/predios`. */
-  abas: AbaDePredios[];
-  /** A primeira que pode. Null: nenhuma. */
-  primeira: AbaDePredios | null;
-  /**
-   * A aba a mostrar para a que foi pedida no endereço: a pedida, se a pessoa a
-   * vê; senão a primeira que pode. Null: nenhuma, a página recusa.
-   */
-  mostrar: (pedida: AbaDePredios) => AbaDePredios | null;
-};
-
-export function abasDePredios(ator: Ator): AbasDePredios {
-  const abas = ABAS_DE_PREDIOS.filter((aba) => VE[aba](ator));
-  const primeira = abas[0] ?? null;
-  return {
-    abas,
-    primeira,
-    mostrar: (pedida) => (abas.includes(pedida) ? pedida : primeira),
-  };
-}

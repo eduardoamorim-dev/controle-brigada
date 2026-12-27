@@ -5,7 +5,6 @@ import type { Ator } from "@/modulos/organizacoes/pode";
 import {
   assinou,
   cuidaDasAtas,
-  faltaAssinar,
   jaAconteceu,
   letrasVisiveis,
   linha,
@@ -89,19 +88,6 @@ describe("assinatura", () => {
     expect(assinou(1, 1)).toBe("atual");
     expect(assinou(1, 2)).toBe("anterior");
     expect(assinou(2, 2)).toBe("atual");
-  });
-
-  it("falta a de quem participa de ata publicada, e de novo depois da retificação", () => {
-    const publicada = { situacao: "publicada" as const, versaoDoTexto: 2 };
-    expect(faltaAssinar(publicada, true, null)).toBe(true);
-    expect(faltaAssinar(publicada, true, 1)).toBe(true);
-    expect(faltaAssinar(publicada, true, 2)).toBe(false);
-    expect(faltaAssinar(publicada, false, null)).toBe(false);
-    for (const situacao of ["rascunho", "cancelada"] as const) {
-      expect(faltaAssinar({ situacao, versaoDoTexto: 1 }, true, null)).toBe(
-        false,
-      );
-    }
   });
 
   it("a ata se publica a partir do dia da reunião", () => {

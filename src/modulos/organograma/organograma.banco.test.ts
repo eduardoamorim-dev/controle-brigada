@@ -25,15 +25,19 @@ import { criarUnidade } from "@/modulos/estrutura/unidades";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
 import { criarCargo } from "@/modulos/organizacoes/cargos";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
+import {
+  type FiltrosDePessoas,
+  listarPessoas,
+  PESSOAS_POR_PAGINA,
+} from "@/modulos/organizacoes/lista-de-pessoas";
 import { suspenderPessoa } from "@/modulos/organizacoes/pessoas";
-import type { Ator } from "@/modulos/organizacoes/pode";
+import { AcessoNegado, type Ator } from "@/modulos/organizacoes/pode";
 import { atribuicaoCargo, membro } from "@/modulos/organizacoes/schema";
 import {
   carregarContextoDaEmpresa,
   criarOrganizacao,
 } from "@/modulos/organizacoes/servico";
-import { brigadaPorLugar, pessoasDoLugar } from "./consulta";
-import { PESSOAS_POR_PAGINA } from "./regras";
+import { brigadaPorLugar } from "./consulta";
 
 vi.mock("server-only", () => ({}));
 // `io` é o que a leitura da sessão espera antes de ir ao banco: fora do
@@ -154,10 +158,39 @@ async function arvore(quem: Ator) {
   );
 }
 
-/** Os nomes de um lugar, com o cargo. */
-async function nomes(quem: Ator, onde: Onde, mais = {}) {
-  const r = await pessoasDoLugar(quem, { ...onde, ...mais });
-  return r ? r.itens.map((i) => `${i.nome} (${i.cargo.nome})`) : null;
+/** O recorte exato de lugar da tela de Pessoas. */
+function recorte(onde: Onde): FiltrosDePessoas {
+  const lugar = onde.edificacaoId
+    ? "predio"
+    : onde.unidadeId
+      ? "unidade"
+      : "empresa";
+  return {
+    lugar,
+    unidadeId: onde.unidadeId ?? undefined,
+    edificacaoId: onde.edificacaoId ?? undefined,
+  };
+}
+
+/** Os nomes de um lugar, com os cargos dados exatamente ali. */
+async function nomes(
+  quem: Ator,
+  onde: Onde,
+  mais: FiltrosDePessoas = {},
+): Promise<string[]> {
+  const r = await listarPessoas(quem, { ...recorte(onde), ...mais });
+  return r.itens.map((p) => {
+    const ali = p.cargos
+      .filter(
+        (c) =>
+          (c.edificacaoId ?? null) === onde.edificacaoId &&
+          (onde.edificacaoId !== null ||
+            (c.unidadeId ?? null) === onde.unidadeId),
+      )
+      .map((c) => c.nome)
+      .sort();
+    return `${p.nome} (${ali.join(", ")})`;
+  });
 }
 
 let e: Empresa;
@@ -212,35 +245,37 @@ describe("a árvore", () => {
   it("sem ver a brigada: só os próprios cargos, e a conta é só dela", async () => {
     expect(await arvore(ana)).toEqual(["P1: 1 (Apoio 1)"]);
     expect((await brigadaPorLugar(ana)).veOutrasPessoas).toBe(false);
-    expect(await nomes(ana, e.P1)).toEqual(["Ana (Apoio)"]);
-    expect((await pessoasDoLugar(ana, e.P1))?.total).toBe(1);
+    // E não abre a lista de Pessoas: a dela é a ficha no Perfil.
+    await expect(listarPessoas(ana, recorte(e.P1))).rejects.toThrow(
+      AcessoNegado,
+    );
   });
 });
 
-describe("as pessoas de um lugar", () => {
-  it("vêm pelo cargo e pelo nome, só as que têm cargo dado ali", async () => {
+describe("as pessoas de um lugar, na lista de Pessoas", () => {
+  it("vêm pelo nome, só as que têm cargo dado ali", async () => {
     expect(await nomes(e.ator, e.P1)).toEqual([
       "Ana (Apoio)",
       "Vera do P1 (Vigia)",
     ]);
     expect(await nomes(e.ator, e.EMPRESA)).toEqual([
-      "Eva (Apoio)",
       "Dona (Master)",
+      "Eva (Apoio)",
       "Vânia Geral (Vigia)",
     ]);
     expect(await nomes(vigiaP1, e.MATRIZ)).toEqual([
       "Davi (Apoio)",
       "Vito da Matriz (Vigia)",
     ]);
-    const r = await pessoasDoLugar(vigiaP1, e.P1);
-    expect([r?.total, r?.temMais, r?.pagina]).toEqual([2, false, 1]);
-    expect(r?.itens.map((i) => [i.nome, i.euMesmo, i.situacao])).toEqual([
-      ["Ana", false, "ativo"],
-      ["Vera do P1", true, "ativo"],
+    const r = await listarPessoas(vigiaP1, recorte(e.P1));
+    expect([r.total, r.temMais]).toEqual([2, false]);
+    expect(r.itens.map((p) => [p.nome, p.situacao])).toEqual([
+      ["Ana", "ativo"],
+      ["Vera do P1", "ativo"],
     ]);
   });
 
-  it("lugar que a pessoa não vê, que não existe e de outra empresa respondem igual", async () => {
+  it("lugar que a pessoa não vê, que não existe e de outra empresa não trazem ninguém", async () => {
     const outra = await empresa();
     const inventado = randomUUID();
     const lugares: Onde[] = [
@@ -250,43 +285,41 @@ describe("as pessoas de um lugar", () => {
       { unidadeId: e.matriz, edificacaoId: inventado },
       outra.MATRIZ,
       outra.P1,
-      // Par inventado: prédio de verdade, na unidade errada ou sem unidade.
-      { unidadeId: e.filial, edificacaoId: e.p1 },
-      { unidadeId: null, edificacaoId: e.p1 },
     ];
     for (const lugar of lugares) {
-      expect(await pessoasDoLugar(vigiaP1, lugar), JSON.stringify(lugar)).toBe(
-        null,
-      );
+      expect(await nomes(vigiaP1, lugar), JSON.stringify(lugar)).toEqual([]);
     }
-    // Quem vê tudo também não acha o que não existe nem o par inventado.
     for (const lugar of lugares.slice(2)) {
-      expect(await pessoasDoLugar(e.ator, lugar), JSON.stringify(lugar)).toBe(
-        null,
-      );
+      expect(await nomes(e.ator, lugar), JSON.stringify(lugar)).toEqual([]);
     }
-    // E campo torto não chega no banco.
-    for (const torto of [
-      { unidadeId: "matriz" },
-      { cargoId: "apoio" },
-      { unidadeId: e.matriz, edificacaoId: "p1" },
-    ]) {
-      expect(await pessoasDoLugar(e.ator, torto)).toBe(null);
-    }
+    // Par inventado (prédio de verdade na unidade errada): a lista olha só o
+    // prédio, e dá o que a pessoa já vê nele, nada além.
+    expect(
+      await nomes(vigiaP1, { unidadeId: e.filial, edificacaoId: e.p1 }),
+    ).toEqual(await nomes(vigiaP1, e.P1));
+    // Id torto não chega no banco: o filtro não vale, e a lista é a de sempre.
+    expect(
+      await listarPessoas(vigiaP1, {
+        lugar: "predio",
+        unidadeId: "matriz",
+        edificacaoId: "p1",
+        cargoId: "apoio",
+      }),
+    ).toEqual(await listarPessoas(vigiaP1));
     // A outra empresa não vê nada desta, nem na árvore.
-    expect(await pessoasDoLugar(outra.ator, e.P1)).toBe(null);
+    expect(await nomes(outra.ator, e.P1)).toEqual([]);
     expect((await arvore(outra.ator)).join()).toBe("Empresa: 1 (Master 1)");
   });
 
-  it("lugar que a pessoa alcança e está vazio responde vazio, não 'não existe'", async () => {
+  it("lugar que a pessoa alcança e está vazio responde vazio", async () => {
     const { id: vazio } = await criarEdificacao(
       e.ator,
       { unidadeId: e.matriz, nome: "Vazio", pavimentos: ["Térreo"] },
       ip,
     );
     const la = { unidadeId: e.matriz, edificacaoId: vazio };
-    expect((await pessoasDoLugar(vigiaMatriz, la))?.total).toBe(0);
-    expect(await pessoasDoLugar(vigiaP1, la)).toBe(null);
+    expect(await nomes(vigiaMatriz, la)).toEqual([]);
+    expect(await nomes(vigiaP1, la)).toEqual([]);
     expect((await arvore(vigiaMatriz)).join()).not.toContain("Vazio");
   });
 
@@ -294,26 +327,22 @@ describe("as pessoas de um lugar", () => {
     expect(await nomes(e.ator, e.P1, { busca: "vera" })).toEqual([
       "Vera do P1 (Vigia)",
     ]);
-    // A Ana está no mesmo prédio e não vê a Vera: a busca não a entrega.
-    const dela = await pessoasDoLugar(ana, { ...e.P1, busca: "vera" });
-    expect([dela?.total, dela?.itens]).toEqual([0, []]);
-    expect((await pessoasDoLugar(ana, { ...e.P1, cargoId: e.ve }))?.total).toBe(
-      0,
-    );
+    // A Bia é do P2, que a Vera não vê: nem a busca nem o cargo a entregam.
+    expect(await nomes(vigiaP1, e.P2, { busca: "bia" })).toEqual([]);
+    expect((await listarPessoas(vigiaP1, { busca: "bia" })).itens).toEqual([]);
+    expect(await nomes(vigiaP1, e.P2, { cargoId: e.simples })).toEqual([]);
     expect(await nomes(e.ator, e.P1, { cargoId: e.ve })).toEqual([
       "Vera do P1 (Vigia)",
     ]);
-    // Curinga digitado é letra; busca de uma letra não filtra.
-    expect(await nomes(e.ator, e.P1, { busca: "%%" })).toEqual([]);
-    expect(await nomes(e.ator, e.P1, { busca: "__" })).toEqual([]);
-    expect(await nomes(e.ator, e.P1, { busca: "a" })).toHaveLength(2);
+    // Sinal sai da busca, e busca de uma letra não filtra.
+    for (const busca of ["%%", "__", "a"]) {
+      expect(await nomes(e.ator, e.P1, { busca })).toHaveLength(2);
+    }
     // Cargo de outra empresa ou inventado: vazio, como cargo sem ninguém.
-    expect(
-      (await pessoasDoLugar(e.ator, { ...e.P1, cargoId: randomUUID() }))?.total,
-    ).toBe(0);
+    expect(await nomes(e.ator, e.P1, { cargoId: randomUUID() })).toEqual([]);
   });
 
-  it("dois cargos no mesmo lugar: duas linhas, uma pessoa na conta do lugar", async () => {
+  it("dois cargos no mesmo lugar: uma linha e uma pessoa na conta", async () => {
     const f = await empresa();
     const duda = await pessoa(f, "Duda", f.simples, f.P1);
     await em(f.ator, (tx) =>
@@ -328,7 +357,7 @@ describe("as pessoas de um lugar", () => {
       "Empresa: 1 (Master 1)",
       "P1: 1 (Apoio 1, Vigia 1)",
     ]);
-    expect(await nomes(f.ator, f.P1)).toEqual(["Duda (Apoio)", "Duda (Vigia)"]);
+    expect(await nomes(f.ator, f.P1)).toEqual(["Duda (Apoio, Vigia)"]);
     // Suspensa aparece, marcada; prédio arquivado também.
     await suspenderPessoa(f.ator, duda.membroId, ip);
     await arquivarEdificacao(f.ator, f.p1, true, ip);
@@ -339,8 +368,8 @@ describe("as pessoas de um lugar", () => {
       "edificacao",
     ]);
     expect(
-      (await pessoasDoLugar(f.ator, f.P1))?.itens.map((i) => i.situacao),
-    ).toEqual(["suspenso", "suspenso"]);
+      (await listarPessoas(f.ator, recorte(f.P1))).itens.map((p) => p.situacao),
+    ).toEqual(["suspenso"]);
   });
 });
 
@@ -381,7 +410,7 @@ describe("árvore cortada", () => {
 });
 
 describe("páginas e massa", () => {
-  it("3.000 pessoas num prédio: lê uma página por vez", async () => {
+  it("3.000 pessoas num prédio: devolve uma página por vez", async () => {
     const g = await empresa();
     const org = g.ator.organizacaoId;
     const prefixo = `massa-${randomUUID().slice(0, 8)}`;
@@ -428,34 +457,36 @@ describe("páginas e massa", () => {
       ["Empresa: 1 (Master 1)", "P2: 3001 (Apoio 3000, Vigia 1)"],
     );
     await medir("árvore de quem vê um prédio", () => arvore(vigia));
-    const p1 = await medir("página 1", () => pessoasDoLugar(vigia, g.P2));
-    expect([p1?.total, p1?.temMais, p1?.itens.length]).toEqual([
+    const la = recorte(g.P2);
+    const p1 = await medir("página 1", () => listarPessoas(vigia, la));
+    expect([p1.total, p1.temMais, p1.itens.length]).toEqual([
       3001,
       true,
       PESSOAS_POR_PAGINA,
     ]);
-    expect(p1?.itens[0].nome).toBe("Pessoa 0001");
+    expect(p1.itens[0].nome).toBe("Pessoa 0001");
+    // A página da lista começa em zero.
     const ultima = await medir("página 61", () =>
-      pessoasDoLugar(vigia, { ...g.P2, pagina: 61 }),
+      listarPessoas(vigia, { ...la, pagina: 60 }),
     );
-    expect([ultima?.temMais, ultima?.itens.length]).toEqual([false, 1]);
-    expect(ultima?.itens[0].nome).toBe("Vigia do P2");
+    expect([ultima.temMais, ultima.itens.length]).toEqual([false, 1]);
+    expect(ultima.itens[0].nome).toBe("Vigia do P2");
     // Além do fim: vazio, sem erro.
-    const alem = await pessoasDoLugar(vigia, { ...g.P2, pagina: 99 });
-    expect([alem?.total, alem?.itens, alem?.temMais]).toEqual([0, [], false]);
+    const alem = await listarPessoas(vigia, { ...la, pagina: 99 });
+    expect([alem.total, alem.itens, alem.temMais]).toEqual([3001, [], false]);
     // Página torta vira a primeira.
-    for (const pagina of [0, -3, 1.5, Number.NaN]) {
-      expect((await pessoasDoLugar(vigia, { ...g.P2, pagina }))?.pagina).toBe(
-        1,
-      );
+    for (const pagina of [-3, 0.5, Number.NaN]) {
+      const r = await listarPessoas(vigia, { ...la, pagina });
+      expect(r.itens[0].nome).toBe("Pessoa 0001");
     }
     const achada = await medir("busca", () =>
-      pessoasDoLugar(vigia, { ...g.P2, busca: "pessoa 2999" }),
+      listarPessoas(vigia, { ...la, busca: "vigia do" }),
     );
-    expect(achada?.itens.map((i) => i.nome)).toEqual(["Pessoa 2999"]);
-    // Quem não vê a brigada continua vendo só a própria linha.
+    expect(achada.itens.map((p) => p.nome)).toEqual(["Vigia do P2"]);
+    // Quem não vê a brigada continua vendo só a si na árvore, e não abre a
+    // lista.
     const so = await pessoa(g, "Só eu", g.simples, g.P2);
     expect(await arvore(so)).toEqual(["P2: 1 (Apoio 1)"]);
-    expect((await pessoasDoLugar(so, g.P2))?.total).toBe(1);
+    await expect(listarPessoas(so, la)).rejects.toThrow(AcessoNegado);
   }, 120_000);
 });

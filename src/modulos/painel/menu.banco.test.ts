@@ -10,7 +10,7 @@ import {
   enviarParaManutencao,
   retirarDeUso,
 } from "@/modulos/equipamentos/operacoes";
-import { hojeEmBrasilia, somarMeses } from "@/modulos/equipamentos/regras";
+import { hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
 import { criarEdificacao } from "@/modulos/estrutura/edificacoes";
 import { local } from "@/modulos/estrutura/schema";
@@ -18,7 +18,7 @@ import { avisosNaoLidos } from "@/modulos/mural/consulta";
 import * as mural from "@/modulos/mural/operacoes";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
 import { criarCargo } from "@/modulos/organizacoes/cargos";
-import { type Ator, pode } from "@/modulos/organizacoes/pode";
+import { AcessoNegado, type Ator, pode } from "@/modulos/organizacoes/pode";
 import { atribuicaoCargo, membro } from "@/modulos/organizacoes/schema";
 import {
   carregarContextoDaEmpresa,
@@ -34,7 +34,6 @@ import * as justificativas from "@/modulos/rondas/justificativas";
 import * as ncs from "@/modulos/rondas/ncs";
 import * as planejamento from "@/modulos/rondas/planejamento";
 import { ronda } from "@/modulos/rondas/schema";
-import { contadoresDoMenu } from "./menu";
 
 vi.mock("server-only", () => ({}));
 vi.mock(
@@ -50,9 +49,9 @@ vi.mock("@/modulos/armazenamento/armazenamento", async (original) => {
   return { ...real, armazenamento: () => real.emDisco(pasta) };
 });
 
-// Os contadores do menu contam no banco o que as telas montam linha a linha. A
-// prova é comparar, a cada passo e para cada pessoa, com o que a tela de
-// Rondas, a de Não-conformidades e o Mural já dizem a ela.
+// Os números que as telas de Rondas, de Não-conformidades e o Mural dão a cada
+// pessoa (`pelasTelas`): o que cada uma vê, o que a outra empresa não vê e como
+// a conta anda com a ronda.
 
 // O meio do mês, como no teste do Painel: a ronda não muda de situação nos
 // últimos dias. Só o relógio do código; o do banco é o de verdade.
@@ -212,7 +211,7 @@ async function semAcesso(ator: Ator, rondaId: string, equipamentoId: string) {
   return id;
 }
 
-/** O que as telas de hoje dizem à mesma pessoa. */
+/** O que as telas dizem à pessoa. Sem ronda à vista, `rondas` é null. */
 async function pelasTelas(ator: Ator) {
   const veRondas = pode(ator, "rondas.ver");
   const veNcs = pode(ator, "nao_conformidades.ver");
@@ -221,7 +220,6 @@ async function pelasTelas(ator: Ator) {
     ? (await consulta.listarNaoConformidades(ator)).numeros
     : null;
   return {
-    // Sem ronda à vista, o menu não mostra selo.
     rondas: rondas?.length
       ? {
           total: rondas.length,
@@ -244,13 +242,6 @@ let daSede: Ator;
 let semNada: Ator;
 let outra: Ator;
 let extintores: string;
-let quem: Ator[];
-
-const confere = async () => {
-  for (const ator of quem) {
-    expect(await contadoresDoMenu(ator)).toEqual(await pelasTelas(ator));
-  }
-};
 
 beforeAll(async () => {
   const conta = await criarContaConfirmada(emailAleatorio(), SENHA);
@@ -298,37 +289,43 @@ beforeAll(async () => {
   });
   outra = await atorDe(conta2.id);
 
-  quem = [dono, doAnexo, daSede, semNada, outra];
   const { rondas } = await consulta.listarRondas(dono);
   extintores = rondas.find((r) => r.tipo === "extintor")?.id ?? "";
 }, 120_000);
 
-describe("contadoresDoMenu", () => {
+describe("o que as telas dizem a cada um", () => {
   it("começa com as rondas do mês que cada um vê, nenhuma concluída", async () => {
-    expect(await contadoresDoMenu(dono)).toEqual({
+    expect(await pelasTelas(dono)).toEqual({
       rondas: { concluidas: 0, total: 2 },
       ncsAbertas: 0,
       avisosPorLer: 0,
     });
     // Quem vê só o Anexo não vê a ronda de sinalização, que não tem nada lá.
-    expect((await contadoresDoMenu(doAnexo)).rondas).toEqual({
+    expect((await pelasTelas(doAnexo)).rondas).toEqual({
       concluidas: 0,
       total: 1,
     });
-    await confere();
   });
 
   it("sem a permissão vem null, e não zero", async () => {
-    expect(await contadoresDoMenu(semNada)).toEqual({
+    expect(await pelasTelas(semNada)).toEqual({
       rondas: null,
       ncsAbertas: null,
       avisosPorLer: 0,
     });
-    expect((await contadoresDoMenu(daSede)).ncsAbertas).toBeNull();
+    expect((await pelasTelas(daSede)).ncsAbertas).toBeNull();
+    // Os null acima são do teste: a recusa de verdade é da leitura.
+    for (const ler of [
+      () => consulta.listarRondas(semNada),
+      () => consulta.listarNaoConformidades(semNada),
+      () => consulta.listarNaoConformidades(daSede),
+    ]) {
+      await expect(ler()).rejects.toThrow(AcessoNegado);
+    }
   });
 
   it("a outra empresa não conta nada desta, e sem ronda no mês não há selo", async () => {
-    expect(await contadoresDoMenu(outra)).toEqual({
+    expect(await pelasTelas(outra)).toEqual({
       rondas: null,
       ncsAbertas: 0,
       avisosPorLer: 0,
@@ -338,28 +335,25 @@ describe("contadoresDoMenu", () => {
   it("acompanha a ronda passo a passo, igual à tela de Rondas", async () => {
     // Uma inspeção com item crítico: resolve o equipamento e abre uma NC.
     await inspecionar(dono, extintores, ext[0], true);
-    await confere();
-    expect((await contadoresDoMenu(dono)).ncsAbertas).toBe(1);
+    expect((await pelasTelas(dono)).ncsAbertas).toBe(1);
     // A NC é da Sede: quem só vê o Anexo não a conta.
-    expect((await contadoresDoMenu(doAnexo)).ncsAbertas).toBe(0);
+    expect((await pelasTelas(doAnexo)).ncsAbertas).toBe(0);
 
     // O único do Anexo, inspecionado: para quem só vê o Anexo, a ronda de
     // extintores está concluída; para o dono, ainda falta um da Sede.
     await inspecionar(dono, extintores, ext[2]);
-    expect((await contadoresDoMenu(doAnexo)).rondas).toEqual({
+    expect((await pelasTelas(doAnexo)).rondas).toEqual({
       concluidas: 1,
       total: 1,
     });
-    expect((await contadoresDoMenu(dono)).rondas).toEqual({
+    expect((await pelasTelas(dono)).rondas).toEqual({
       concluidas: 0,
       total: 2,
     });
-    await confere();
 
     // Justificativa sem resposta não resolve; aceita, resolve.
     const justificativa = await semAcesso(dono, extintores, ext[1]);
-    await confere();
-    expect((await contadoresDoMenu(dono)).rondas).toMatchObject({
+    expect((await pelasTelas(dono)).rondas).toMatchObject({
       concluidas: 0,
     });
     await justificativas.responderJustificativa(
@@ -367,18 +361,16 @@ describe("contadoresDoMenu", () => {
       { id: justificativa, aceitar: true },
       ip,
     );
-    expect((await contadoresDoMenu(dono)).rondas).toMatchObject({
+    expect((await pelasTelas(dono)).rondas).toMatchObject({
       concluidas: 1,
     });
-    await confere();
   }, 120_000);
 
   it("equipamento em manutenção sai da conta da ronda", async () => {
     // A ronda de sinalização só tem a placa: em manutenção, fica sem nada a
     // fazer e não é "concluída".
     await enviarParaManutencao(dono, placa, { versao: 1 }, ip);
-    await confere();
-    expect((await contadoresDoMenu(dono)).rondas).toEqual({
+    expect((await pelasTelas(dono)).rondas).toEqual({
       concluidas: 1,
       total: 2,
     });
@@ -396,12 +388,10 @@ describe("contadoresDoMenu", () => {
       },
       ip,
     );
-    await confere();
-    expect((await contadoresDoMenu(daSede)).avisosPorLer).toBe(1);
-    expect((await contadoresDoMenu(outra)).avisosPorLer).toBe(0);
+    expect((await pelasTelas(daSede)).avisosPorLer).toBe(1);
+    expect((await pelasTelas(outra)).avisosPorLer).toBe(0);
     await mural.marcarComoLido(daSede, { id, versao: 1 }, ip);
-    expect((await contadoresDoMenu(daSede)).avisosPorLer).toBe(0);
-    await confere();
+    expect((await pelasTelas(daSede)).avisosPorLer).toBe(0);
   });
 
   it("ronda fechada de mês anterior não entra, nem para quem vê dois prédios", async () => {
@@ -424,9 +414,7 @@ describe("contadoresDoMenu", () => {
     expect(
       comOsDois.concessoes.filter((c) => c.permissao === "rondas.ver"),
     ).toHaveLength(2);
-    expect(await contadoresDoMenu(comOsDois)).toEqual(
-      await pelasTelas(comOsDois),
-    );
+    expect((await pelasTelas(comOsDois)).rondas).toMatchObject({ total: 2 });
 
     // O mês vira: as duas rondas de antes fecham e nascem as do mês novo.
     vi.setSystemTime(
@@ -440,11 +428,8 @@ describe("contadoresDoMenu", () => {
       tx.select().from(ronda).where(isNotNull(ronda.fechadaEm)),
     );
     expect(fechadas.length).toBeGreaterThan(0);
-    for (const ator of [comOsDois, dono, doAnexo, daSede]) {
-      expect(await contadoresDoMenu(ator)).toEqual(await pelasTelas(ator));
-    }
     // Só as do mês novo: nenhuma concluída ainda.
-    expect((await contadoresDoMenu(comOsDois)).rondas).toMatchObject({
+    expect((await pelasTelas(comOsDois)).rondas).toMatchObject({
       concluidas: 0,
     });
 
@@ -457,10 +442,7 @@ describe("contadoresDoMenu", () => {
     const doMes = (await consulta.listarRondas(dono)).rondas;
     expect(doMes.length).toBeGreaterThan(0);
     expect(doMes.every((r) => !r.aberta)).toBe(true);
-    for (const ator of [comOsDois, dono, doAnexo, daSede]) {
-      expect(await contadoresDoMenu(ator)).toEqual(await pelasTelas(ator));
-    }
-    expect((await contadoresDoMenu(comOsDois)).rondas).toMatchObject({
+    expect((await pelasTelas(comOsDois)).rondas).toMatchObject({
       concluidas: 1,
     });
   }, 120_000);
@@ -469,7 +451,7 @@ describe("contadoresDoMenu", () => {
 // O que a revisão da T-131c achou sem teste: a regra estava certa, mas trocá-la
 // não derrubava teste nenhum. Empresa própria, com a programação de extintores
 // só na Sede, para cada caso mexer num número só.
-describe("contadoresDoMenu, bordas da conta das rondas", () => {
+describe("bordas da conta das rondas", () => {
   let ator: Ator;
   let unidade: string;
   let aSede: { id: string; terreo: string };
@@ -484,12 +466,7 @@ describe("contadoresDoMenu, bordas da conta das rondas", () => {
   let rondaSin: string;
   let soAnexo: Ator;
 
-  const rondas = async (quem: Ator) => (await contadoresDoMenu(quem)).rondas;
-  const igualATela = async () => {
-    for (const quem of [ator, soAnexo]) {
-      expect(await contadoresDoMenu(quem)).toEqual(await pelasTelas(quem));
-    }
-  };
+  const rondas = async (quem: Ator) => (await pelasTelas(quem)).rondas;
 
   beforeAll(async () => {
     const conta = await criarContaConfirmada(emailAleatorio(), SENHA);
@@ -550,7 +527,6 @@ describe("contadoresDoMenu, bordas da conta das rondas", () => {
     expect(fora).not.toBe("");
     expect(await rondas(soAnexo)).toBeNull();
     expect(await rondas(ator)).toEqual({ concluidas: 0, total: 2 });
-    await igualATela();
   });
 
   it("vale a última justificativa, não a primeira", async () => {
@@ -564,7 +540,6 @@ describe("contadoresDoMenu, bordas da conta das rondas", () => {
       ip,
     );
     expect(await rondas(ator)).toEqual({ concluidas: 0, total: 2 });
-    await igualATela();
     const segunda = await semAcesso(ator, rondaExt, e3);
     await justificativas.responderJustificativa(
       ator,
@@ -572,7 +547,6 @@ describe("contadoresDoMenu, bordas da conta das rondas", () => {
       ip,
     );
     expect(await rondas(ator)).toEqual({ concluidas: 1, total: 2 });
-    await igualATela();
   }, 120_000);
 
   it("em manutenção sem inspeção sai da conta, e a ronda conclui com o resto", async () => {
@@ -580,7 +554,6 @@ describe("contadoresDoMenu, bordas da conta das rondas", () => {
     await inspecionar(ator, rondaSin, p1);
     // Com a placa em manutenção contando, a de sinalização não concluiria.
     expect(await rondas(ator)).toEqual({ concluidas: 2, total: 2 });
-    await igualATela();
   });
 
   it("ronda cujo único equipamento foi retirado some do selo", async () => {
@@ -600,33 +573,16 @@ describe("contadoresDoMenu, bordas da conta das rondas", () => {
     // Abrir Rondas cria a do mês para a programação nova.
     await consulta.listarRondas(ator);
     expect(await rondas(ator)).toEqual({ concluidas: 2, total: 3 });
-    await igualATela();
     // Retirado o único equipamento, a ronda não tem mais nada à vista: sai do
     // selo. Se o retirado entrasse, ela ficaria no total, com zero, para sempre.
     await retirarDeUso(ator, alarme, { versao: 1, motivo: "condenado" }, ip);
     expect(await rondas(ator)).toEqual({ concluidas: 2, total: 2 });
-    await igualATela();
-  });
-
-  it("ronda aberta de outro mês não entra: antes da virada, não há selo", async () => {
-    // O mês seguinte, sem ninguém ter aberto Rondas: as rondas deste mês
-    // continuam abertas no banco, e as do mês novo ainda não existem.
-    const hoje = hojeEmBrasilia();
-    const mesQueVem = somarMeses(`${hoje.slice(0, 7)}-15`, 1);
-    expect(
-      (await contadoresDoMenu(ator, mesQueVem, mesQueVem)).rondas,
-    ).toBeNull();
-    expect((await contadoresDoMenu(ator, hoje, hoje)).rondas).toEqual({
-      concluidas: 2,
-      total: 2,
-    });
   });
 
   it("não-conformidade concluída deixa de contar", async () => {
     const outro = await cadastrar(ator, aSede.terreo, "EXT-006");
     await inspecionar(ator, rondaExt, outro, true);
-    expect((await contadoresDoMenu(ator)).ncsAbertas).toBe(1);
-    await igualATela();
+    expect((await pelasTelas(ator)).ncsAbertas).toBe(1);
     const { itens } = await consulta.listarNaoConformidades(ator);
     expect(itens).toHaveLength(1);
     await ncs.concluir(
@@ -641,7 +597,6 @@ describe("contadoresDoMenu, bordas da conta das rondas", () => {
       },
       ip,
     );
-    expect((await contadoresDoMenu(ator)).ncsAbertas).toBe(0);
-    await igualATela();
+    expect((await pelasTelas(ator)).ncsAbertas).toBe(0);
   });
 });

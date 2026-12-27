@@ -349,29 +349,3 @@ export async function telaDeInspecao(rondaId: string, equipamentoId: string) {
   const { ator } = await exigirContexto();
   return consulta.telaDeInspecao(ator, rondaId, equipamentoId);
 }
-
-export async function esperandoVoce(rondaId: string) {
-  const { ator } = await exigirContexto();
-  return consulta.esperandoVoce(ator, rondaId);
-}
-
-/**
- * A busca não vai no endereço, e "Mostrar mais" pede a página seguinte. Os
- * itens vão sem o id do responsável: levam `temResponsavel`, e o nome para quem
- * pode vê-lo. Os ids vão só em `opcoes.responsaveis`, que o filtro usa, e só os
- * de quem a pessoa pode ver.
- */
-export async function listarMaisNaoConformidades(
-  filtros: Parameters<typeof consulta.listarNaoConformidades>[1],
-  pagina = 0,
-) {
-  const { ator } = await exigirContexto();
-  const lista = await consulta.listarNaoConformidades(ator, {
-    ...filtros,
-    pagina: Number(pagina),
-  });
-  return {
-    ...lista,
-    itens: lista.itens.map(({ responsavelId: _, ...item }) => item),
-  };
-}

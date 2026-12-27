@@ -1460,14 +1460,6 @@ export async function inspecoesDoEquipamento(
   });
 }
 
-/** O passo "primeira ronda" do painel está feito. */
-export async function temInspecao(ator: Ator) {
-  return comContexto(contextoDe(ator), async (tx) => {
-    const [uma] = await tx.select({ id: inspecao.id }).from(inspecao).limit(1);
-    return Boolean(uma);
-  });
-}
-
 /** Quem lê os checklists. O menu usa a mesma condição da página. */
 export const podeLerChecklist = (ator: Ator) =>
   pode(ator, VER) || pode(ator, "rondas.editar_checklists", {});

@@ -2,6 +2,7 @@ import "@/db/teste/ambiente";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it, vi } from "vitest";
+import { listaParaATela } from "@/app/(app)/nao-conformidades/para-a-tela";
 import { comContexto } from "@/db/cliente";
 import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
@@ -24,7 +25,6 @@ import { painel } from "@/modulos/painel/consulta";
 import {
   concluirNaoConformidade,
   definirResponsavel,
-  listarMaisNaoConformidades,
   mudarGravidade,
   mudarPrazo,
   reabrirNaoConformidade,
@@ -318,26 +318,27 @@ describe("lista de não-conformidades agrupada", () => {
     });
   });
 
-  it("pela ação, o id do responsável não sai do servidor", async () => {
+  it("na lista que vai à tela, o id do responsável não sai", async () => {
     const e = await empresa();
     await semear(e.ator, e.sede, [
       { numero: 1, responsavelId: e.ator.membroId },
       { numero: 2 },
     ]);
     await semear(e.ator, e.anexo, [{ numero: 3 }]);
-    const zelador = await soDaSede(e);
+    const { ator: zelador } = await soDaSede(e);
 
-    requisicao.cookie = zelador.cookie;
     // O que vem do navegador pode vir torto.
-    const r = await listarMaisNaoConformidades(
-      { busca: "problema\u0000", porSituacao: true },
-      Number.NaN,
-    );
+    const lida = await listarNaoConformidades(zelador, {
+      busca: "problema\u0000",
+      porSituacao: true,
+      pagina: Number.NaN,
+    });
+    // A leitura do servidor traz o id; quem o tira é a tela, antes de mandar.
+    const r = listaParaATela(lida);
     expect(numeros(r)).toEqual([1, 2]);
     expect(r.itens.map((i) => i.temResponsavel)).toEqual([true, false]);
     expect(r.itens.some((i) => "responsavelId" in i)).toBe(false);
-    expect((await listarMaisNaoConformidades(undefined)).total).toBe(2);
-    requisicao.cookie = "";
+    expect((await listarNaoConformidades(zelador)).total).toBe(2);
   });
 });
 

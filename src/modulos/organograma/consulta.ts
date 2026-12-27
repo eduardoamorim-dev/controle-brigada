@@ -1,8 +1,6 @@
 import "server-only";
 import { type SQL, sql } from "drizzle-orm";
 import { comContexto, type Transacao } from "@/db/cliente";
-import { ehId } from "@/modulos/comum/id";
-import { user } from "@/modulos/identidade/schema";
 import { contextoDe } from "@/modulos/organizacoes/equipe";
 import type { Lugar, PessoaVista } from "@/modulos/organizacoes/lugar-do-cargo";
 import { type Ator, concessoesPara } from "@/modulos/organizacoes/pode";
@@ -10,17 +8,9 @@ import {
   atribuicaoCargo,
   cargo,
   edificacao,
-  membro,
   unidade,
 } from "@/modulos/organizacoes/schema";
-import {
-  LINHAS_DA_ARVORE,
-  lerBusca,
-  PESSOAS_POR_PAGINA,
-  padraoDaBusca,
-  vejoABrigadaEm,
-  veOutrasPessoas,
-} from "./regras";
+import { LINHAS_DA_ARVORE, veOutrasPessoas } from "./regras";
 
 // Só leitura. O corte pelo alcance é feito no banco, em toda consulta: o que
 // a pessoa não vê não é lido, não é contado e não entra na busca.
@@ -40,11 +30,6 @@ function vejoNoBanco(ator: Ator): SQL {
   );
   return sql`(${sql.join([sql`ac.membro_id = ${ator.membroId}`, ...partes], sql` or `)})`;
 }
-
-/** A atribuição `ac` foi dada exatamente neste lugar. */
-const noLugar = ({ unidadeId, edificacaoId }: Lugar) =>
-  sql`ac.unidade_id is not distinct from ${unidadeId}::uuid
-    and ac.edificacao_id is not distinct from ${edificacaoId}::uuid`;
 
 const chaveDe = ({ unidadeId, edificacaoId }: Lugar) =>
   `${unidadeId ?? ""}/${edificacaoId ?? ""}`;
@@ -76,8 +61,8 @@ export type NoDaBrigada = Lugar & {
 
 /**
  * A árvore: a empresa inteira, as unidades e os prédios em que há cargo dado
- * que a pessoa vê. Sem nomes de gente: esses vêm, por página, de
- * `pessoasDoLugar`.
+ * que a pessoa vê. Sem nomes de gente: esses vêm da lista de
+ * Pessoas, com o recorte exato de lugar.
  */
 export async function brigadaPorLugar(ator: Ator) {
   return comContexto(contextoDe(ator), async (tx) => {
@@ -199,113 +184,6 @@ export async function brigadaPorLugar(ator: Ator) {
       cortado,
       /** Falso: a pessoa só vê os próprios cargos. */
       veOutrasPessoas: veOutrasPessoas(ator),
-    };
-  });
-}
-
-/**
- * O lugar existe e a pessoa tem o que ver nele? Lugar de outra empresa, que
- * não existe e em que ela não vê nada respondem igual: falso.
- */
-async function alcanco(tx: Transacao, ator: Ator, lugar: Lugar) {
-  const { unidadeId, edificacaoId } = lugar;
-  if (edificacaoId) {
-    // O prédio é daquela unidade: o par inventado não passa, nem o prédio
-    // sem unidade.
-    const { rows } = await tx.execute(sql`
-      select 1 from ${edificacao}
-       where id = ${edificacaoId} and unidade_id = ${unidadeId}`);
-    if (rows.length === 0) return false;
-  } else if (unidadeId) {
-    const { rows } = await tx.execute(
-      sql`select 1 from ${unidade} where id = ${unidadeId}`,
-    );
-    if (rows.length === 0) return false;
-  }
-  if (vejoABrigadaEm(ator, lugar)) return true;
-  const { rows } = await tx.execute(sql`
-    select 1 from ${atribuicaoCargo} ac
-     where ac.membro_id = ${ator.membroId} and ${noLugar(lugar)} limit 1`);
-  return rows.length > 0;
-}
-
-export type PessoaNoLugar = {
-  membroId: string;
-  nome: string;
-  situacao: "ativo" | "convidado" | "suspenso";
-  euMesmo: boolean;
-  cargo: { id: string; nome: string };
-};
-
-export type FiltroDoLugar = {
-  unidadeId?: string | null;
-  edificacaoId?: string | null;
-  cargoId?: string;
-  /** Pedaço do nome. Só acha quem a pessoa já vê. */
-  busca?: string;
-  pagina?: number;
-};
-
-/**
- * Quem tem cargo dado exatamente neste lugar, por página, uma linha por pessoa
- * e cargo. Null para lugar que não existe ou em que a pessoa não vê nada.
- */
-export async function pessoasDoLugar(ator: Ator, filtro: FiltroDoLugar = {}) {
-  const unidadeId = filtro.unidadeId || null;
-  const edificacaoId = filtro.edificacaoId || null;
-  if (
-    (unidadeId && !ehId(unidadeId)) ||
-    (edificacaoId && !ehId(edificacaoId)) ||
-    (filtro.cargoId !== undefined && !ehId(filtro.cargoId))
-  ) {
-    return null;
-  }
-  const lugar = { unidadeId, edificacaoId };
-  const pagina =
-    Number.isInteger(filtro.pagina) && (filtro.pagina as number) > 0
-      ? Math.min(filtro.pagina as number, 10_000)
-      : 1;
-  const busca = lerBusca(filtro.busca);
-  return comContexto(contextoDe(ator), async (tx) => {
-    if (!(await alcanco(tx, ator, lugar))) return null;
-    const nome = sql`coalesce(m.nome, u.name)`;
-    const { rows } = await tx.execute(sql`
-      select m.id as "membroId", ${nome} as nome, m.situacao,
-             c.id as "cargoId", c.nome as "cargoNome",
-             count(*) over ()::int as total
-        from ${atribuicaoCargo} ac
-        join ${cargo} c on c.id = ac.cargo_id
-        join ${membro} m on m.id = ac.membro_id
-        join ${user} u on u.id = m.usuario_id
-       where ${noLugar(lugar)}
-         and ${vejoNoBanco(ator)}
-         and ${filtro.cargoId ? sql`c.id = ${filtro.cargoId}` : sql`true`}
-         and ${busca ? sql`${nome} ilike ${padraoDaBusca(busca)}` : sql`true`}
-       order by c.nome, c.id, ${nome}, m.id
-       limit ${PESSOAS_POR_PAGINA + 1}
-      offset ${(pagina - 1) * PESSOAS_POR_PAGINA}`);
-    const linhas = rows as {
-      membroId: string;
-      nome: string;
-      situacao: PessoaNoLugar["situacao"];
-      cargoId: string;
-      cargoNome: string;
-      total: number;
-    }[];
-    return {
-      pagina,
-      /** Linhas de pessoa e cargo que o filtro alcança. Zero além do fim. */
-      total: linhas[0]?.total ?? 0,
-      temMais: linhas.length > PESSOAS_POR_PAGINA,
-      itens: linhas.slice(0, PESSOAS_POR_PAGINA).map(
-        (l): PessoaNoLugar => ({
-          membroId: l.membroId,
-          nome: l.nome,
-          situacao: l.situacao,
-          euMesmo: l.membroId === ator.membroId,
-          cargo: { id: l.cargoId, nome: l.cargoNome },
-        }),
-      ),
     };
   });
 }

@@ -119,16 +119,6 @@ export const assinou = (
 ): Assinou =>
   ultima == null ? null : ultima >= versaoDoTexto ? "atual" : "anterior";
 
-/** Falta a assinatura de quem participa de uma ata publicada. */
-export const faltaAssinar = (
-  a: { situacao: SituacaoDaAta; versaoDoTexto: number },
-  participo: boolean,
-  ultima: number | null | undefined,
-) =>
-  participo &&
-  a.situacao === "publicada" &&
-  assinou(ultima, a.versaoDoTexto) !== "atual";
-
 /** Reunião que ainda não aconteceu não tem ata para assinar. */
 export const jaAconteceu = (data: Data, hoje: Data) => data <= hoje;
 

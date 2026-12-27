@@ -754,40 +754,6 @@ export async function vencimentosPorMes(
   return new Map(linhas.map((l) => [l.mes, l.prazos]));
 }
 
-/**
- * Quantos equipamentos há em cada edificação em que a pessoa os vê, para a tela
- * de Estrutura. Prédio sem a chave: a pessoa não vê os dele, e não é zero.
- */
-export function equipamentosPorEdificacao(
-  ator: Ator,
-): Promise<Record<string, { emUso: number; manutencao: number }>> {
-  return comContexto(contextoDe(ator), async (tx) => {
-    const predios = await edificacoesCom(tx, ator, "ver");
-    const linhas = await semLacoAninhado(tx, () =>
-      tx
-        .select({
-          edificacaoId: equipamento.edificacaoId,
-          emUso: sql<number>`count(*) filter (where ${equipamento.situacao} = 'em_uso')::int`,
-          manutencao: sql<number>`count(*) filter (where ${equipamento.situacao} = 'manutencao')::int`,
-        })
-        .from(equipamento)
-        .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
-        .where(noAlcance(ator, VER))
-        .groupBy(equipamento.edificacaoId),
-    );
-    const achados = new Map(linhas.map((l) => [l.edificacaoId, l]));
-    return Object.fromEntries(
-      predios.map((p) => [
-        p.id,
-        {
-          emUso: achados.get(p.id)?.emUso ?? 0,
-          manutencao: achados.get(p.id)?.manutencao ?? 0,
-        },
-      ]),
-    );
-  });
-}
-
 export type Ficha = Item & {
   observacao: string | null;
   manutencao: { desde: Data; empresa: string | null } | null;
@@ -952,19 +918,6 @@ export async function ultimaEmpresa(ator: Ator): Promise<string | null> {
       .limit(1),
   );
   return linha?.empresa ?? null;
-}
-
-/** O passo 3 do painel: há pelo menos um em uso ou em manutenção. */
-export async function temEquipamento(ator: Ator): Promise<boolean> {
-  const achados = await comContexto(contextoDe(ator), (tx) =>
-    tx
-      .select({ id: equipamento.id })
-      .from(equipamento)
-      .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
-      .where(and(noAlcance(ator, VER), ne(equipamento.situacao, "retirado")))
-      .limit(1),
-  );
-  return achados.length > 0;
 }
 
 const PARA = { ver: VER, editar: EDITAR, excluir: RETIRAR } as const;
