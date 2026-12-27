@@ -20,7 +20,15 @@ export type EstadoDaAta<T = unknown> = EstadoDoFormulario & {
   jaGravado?: true;
 };
 
-const PAGINA = "/atas";
+// O que a ata muda aparece também no Início, nos Alertas, na ficha em Pessoas e
+// no menu (que mora no layout).
+const PAGINA = [
+  "/atas",
+  "/painel",
+  "/alertas",
+  "/pessoas",
+  { layout: "/(app)" },
+] as const;
 
 function fazer<P extends object, T>(
   pedido: P,

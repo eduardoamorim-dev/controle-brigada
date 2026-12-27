@@ -17,10 +17,17 @@ export function texto(formulario: FormData, nome: string): string {
 export const textos = (formulario: FormData, nome: string) =>
   formulario.getAll(nome).filter((v): v is string => typeof v === "string");
 
+/**
+ * O que revalidar: o endereço de uma tela, ou um layout (e tudo o que está
+ * dentro dele). No layout vai o caminho do arquivo em `src/app`, com o grupo:
+ * `{ layout: "/(app)" }`.
+ */
+export type Revalidar = string | { layout: string };
+
 /** Tira a empresa da sessão e traduz a recusa esperada para a tela. */
 export async function agir<Estado extends EstadoDoFormulario>(
   /** O endereço da tela que mostra o que mudou; mais de um, em lista. */
-  pagina: string | readonly string[],
+  pagina: string | readonly Revalidar[],
   operacao: (ator: Ator, ip: string) => Promise<Estado>,
   valores?: Record<string, string>,
 ): Promise<Estado> {
@@ -30,7 +37,8 @@ export async function agir<Estado extends EstadoDoFormulario>(
   try {
     const resposta = await operacao(ator, ip);
     for (const p of typeof pagina === "string" ? [pagina] : pagina) {
-      revalidatePath(p);
+      if (typeof p === "string") revalidatePath(p);
+      else revalidatePath(p.layout, "layout");
     }
     return resposta;
   } catch (erro) {
