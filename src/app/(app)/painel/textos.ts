@@ -3,6 +3,7 @@
 
 import { DO_TIPO, type Tipo } from "@/modulos/equipamentos/regras";
 import type { ComecePorAqui } from "@/modulos/painel/comece";
+import { enderecoDeNc } from "@/modulos/rondas/endereco-de-nc";
 import { dataPorExtenso } from "../equipamentos/textos";
 
 export type Cartao = {
@@ -62,7 +63,7 @@ export function cartaoDoComeco(
         texto: "Defina quem resolve e até quando.",
         botao: c.unico ? "Definir responsável" : "Definir responsáveis",
         href: c.unico
-          ? `/nao-conformidades/${c.unico.id}`
+          ? enderecoDeNc({ item: c.unico.id })
           : ncs("gravidade=alta&sem_responsavel=1"),
       };
     case "minhas_fora_do_prazo":
@@ -76,7 +77,7 @@ export function cartaoDoComeco(
           : "Comece pela mais antiga.",
         botao: c.unico ? "Abrir não-conformidade" : "Ver as minhas",
         href: c.unico
-          ? `/nao-conformidades/${c.unico.id}`
+          ? enderecoDeNc({ item: c.unico.id })
           : ncs("minhas=1&vencidas=1"),
       };
     case "justificativas":
@@ -101,7 +102,7 @@ export function cartaoDoComeco(
         titulo: `${conta(c.total, "não-conformidade", "não-conformidades")} fora do prazo`,
         texto: "Fale com quem ficou responsável, ou mude o prazo.",
         botao: "Ver atrasadas",
-        href: c.unico ? `/nao-conformidades/${c.unico.id}` : ncs("vencidas=1"),
+        href: c.unico ? enderecoDeNc({ item: c.unico.id }) : ncs("vencidas=1"),
       };
     case "meus_pavimentos": {
       // Só a ronda que o botão abre, a primeira do servidor: as outras estão
@@ -124,7 +125,7 @@ export function cartaoDoComeco(
         titulo: `${conta(c.total, "não-conformidade", "não-conformidades")} para você resolver`,
         texto: c.ate ? `Até ${dataPorExtenso(c.ate)}.` : undefined,
         botao: c.unico ? "Abrir não-conformidade" : "Ver as minhas",
-        href: c.unico ? `/nao-conformidades/${c.unico.id}` : ncs("minhas=1"),
+        href: c.unico ? enderecoDeNc({ item: c.unico.id }) : ncs("minhas=1"),
       };
     case "pavimentos_livres":
       return {

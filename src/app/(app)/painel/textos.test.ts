@@ -4,6 +4,10 @@ import { cartaoDoComeco, comUnidade } from "./textos";
 
 const um = { total: 1, unico: { id: "a", codigo: "EXT-1", titulo: "Furo" } };
 const dois = { total: 2, unico: null };
+// A não-conformidade abre em janela, pelo montador do módulo, que só aceita
+// id de verdade.
+const NC = "0190a0a0-0000-7000-8000-00000000000a";
+const umaNc = { total: 1, unico: { id: NC, codigo: "EXT-1", titulo: "Furo" } };
 const ronda = {
   rondaId: "r",
   tipo: "extintor" as const,
@@ -39,10 +43,10 @@ describe("o cartão Comece por aqui", () => {
       "/nao-conformidades?gravidade=alta&sem_responsavel=1",
     ],
     [
-      { situacao: "minhas_fora_do_prazo", ...um },
+      { situacao: "minhas_fora_do_prazo", ...umaNc },
       "1 não-conformidade sua está fora do prazo",
       "Abrir não-conformidade",
-      "/nao-conformidades/a",
+      `/nao-conformidades?item=${NC}`,
     ],
     [
       { situacao: "justificativas", total: 3, rondaId: null },

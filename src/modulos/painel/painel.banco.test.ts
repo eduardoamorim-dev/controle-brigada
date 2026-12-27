@@ -388,7 +388,7 @@ describe("etiquetas", () => {
       resultado: "pendente",
     });
     expect(await leitura.destinoDoEquipamento(c.ator, sede)).toBe(
-      `/equipamentos/extintores/${c.ids[0]}?etiqueta=${sede}`,
+      `/equipamentos?item=${c.ids[0]}&etiqueta=${sede}`,
     );
     // Quem só inspeciona vai direto à inspeção.
     expect(await leitura.destinoDoEquipamento(c.brigadista, sede)).toBe(

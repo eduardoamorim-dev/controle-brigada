@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import type { atasParaAssinar } from "@/modulos/atas/consulta";
 import type { avisosNaoLidos } from "@/modulos/mural/consulta";
+import { enderecoDoMural } from "@/modulos/mural/endereco";
 import type { painel } from "@/modulos/painel/consulta";
 import type { oQueVence } from "@/modulos/treinamentos/consulta";
 import { classesDoBotao } from "@/ui/classes-botao";
@@ -219,7 +220,11 @@ export function AvisosPorLer({ porLer }: { porLer: PorLer }) {
       ) : (
         <ul className={caixa}>
           {porLer.pendentes.map((a) => (
-            <LinhaLink key={a.id} href={`/mural/${a.id}`} critica>
+            <LinhaLink
+              key={a.id}
+              href={enderecoDoMural({ aviso: a.id })}
+              critica
+            >
               {a.titulo}
             </LinhaLink>
           ))}

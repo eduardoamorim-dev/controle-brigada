@@ -4,7 +4,6 @@ import { comContexto, type Transacao } from "@/db/cliente";
 import { ehId } from "@/modulos/comum/id";
 import {
   chaveDoCodigo,
-  DO_TIPO,
   ehCodigo,
   type Tipo,
 } from "@/modulos/equipamentos/regras";
@@ -25,6 +24,7 @@ import { estadosNaRonda, naRonda } from "@/modulos/rondas/lista";
 import { hojeDasRondas, mesDe, rondaAberta } from "@/modulos/rondas/regras";
 import { ronda, rondaPavimento } from "@/modulos/rondas/schema";
 import { ehCodigoDoQr } from "./endereco";
+import { enderecoDaFichaPelaEtiqueta } from "./endereco-da-ficha";
 
 // O que um código lido, ou digitado, é para esta pessoa. A tela não decide
 // nada: ela mostra a linha que vier. Não muda nada do equipamento, mas pode
@@ -334,7 +334,9 @@ export async function destinoDoEquipamento(
     const lido = await classificar(tx, ator, q, null);
     if (lido.resultado === "nao_encontrado") return null;
     if (lido.verFicha) {
-      return `/equipamentos/${DO_TIPO[q.tipo].endereco}/${q.id}?etiqueta=${codigoQr}`;
+      // A página final, e não o endereço antigo da ficha, que desviava de
+      // novo: ver `enderecoDaFichaPelaEtiqueta`.
+      return enderecoDaFichaPelaEtiqueta(q.id, codigoQr);
     }
     return lido.resultado === "pendente" || lido.resultado === "de_outra_pessoa"
       ? `/rondas/${lido.rondaId}/inspecionar/${q.id}?qr=${codigoQr}`

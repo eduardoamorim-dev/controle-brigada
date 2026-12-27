@@ -3,9 +3,11 @@
 
 import { Check } from "lucide-react";
 import Link from "next/link";
+import { enderecoDePessoas } from "@/modulos/organizacoes/endereco-de-pessoas";
 import type { Permissao } from "@/modulos/organizacoes/permissoes";
 import { type Ator, pode } from "@/modulos/organizacoes/pode";
 import type { passosDeComeco } from "@/modulos/painel/passos";
+import { enderecoDePredios } from "@/modulos/predios/endereco";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { cn } from "@/ui/cn";
 
@@ -49,9 +51,9 @@ const todos: Passo[] = [
     feito: false,
     permissoes: ["empresa.estrutura"],
     tela: {
-      href: "/empresa/estrutura",
+      href: enderecoDePredios(),
       botao: "Montar estrutura",
-      ver: { href: "/empresa/estrutura", botao: "Ver estrutura" },
+      ver: { href: enderecoDePredios(), botao: "Ver estrutura" },
     },
   },
   {
@@ -76,7 +78,7 @@ const todos: Passo[] = [
     feito: false,
     permissoes: ["brigada.cadastrar", "empresa.convidar"],
     tela: {
-      href: "/pessoas/adicionar",
+      href: enderecoDePessoas({ adicionar: "uma" }),
       botao: "Adicionar pessoas",
       ver: { href: "/pessoas", botao: "Ver pessoas" },
     },

@@ -10,6 +10,7 @@ import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
 import { alcanceDaEdificacao } from "@/modulos/organizacoes/servico";
 import { inspecoesDoEquipamento } from "@/modulos/rondas/consulta";
+import { enderecoDaRonda } from "@/modulos/rondas/endereco";
 import { hojeDasRondas, mesDe } from "@/modulos/rondas/regras";
 
 // O equipamento que está aberto na janela, por cima da lista. É o que a página
@@ -52,7 +53,7 @@ export async function lerFichaAberta(
   const jaNoMes =
     noMes && !noMes.pendente
       ? {
-          href: `/rondas/${noMes.rondaId}/inspecoes/${noMes.inspecaoId}`,
+          href: enderecoDaRonda(noMes.rondaId, { inspecao: noMes.inspecaoId }),
           em: new Date(noMes.em).toLocaleDateString("pt-BR", {
             timeZone: "America/Sao_Paulo",
           }),

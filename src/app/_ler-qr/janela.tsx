@@ -14,6 +14,7 @@ import { DO_TIPO } from "@/modulos/equipamentos/regras";
 import { buscarPorCodigo, lerNaRonda } from "@/modulos/etiquetas/acoes";
 import { caminhoDaEtiqueta, ehCodigoDoQr } from "@/modulos/etiquetas/endereco";
 import type { Leitura } from "@/modulos/etiquetas/leitura";
+import { enderecoDaRonda } from "@/modulos/rondas/endereco";
 import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
 import { classesDoBotao } from "@/ui/classes-botao";
@@ -245,7 +246,7 @@ export function JanelaDeLeitura({
             <>
               {lerOutro()}
               {link(
-                `/rondas/${l.rondaId}/inspecoes/${l.inspecaoId}`,
+                enderecoDaRonda(l.rondaId, { inspecao: l.inspecaoId }),
                 "Ver a inspeção",
               )}
             </>

@@ -5,7 +5,8 @@ import { unstable_rethrow } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
 import { temAlertas } from "@/modulos/alertas/consulta";
 import { atasParaAssinar } from "@/modulos/atas/consulta";
-import { DO_TIPO, hojeEmBrasilia } from "@/modulos/equipamentos/regras";
+import { enderecoDaLista } from "@/modulos/equipamentos/endereco-da-lista";
+import { hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
@@ -185,7 +186,7 @@ async function Conteudo({ busca }: { busca: Busca }) {
   const fichas = new Map(
     (d.destaques ?? []).map((x) => [
       x.equipamentoId,
-      `/equipamentos/${DO_TIPO[x.tipo].endereco}/${x.equipamentoId}`,
+      enderecoDaLista({ item: x.equipamentoId }),
     ]),
   );
   const cartao =

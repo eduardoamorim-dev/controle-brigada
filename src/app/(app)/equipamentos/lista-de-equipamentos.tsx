@@ -56,6 +56,7 @@ import {
   type Tipo,
 } from "@/modulos/equipamentos/regras";
 import type { NoLocal } from "@/modulos/estrutura/consulta";
+import { enderecoDePredios } from "@/modulos/predios/endereco";
 import { Aba, Abas, ListaDeAbas } from "@/ui/abas";
 import { AvisoDeErro } from "@/ui/aviso";
 import { medirBarra } from "@/ui/barra-de-acoes";
@@ -983,7 +984,7 @@ export function ListaDeEquipamentos({
               texto="Todo equipamento precisa de um local."
             >
               {podeMontar ? (
-                <Link href="/empresa/estrutura" className={classesDoBotao()}>
+                <Link href={enderecoDePredios()} className={classesDoBotao()}>
                   Montar estrutura
                 </Link>
               ) : (

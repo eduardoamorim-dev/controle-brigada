@@ -19,6 +19,7 @@ import {
   salvarInspecao,
   telaDeInspecao,
 } from "@/modulos/rondas/acoes";
+import { enderecoDeNc } from "@/modulos/rondas/endereco-de-nc";
 import { FOTOS_POR_ITEM, type Resposta } from "@/modulos/rondas/regras";
 import { AreaDeTexto } from "@/ui/area-de-texto";
 import { AvisoDeErro } from "@/ui/aviso";
@@ -708,7 +709,7 @@ export function Inspecionar({
                   {aoAbrir.abertas.map((n) => (
                     <li key={n.numero}>
                       <Link
-                        href={`/nao-conformidades/${n.id}`}
+                        href={enderecoDeNc({ item: n.id })}
                         className="inline-flex min-h-campo items-center font-medium text-texto link-sublinhado"
                       >
                         Não-conformidade nº {n.numero} aberta

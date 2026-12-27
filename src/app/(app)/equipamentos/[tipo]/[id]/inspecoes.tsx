@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { abrirNaoConformidade } from "@/modulos/rondas/acoes";
 import type { inspecoesDoEquipamento } from "@/modulos/rondas/consulta";
+import { enderecoDeNc } from "@/modulos/rondas/endereco-de-nc";
 import { GRAVIDADES, type Gravidade } from "@/modulos/rondas/regras";
 import { AreaDeTexto } from "@/ui/area-de-texto";
 import { Campo } from "@/ui/campo";
@@ -48,7 +49,7 @@ export function NaoConformidadesAbertas({
       <ul className={`mt-4 ${CARTAO}`}>
         {abertas.map((n) => (
           <li key={n.id} className="border-b border-linha last:border-b-0">
-            <Link href={`/nao-conformidades/${n.id}`} className={LINHA}>
+            <Link href={enderecoDeNc({ item: n.id })} className={LINHA}>
               <span className="font-semibold">{n.titulo}</span>
               <span className="text-texto-suave">
                 Nº {n.numero}

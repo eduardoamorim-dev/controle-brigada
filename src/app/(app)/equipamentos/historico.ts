@@ -7,6 +7,7 @@ import {
   PRAZOS,
   type Prazo,
 } from "@/modulos/equipamentos/regras";
+import { enderecoDeNc } from "@/modulos/rondas/endereco-de-nc";
 import {
   MOTIVOS_SEM_ACESSO,
   type MotivoSemAcesso,
@@ -58,7 +59,12 @@ export function enderecoDoEvento(acao: string, dados: Dados): string | null {
   }
   if (dados?.oculto) return null;
   if (acao === "nao_inspecionado") return alvo(dados?.rondaId, "/rondas");
-  if (acao.startsWith("nc_")) return alvo(dados?.ncId, "/nao-conformidades");
+  // A não-conformidade abre em janela, por cima da lista.
+  if (acao.startsWith("nc_")) {
+    return texto(dados?.ncId)
+      ? enderecoDeNc({ item: texto(dados?.ncId) })
+      : null;
+  }
   return null;
 }
 

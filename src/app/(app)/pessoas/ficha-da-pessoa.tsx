@@ -1,6 +1,7 @@
 import { Archive } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { enderecoDoMural } from "@/modulos/mural/endereco";
 import { enderecoDePessoas } from "@/modulos/organizacoes/endereco-de-pessoas";
 import type { FichaAberta } from "@/modulos/organograma/acoes";
 import { Etiqueta } from "@/ui/etiqueta";
@@ -346,7 +347,7 @@ export function BlocosDaFicha({
       >
         {(a) => (
           <div className={linha}>
-            <Link href={`/mural/${a.id}`} className={ELO}>
+            <Link href={enderecoDoMural({ aviso: a.id })} className={ELO}>
               {a.titulo}
             </Link>
             <p className="text-apoio">

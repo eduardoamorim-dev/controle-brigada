@@ -116,7 +116,7 @@ describe("voltar para a etiqueta depois de entrar", () => {
     const outra = await empresa();
     requisicao.gravados.set(VOLTA, minha.qr);
     expect(await destino(comSenha(minha.email))).toBe(
-      `/equipamentos/extintores/${minha.equipamentoId}?etiqueta=${minha.qr}`,
+      `/equipamentos?item=${minha.equipamentoId}&etiqueta=${minha.qr}`,
     );
     expect(requisicao.gravados.get(VOLTA)).toBe("");
     requisicao.gravados.delete(VOLTA);
@@ -159,9 +159,7 @@ describe("voltar para a etiqueta depois de entrar", () => {
           formulario({ atual: SENHA, nova: "outra-senha-bem-longa" }),
         ),
       ),
-    ).toBe(
-      `/equipamentos/extintores/${pessoa.equipamentoId}?etiqueta=${pessoa.qr}`,
-    );
+    ).toBe(`/equipamentos?item=${pessoa.equipamentoId}&etiqueta=${pessoa.qr}`);
     expect(requisicao.gravados.get(VOLTA)).toBe("");
   }, 60_000);
 });
@@ -185,7 +183,7 @@ describe("GET /q/<código>", () => {
 
     const achou = await responderEtiqueta(minha.qr);
     expect(achou.headers.get("location")).toBe(
-      `/equipamentos/extintores/${minha.equipamentoId}?etiqueta=${minha.qr}`,
+      `/equipamentos?item=${minha.equipamentoId}&etiqueta=${minha.qr}`,
     );
     expect(achou.cookies.get(VOLTA)).toMatchObject({ value: "", maxAge: 0 });
 

@@ -15,6 +15,7 @@ import {
 import Link from "next/link";
 import type { PredioNoInicio } from "@/modulos/painel/inicio";
 import { enderecoDaFicha } from "@/modulos/predios/endereco";
+import { enderecoDeRondas } from "@/modulos/rondas/endereco";
 import { Bloco, TABELA, TD, TH, TR } from "@/ui/bloco";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { cn } from "@/ui/cn";
@@ -393,7 +394,7 @@ export function BlocoRondas({
           </p>
           {planeja && (
             <Link
-              href="/rondas/planejar"
+              href={enderecoDeRondas({ aba: "programacao", planejar: true })}
               className={classesDoBotao({ variante: "secundario" })}
             >
               Planejar rondas

@@ -12,13 +12,15 @@ import {
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { LinhaDeAlerta } from "@/modulos/alertas/consulta";
-import { DO_PRAZO, DO_TIPO, diasEntre } from "@/modulos/equipamentos/regras";
+import { enderecoDaLista } from "@/modulos/equipamentos/endereco-da-lista";
+import { DO_PRAZO, diasEntre } from "@/modulos/equipamentos/regras";
 import { enderecoDaFicha } from "@/modulos/predios/endereco";
 import {
   CHAVES_DAS_VISTORIAS,
   nomeDoDocumento,
   type TipoDeVistoria,
 } from "@/modulos/regularizacao/regras";
+import { enderecoDeNc } from "@/modulos/rondas/endereco-de-nc";
 import { Etiqueta } from "@/ui/etiqueta";
 import { EtiquetaDePrazo } from "../equipamentos/etiqueta-de-prazo";
 import { dataPorExtenso, textoDoPrazo } from "../equipamentos/textos";
@@ -42,8 +44,9 @@ const quando = (d: Date) =>
     minute: "2-digit",
   }).format(d);
 
-const ficha = (a: { tipo: keyof typeof DO_TIPO; equipamentoId: string }) =>
-  `/equipamentos/${DO_TIPO[a.tipo].endereco}/${a.equipamentoId}`;
+// O equipamento abre em janela, por cima da lista.
+const ficha = (a: { equipamentoId: string }) =>
+  enderecoDaLista({ item: a.equipamentoId });
 
 type Partes = {
   titulo: string;
@@ -198,7 +201,7 @@ function partes(a: LinhaDeAlerta, hoje: string): Partes {
     case "nc":
       return {
         titulo: a.titulo,
-        href: `/nao-conformidades/${a.id}`,
+        href: enderecoDeNc({ item: a.id }),
         textos: [
           `Nº ${a.numero} · ${a.codigo}`,
           // Sem nome e com responsável: a pessoa não vê os nomes daqui.
