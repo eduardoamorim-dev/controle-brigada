@@ -1050,6 +1050,9 @@ export async function listarNaoConformidades(
     const contem = `%${procurado.replace(/[\\%_]/g, "\\$&")}%`;
     const numero = /^\d{1,9}$/.test(procurado) ? Number(procurado) : null;
     const abertas = ne(naoConformidade.situacao, "concluida");
+    // Onde a pessoa vê nomes: decide o nome de cada linha e o filtro por
+    // responsável, pelo mesmo conjunto.
+    const vejoNomes = await alcancadas(tx, ator, "brigada.ver");
     // Tudo menos a situação: é sobre isto que as abas contam, para o número
     // de cada aba não depender de qual está aberta.
     const semSituacao = and(
@@ -1060,8 +1063,15 @@ export async function listarNaoConformidades(
       ehId(edificacaoId)
         ? eq(equipamento.edificacaoId, edificacaoId)
         : undefined,
+      // Filtrar por outra pessoa só onde se vê nomes: senão a lista diria de
+      // quem é a não-conformidade num prédio em que o nome não aparece.
       ehId(responsavelId)
-        ? eq(naoConformidade.responsavelId, responsavelId)
+        ? and(
+            eq(naoConformidade.responsavelId, responsavelId),
+            responsavelId.toLowerCase() === ator.membroId
+              ? undefined
+              : inArray(equipamento.edificacaoId, [...vejoNomes]),
+          )
         : undefined,
       minhas ? eq(naoConformidade.responsavelId, ator.membroId) : undefined,
       vencidas ? lt(naoConformidade.prazo, hoje) : undefined,
@@ -1211,7 +1221,6 @@ export async function listarNaoConformidades(
         .map((v) => usuarioDe.get(v.responsavelId ?? ""))
         .filter((u): u is string => Boolean(u)),
     );
-    const vejoNomes = await alcancadas(tx, ator, "brigada.ver");
     const nomeDe = (v: {
       edificacaoId: string;
       responsavelId: string | null;

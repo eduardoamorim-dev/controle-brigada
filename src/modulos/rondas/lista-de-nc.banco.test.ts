@@ -12,6 +12,7 @@ import { hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
 import { criarEdificacao } from "@/modulos/estrutura/edificacoes";
 import { local } from "@/modulos/estrutura/schema";
+import { criarUnidade } from "@/modulos/estrutura/unidades";
 import { criarCargo } from "@/modulos/organizacoes/cargos";
 import type { Ator } from "@/modulos/organizacoes/pode";
 import { atribuicaoCargo, membro } from "@/modulos/organizacoes/schema";
@@ -375,8 +376,13 @@ describe("a tela de não-conformidades no molde novo", () => {
 
   it("cada aba conta com os outros filtros, e não muda ao trocar de aba", async () => {
     const e = await semeada();
+    const { id: vaziaId } = await criarUnidade(e.ator, "Filial", ip);
     for (const [filtros, esperado] of [
       [{}, abas(4, 1, 2)],
+      [{ tipo: "extintor" }, abas(4, 1, 2)],
+      [{ tipo: "hidrante" }, abas(0, 0, 0)],
+      [{ unidadeId: e.unidadeId }, abas(4, 1, 2)],
+      [{ unidadeId: vaziaId }, abas(0, 0, 0)],
       [{ gravidade: "alta" }, abas(1, 0, 0)],
       [{ busca: "ext-002" }, abas(1, 0, 1)],
       [{ edificacaoId: e.sede.id }, abas(3, 1, 1)],
@@ -440,6 +446,53 @@ describe("a tela de não-conformidades no molde novo", () => {
       ]);
       expect((await listarNaoConformidades(ator)).veNomes).toBe(esperado);
     }
+  });
+
+  it("o filtro por responsável não conta de quem é onde não se vê nomes", async () => {
+    const e = await empresa();
+    const eu = e.ator.membroId;
+    await semear(e.ator, e.sede, [{ numero: 1, responsavelId: eu }]);
+    await semear(e.ator, e.anexo, [{ numero: 2, responsavelId: eu }]);
+    // Vê não-conformidades nos dois prédios e nomes só na Sede.
+    const ver = ["nao_conformidades.ver"];
+    const { ator } = await pessoaCom(e, [
+      { permissoes: [...ver, "brigada.ver"], edificacaoId: e.sede.id },
+      { permissoes: ver, edificacaoId: e.anexo.id },
+    ]);
+    const dele = await listarNaoConformidades(ator, { responsavelId: eu });
+    expect(numeros(dele)).toEqual([1]);
+    expect(dele.abas).toEqual(abas(1, 0, 0));
+    const noAnexo = await listarNaoConformidades(ator, {
+      responsavelId: eu,
+      edificacaoId: e.anexo.id,
+    });
+    expect([noAnexo.total, noAnexo.itens.length]).toEqual([0, 0]);
+    expect(noAnexo.abas).toEqual(abas(0, 0, 0));
+    // Sem o filtro, as duas; e quem vê nomes nos dois acha as duas.
+    expect((await listarNaoConformidades(ator)).total).toBe(2);
+    expect(
+      (await listarNaoConformidades(e.ator, { responsavelId: eu })).total,
+    ).toBe(2);
+
+    // Filtrar por si mesmo é o "comigo": vale onde a pessoa nem vê nomes.
+    const semNomes = await pessoaCom(e, [
+      { permissoes: ver, edificacaoId: e.anexo.id },
+    ]);
+    await semear(e.ator, e.anexo, [
+      { numero: 3, responsavelId: semNomes.ator.membroId },
+    ]);
+    for (const responsavelId of [
+      semNomes.ator.membroId,
+      semNomes.ator.membroId.toUpperCase(),
+    ]) {
+      expect(
+        numeros(await listarNaoConformidades(semNomes.ator, { responsavelId })),
+      ).toEqual([3]);
+    }
+    expect(
+      (await listarNaoConformidades(semNomes.ator, { responsavelId: eu }))
+        .total,
+    ).toBe(0);
   });
 
   it("a ficha abre concluída e de equipamento retirado, e só no alcance", async () => {
