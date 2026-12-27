@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
+import { temAlertas } from "@/modulos/alertas/consulta";
 import { atasParaAssinar } from "@/modulos/atas/consulta";
 import { DO_TIPO, hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
@@ -10,6 +11,7 @@ import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
 import { tipoDePainel } from "@/modulos/painel/comece";
 import { painel } from "@/modulos/painel/consulta";
+import { porPredio, proximosMeses } from "@/modulos/painel/inicio";
 import { passosDeComeco } from "@/modulos/painel/passos";
 import { hojeDasRondas, mesDe } from "@/modulos/rondas/regras";
 import { oQueVence } from "@/modulos/treinamentos/consulta";
@@ -18,24 +20,34 @@ import {
   CabecalhoEsperando,
 } from "@/ui/cabecalho-da-pagina";
 import { classesDoBotao } from "@/ui/classes-botao";
+import { cn } from "@/ui/cn";
 import { EntradaSuave } from "@/ui/entrada-suave";
 import { EstadoVazio } from "@/ui/estado-vazio";
+import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import { BotaoLerQr } from "../../_ler-qr/botao-ler-qr";
+import { Vencimentos } from "../alertas/vencimentos";
 import { avisosPorLer } from "../mural/por-ler";
 import { FiltrosNoEndereco } from "../rondas/filtros";
 import { ondePlanejo } from "../rondas/planejar/lugares";
+import { AbasDoInicio } from "./abas-do-inicio";
+import {
+  BlocoPedeAtencao,
+  BlocoPorPredio,
+  BlocoProximosMeses,
+  BlocoRondas,
+  GRADE_DE_BLOCOS,
+  Numeros,
+  naAbaVencimentos,
+} from "./blocos";
 import {
   AtasParaAssinar,
   AvisosPorLer,
   ComecePorAqui,
-  Destaques,
   ESeu,
   Livres,
   NadaVencido,
   type ParaAssinar,
-  PedeAtencao,
   type PorLer,
-  RondasDoMes,
   TreinamentosVencendo,
   type Vencendo,
 } from "./partes";
@@ -43,13 +55,16 @@ import { cuidaDosPassos, OQueFalta, Passos } from "./passos";
 import { ParteComFalha } from "./tentar-de-novo";
 import { cartaoDoComeco } from "./textos";
 
-export const metadata: Metadata = { title: "Painel" };
+export const metadata: Metadata = { title: "Início" };
 
 type Busca = PageProps<"/painel">["searchParams"];
 
+// Quantas linhas o bloco "Pede atenção" mostra (as do protótipo).
+const LINHAS_DE_ATENCAO = 7;
+
 async function Conteudo({ busca }: { busca: Busca }) {
   const { ator } = await exigirContexto();
-  const cabecalho = <CabecalhoDaPagina titulo="Painel" />;
+  const cabecalho = <CabecalhoDaPagina titulo="Início" />;
   // Sem `await`: a parte das atas chega depois, sem segurar o resto. Não segue
   // o filtro de unidade: a pendência é da pessoa, onde quer que a reunião
   // tenha sido. Vale também para quem está sem cargo e participa de uma ata.
@@ -79,8 +94,42 @@ async function Conteudo({ busca }: { busca: Busca }) {
     );
   }
 
-  const pedido = (await busca).unidade;
+  const pedidoNoEndereco = await busca;
+  const pedido = pedidoNoEndereco.unidade;
   const unidadeId = typeof pedido === "string" && pedido ? pedido : undefined;
+  // A aba "Vencimentos" é a lista de alertas. Abre para quem a página antiga
+  // abria (`temAlertas`), e nada mais: quem não tem fica só com o Início de
+  // hoje, mesmo pedindo a aba no endereço. As abas só são desenhadas no
+  // Início de quem tem Alertas no menu (mais abaixo).
+  const veVencimentos = temAlertas(ator);
+  const abas = (noHoje?: number) => [
+    {
+      valor: "hoje",
+      rotulo: "Hoje",
+      href: unidadeId ? `/painel?unidade=${unidadeId}` : "/painel",
+    },
+    {
+      valor: "vencimentos",
+      rotulo: "Vencimentos",
+      href: naAbaVencimentos("", unidadeId),
+      conta: noHoje,
+    },
+  ];
+  if (veVencimentos && pedidoNoEndereco.aba === "vencimentos") {
+    return (
+      <EntradaSuave>
+        {cabecalho}
+        <div className="mt-secao">
+          <AbasDoInicio valor="vencimentos" abas={abas()}>
+            {/* A busca da lista recomeça quando a pessoa sai e volta. */}
+            <LimparAoSair>
+              <Vencimentos ator={ator} pedidoNoEndereco={pedidoNoEndereco} />
+            </LimparAoSair>
+          </AbasDoInicio>
+        </div>
+      </EntradaSuave>
+    );
+  }
   // Sem `await`: o cartão dos treinamentos chega depois, sem segurar o resto.
   const vencendo: Promise<Vencendo> = oQueVence(ator, { unidadeId }).catch(
     (e) => {
@@ -99,9 +148,27 @@ async function Conteudo({ busca }: { busca: Busca }) {
     console.error(`[painel] avisos não carregou (${tipo})`);
     return "falhou" as const;
   });
-  const [feitos, d] = await Promise.all([
+  const cuida = tipo === "cuida";
+  // Uma parte que falha não derruba a página: diz que falhou no bloco dela.
+  const ouFalhou = <T,>(nome: string, leitura: Promise<T>) =>
+    leitura.catch((e) => {
+      unstable_rethrow(e);
+      const tipo = e instanceof Error ? e.name : "desconhecido";
+      console.error(`[painel] ${nome} não carregou (${tipo})`);
+      return "falhou" as const;
+    });
+  // Os blocos novos são só de quem cuida. Cada leitura corta pelo que a
+  // pessoa vê; null ou lista vazia: o bloco não aparece.
+  const [feitos, d, predios, meses] = await Promise.all([
     passosDeComeco(ator),
-    painel(ator, { unidadeId }),
+    painel(ator, {
+      unidadeId,
+      ...(cuida && veVencimentos && { atencao: LINHAS_DE_ATENCAO }),
+    }),
+    cuida ? ouFalhou("por prédio", porPredio(ator, { unidadeId })) : [],
+    cuida
+      ? ouFalhou("próximos meses", proximosMeses(ator, { unidadeId }))
+      : null,
   ]);
   const hoje = hojeEmBrasilia();
   // A mesma condição da página /rondas/planejar, para o botão não levar a uma
@@ -140,125 +207,175 @@ async function Conteudo({ busca }: { busca: Busca }) {
   const semRonda =
     faz && !d.temRonda && !d.comece.cartao && !d.comece.falhou && seuVazio;
 
+  const veRondas = pode(ator, "rondas.ver");
+  const mes = mesDe(hojeDasRondas());
+  // Só entra o bloco que a pessoa vê: quem não vê uma parte fica com menos
+  // blocos, e a grade fecha sem buraco.
+  const blocos = cuida
+    ? [
+        veVencimentos && (
+          <BlocoPedeAtencao
+            key="atencao"
+            pede={d.pedeAtencao}
+            hoje={hoje}
+            unidadeId={unidadeId}
+          />
+        ),
+        veRondas && (
+          <BlocoRondas
+            key="rondas"
+            rondas={d.rondas}
+            mes={mes}
+            mesAnterior={d.mesAnterior}
+            planeja={planeja}
+            unidadeId={unidadeId}
+          />
+        ),
+        (predios === "falhou" || predios.length > 0) && (
+          <BlocoPorPredio
+            key="predios"
+            predios={predios}
+            comUnidades={d.unidades.length > 1 && !unidadeId}
+          />
+        ),
+        meses !== null && <BlocoProximosMeses key="meses" meses={meses} />,
+      ].filter((b) => !!b)
+    : [];
+
+  const conteudo = (
+    <div className="@container/main flex flex-col gap-secao">
+      {d.unidades.length > 1 && (
+        <FiltrosNoEndereco
+          filtros={[
+            {
+              nome: "unidade",
+              rotulo: "Unidade",
+              valor: unidadeId ?? "",
+              opcoes: [
+                { valor: "", rotulo: "Todas as unidades" },
+                ...d.unidades.map((u) => ({ valor: u.id, rotulo: u.nome })),
+              ],
+            },
+          ]}
+        />
+      )}
+      {comecando && <Passos ator={ator} feitos={feitos} />}
+      <Suspense>
+        <Avisos porLer={porLer} />
+      </Suspense>
+      {semRonda ? (
+        <EstadoVazio
+          icone={UserCheck}
+          titulo="Seu acesso está pronto"
+          texto="Quando o chefe de brigada planejar uma ronda, ela aparece aqui."
+        />
+      ) : (
+        <>
+          {cartao && <ComecePorAqui cartao={cartao} />}
+          {!comecando && d.comece.falhou && <ParteComFalha />}
+          {/* O verde fala de vencido: com documento vencido ou em falta, não. */}
+          {!comecando &&
+            !faz &&
+            d.comece.nada &&
+            !d.atencao?.documentos?.vencidos &&
+            !d.atencao?.documentos?.sem && (
+              <Suspense>
+                <SeNadaDeTreinamentoVenceu vencendo={vencendo}>
+                  <NadaVencido />
+                </SeNadaDeTreinamentoVenceu>
+              </Suspense>
+            )}
+          {d.seu && <ESeu seu={d.seu} unidadeId={unidadeId} />}
+          {faz ? (
+            <>
+              <Livres livres={d.livres} haMais={d.haMaisLivres} />
+              {!cartao &&
+                !d.comece.falhou &&
+                seuVazio &&
+                d.livres.length === 0 && (
+                  <Suspense>
+                    <SeNadaVence
+                      vencendo={vencendo}
+                      paraAssinar={paraAssinar}
+                      porLer={porLer}
+                    >
+                      <EstadoVazio
+                        icone={CircleCheck}
+                        titulo="Nada pendente para você"
+                        texto="Quando houver algo no seu nome, aparece aqui."
+                      >
+                        {pode(ator, "rondas.ver") && (
+                          <Link
+                            href="/rondas"
+                            className={classesDoBotao({
+                              variante: "secundario",
+                              tamanho: "grande",
+                            })}
+                          >
+                            Ver rondas
+                          </Link>
+                        )}
+                      </EstadoVazio>
+                    </SeNadaVence>
+                  </Suspense>
+                )}
+            </>
+          ) : (
+            <>
+              <Numeros
+                d={d}
+                vePrazos={veVencimentos && pode(ator, "equipamentos.ver")}
+                veRondas={veRondas}
+                mes={mes}
+                unidadeId={unidadeId}
+              />
+              {blocos.length > 0 && (
+                <div
+                  className={cn(
+                    GRADE_DE_BLOCOS,
+                    // Bloco que sobra sozinho na última linha ocupa as duas
+                    // colunas: não fica um vazio ao lado dele.
+                    blocos.length % 2 === 1 &&
+                      "@5xl/main:[&>*:last-child]:col-span-2",
+                  )}
+                >
+                  {blocos}
+                </div>
+              )}
+            </>
+          )}
+        </>
+      )}
+      <Suspense>
+        <Atas paraAssinar={paraAssinar} />
+      </Suspense>
+      <Suspense>
+        <Treinamentos vencendo={vencendo} unidadeId={unidadeValida} />
+      </Suspense>
+      {feitos.emUso && <OQueFalta ator={ator} feitos={feitos} />}
+    </div>
+  );
+
   return (
     <EntradaSuave>
       {faz && !semRonda && pode(ator, "rondas.inspecionar") ? (
         <CabecalhoDaPagina
-          titulo="Painel"
+          titulo="Início"
           secundario={<BotaoLerQr noCabecalho />}
         />
       ) : (
         cabecalho
       )}
-      <div className="mt-secao flex flex-col gap-secao">
-        {d.unidades.length > 1 && (
-          <FiltrosNoEndereco
-            filtros={[
-              {
-                nome: "unidade",
-                rotulo: "Unidade",
-                valor: unidadeId ?? "",
-                opcoes: [
-                  { valor: "", rotulo: "Todas as unidades" },
-                  ...d.unidades.map((u) => ({ valor: u.id, rotulo: u.nome })),
-                ],
-              },
-            ]}
-          />
-        )}
-        {comecando && <Passos ator={ator} feitos={feitos} />}
-        <Suspense>
-          <Avisos porLer={porLer} />
-        </Suspense>
-        {semRonda ? (
-          <EstadoVazio
-            icone={UserCheck}
-            titulo="Seu acesso está pronto"
-            texto="Quando o chefe de brigada planejar uma ronda, ela aparece aqui."
-          />
+      <div className="mt-secao">
+        {/* As abas aparecem para quem tem Alertas no menu hoje: quem cuida e
+            tem alertas (itens-do-menu.ts). */}
+        {veVencimentos && cuida ? (
+          <AbasDoInicio valor="hoje" abas={abas(d.pedeAtencao?.total)}>
+            {conteudo}
+          </AbasDoInicio>
         ) : (
-          <>
-            {cartao && <ComecePorAqui cartao={cartao} />}
-            {!comecando && d.comece.falhou && <ParteComFalha />}
-            {/* O verde fala de vencido: com documento vencido ou em falta, não. */}
-            {!comecando &&
-              !faz &&
-              d.comece.nada &&
-              !d.atencao?.documentos?.vencidos &&
-              !d.atencao?.documentos?.sem && (
-                <Suspense>
-                  <SeNadaDeTreinamentoVenceu vencendo={vencendo}>
-                    <NadaVencido />
-                  </SeNadaDeTreinamentoVenceu>
-                </Suspense>
-              )}
-            {d.seu && <ESeu seu={d.seu} unidadeId={unidadeId} />}
-            {faz ? (
-              <>
-                <Livres livres={d.livres} haMais={d.haMaisLivres} />
-                {!cartao &&
-                  !d.comece.falhou &&
-                  seuVazio &&
-                  d.livres.length === 0 && (
-                    <Suspense>
-                      <SeNadaVence
-                        vencendo={vencendo}
-                        paraAssinar={paraAssinar}
-                        porLer={porLer}
-                      >
-                        <EstadoVazio
-                          icone={CircleCheck}
-                          titulo="Nada pendente para você"
-                          texto="Quando houver algo no seu nome, aparece aqui."
-                        >
-                          {pode(ator, "rondas.ver") && (
-                            <Link
-                              href="/rondas"
-                              className={classesDoBotao({
-                                variante: "secundario",
-                                tamanho: "grande",
-                              })}
-                            >
-                              Ver rondas
-                            </Link>
-                          )}
-                        </EstadoVazio>
-                      </SeNadaVence>
-                    </Suspense>
-                  )}
-              </>
-            ) : (
-              <>
-                <PedeAtencao
-                  atencao={d.atencao}
-                  veNcs={pode(ator, "nao_conformidades.ver")}
-                  unidadeId={unidadeId}
-                />
-                {pode(ator, "rondas.ver") && (
-                  <RondasDoMes
-                    rondas={d.rondas}
-                    mes={mesDe(hojeDasRondas())}
-                    mesAnterior={d.mesAnterior}
-                    planeja={planeja}
-                    unidadeId={unidadeId}
-                  />
-                )}
-                <Destaques
-                  destaques={d.destaques}
-                  hoje={hoje}
-                  unidadeId={unidadeId}
-                />
-              </>
-            )}
-          </>
+          conteudo
         )}
-        <Suspense>
-          <Atas paraAssinar={paraAssinar} />
-        </Suspense>
-        <Suspense>
-          <Treinamentos vencendo={vencendo} unidadeId={unidadeValida} />
-        </Suspense>
-        {feitos.emUso && <OQueFalta ator={ator} feitos={feitos} />}
       </div>
     </EntradaSuave>
   );

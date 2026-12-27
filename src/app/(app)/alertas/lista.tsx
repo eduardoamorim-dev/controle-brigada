@@ -42,6 +42,7 @@ export function ListaDeAlertas({
   proxima,
   vazio,
   porPagina,
+  limpar,
 }: {
   inicial: Dados;
   pedido: FiltrosDeAlertas;
@@ -54,6 +55,8 @@ export function ListaDeAlertas({
   /** O estado de quando não há alerta nenhum, sem filtro. */
   vazio?: ReactNode;
   porPagina: number;
+  /** O endereço da lista sem filtro nenhum. */
+  limpar: string;
 }) {
   const [achados, setAchados] = useState<{ texto: string; dados: Dados }>();
   const [erro, setErro] = useState<{ texto: string; vez: number }>();
@@ -161,7 +164,7 @@ export function ListaDeAlertas({
             texto="Mude a busca ou tire os filtros."
           >
             <Link
-              href="/alertas"
+              href={limpar}
               onNavigate={() => {
                 setAchados(undefined);
                 formulario.current?.reset();

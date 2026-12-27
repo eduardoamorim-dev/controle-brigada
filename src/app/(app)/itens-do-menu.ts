@@ -31,7 +31,7 @@ export function gruposDoMenu(
   const grupos: GrupoDoMenu[] = [
     {
       itens: [
-        { href: "/painel", rotulo: "Painel", icone: "painel" },
+        { href: "/painel", rotulo: "Início", icone: "painel" },
         ...se(tipoDePainel(ator) === "cuida" && temAlertas(ator), {
           href: "/alertas",
           rotulo: "Alertas",

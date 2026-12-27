@@ -44,17 +44,25 @@ const quando = (d: Date) =>
 const ficha = (a: { tipo: keyof typeof DO_TIPO; equipamentoId: string }) =>
   `/equipamentos/${DO_TIPO[a.tipo].endereco}/${a.equipamentoId}`;
 
-function partes(
-  a: LinhaDeAlerta,
-  hoje: string,
-): {
+type Partes = {
   titulo: string;
   /** Sem endereço: o título é só texto. */
   href?: string;
   textos: string[];
   etiquetas: ReactNode[];
   lugar?: string;
-} {
+};
+
+/** O que uma linha diz: o Início usa as mesmas partes, em linha mais curta. */
+export function partesDaLinha(
+  a: LinhaDeAlerta,
+  hoje: string,
+): Partes & { lugar: string } {
+  const p = partes(a, hoje);
+  return { ...p, lugar: p.lugar ?? onde(a.endereco) };
+}
+
+function partes(a: LinhaDeAlerta, hoje: string): Partes {
   switch (a.linha) {
     case "treinamento": {
       const situacao = a.vencido ? "vencido" : "breve";
@@ -267,8 +275,8 @@ export function Linha({
   alerta: LinhaDeAlerta;
   hoje: string;
 }) {
-  const p = partes(alerta, hoje);
-  const lugar = p.lugar ?? onde(alerta.endereco);
+  const p = partesDaLinha(alerta, hoje);
+  const lugar = p.lugar;
   return (
     <li className="grid grid-cols-1 gap-2 py-4 wrap-anywhere md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)] md:gap-6">
       <div className="min-w-0">
