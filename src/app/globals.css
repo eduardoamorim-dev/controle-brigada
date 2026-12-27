@@ -537,6 +537,20 @@
     color-scheme: light;
     background: transparent;
   }
+  /* A folha é pedida de dentro de uma janela, e janela aberta trava a
+     rolagem da página (`overflow: hidden` no body, com `!important`). Com a
+     rolagem travada o navegador imprime só o que cabe na primeira página.
+     No papel a trava sai: a folha inteira vai, em quantas páginas precisar.
+     O `html` na frente dá mais peso que a regra da trava. */
+  html:has(> body > .folha-de-relatorio),
+  html body:has(> .folha-de-relatorio) {
+    /* biome-ignore lint/complexity/noImportantStyles: a trava da janela usa !important; só assim ela cede no papel. */
+    overflow: visible !important;
+    /* biome-ignore lint/complexity/noImportantStyles: a trava da janela usa !important; só assim ela cede no papel. */
+    height: auto !important;
+    /* biome-ignore lint/complexity/noImportantStyles: a trava da janela usa !important; só assim ela cede no papel. */
+    max-height: none !important;
+  }
   .folha-de-relatorio table {
     width: 100%;
     border-collapse: collapse;
