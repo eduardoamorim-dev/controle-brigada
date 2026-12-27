@@ -124,7 +124,7 @@ export function EtiquetaErrada(p: Props) {
 
       {passo === "foto" && (
         <>
-          <p className="text-corpo">
+          <p className="text-leitura">
             Fotografe o equipamento com a etiqueta {p.codigo}.
           </p>
           <ListaDeFotos
@@ -179,7 +179,7 @@ export function EtiquetaErrada(p: Props) {
 
       {passo === "mudou" && (
         <>
-          <p className="text-corpo">
+          <p className="text-leitura">
             Comece a inspeção. Quem cuida do cadastro precisa corrigir o lugar.
           </p>
           <BotoesDoDialogo>
@@ -193,7 +193,7 @@ export function EtiquetaErrada(p: Props) {
 
       {passo === "avisado" && (
         <>
-          <output className="block text-corpo">
+          <output className="block text-leitura">
             O aviso está em Não-conformidades, para o chefe de brigada. Agora
             procure o equipamento certo na lista.
           </output>
@@ -212,7 +212,7 @@ export function EtiquetaErrada(p: Props) {
 
       {passo === "avise" && (
         <>
-          <p className="text-corpo">
+          <p className="text-leitura">
             Avise o chefe de brigada: a etiqueta {p.codigo} está em outro
             equipamento.
           </p>

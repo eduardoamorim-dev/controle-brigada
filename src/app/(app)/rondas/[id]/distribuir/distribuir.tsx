@@ -168,11 +168,11 @@ export function Distribuir({ tela }: { tela: Tela }) {
               return (
                 <li
                   key={p.pavimentoId}
-                  className="flex min-w-0 flex-col gap-3 rounded-cartao border border-linha bg-painel p-cartao shadow-cartao wrap-anywhere"
+                  className="flex min-w-0 flex-col gap-3 rounded-cartao border border-borda bg-tela p-cartao shadow-cartao wrap-anywhere"
                 >
                   <div>
                     <h3 className="text-subtitulo">{p.pavimento}</h3>
-                    <p className="text-corpo text-texto-suave">
+                    <p className="text-leitura text-apoio">
                       {p.total} {p.total === 1 ? "equipamento" : "equipamentos"}
                     </p>
                   </div>
@@ -191,14 +191,14 @@ export function Distribuir({ tela }: { tela: Tela }) {
                     <option value="definidas">Pessoas definidas</option>
                   </Selecao>
                   {pegaram.length > 0 && (
-                    <p className="text-corpo text-texto-suave">
+                    <p className="text-leitura text-apoio">
                       Pegaram na ronda:{" "}
                       {pegaram.map((id) => nomeDe(predio, id)).join(", ")}
                     </p>
                   )}
                   {escolhidas.length > 0 && (
                     <>
-                      <p className="text-corpo">
+                      <p className="text-leitura">
                         {new Intl.ListFormat("pt-BR").format(
                           escolhidas.map((id) => nomeDe(predio, id)),
                         )}
@@ -272,7 +272,7 @@ export function Distribuir({ tela }: { tela: Tela }) {
             />
           ))}
           {achadas?.length === 0 && (
-            <p className="text-corpo">
+            <p className="text-leitura">
               {busca
                 ? "Ninguém com este nome."
                 : "Ninguém faz rondas neste prédio."}

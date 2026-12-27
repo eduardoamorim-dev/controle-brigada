@@ -18,6 +18,6 @@ export const NA_TELA: Record<
   nao_se_aplica: {
     rotulo: "Não se aplica",
     icone: Minus,
-    cor: "border-linha-forte bg-painel text-texto",
+    cor: "border-borda-controle bg-tela text-texto",
   },
 };

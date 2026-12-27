@@ -304,7 +304,7 @@ export function AvisoDaFila({
   return (
     <section
       aria-label="Inspeções guardadas neste aparelho"
-      className="mb-6 grid grid-cols-1 gap-3 rounded-cartao border border-linha bg-atencao-suave px-cartao py-4 text-corpo wrap-anywhere"
+      className="mb-6 grid grid-cols-1 gap-3 rounded-cartao border border-borda bg-atencao-suave px-cartao py-4 text-leitura wrap-anywhere"
     >
       <output className="grid grid-cols-1 gap-1 text-atencao">
         {falhou && (
@@ -503,7 +503,7 @@ function Guardadas({
       texto="Ainda não foram salvas no sistema. Ficam aqui até serem enviadas ou até você decidir."
     >
       <AvisoDeErro mensagem={falha} />
-      <ul className="divide-y divide-linha border-y border-linha">
+      <ul className="divide-y divide-borda border-y border-borda">
         {fila.map((item) => {
           const acao =
             item.recusa === "ronda_fechada" && !item.rondaNova
@@ -512,22 +512,22 @@ function Guardadas({
           const neste = passo?.id === item.id ? passo.o : undefined;
           return (
             <li key={item.id} className="grid grid-cols-1 gap-2 py-3">
-              <p className="text-corpo font-semibold wrap-anywhere">
+              <p className="text-leitura font-semibold wrap-anywhere">
                 {item.codigo}
               </p>
-              <p className="text-corpo text-texto-suave">
+              <p className="text-leitura text-apoio">
                 Concluída em {quando(item.concluidaEm)}, neste aparelho
               </p>
               {item.estado === "pendente" && !esperaConfirmacao(item) && (
-                <p className="text-corpo">Ainda não enviada.</p>
+                <p className="text-leitura">Ainda não enviada.</p>
               )}
               {esperaConfirmacao(item) && item.pedido && (
                 <>
-                  <p className="text-corpo text-atencao">
+                  <p className="text-leitura text-atencao">
                     Feita sem sinal, numa página aberta sem conferir quem estava
                     com o aparelho. Se foi você, confirme; se não, descarte.
                   </p>
-                  <p className="text-corpo wrap-anywhere">
+                  <p className="text-leitura wrap-anywhere">
                     {resumoDasRespostas(item.pedido)}
                   </p>
                   <BotoesDoDialogo>
@@ -542,13 +542,13 @@ function Guardadas({
                 </>
               )}
               {item.estado === "vencida" && (
-                <p className="text-corpo text-critico">
+                <p className="text-leitura text-critico">
                   Venceu sem ser enviada. As respostas foram apagadas deste
                   aparelho: inspecione de novo, com sinal.
                 </p>
               )}
               {item.estado === "recusada" && (
-                <p className="text-corpo text-critico wrap-anywhere">
+                <p className="text-leitura text-critico wrap-anywhere">
                   Não foi aceita: {item.erro}
                 </p>
               )}
@@ -563,7 +563,7 @@ function Guardadas({
                 />
               )}
               {neste === "refazer" && !conectado && (
-                <p className="text-corpo text-atencao">
+                <p className="text-leitura text-atencao">
                   Isto precisa de sinal. Espere a conexão voltar.
                 </p>
               )}
@@ -598,7 +598,7 @@ function Guardadas({
                 )}
                 {neste === "descartar" ? (
                   <>
-                    <p className="text-corpo">
+                    <p className="text-leitura">
                       {item.estado === "pendente"
                         ? "Descartar apaga as respostas deste aparelho, e a inspeção não será enviada."
                         : "Tirar da lista apaga o que ficou neste aparelho."}

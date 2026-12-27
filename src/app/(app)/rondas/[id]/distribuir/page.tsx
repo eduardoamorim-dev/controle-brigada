@@ -33,7 +33,7 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
           { href: `/rondas/${id}`, rotulo: nome },
         ]}
       />
-      <p className="mt-6 text-corpo text-texto-suave wrap-anywhere">
+      <p className="mt-6 text-leitura text-apoio wrap-anywhere">
         {mesPorExtenso(tela.mes)}
       </p>
       <LimparAoSair key={id}>

@@ -27,7 +27,7 @@ export function Respostas({
             aria-pressed={minha}
             onClick={() => aoResponder(r)}
             className={cn(
-              "flex min-h-16 select-none items-center gap-3 rounded-controle px-4 py-2 text-left text-corpo font-semibold",
+              "flex min-h-16 select-none items-center gap-3 rounded-controle px-4 py-2 text-left text-leitura font-semibold",
               "motion-safe:transition-[scale] motion-safe:active:scale-[0.97]",
               minha ? "border-4" : "border-2",
               cor,
@@ -35,7 +35,7 @@ export function Respostas({
           >
             <Icone className="size-6 shrink-0" aria-hidden="true" />
             <span className="min-w-0 flex-1">{rotulo}</span>
-            {minha && <span className="text-corpo">Sua resposta</span>}
+            {minha && <span className="text-leitura">Sua resposta</span>}
           </button>
         );
       })}

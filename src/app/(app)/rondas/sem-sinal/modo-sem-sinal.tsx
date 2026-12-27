@@ -150,7 +150,7 @@ export function ModoSemSinal({
         titulo={`Sem sinal: ${pavimento}`}
         texto={`Guardado até ${quando(pacote.valeAte)}.`}
       >
-        <div className="grid grid-cols-1 gap-3 text-corpo">
+        <div className="grid grid-cols-1 gap-3 text-leitura">
           <output className="block rounded-controle bg-atencao-suave px-3 py-3 text-atencao">
             {avisoDoModo({ semSessao, conectado })}{" "}
             {avisoDeFechar({ semSessao, abreSemRede })}
@@ -160,7 +160,7 @@ export function ModoSemSinal({
               O que foi guardado venceu. Com sinal, guarde o pavimento de novo.
             </p>
           )}
-          <ul className="divide-y divide-linha border-y border-linha">
+          <ul className="divide-y divide-borda border-y border-borda">
             {pacote.equipamentos.map((e) => {
               const marca = naFila.has(e.id)
                 ? "Guardada neste aparelho, ainda não enviada"
@@ -183,16 +183,18 @@ export function ModoSemSinal({
                     type="button"
                     disabled={fechado}
                     onClick={() => abrir(e)}
-                    className="flex min-h-14 w-full flex-col items-start justify-center py-3 text-left wrap-anywhere disabled:text-texto-suave"
+                    className="flex min-h-14 w-full flex-col items-start justify-center py-3 text-left wrap-anywhere disabled:text-apoio"
                   >
-                    <span className="text-corpo font-semibold">{e.codigo}</span>
-                    <span className="text-corpo text-texto-suave">
+                    <span className="text-leitura font-semibold">
+                      {e.codigo}
+                    </span>
+                    <span className="text-leitura text-apoio">
                       {[e.endereco.at(-1), e.referencia, e.descricao]
                         .filter(Boolean)
                         .join(" · ")}
                     </span>
                     {marca && (
-                      <span className="text-corpo text-atencao">{marca}</span>
+                      <span className="text-leitura text-atencao">{marca}</span>
                     )}
                   </button>
                 </li>
@@ -404,19 +406,17 @@ export function ModoSemSinal({
         .filter(Boolean)
         .join(" · ")}
     >
-      <div className="grid grid-cols-1 gap-6 text-corpo">
+      <div className="grid grid-cols-1 gap-6 text-leitura">
         {itens.map((item, n) => {
           const dada = em.respostas[item.id];
           const aberta = equipamento.abertas.find((a) => a.itemId === item.id);
           return (
             <fieldset key={item.id} className="grid grid-cols-1 gap-3">
-              <legend className="text-corpo font-semibold wrap-anywhere">
+              <legend className="text-leitura font-semibold wrap-anywhere">
                 {n + 1} de {itens.length}. {item.pergunta}
               </legend>
               {item.comoVerificar && (
-                <p className="text-texto-suave wrap-anywhere">
-                  {item.comoVerificar}
-                </p>
+                <p className="text-apoio wrap-anywhere">{item.comoVerificar}</p>
               )}
               {"venceEm" in item && (
                 <p>

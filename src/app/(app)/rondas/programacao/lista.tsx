@@ -73,15 +73,17 @@ export function ListaDaProgramacao({ linhas }: { linhas: Linha[] }) {
   return (
     <>
       <AvisoDeErro mensagem={falhaNaLista} />
-      <ul className="border-t border-linha">
+      {/* A mesma moldura da lista de checklists: uma caixa, uma linha por
+          programação. */}
+      <ul className="overflow-hidden rounded-cartao border border-borda bg-tela">
         {linhas.map((l) => (
           <li
             key={l.id}
-            className="flex items-center gap-3 border-b border-linha py-3"
+            className="flex items-center gap-3 border-b border-borda py-3 pr-1 pl-4 last:border-b-0"
           >
             <div className="min-w-0 flex-1 wrap-anywhere">
-              <p className="text-corpo font-semibold">{l.titulo}</p>
-              <p className="text-corpo text-texto-suave">{l.texto}</p>
+              <p className="text-leitura font-semibold">{l.titulo}</p>
+              <p className="text-leitura text-apoio">{l.texto}</p>
             </div>
             {l.possoMudar && (
               <MaisAcoes

@@ -7,15 +7,11 @@ import { vePrediosNoMenu } from "@/modulos/predios/abas";
 import { temRegularizacao } from "@/modulos/regularizacao/comum";
 import { podeExportarRelatorio } from "@/modulos/relatorios/consulta";
 import { RELATORIOS } from "@/modulos/relatorios/tipos";
-import { podeLerChecklist } from "@/modulos/rondas/consulta";
+import { abasDeRondas } from "@/modulos/rondas/abas";
 import type { GrupoDoMenu, ItemDeMenu } from "./navegacao";
 
 // O que o menu mostra. Isso é conforto, não segurança: cada página confere a
 // permissão de novo.
-
-// PROVISÓRIO, espera o dono: mostrar Programação e Checklists a quem não vê
-// rondas mas pode abrir a página. Se o dono disser não, troque para `true`.
-const PEDE_TAMBEM_VER_RONDAS = false;
 
 export function gruposDoMenu(
   ator: Ator,
@@ -26,8 +22,7 @@ export function gruposDoMenu(
   avisosPorLer = 0,
 ): GrupoDoMenu[] {
   const se = (vale: boolean, item: ItemDeMenu) => (vale ? [item] : []);
-  const veRondas = pode(ator, "rondas.ver");
-  const planejamento = !PEDE_TAMBEM_VER_RONDAS || veRondas;
+  const veRondas = abasDeRondas(ator).primeira !== null;
 
   const grupos: GrupoDoMenu[] = [
     {
@@ -77,16 +72,6 @@ export function gruposDoMenu(
           href: "/regularizacao",
           rotulo: "Regularização",
           icone: "regularizacao",
-        }),
-        ...se(planejamento && pode(ator, "rondas.planejar"), {
-          href: "/rondas/programacao",
-          rotulo: "Programação",
-          icone: "programacao",
-        }),
-        ...se(planejamento && podeLerChecklist(ator), {
-          href: "/rondas/checklists",
-          rotulo: "Checklists",
-          icone: "checklists",
         }),
       ],
     },

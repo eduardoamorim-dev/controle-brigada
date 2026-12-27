@@ -31,8 +31,6 @@ const PRINCIPAIS = [
   "/equipamentos",
   "/rondas",
   "/nao-conformidades",
-  "/rondas/programacao",
-  "/rondas/checklists",
   "/treinamentos",
   "/regularizacao",
   "/atas",

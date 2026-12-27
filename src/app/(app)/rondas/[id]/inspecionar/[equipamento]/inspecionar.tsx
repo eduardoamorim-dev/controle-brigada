@@ -499,7 +499,7 @@ export function Inspecionar({
       pe={p.pe}
     >
       {!online && (
-        <output className="mb-4 flex items-start gap-2 rounded-controle bg-atencao-suave px-3 py-3 text-corpo text-atencao">
+        <output className="mb-4 flex items-start gap-2 rounded-controle bg-atencao-suave px-3 py-3 text-leitura text-atencao">
           <WifiOff className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
           Sem internet. Pode responder; para salvar, é preciso conexão.
         </output>
@@ -667,7 +667,7 @@ export function Inspecionar({
           children: (
             <div className="grid grid-cols-1 gap-4">
               {qr && !ja && (
-                <p className="text-corpo font-medium wrap-anywhere">
+                <p className="text-leitura font-medium wrap-anywhere">
                   Etiqueta lida: {equipamento.codigo}
                 </p>
               )}
@@ -675,8 +675,8 @@ export function Inspecionar({
               <dl className="grid grid-cols-1 gap-3">
                 {linhas.map(([nome, valor]) => (
                   <div key={nome}>
-                    <dt className="text-corpo text-texto-suave">{nome}</dt>
-                    <dd className="text-corpo font-medium wrap-anywhere">
+                    <dt className="text-leitura text-apoio">{nome}</dt>
+                    <dd className="text-leitura font-medium wrap-anywhere">
                       {valor}
                     </dd>
                   </div>
@@ -692,7 +692,7 @@ export function Inspecionar({
                 />
               )}
               {doMesPassado && (
-                <output className="block text-corpo font-medium">
+                <output className="block text-leitura font-medium">
                   Você começou antes de o mês virar. As respostas vão para a
                   ronda deste mês.
                 </output>
@@ -701,7 +701,7 @@ export function Inspecionar({
                 <AvisoDeErro mensagem="Este equipamento saiu da ronda." />
               )}
               {(avisos.length > 0 || aoAbrir.abertas.length > 0) && (
-                <ul className="grid grid-cols-1 gap-2 rounded-controle bg-atencao-suave px-3 py-3 text-corpo text-atencao">
+                <ul className="grid grid-cols-1 gap-2 rounded-controle bg-atencao-suave px-3 py-3 text-leitura text-atencao">
                   {avisos.map((a) => (
                     <li key={a}>{a}</li>
                   ))}
@@ -825,11 +825,11 @@ export function Inspecionar({
             Item {passo.i + 1} de {total}
           </p>
           {item.comoVerificar && (
-            <p className="text-corpo text-texto-suave">{item.comoVerificar}</p>
+            <p className="text-leitura text-apoio">{item.comoVerificar}</p>
           )}
-          {prazo && <p className="text-corpo font-medium">{prazo}</p>}
+          {prazo && <p className="text-leitura font-medium">{prazo}</p>}
           {item.critico && (
-            <p className="text-corpo font-semibold text-critico">
+            <p className="text-leitura font-semibold text-critico">
               Item crítico
             </p>
           )}
@@ -859,7 +859,7 @@ export function Inspecionar({
       children: (
         <div className="grid grid-cols-1 gap-4">
           {h1("Por que não se aplica?")}
-          <p className="text-corpo text-texto-suave">{item.pergunta}</p>
+          <p className="text-leitura text-apoio">{item.pergunta}</p>
           <AreaDeTexto
             rotulo="Este item é crítico: explique em poucas palavras"
             rows={3}
@@ -904,15 +904,15 @@ export function Inspecionar({
         <div className="grid grid-cols-1 gap-4">
           <div>{anterior(passo.i, "Voltar ao item")}</div>
           {h1("Mostre o problema")}
-          <p className="text-corpo text-texto-suave">{item.pergunta}</p>
+          <p className="text-leitura text-apoio">{item.pergunta}</p>
           {aberta && (
-            <p className="text-corpo">
+            <p className="text-leitura">
               Já existe a não-conformidade nº {aberta.numero} para isto. Sua
               foto entra nela.
             </p>
           )}
           {suas.length === 0 && (
-            <p className="rounded-cartao border-2 border-dashed border-linha-forte p-cartao text-center text-corpo">
+            <p className="rounded-cartao border-2 border-dashed border-borda-controle p-cartao text-center text-leitura">
               Tire uma foto de perto, que mostre o problema.
             </p>
           )}
@@ -940,7 +940,7 @@ export function Inspecionar({
           {fotos.recusa?.grupo === item.id && (
             <AvisoDeErro mensagem={fotos.recusa.mensagem} />
           )}
-          <p className="text-corpo text-texto-suave">
+          <p className="text-leitura text-apoio">
             Evite mostrar rostos e documentos.
           </p>
           <AreaDeTexto
@@ -999,19 +999,19 @@ export function Inspecionar({
     const falhou = dada.resposta === "nao_conforme";
     const primeira = fotos.fotos.find((f) => f.grupo === item.id);
     return (
-      <li key={item.id} className="border-b border-linha">
+      <li key={item.id} className="border-b border-borda">
         <button
           type="button"
           onClick={() => voltarA(item)}
           className="flex min-h-14 w-full items-start gap-3 py-3 text-left"
         >
           <Icone
-            className={`mt-0.5 size-5 shrink-0 ${falhou ? "text-critico" : dada.resposta === "conforme" ? "text-ok" : "text-texto-suave"}`}
+            className={`mt-0.5 size-5 shrink-0 ${falhou ? "text-critico" : dada.resposta === "conforme" ? "text-ok" : "text-apoio"}`}
             aria-hidden="true"
           />
           <span className="min-w-0 flex-1 wrap-anywhere">
-            <span className="block text-corpo">{item.pergunta}</span>
-            <span className="block text-corpo text-texto-suave">
+            <span className="block text-leitura">{item.pergunta}</span>
+            <span className="block text-leitura text-apoio">
               {rotulo}
               {falhou &&
                 (item.critico || dada.abrirNc
@@ -1041,12 +1041,12 @@ export function Inspecionar({
         <div ref={aviso} tabIndex={-1} className="empty:hidden">
           <AvisoDeErro mensagem={falha?.mensagem} resposta={falha?.vez} />
           {mudou && (
-            <output className="block rounded-controle bg-atencao-suave px-3 py-3 text-corpo text-atencao">
+            <output className="block rounded-controle bg-atencao-suave px-3 py-3 text-leitura text-atencao">
               As perguntas mudaram. Confira e salve de novo.
             </output>
           )}
           {mesNovo && (
-            <output className="block text-corpo font-medium">
+            <output className="block text-leitura font-medium">
               A ronda deste mês fechou. Salvar na de {nomeDoMes(mesNovo.mes)}?
             </output>
           )}
@@ -1085,14 +1085,14 @@ export function Inspecionar({
     children: (
       <div className="grid grid-cols-1 gap-4">
         {h1("Confira e salve")}
-        <p className="text-corpo">
+        <p className="text-leitura">
           {[
             conta(conformes, "conforme", "conformes"),
             conta(falhas.length, "não conforme", "não conformes"),
           ].join(", ")}
           .
         </p>
-        <ul className="border-t border-linha">
+        <ul className="border-t border-borda">
           {falhas.map(linha)}
           {outros.map(linha)}
         </ul>
@@ -1177,10 +1177,10 @@ function Outro({
     children: (
       <div className="grid grid-cols-1 gap-4">
         {titulo}
-        <p className="text-corpo">Suas respostas não foram gravadas.</p>
+        <p className="text-leitura">Suas respostas não foram gravadas.</p>
         {falhas.map((item) =>
           abertas[item.id] !== undefined ? (
-            <output key={item.id} className="block text-corpo">
+            <output key={item.id} className="block text-leitura">
               {item.problema}: não-conformidade nº {abertas[item.id]} aberta.
             </output>
           ) : (

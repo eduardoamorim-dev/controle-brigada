@@ -106,7 +106,7 @@ export function DialogoDoItem({
       <Caixa
         rotulo="Item crítico"
         ajuda={
-          <p className="text-texto-suave">
+          <p className="text-apoio">
             Se estiver errado, abre uma não-conformidade de gravidade alta.
           </p>
         }
@@ -119,7 +119,7 @@ export function DialogoDoItem({
           {!todos &&
             campos.map((campo) => (
               <fieldset key={campo} className="mt-3 pl-9">
-                <legend className="text-corpo font-medium">
+                <legend className="font-medium">
                   {NOME_DO_CAMPO[campo] ?? campo}
                 </legend>
                 {VALE_PARA[tipo][campo].map((valor) => (

@@ -47,7 +47,7 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
           { href: `/rondas/${id}`, rotulo: "Ronda" },
         ]}
       />
-      <p className="mt-6 text-corpo text-texto-suave wrap-anywhere">
+      <p className="mt-6 text-leitura text-apoio wrap-anywhere">
         {[
           quandoFoiFeita(
             {
@@ -65,7 +65,7 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
       </p>
       <div className="mt-secao grid grid-cols-1 gap-4 md:max-w-[35rem]">
         {salva.substituidaEm && (
-          <p className="rounded-controle bg-atencao-suave px-3 py-3 text-corpo text-atencao">
+          <p className="rounded-controle bg-atencao-suave px-3 py-3 text-leitura text-atencao">
             Substituída em {quando(salva.substituidaEm, false)}
             {salva.motivoDaSubstituicao
               ? `: ${salva.motivoDaSubstituicao}`
@@ -73,7 +73,7 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
           </p>
         )}
         <p className="text-subtitulo">{resultado}</p>
-        <p className="text-corpo text-texto-suave">
+        <p className="text-leitura text-apoio">
           {[
             equipamento.descricao,
             salva.aberta === "qr" ? "Aberta pelo QR Code" : "Aberta pela lista",
@@ -82,32 +82,32 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
             .join(" · ")}
         </p>
         {salva.observacao && (
-          <p className="text-corpo wrap-anywhere">{salva.observacao}</p>
+          <p className="text-leitura wrap-anywhere">{salva.observacao}</p>
         )}
-        <ul className="border-t border-linha">
+        <ul className="border-t border-borda">
           {salva.itens.map((item) => {
             const { icone: Icone, rotulo } = NA_TELA[item.resposta];
             return (
               <li
                 key={item.itemId}
-                className="grid grid-cols-1 gap-2 border-b border-linha py-3 wrap-anywhere"
+                className="grid grid-cols-1 gap-2 border-b border-borda py-3 wrap-anywhere"
               >
-                <p className="text-corpo">{item.pergunta}</p>
+                <p className="text-leitura">{item.pergunta}</p>
                 <p
-                  className={`flex items-center gap-2 text-corpo font-semibold ${
+                  className={`flex items-center gap-2 text-leitura font-semibold ${
                     item.resposta === "nao_conforme"
                       ? "text-critico"
                       : item.resposta === "conforme"
                         ? "text-ok"
-                        : "text-texto-suave"
+                        : "text-apoio"
                   }`}
                 >
                   <Icone className="size-5 shrink-0" aria-hidden="true" />
                   {rotulo}
                 </p>
-                {item.porque && <p className="text-corpo">{item.porque}</p>}
+                {item.porque && <p className="text-leitura">{item.porque}</p>}
                 {item.observacao && (
-                  <p className="text-corpo">{item.observacao}</p>
+                  <p className="text-leitura">{item.observacao}</p>
                 )}
                 {item.fotos.map((f) => (
                   <figure key={f.id} className="grid grid-cols-1 gap-1">
@@ -116,7 +116,7 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
                       descricao={`Foto de ${equipamento.codigo}: ${item.problema.toLowerCase()}, ${quando(salva.em, false)}`}
                     />
                     {f.daGaleria && (
-                      <figcaption className="text-corpo text-texto-suave">
+                      <figcaption className="text-leitura text-apoio">
                         Foto escolhida do aparelho
                       </figcaption>
                     )}

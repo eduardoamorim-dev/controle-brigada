@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { DO_TIPO, type Tipo } from "@/modulos/equipamentos/regras";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { programacoes } from "@/modulos/rondas/consulta";
+import { enderecoDeRondas } from "@/modulos/rondas/endereco";
 import { hojeDasRondas } from "@/modulos/rondas/regras";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { LimparAoSair } from "@/ui/limpar-ao-sair";
@@ -28,10 +29,13 @@ async function Conteudo({ parametros }: { parametros: Parametros }) {
         titulo="Mudar programação"
         caminho={[
           { href: "/rondas", rotulo: "Rondas" },
-          { href: "/rondas/programacao", rotulo: "Programação" },
+          {
+            href: enderecoDeRondas({ aba: "programacao" }),
+            rotulo: "Programação",
+          },
         ]}
       />
-      <p className="mt-6 text-corpo text-texto-suave wrap-anywhere">
+      <p className="mt-6 text-leitura text-apoio wrap-anywhere">
         {DO_TIPO[achada.tipo as Tipo].nome} · {achada.unidade}
       </p>
       <LimparAoSair key={`${id}:${achada.versao}`}>

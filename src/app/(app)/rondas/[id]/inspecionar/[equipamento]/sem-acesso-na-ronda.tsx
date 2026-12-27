@@ -125,7 +125,7 @@ function Formulario({
               onChange={() => setMotivo(valor as MotivoSemAcesso)}
               className="size-6 shrink-0 accent-texto"
             />
-            <span className="min-w-0 text-corpo">{rotulo}</span>
+            <span className="min-w-0 text-leitura">{rotulo}</span>
           </label>
         ))}
         <AvisoDeErro

@@ -48,14 +48,14 @@ export function Moldura({
         <Link
           href={sair}
           aria-label="Sair"
-          className="-ml-3 flex size-toque shrink-0 items-center justify-center rounded-full hover:bg-fundo-recuo"
+          className="-ml-3 flex size-toque shrink-0 items-center justify-center rounded-full hover:bg-recuado"
         >
           <X className="size-6" aria-hidden="true" />
         </Link>
-        <p className="min-w-0 flex-1 text-corpo font-semibold wrap-anywhere">
+        <p className="min-w-0 flex-1 text-leitura font-semibold wrap-anywhere">
           {codigo}
         </p>
-        {passo && <p className="shrink-0 text-corpo">{passo}</p>}
+        {passo && <p className="shrink-0 text-leitura">{passo}</p>}
       </div>
       {barra}
       <div className="min-w-0 flex-1 py-4">{children}</div>
@@ -63,7 +63,7 @@ export function Moldura({
       <div
         ref={medirBarra}
         className={cn(
-          "sticky bottom-0 z-10 grid grid-cols-1 gap-3 border-t border-linha bg-fundo pt-3",
+          "sticky bottom-0 z-10 grid grid-cols-1 gap-3 border-t border-borda bg-tela pt-3",
           "pb-[calc(0.75rem+env(safe-area-inset-bottom))] [@media(max-height:34rem)]:static",
         )}
       >

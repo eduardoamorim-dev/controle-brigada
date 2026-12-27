@@ -112,7 +112,7 @@ export function SemSinalNoPavimento({
   };
 
   return (
-    <div className="grid grid-cols-1 gap-2 rounded-controle bg-fundo-recuo px-3 py-3 text-corpo wrap-anywhere">
+    <div className="grid grid-cols-1 gap-2 rounded-controle bg-recuado px-3 py-3 text-leitura wrap-anywhere">
       {pacote && !venceu ? (
         <p>
           Guardado neste aparelho para usar sem sinal até{" "}
@@ -146,7 +146,7 @@ export function SemSinalNoPavimento({
       {pacote && !venceu && abreSemRede && (
         // O menu "Rondas" não abre sem internet; este endereço abre. Link
         // comum, de propósito: é outra página, fora da área logada.
-        <p className="text-texto-suave">
+        <p className="text-apoio">
           Sem internet, abra este endereço no aparelho:{" "}
           <a href={ENDERECO_SEM_SINAL} className="link-sublinhado">
             {ENDERECO_SEM_SINAL}

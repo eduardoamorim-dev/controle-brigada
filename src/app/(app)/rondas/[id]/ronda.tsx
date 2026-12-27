@@ -131,7 +131,7 @@ export function Ronda({
           }
         }
       />
-      <p className="mt-6 text-corpo text-texto-suave wrap-anywhere">
+      <p className="mt-6 text-leitura text-apoio wrap-anywhere">
         {[
           mesPorExtenso(tela.mes),
           `Fazer até ${diaEMes(tela.fazerAte)}`,
@@ -147,7 +147,7 @@ export function Ronda({
             total={tela.total}
             rotulo="Progresso da ronda"
           />
-          <p className="text-corpo">
+          <p className="text-leitura">
             {[
               `${tela.resolvidos} de ${tela.total} resolvidos`,
               tela.esperando > 0 && `${tela.esperando} sem acesso`,
@@ -171,23 +171,23 @@ export function Ronda({
         ) : (
           <>
             {faltam > 0 && (
-              <p className="rounded-controle bg-critico-suave px-3 py-3 text-corpo text-critico">
+              <p className="rounded-controle bg-critico-suave px-3 py-3 text-leitura text-critico">
                 O mês fechou com {faltam} sem inspeção.
               </p>
             )}
-            <ul className="border-t border-linha">
+            <ul className="border-t border-borda">
               {tela.fechada.map((l) => (
                 <li
                   key={l.equipamentoId}
-                  className="border-b border-linha py-3 wrap-anywhere"
+                  className="border-b border-borda py-3 wrap-anywhere"
                 >
-                  <p className="text-corpo font-semibold">{l.codigo}</p>
-                  <p className="text-corpo text-texto-suave">
+                  <p className="text-leitura font-semibold">{l.codigo}</p>
+                  <p className="text-leitura text-apoio">
                     {l.caminho.join(" › ")}
                     {l.lugarIncerto ? " (lugar aproximado)" : ""} ·{" "}
                     {l.descricao}
                   </p>
-                  <p className="text-corpo">
+                  <p className="text-leitura">
                     {
                       {
                         conforme: "Conforme",
@@ -436,7 +436,7 @@ function RondaAberta({
     <>
       {concluida && (
         <Conclusao titulo="Ronda concluída">
-          <p className="text-corpo">
+          <p className="text-leitura">
             {tela.total} {tela.total === 1 ? "equipamento" : "equipamentos"} em{" "}
             {nomeDoMes(tela.mes)}.
           </p>
@@ -449,7 +449,7 @@ function RondaAberta({
         </Conclusao>
       )}
       {faltam > 0 && faltam === tela.esperando && (
-        <p className="rounded-controle bg-atencao-suave px-3 py-3 text-corpo text-atencao">
+        <p className="rounded-controle bg-atencao-suave px-3 py-3 text-leitura text-atencao">
           {faltam === 1
             ? "1 equipamento espera"
             : `${faltam} equipamentos esperam`}{" "}
@@ -497,7 +497,7 @@ function RondaAberta({
       {[...metade].map(
         ([equipamentoId, m]) =>
           m.codigo && (
-            <p key={equipamentoId} className="text-corpo">
+            <p key={equipamentoId} className="text-leitura">
               {m.codigo} ficou pela metade. Suas respostas estão neste aparelho.
             </p>
           ),
@@ -515,7 +515,7 @@ function RondaAberta({
                 {variosPredios ? `${g.edificacao} · ` : ""}
                 {g.pavimento}
               </h2>
-              <p className="text-corpo text-texto-suave">
+              <p className="text-leitura text-apoio">
                 {deQuem(g)} · {g.resolvidos} de {g.total}
               </p>
             </div>
@@ -541,12 +541,12 @@ function RondaAberta({
             />
           )}
           {itensDe(g).length > 0 && (
-            <ul className="border-t border-linha">
+            <ul className="border-t border-borda">
               {itensDe(g).map((i) => (
                 <motion.li
                   key={i.id}
                   layout="position"
-                  className="border-b border-linha"
+                  className="border-b border-borda"
                 >
                   <Linha
                     item={i}
@@ -616,7 +616,7 @@ function RondaAberta({
           largura=""
           aviso={
             proximo.onde && (
-              <p className="text-corpo wrap-anywhere md:hidden">
+              <p className="text-leitura wrap-anywhere md:hidden">
                 Próximo: {proximo.onde}
               </p>
             )
@@ -749,15 +749,15 @@ function Linha({
   const conteudo = (
     <>
       <span className="min-w-0 flex-1 wrap-anywhere">
-        <span className="block text-corpo font-semibold">{item.codigo}</span>
-        <span className="block text-corpo text-texto-suave">
+        <span className="block text-leitura font-semibold">{item.codigo}</span>
+        <span className="block text-leitura text-apoio">
           {[item.caminho.at(-1), item.referencia, item.descricao]
             .filter(Boolean)
             .join(" · ")}
         </span>
         {situacao && (
           <span
-            className={`block text-corpo ${item.estado === "nao_conforme" ? "text-critico" : ""}`}
+            className={`block text-leitura ${item.estado === "nao_conforme" ? "text-critico" : ""}`}
           >
             {situacao}
             {feita?.autor ? ` · ${feita.autor}` : ""}
@@ -768,19 +768,19 @@ function Linha({
           </span>
         )}
         {item.recado && (
-          <span className="block text-corpo text-atencao">
+          <span className="block text-leitura text-atencao">
             O chefe pediu outra tentativa: {item.recado}
           </span>
         )}
         {marcas.map((m) => (
-          <span key={m} className="block text-corpo text-atencao">
+          <span key={m} className="block text-leitura text-atencao">
             {m}
           </span>
         ))}
       </span>
       {href && (
         <ChevronRight
-          className="size-5 shrink-0 text-texto-suave"
+          className="size-5 shrink-0 text-apoio"
           aria-hidden="true"
         />
       )}
@@ -805,7 +805,7 @@ function Conclusao({
   children: React.ReactNode;
 }) {
   return (
-    <div className="grid grid-cols-1 justify-items-center gap-3 rounded-cartao border border-linha bg-painel p-cartao text-center shadow-cartao">
+    <div className="grid grid-cols-1 justify-items-center gap-3 rounded-cartao border border-borda bg-tela p-cartao text-center shadow-cartao">
       <MarcaDesenhada className="justify-self-center self-center" />
       <h2 className="text-subtitulo">{titulo}</h2>
       {children}

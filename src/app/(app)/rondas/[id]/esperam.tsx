@@ -65,7 +65,7 @@ export function EsperamVoce({ justificativas, falhas }: Espera) {
 }
 
 const CARTAO =
-  "flex min-w-0 flex-col gap-3 rounded-cartao border border-linha bg-painel p-cartao shadow-cartao wrap-anywhere";
+  "flex min-w-0 flex-col gap-3 rounded-cartao border border-borda bg-tela p-cartao shadow-cartao wrap-anywhere";
 
 /** Envia e devolve a recusa, quando houver. */
 function useResposta() {
@@ -127,11 +127,11 @@ function Justificada({ j }: { j: Justificativa }) {
   return (
     <li className={CARTAO}>
       <h3 className="text-subtitulo">{j.codigo}</h3>
-      <p className="text-corpo">
+      <p className="text-leitura">
         {MOTIVOS_SEM_ACESSO[j.motivo as MotivoSemAcesso]}
         {j.observacao ? `: ${j.observacao}` : ""}
       </p>
-      <p className="text-corpo text-texto-suave">
+      <p className="text-leitura text-apoio">
         {j.autor ? `${j.autor}, ` : ""}
         {quando(j.em)}
       </p>
@@ -214,7 +214,7 @@ function Falhou({ f }: { f: Falha }) {
   return (
     <li className={CARTAO}>
       <h3 className="text-subtitulo">{f.problema}</h3>
-      <p className="text-corpo">
+      <p className="text-leitura">
         {f.codigo}
         {f.observacao ? ` · ${f.observacao}` : ""}
       </p>

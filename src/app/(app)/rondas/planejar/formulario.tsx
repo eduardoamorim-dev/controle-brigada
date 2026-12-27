@@ -9,6 +9,7 @@ import {
   type EstadoDaRonda,
   mudarProgramacao,
 } from "@/modulos/rondas/acoes";
+import { enderecoDeRondas } from "@/modulos/rondas/endereco";
 import {
   DIAS_PARA_FAZER,
   fazerAte,
@@ -40,7 +41,7 @@ export type Programada = {
 };
 
 const aviso =
-  "rounded-controle bg-atencao-suave px-3 py-3 text-corpo text-atencao wrap-anywhere";
+  "rounded-controle bg-atencao-suave px-3 py-3 text-leitura text-atencao wrap-anywhere";
 
 export function FormularioDeRonda({
   unidades,
@@ -152,7 +153,7 @@ export function FormularioDeRonda({
     if (texto) return recusar(campo, texto);
     if (mudando) {
       recado("Programação salva.");
-      router.push("/rondas/programacao");
+      router.push(enderecoDeRondas({ aba: "programacao" }));
       return;
     }
     const feito = r.feito as { rondas: number } | undefined;
@@ -175,7 +176,9 @@ export function FormularioDeRonda({
     <div className="mt-secao grid grid-cols-1 gap-secao corpo-de-formulario">
       {!mudando && (
         <fieldset ref={tiposNaTela} tabIndex={-1}>
-          <legend className="text-corpo font-medium">O que inspecionar?</legend>
+          <legend className="text-leitura font-medium">
+            O que inspecionar?
+          </legend>
           {TIPOS.map((t) => {
             const n = unidade?.total[t] ?? 0;
             const preso = jaTem.has(`${unidadeId}:${t}`);
@@ -184,7 +187,7 @@ export function FormularioDeRonda({
                 key={t}
                 rotulo={DO_TIPO[t].nome}
                 ajuda={
-                  <p className="text-texto-suave">
+                  <p className="text-apoio">
                     {n > 0 ? `${n} em uso` : "Nenhum cadastrado"}
                   </p>
                 }
@@ -223,10 +226,10 @@ export function FormularioDeRonda({
       )}
 
       <fieldset ref={lugarNaTela}>
-        <legend className="text-corpo font-medium">Onde?</legend>
+        <legend className="text-leitura font-medium">Onde?</legend>
         <Caixa
           rotulo="Todas as edificações"
-          ajuda={<p className="text-texto-suave">Prédio novo entra sozinho.</p>}
+          ajuda={<p className="text-apoio">Prédio novo entra sozinho.</p>}
           marcada={todas}
           aoMudar={(sim) => {
             setTodas(sim);
@@ -347,7 +350,7 @@ export function FormularioDeRonda({
         }
       >
         <Link
-          href={mudando ? "/rondas/programacao" : "/rondas"}
+          href={mudando ? enderecoDeRondas({ aba: "programacao" }) : "/rondas"}
           className={classesDoBotao({
             variante: "secundario",
             tamanho: "grande",
