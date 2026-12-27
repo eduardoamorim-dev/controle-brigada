@@ -8,6 +8,7 @@ import {
   contem,
   type Lugar,
   type PessoaVista,
+  vejoCargoEm,
 } from "@/modulos/organizacoes/lugar-do-cargo";
 import { type Ator, concessoesPara, pode } from "@/modulos/organizacoes/pode";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
@@ -507,7 +508,13 @@ export async function oQueVence(
         const { situacao } = c;
         if (!p?.acompanho || !p.vejo || p.suspensa || c.tipoArquivado)
           return [];
-        if (situacao === "em_dia" || !doLugar(p.lugares)) return [];
+        // O filtro só olha os cargos que quem pede enxerga. Com todos, pedir um
+        // lugar alheio diria que a pessoa tem cargo lá.
+        const lugares =
+          c.membroId === ator.membroId
+            ? p.lugares
+            : p.lugares.filter((l) => vejoCargoEm(ator, l));
+        if (situacao === "em_dia" || !doLugar(lugares)) return [];
         return [{ ...c, situacao, nome: p.nome }];
       })
       .sort(

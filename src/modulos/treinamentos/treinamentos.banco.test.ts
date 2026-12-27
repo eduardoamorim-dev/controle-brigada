@@ -1253,3 +1253,68 @@ describe("vencimento e o que vence", () => {
     expect(nomes(ficha)).toEqual(["Ana"]);
   });
 });
+
+describe("o filtro por lugar não conta onde a pessoa tem cargo", () => {
+  it("de quem é visto por um lugar, o cargo em outro não entra no filtro", async () => {
+    const e = await empresa();
+    const { id: filial } = await criarUnidade(e.ator, "Filial", ip);
+    // Ana: Sede e Anexo. Bia: Sede e a unidade Filial.
+    const ana = await pessoa(e, "Ana", [], e.sede);
+    const bia = await pessoa(e, "Bia", [], e.sede);
+    await comContexto(e.ator, async (tx) => {
+      for (const [quem, unidadeId, edificacaoId] of [
+        [ana, e.unidadeId, e.anexo],
+        [bia, filial, null],
+      ] as const) {
+        const [ja] = await tx
+          .select()
+          .from(atribuicaoCargo)
+          .where(eq(atribuicaoCargo.membroId, quem.membroId));
+        await tx.insert(atribuicaoCargo).values({
+          organizacaoId: e.ator.organizacaoId,
+          membroId: quem.membroId,
+          cargoId: ja.cargoId,
+          unidadeId,
+          edificacaoId,
+        });
+      }
+    });
+    const chefe = await pessoa(e, "Chefe", CHEFE, e.sede);
+    const { id } = await op.criarTreinamento(
+      e.ator,
+      novo(e, [ana, bia], { data: somarMeses(hoje, -13) }),
+      ip,
+    );
+    await op.marcarPresenca(
+      e.ator,
+      {
+        id,
+        membroIds: [ana.membroId, bia.membroId],
+        presenca: "presente",
+      },
+      ip,
+    );
+    await op.fecharTreinamento(e.ator, { id }, ip);
+    const nomes = async (quem: Ator, lugar = {}) =>
+      (await consulta.oQueVence(quem, lugar)).map((v) => v.nome);
+    const anexo = { edificacaoId: e.anexo };
+    const naFilial = { unidadeId: filial };
+
+    for (const lugar of [{}, { edificacaoId: e.sede }]) {
+      expect(await nomes(chefe, lugar)).toEqual(["Ana", "Bia"]);
+    }
+    expect(await nomes(chefe, anexo)).toEqual([]);
+    expect(await nomes(chefe, naFilial)).toEqual([]);
+    // Quem vê os cargos da empresa toda filtra por qualquer um.
+    expect(await nomes(e.ator, anexo)).toEqual(["Ana"]);
+    expect(await nomes(e.ator, naFilial)).toEqual(["Bia"]);
+    // A própria pessoa filtra por todos os cargos dela.
+    const atual = async (quem: Ator) => {
+      const contexto = await carregarContextoDaEmpresa(quem.usuarioId);
+      if (!contexto) throw new Error("sem contexto");
+      return contexto.ator;
+    };
+    expect(await nomes(await atual(ana), anexo)).toEqual(["Ana"]);
+    expect(await nomes(await atual(bia), naFilial)).toEqual(["Bia"]);
+  });
+});
