@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { criarCargo, editarCargo } from "@/modulos/organizacoes/acoes";
+import { enderecoDeConfiguracoes } from "@/modulos/organizacoes/endereco-de-configuracoes";
 import { CATALOGO, type Permissao } from "@/modulos/organizacoes/permissoes";
 import { AvisoDeErro } from "@/ui/aviso";
 import { BarraDeAcoes } from "@/ui/barra-de-acoes";
@@ -42,7 +43,7 @@ const areas = Object.entries(CATALOGO).map(([id, area]) => {
   };
 });
 
-const LISTA = "/empresa/cargos";
+const LISTA = enderecoDeConfiguracoes({ aba: "cargos" });
 const SUMIU = "Este cargo não existe mais.";
 
 export type DadosDoFormulario = {
@@ -249,10 +250,10 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
             const tudo = possiveis.every((c) => marcadas.has(c));
             const titulo = (
               <>
-                <span className="min-w-0 flex-1 text-left text-subtitulo wrap-anywhere">
+                <span className="min-w-0 flex-1 text-left text-base font-semibold wrap-anywhere">
                   {area.titulo}
                 </span>
-                <span className="whitespace-nowrap text-corpo tabular-nums text-texto-suave">
+                <span className="whitespace-nowrap text-leitura tabular-nums text-apoio">
                   {contagem}
                 </span>
               </>
@@ -261,7 +262,7 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
             return (
               <section
                 key={area.id}
-                className="mb-grade break-inside-avoid rounded-cartao border border-linha bg-painel shadow-cartao"
+                className="mb-grade break-inside-avoid overflow-hidden rounded-cartao border border-borda bg-tela"
               >
                 <h3>
                   <button
@@ -274,7 +275,7 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
                         return depois;
                       })
                     }
-                    className="flex min-h-14 w-full items-center gap-3 rounded-cartao px-cartao py-2 md:hidden"
+                    className="flex min-h-12 w-full items-center gap-3 px-4 py-2 md:hidden"
                   >
                     {titulo}
                     <ChevronDown
@@ -285,7 +286,7 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
                       aria-hidden="true"
                     />
                   </button>
-                  <span className="flex min-h-14 items-center gap-3 border-b border-linha px-cartao py-2 max-md:hidden">
+                  <span className="flex min-h-12 items-center gap-3 border-b border-borda px-4 py-2 max-md:hidden">
                     {titulo}
                   </span>
                 </h3>
@@ -304,7 +305,7 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
                     className="relative min-h-0 min-w-0 overflow-hidden"
                   >
                     <legend className="sr-only">{area.titulo}</legend>
-                    <div className="px-cartao pb-3 max-md:border-t max-md:border-linha md:pt-1">
+                    <div className="px-4 pb-3 max-md:border-t max-md:border-borda md:pt-1">
                       {area.itens.map(([codigo, rotulo]) => {
                         const sem = !minhas.has(codigo);
                         const presa =

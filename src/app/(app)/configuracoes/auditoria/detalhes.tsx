@@ -9,6 +9,9 @@ import type {
   RegistroCompleto,
 } from "@/modulos/auditoria/catalogo";
 import { enderecoDaLista } from "@/modulos/equipamentos/endereco-da-lista";
+import { enderecoDoCargo } from "@/modulos/organizacoes/endereco-de-configuracoes";
+import { enderecoDaFicha, enderecoDePredios } from "@/modulos/predios/endereco";
+import { enderecoDaRonda, enderecoDeRondas } from "@/modulos/rondas/endereco";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { classesDoBotao } from "@/ui/classes-botao";
@@ -45,11 +48,13 @@ function botaoDe(r: RegistroCompleto): [string, string] | null {
         : null;
     }
     case "inspecao":
+      // O registro não diz de que ronda é a inspeção: este endereço procura
+      // a ronda e abre a inspeção em janela, por cima dela.
       return ["Ver a inspeção", `/rondas/inspecoes/${d.id}`];
     case "ronda":
-      return ["Ver a ronda", `/rondas/${d.id}`];
+      return ["Ver a ronda", enderecoDaRonda(d.id ?? "")];
     case "programacao":
-      return ["Ver a programação", "/rondas/programacao"];
+      return ["Ver a programação", enderecoDeRondas({ aba: "programacao" })];
     case "checklist":
       return d.tipoDeEquipamento
         ? [
@@ -62,11 +67,11 @@ function botaoDe(r: RegistroCompleto): [string, string] | null {
     case "pessoas":
       return ["Ver Pessoas", "/pessoas"];
     case "unidade":
-      return ["Ver a estrutura", "/empresa/estrutura"];
+      return ["Ver os prédios", enderecoDePredios()];
     case "edificacao":
-      return ["Ver o prédio", `/empresa/estrutura/${d.id}`];
+      return ["Ver o prédio", enderecoDaFicha(d.id ?? "", { aba: "locais" })];
     case "cargo":
-      return ["Ver o cargo", `/empresa/cargos/${d.id}`];
+      return ["Ver o cargo", enderecoDoCargo(d.id ?? "")];
   }
 }
 
@@ -256,6 +261,7 @@ export function Detalhes({
     <Dialogo
       aberto={Boolean(linha)}
       aoFechar={aoFechar}
+      largura="detalhe"
       titulo="Detalhes do registro"
       texto={mostrada && fraseDoRegistro(mostrada.acao, mostrada.campos)}
     >

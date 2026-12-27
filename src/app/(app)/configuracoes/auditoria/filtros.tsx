@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useOptimistic, useState, useTransition } from "react";
 import type { FiltrosDeAuditoria } from "@/modulos/auditoria/catalogo";
+import { enderecoDeConfiguracoes } from "@/modulos/organizacoes/endereco-de-configuracoes";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
@@ -56,16 +57,14 @@ export function Filtros({
 
   const ir = (mudancas: Record<string, string | undefined>) => {
     const novos = { ...pedidos, ...mudancas };
-    const busca = new URLSearchParams();
-    for (const [nome, valor] of Object.entries(novos)) {
-      if (valor) busca.set(nome, valor);
-    }
     aoMudar();
     iniciar(() => {
       setPedidos(novos);
-      router.replace(`/empresa/auditoria${busca.size ? `?${busca}` : ""}`, {
-        scroll: false,
-      });
+      // O montador do módulo escreve só o que foge do padrão.
+      router.replace(
+        enderecoDeConfiguracoes({ aba: "auditoria", filtros: novos }),
+        { scroll: false },
+      );
     });
   };
 
@@ -188,7 +187,7 @@ export function Filtros({
       <AvisoDeErro mensagem={erro?.texto} resposta={erro?.vez} />
       {Object.values(filtros).some(Boolean) && (
         <Link
-          href="/empresa/auditoria"
+          href={enderecoDeConfiguracoes({ aba: "auditoria" })}
           onNavigate={() => {
             aoEscolherDatas(false);
             aoMudar();

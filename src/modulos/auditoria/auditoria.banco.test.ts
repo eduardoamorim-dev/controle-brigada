@@ -2,7 +2,7 @@ import "@/db/teste/ambiente";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { fraseDoRegistro } from "@/app/(app)/empresa/auditoria/frases";
+import { fraseDoRegistro } from "@/app/(app)/configuracoes/auditoria/frases";
 import { comContexto } from "@/db/cliente";
 import {
   apagarUsuarios,

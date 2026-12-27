@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { meuPerfil } from "@/modulos/identidade/perfil";
+import { Bloco } from "@/ui/bloco";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { EntradaSuave } from "@/ui/entrada-suave";
 import { LimparAoSair } from "@/ui/limpar-ao-sair";
@@ -35,39 +36,38 @@ async function Conteudo({ busca }: { busca: Busca }) {
   return (
     <EntradaSuave>
       <CabecalhoDaPagina titulo="Meu perfil" />
-      <div className="mt-secao grid grid-cols-1 gap-secao text-corpo">
-        <section aria-labelledby="dados" className="grid grid-cols-1 gap-4">
-          <h2 id="dados" className="text-secao">
-            Seus dados
-          </h2>
-          <dl className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-4">
-            {dados.map(([nome, valor]) => (
-              <div key={nome}>
-                <dt className="text-texto-suave">{nome}</dt>
-                <dd className="wrap-anywhere">{valor}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="text-texto-suave">
-            Para corrigir um dado, fale com quem administra a empresa.
-          </p>
-        </section>
+      {/* Molde de formulário: três blocos, um embaixo do outro, na largura
+          de formulário. */}
+      <div className="mt-4 grid max-w-formulario grid-cols-1 gap-4 text-leitura md:gap-6">
+        <Bloco titulo="Seus dados">
+          <div className="grid grid-cols-1 gap-4 p-4">
+            <dl className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-4">
+              {dados.map(([nome, valor]) => (
+                <div key={nome}>
+                  <dt className="text-apoio">{nome}</dt>
+                  <dd className="wrap-anywhere">{valor}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="text-apoio">
+              Para corrigir um dado, fale com quem administra a empresa.
+            </p>
+          </div>
+        </Bloco>
+
         {empresa && (
-          <section aria-labelledby="cargos" className="grid grid-cols-1 gap-4">
-            <h2 id="cargos" className="text-secao">
-              Seus cargos
-            </h2>
+          <Bloco titulo="Seus cargos">
             {empresa.cargos.length === 0 ? (
-              <p className="text-texto-suave">Você ainda não tem um cargo.</p>
+              <p className="p-4 text-apoio">Você ainda não tem um cargo.</p>
             ) : (
-              <ul className="divide-y divide-linha">
+              <ul>
                 {empresa.cargos.map((c) => (
                   <li
                     key={`${c.nome}:${c.unidade}:${c.lugar}`}
-                    className="py-3 wrap-anywhere"
+                    className="border-b border-borda px-4 py-2 wrap-anywhere"
                   >
                     {c.nome}
-                    <span className="text-texto-suave">
+                    <span className="text-apoio">
                       {" · "}
                       {c.lugar === null
                         ? "Empresa inteira"
@@ -79,20 +79,22 @@ async function Conteudo({ busca }: { busca: Busca }) {
             )}
             {/* A ficha inteira (treinamentos, certificados, atas, inspeções)
                 abre em janela, pedida só neste toque. */}
-            <LimparAoSair>
-              <MinhaFicha />
-            </LimparAoSair>
-          </section>
+            <div className="grid grid-cols-1 p-4">
+              <LimparAoSair>
+                <MinhaFicha />
+              </LimparAoSair>
+            </div>
+          </Bloco>
         )}
-        <section aria-labelledby="senha" className="grid grid-cols-1 gap-4">
-          <h2 id="senha" className="text-secao">
-            Trocar senha
-          </h2>
-          {/* Saiu da página: os campos e o aviso não voltam com ela. */}
-          <LimparAoSair>
-            <TrocarSenha voltouComAviso={trocou} />
-          </LimparAoSair>
-        </section>
+
+        <Bloco titulo="Trocar senha">
+          <div className="p-4">
+            {/* Saiu da página: os campos e o aviso não voltam com ela. */}
+            <LimparAoSair>
+              <TrocarSenha voltouComAviso={trocou} />
+            </LimparAoSair>
+          </div>
+        </Bloco>
       </div>
     </EntradaSuave>
   );

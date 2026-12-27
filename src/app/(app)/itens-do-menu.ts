@@ -1,5 +1,5 @@
 import { temAlertas } from "@/modulos/alertas/consulta";
-import { podeVerAuditoria } from "@/modulos/auditoria/catalogo";
+import { abasDeConfiguracoes } from "@/modulos/organizacoes/abas-de-configuracoes";
 import { podeAbrirPessoas } from "@/modulos/organizacoes/pessoas";
 import { type Ator, pode } from "@/modulos/organizacoes/pode";
 import { tipoDePainel } from "@/modulos/painel/comece";
@@ -83,31 +83,22 @@ export function gruposDoMenu(
     {
       titulo: "Empresa",
       itens: [
-        // Só na empresa inteira, como a página e a gravação.
-        ...se(pode(ator, "empresa.dados", {}), {
-          href: "/empresa/dados",
-          rotulo: "Dados da empresa",
-          icone: "empresa",
-        }),
         // Quem via "Estrutura" ou "Regularização" no menu (ver o módulo).
         ...se(vePrediosNoMenu(ator), {
           href: "/predios",
           rotulo: "Prédios",
           icone: "estrutura",
         }),
-        ...se(pode(ator, "empresa.cargos", {}), {
-          href: "/empresa/cargos",
-          rotulo: "Cargos",
-          icone: "cargos",
-        }),
         ...se(
           RELATORIOS.some((q) => podeExportarRelatorio(ator, q)),
           { href: "/relatorios", rotulo: "Relatórios", icone: "relatorios" },
         ),
-        ...se(podeVerAuditoria(ator), {
-          href: "/empresa/auditoria",
-          rotulo: "Auditoria",
-          icone: "auditoria",
+        // Dados da empresa, Cargos e Auditoria são abas de uma tela só: o
+        // item aparece para quem vê alguma delas (a mesma função da página).
+        ...se(abasDeConfiguracoes(ator).primeira !== null, {
+          href: "/configuracoes",
+          rotulo: "Configurações",
+          icone: "empresa",
         }),
       ],
     },

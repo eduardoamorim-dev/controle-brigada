@@ -10,7 +10,7 @@ import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
 import { useRecado } from "@/ui/recado";
-import { useEnvio } from "../../use-envio";
+import { useEnvio } from "../use-envio";
 
 export function FormularioDaEmpresa({
   dados,
@@ -79,7 +79,7 @@ export function FormularioDaEmpresa({
     <form
       ref={formulario}
       noValidate
-      className="mt-secao grid max-w-[35rem] grid-cols-1 gap-4"
+      className="grid grid-cols-1 gap-4 p-4"
       onSubmit={(e) => {
         e.preventDefault();
         const envio = new FormData();

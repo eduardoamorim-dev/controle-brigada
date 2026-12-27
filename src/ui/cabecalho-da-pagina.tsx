@@ -37,10 +37,8 @@ const PRINCIPAIS = [
   "/pessoas",
   "/brigada",
   "/perfil",
-  "/empresa/dados",
   "/predios",
-  "/empresa/cargos",
-  "/empresa/auditoria",
+  "/configuracoes",
 ];
 
 /** Um nível acima desta página, no caminho. */

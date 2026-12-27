@@ -2,7 +2,7 @@
 
 import { Download } from "lucide-react";
 import { unstable_rethrow } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { exportarAuditoria } from "@/modulos/auditoria/acoes";
 import type { FiltrosDeAuditoria } from "@/modulos/auditoria/catalogo";
 import { montarCsv } from "@/modulos/auditoria/csv";
@@ -40,8 +40,13 @@ export function Exportar({
   const [erro, setErro] = useState<{ texto: string; vez: number }>();
   const [gerando, iniciar] = useTransition();
   const recado = useRecado();
+  // Dois toques seguidos chegam antes de o botão desabilitar: sem este freio
+  // o arquivo sairia duas vezes, e a auditoria registraria duas exportações.
+  const noAr = useRef(false);
 
   const gerar = () => {
+    if (noAr.current) return;
+    noAr.current = true;
     setErro(undefined);
     const recusar = (texto: string) =>
       setErro((antes) => ({ texto, vez: (antes?.vez ?? 0) + 1 }));
@@ -65,6 +70,8 @@ export function Exportar({
       } catch (e) {
         unstable_rethrow(e);
         recusar("Não foi possível gerar o arquivo. Tente de novo.");
+      } finally {
+        noAr.current = false;
       }
     });
   };

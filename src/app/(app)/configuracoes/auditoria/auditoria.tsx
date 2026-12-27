@@ -10,6 +10,7 @@ import Link from "next/link";
 import { unstable_rethrow, useRouter } from "next/navigation";
 import {
   type FormEvent,
+  type ReactNode,
   useEffect,
   useId,
   useRef,
@@ -22,7 +23,9 @@ import type {
   LinhaDeAuditoria,
 } from "@/modulos/auditoria/catalogo";
 import type { listarAuditoria } from "@/modulos/auditoria/consulta";
+import { enderecoDeConfiguracoes } from "@/modulos/organizacoes/endereco-de-configuracoes";
 import { AvisoDeErro } from "@/ui/aviso";
+import { TABELA, TH, TR } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { Campo } from "@/ui/campo";
@@ -55,7 +58,14 @@ type Daqui = {
 
 const CPF = /^\d{11}$/;
 
+// A frase do registro e o nome de quem fez quebram a linha em vez de cortar.
+// Não partem do `TD` do molde, que fixa a altura e proíbe a quebra.
+const CELULA =
+  "border-b border-borda px-4 py-2 align-middle wrap-anywhere group-last:border-b-0";
+
 export function Auditoria({
+  titulo,
+  faixa,
   inicial,
   filtros,
   acoes,
@@ -64,6 +74,10 @@ export function Auditoria({
   podeExportar,
   abre,
 }: {
+  /** "Configurações", ou "Auditoria" para quem só vê esta aba. */
+  titulo: string;
+  /** As abas de Configurações, que o servidor monta. */
+  faixa: ReactNode;
   inicial: Dados;
   filtros: FiltrosDeAuditoria;
   acoes: string[];
@@ -107,8 +121,14 @@ export function Auditoria({
 
   useEffect(() => {
     if (!focar) return;
-    lista.current
-      ?.querySelector<HTMLElement>(`[data-registro="${focar}"]`)
+    // O registro está duas vezes na página (tabela e lista do celular):
+    // o foco vai ao que está à vista.
+    [
+      ...(lista.current?.querySelectorAll<HTMLElement>(
+        `[data-registro="${focar}"]`,
+      ) ?? []),
+    ]
+      .find((e) => e.offsetParent !== null)
       ?.focus();
     setFocar(undefined);
   }, [focar]);
@@ -221,7 +241,7 @@ export function Auditoria({
   return (
     <>
       <CabecalhoDaPagina
-        titulo="Auditoria"
+        titulo={titulo}
         secundario={
           podeExportar && (
             <Exportar
@@ -241,7 +261,8 @@ export function Auditoria({
           )
         }
       />
-      <div className="mt-secao flex flex-col gap-secao">
+      <div className="mt-4 flex flex-col gap-4 md:gap-6">
+        {faixa}
         <div className="grid grid-cols-1 gap-3">
           {inicial.areasOcultas.length > 0 && (
             <p className="rounded-cartao bg-atencao-suave p-cartao text-corpo text-atencao">
@@ -353,7 +374,7 @@ export function Auditoria({
               texto="Mude ou tire os filtros."
             >
               <Link
-                href="/empresa/auditoria"
+                href={enderecoDeConfiguracoes({ aba: "auditoria" })}
                 onNavigate={fecharDatas}
                 className={classesDoBotao({
                   variante: "secundario",
@@ -370,7 +391,10 @@ export function Auditoria({
               texto="Escolha um período maior."
             >
               <Link
-                href="/empresa/auditoria?periodo=tudo"
+                href={enderecoDeConfiguracoes({
+                  aba: "auditoria",
+                  filtros: { periodo: "tudo" },
+                })}
                 onNavigate={fecharDatas}
                 className={classesDoBotao({
                   variante: "secundario",
@@ -382,53 +406,126 @@ export function Auditoria({
             </EstadoVazio>
           )
         ) : (
-          <div ref={lista} className="flex flex-col gap-secao">
-            {[...dias].map(([dia, doDia]) => (
-              <section
-                key={dia}
-                aria-labelledby={`dia-${dia}`}
-                className="grid grid-cols-1 gap-3"
-              >
-                <h2 id={`dia-${dia}`} className="text-secao">
-                  {tituloDoDia(dia, hoje)}
-                </h2>
-                <ul className="divide-y divide-linha overflow-hidden rounded-cartao border border-linha bg-painel shadow-cartao">
+          <div
+            ref={lista}
+            className="overflow-hidden rounded-cartao border border-borda bg-tela text-leitura"
+          >
+            {/* Computador e tablet: uma tabela só, com uma linha de grupo por
+                dia. As cinco colunas cabem na lista mais estreita, e nenhuma
+                some. */}
+            <table className={`${TABELA} max-md:hidden`}>
+              <thead>
+                <tr>
+                  <th scope="col" className={`${TH} w-20`}>
+                    Hora
+                  </th>
+                  <th scope="col" className={`${TH} w-44`}>
+                    Quem
+                  </th>
+                  <th scope="col" className={TH}>
+                    O que aconteceu
+                  </th>
+                  <th scope="col" className={`${TH} w-40`}>
+                    Área
+                  </th>
+                  <th scope="col" className={`${TH} w-12`}>
+                    <span className="sr-only">Detalhes</span>
+                  </th>
+                </tr>
+              </thead>
+              {[...dias].map(([dia, doDia]) => (
+                <tbody key={dia}>
+                  <tr>
+                    <th
+                      scope="rowgroup"
+                      colSpan={5}
+                      className="h-fileira border-b border-borda bg-recuado px-4 text-left align-middle font-semibold"
+                    >
+                      {tituloDoDia(dia, hoje)}
+                    </th>
+                  </tr>
                   {doDia.map((i) => (
-                    <li key={i.id}>
-                      <button
-                        type="button"
-                        data-registro={i.id}
-                        onClick={() => setAberto(i)}
-                        className="relative grid min-h-12 w-full grid-cols-1 gap-1 px-cartao py-4 pr-12 text-left wrap-anywhere transition-colors duration-150 hover:bg-fundo-recuo focus-visible:-outline-offset-2 md:grid-cols-[4rem_minmax(0,1fr)_minmax(0,2.5fr)] md:gap-4"
-                      >
-                        <span className="text-corpo tabular-nums">
-                          {horaDe(i.quando)}
-                          <span className="sr-only">, </span>
-                        </span>
-                        <span className="text-corpo">
-                          {quemFez(i.autor)}
-                          <span className="sr-only">, </span>
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block text-corpo font-medium">
+                    <tr
+                      key={i.id}
+                      className={`${TR} cursor-pointer`}
+                      onClick={(e) => {
+                        // O clique no próprio botão já abre.
+                        if ((e.target as HTMLElement).closest("button")) return;
+                        setAberto(i);
+                      }}
+                    >
+                      <td className={`${CELULA} tabular-nums`}>
+                        {horaDe(i.quando)}
+                      </td>
+                      <td className={CELULA}>{quemFez(i.autor)}</td>
+                      <td className={CELULA}>
+                        <button
+                          type="button"
+                          data-registro={i.id}
+                          onClick={() => setAberto(i)}
+                          className="block w-full text-left font-medium wrap-anywhere"
+                        >
+                          {fraseDoRegistro(i.acao, i.campos)}
+                          <span className="sr-only">. Ver detalhes</span>
+                        </button>
+                      </td>
+                      <td className={`${CELULA} text-apoio`}>{area(i.area)}</td>
+                      <td className={`${CELULA} px-2`}>
+                        <ChevronRight
+                          className="mx-auto size-4 text-apoio"
+                          aria-hidden="true"
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              ))}
+            </table>
+            {/* Celular: duas linhas por registro (a frase; hora, quem e
+                área), sob o título do dia. */}
+            <div className="md:hidden">
+              {[...dias].map(([dia, doDia]) => (
+                <section key={dia} aria-labelledby={`dia-${dia}`}>
+                  <h2
+                    id={`dia-${dia}`}
+                    className="flex min-h-fileira items-center border-b border-borda bg-recuado px-4 font-semibold"
+                  >
+                    {tituloDoDia(dia, hoje)}
+                  </h2>
+                  <ul>
+                    {doDia.map((i) => (
+                      <li key={i.id} className="border-b border-borda">
+                        <button
+                          type="button"
+                          data-registro={i.id}
+                          onClick={() => setAberto(i)}
+                          className="relative block min-h-12 w-full py-2 pr-10 pl-4 text-left wrap-anywhere transition-colors duration-150 hover:bg-recuado focus-visible:-outline-offset-2"
+                        >
+                          <span className="block font-medium">
                             {fraseDoRegistro(i.acao, i.campos)}
                           </span>
-                          <span className="block text-corpo text-texto-suave">
+                          <span className="block text-apoio">
                             <span className="sr-only">. </span>
+                            <span className="tabular-nums">
+                              {horaDe(i.quando)}
+                            </span>
+                            {" · "}
+                            {quemFez(i.autor)}
+                            {" · "}
                             {area(i.area)}
                           </span>
                           <span className="sr-only">. Ver detalhes</span>
-                        </span>
-                        <ChevronRight
-                          className="absolute top-4 right-4 size-5 text-texto-suave"
-                          aria-hidden="true"
-                        />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
+                          <ChevronRight
+                            className="absolute top-1/2 right-3 size-4 -translate-y-1/2 text-apoio"
+                            aria-hidden="true"
+                          />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
           </div>
         )}
 
