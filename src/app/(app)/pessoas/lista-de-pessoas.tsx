@@ -2,14 +2,14 @@
 
 import {
   Ban,
-  CircleAlert,
-  CircleCheck,
-  Clock,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Ellipsis,
   KeyRound,
+  ListFilter,
   Mail,
   Plus,
-  Search,
   ShieldCheck,
   Trash2,
   UserCheck,
@@ -17,8 +17,15 @@ import {
   UsersRound,
 } from "lucide-react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  type ComponentProps,
+  useEffect,
+  useOptimistic,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import {
   cancelarConvite,
   gerarNovaSenha,
@@ -26,179 +33,193 @@ import {
   reenviarConvite,
   suspenderPessoa,
 } from "@/modulos/organizacoes/acoes";
+import {
+  type EstadoDePessoas,
+  enderecoDePessoas,
+  lerEstadoDePessoas,
+  PESSOAS_SEM_FILTRO,
+} from "@/modulos/organizacoes/endereco-de-pessoas";
+import type {
+  AbaDePessoas,
+  listarPessoas,
+  PessoaNaLista,
+} from "@/modulos/organizacoes/lista-de-pessoas";
 import type { LugaresParaCargo } from "@/modulos/organizacoes/lugares";
-import type { Pessoa } from "@/modulos/organizacoes/pessoas";
+import { lerBusca } from "@/modulos/organograma/regras";
+import { Aba, Abas, ListaDeAbas } from "@/ui/abas";
 import { AvisoDeErro } from "@/ui/aviso";
+import { TABELA, TD, TH, TR } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
 import { BotaoIcone } from "@/ui/botao-icone";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
-import { Campo } from "@/ui/campo";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { cn } from "@/ui/cn";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { EstadoVazio } from "@/ui/estado-vazio";
 import { useItemNovo } from "@/ui/item-novo";
-import {
-  Celula,
-  type Coluna,
-  type Forma,
-  type Grupo,
-  ItemDaLista,
-  LinhaDaTabela,
-  Lista,
-  NomeDaLinha,
-  useOrdem,
-} from "@/ui/lista";
 import { ItemDoMenu, Menu, SeparadorDoMenu } from "@/ui/menu";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
-import { TextoCortado } from "@/ui/texto-cortado";
+import { useEstreito } from "@/ui/use-estreito";
 import { useEnvio, useRecusa } from "../use-envio";
-import { resumoDosCargos } from "./lugar";
+import { JanelaDaPessoa } from "./janela-da-pessoa";
 import { MudarCargoDoConvite, MudarCargos } from "./mudar-cargo";
 import { SenhaProvisoria } from "./senha-provisoria";
+import {
+  cargosDe,
+  contatoDe,
+  dataCurta,
+  lugaresDe,
+  SituacaoDaPessoa,
+  semCargo,
+  situacaoDe,
+  Traco,
+  TreinamentoDaPessoa,
+} from "./situacoes";
 import type { CargoDaTela, Poderes } from "./tipos";
 
+// A lista de Pessoas no molde novo: abas com contagem, busca e filtros numa
+// barra só, tabela na largura toda e a pessoa em janela.
+//
+// Tudo o que escolhe o que a lista mostra (aba, busca, lugar, cargo, página)
+// mora no endereço e é o SERVIDOR que filtra e fatia: a tela recebe uma página
+// de cada vez. Por isso não se ordena nem se agrupa aqui: com 50 de 300 na
+// mão, a ordem daqui seria só a da página.
+
+type Pessoa = PessoaNaLista;
+type Resultado = Awaited<ReturnType<typeof listarPessoas>>;
+
+/** As opções dos filtros da barra, do jeito que o servidor deixa ver. */
+type OpcoesDeFiltro = Resultado["opcoes"];
+
 type Aberto = {
-  o: "pessoa" | "cargo" | "senha" | "cancelar" | "suspender" | "reativar";
+  o: "convite" | "cargo" | "senha" | "cancelar" | "suspender" | "reativar";
   pessoa: Pessoa;
   foco: HTMLElement | null;
   /** O lugar da linha na tela, para quando a pessoa sair da lista. */
   lugar?: number;
 };
 
-const semCargo = (p: Pessoa) => p.cargos.length === 0;
-// Situações que pedem alguma coisa de quem cuida da equipe.
-const PENDENTES: Pessoa["situacao"][] = [
-  "convite-vencido",
-  "convite-nao-enviado",
-  "senha-vencida",
-  "aguardando-senha",
+const NOMES_DAS_ABAS: [AbaDePessoas, string][] = [
+  ["todas", "Todas"],
+  ["brigada", "Brigada"],
+  ["treinamento", "Treinamento a renovar"],
+  ["convite", "Convite pendente"],
 ];
-const precisa = (p: Pessoa) => semCargo(p) || PENDENTES.includes(p.situacao);
 
-const semAcento = (v: string) =>
-  v
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase();
+// Colunas que só aparecem com espaço: a tabela nunca rola de lado. A largura
+// que conta é a da própria lista (o menu lateral toma um pedaço da tela).
+const DE_1024 = "hidden @5xl/pessoas:table-cell";
+const DE_1280 = "hidden @7xl/pessoas:table-cell";
 
-function Adicionar({ poderes }: { poderes: Poderes }) {
-  if (!poderes.cadastrar && !poderes.convidar) return null;
+// O controle da barra de filtros: como o Campo e a Selecao, sem o rótulo em
+// cima (quem não vê lê o `aria-label`).
+const CONTROLE =
+  "min-h-comando min-w-0 rounded-controle border border-borda-controle bg-tela px-3 text-leitura text-tinta transition-colors duration-150 placeholder:text-discreto hover:border-apoio";
+
+function Filtro({
+  rotulo,
+  className,
+  children,
+  ...resto
+}: ComponentProps<"select"> & { rotulo: string }) {
   return (
-    <>
-      <Link
-        href="/pessoas/adicionar"
-        className={classesDoBotao({ tamanho: "grande" })}
+    // A seta é desenhada por cima, como na Selecao: a do navegador muda de
+    // cara em cada sistema.
+    <span className="relative inline-flex max-w-64 min-w-0">
+      <select
+        aria-label={rotulo}
+        className={cn(
+          CONTROLE,
+          "w-full appearance-none truncate pr-9 hover:bg-recuado",
+          className,
+        )}
+        {...resto}
       >
-        <Plus className="size-5 shrink-0" aria-hidden="true" />
-        Adicionar pessoa
-      </Link>
-      <Link
-        href="/pessoas/adicionar-varias"
-        className={classesDoBotao({
-          variante: "secundario",
-          tamanho: "grande",
-        })}
-      >
-        Adicionar várias
-      </Link>
-    </>
-  );
-}
-
-const contatoDe = (p: Pessoa) => p.email ?? (p.cpf && `CPF ${p.cpf}`);
-
-// Dois prédios com o mesmo nome levam a unidade na frente.
-type Cargo = Pessoa["cargos"][number];
-const nomeDoLugar = ({ lugar }: Cargo) =>
-  lugar.tipo === "empresa"
-    ? null
-    : `${lugar.unidadeNome ? `${lugar.unidadeNome} › ` : ""}${lugar.nome}${lugar.arquivado ? " (arquivado)" : ""}`;
-
-/** `Auditor, Brigadista · Sede`, com o lugar pelo nome. */
-const cargosDe = (p: Pessoa, repetidos: Set<string>) =>
-  resumoDosCargos(
-    p.cargos.map((c) => ({
-      nome: c.nome,
-      lugar:
-        c.lugar.tipo === "edificacao" && !repetidos.has(c.lugar.nome ?? "")
-          ? `${c.lugar.nome}${c.lugar.arquivado ? " (arquivado)" : ""}`
-          : nomeDoLugar(c),
-    })),
-  );
-
-/** Nomes de prédio que existem em mais de uma unidade. */
-function prediosRepetidos(pessoas: Pessoa[]): Set<string> {
-  const unidades = new Map<string, Set<string>>();
-  for (const { lugar } of pessoas.flatMap((p) => p.cargos)) {
-    if (lugar.tipo !== "edificacao" || !lugar.nome) continue;
-    const dela = unidades.get(lugar.nome) ?? new Set();
-    unidades.set(lugar.nome, dela.add(lugar.unidadeNome ?? ""));
-  }
-  return new Set([...unidades].filter(([, u]) => u.size > 1).map(([n]) => n));
-}
-
-const SITUACOES = {
-  "sem-cargo": ["Sem cargo", CircleAlert, "text-atencao"],
-  ativo: ["Ativa", null, "text-texto-suave"],
-  "primeiro-acesso": ["Falta o primeiro acesso", Clock, "text-texto-suave"],
-  "convite-enviado": ["Convite enviado", Mail, "text-texto-suave"],
-  "convite-vencido": ["Convite vencido", Clock, "text-atencao"],
-  "convite-nao-enviado": ["O convite não saiu", CircleAlert, "text-atencao"],
-  "senha-vencida": ["A senha provisória venceu", Clock, "text-atencao"],
-  "aguardando-senha": ["Aguardando senha", Clock, "text-atencao"],
-  suspenso: ["Suspensa", Ban, "text-texto-suave"],
-} as const;
-
-// "Sem cargo" vence "Ativa" e "Convite enviado"; perde para as outras.
-const situacaoDe = (p: Pessoa) =>
-  semCargo(p) && (p.situacao === "ativo" || p.situacao === "convite-enviado")
-    ? "sem-cargo"
-    : p.situacao;
-
-/** `inteira`: no item há altura para quebrar, e a situação não se corta. */
-function Situacao({
-  pessoa,
-  inteira = false,
-}: {
-  pessoa: Pessoa;
-  inteira?: boolean;
-}) {
-  const [texto, Icone, tom] = SITUACOES[situacaoDe(pessoa)];
-  return (
-    <span className={cn("flex min-w-0 items-center gap-2", tom)}>
-      {Icone && <Icone className="size-4.5 shrink-0" aria-hidden="true" />}
-      {inteira ? <span>{texto}</span> : <TextoCortado>{texto}</TextoCortado>}
+        {children}
+      </select>
+      <ChevronDown
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-apoio"
+      />
     </span>
   );
 }
 
-const grupoDe = (p: Pessoa) =>
-  p.situacao === "suspenso"
-    ? "suspensas"
-    : precisa(p)
-      ? "atencao"
-      : p.situacao === "ativo"
-        ? "ativas"
-        : "esperam";
+/** O lugar escolhido no filtro: unidade ("u:id") ou prédio ("p:id"). */
+const lugarDe = (e: Pick<EstadoDePessoas, "unidadeId" | "edificacaoId">) =>
+  e.edificacaoId
+    ? `p:${e.edificacaoId}`
+    : e.unidadeId
+      ? `u:${e.unidadeId}`
+      : "";
+const lerLugar = (valor: string) => ({
+  unidadeId: valor.startsWith("u:") ? valor.slice(2) : null,
+  edificacaoId: valor.startsWith("p:") ? valor.slice(2) : null,
+});
 
-const GRUPOS = [
-  {
-    id: "atencao",
-    nome: "Precisam de atenção",
-    icone: CircleAlert,
-    tom: "text-atencao",
-  },
-  {
-    id: "esperam",
-    nome: "Ainda não entraram",
-    icone: Clock,
-    tom: "text-texto-suave",
-  },
-  { id: "ativas", nome: "Ativas", icone: CircleCheck, tom: "text-ok" },
-  { id: "suspensas", nome: "Suspensas", icone: Ban, tom: "text-texto-suave" },
+function OpcoesDeLugar({ unidades }: { unidades: OpcoesDeFiltro["unidades"] }) {
+  return (
+    <>
+      <option value="">Todos os lugares</option>
+      {unidades.map((u) => (
+        <optgroup key={u.id} label={u.nome}>
+          <option value={`u:${u.id}`}>
+            {u.nome}
+            {u.arquivado ? " (arquivada)" : ""}: a unidade toda
+          </option>
+          {u.edificacoes.map((e) => (
+            <option key={e.id} value={`p:${e.id}`}>
+              {e.nome}
+              {e.arquivado ? " (arquivado)" : ""}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </>
+  );
+}
+
+// Os grupos da lista antiga viraram este filtro. "Aguardando senha" é o que o
+// Master procura: quem foi cadastrado por CPF e ainda espera a senha (T-128).
+const SITUACOES_DO_FILTRO: [
+  NonNullable<EstadoDePessoas["situacao"]>,
+  string,
+][] = [
+  ["atencao", "Precisam de atenção"],
+  ["aguardando-senha", "Aguardando senha"],
+  ["esperam", "Ainda não entraram"],
+  ["ativas", "Ativas"],
+  ["suspensas", "Suspensas"],
 ];
+
+function OpcoesDeSituacao() {
+  return (
+    <>
+      <option value="">Todas as situações</option>
+      {SITUACOES_DO_FILTRO.map(([valor, nome]) => (
+        <option key={valor} value={valor}>
+          {nome}
+        </option>
+      ))}
+    </>
+  );
+}
+const lerSituacao = (valor: string) =>
+  SITUACOES_DO_FILTRO.find(([v]) => v === valor)?.[0] ?? null;
+
+function OpcoesDeCargo({ cargos }: { cargos: OpcoesDeFiltro["cargos"] }) {
+  return (
+    <>
+      <option value="">Todos os cargos</option>
+      {cargos.map((c) => (
+        <option key={c.id} value={c.id}>
+          {c.nome}
+        </option>
+      ))}
+    </>
+  );
+}
 
 /**
  * Depois de uma ação a pessoa muda de grupo e a linha é refeita, com outro
@@ -255,23 +276,27 @@ function acoesDe(pessoa: Pessoa, poderes: Poderes) {
 function Linha({
   pessoa,
   poderes,
-  forma,
+  item,
+  colunas,
   abrir,
+  abrirPessoa,
   aoFalhar,
   voltar,
-  repetidos,
 }: {
-  repetidos: Set<string>;
   pessoa: Pessoa;
   poderes: Poderes;
-  forma: Forma;
+  /** No celular: item de duas linhas no lugar da linha de tabela. */
+  item: boolean;
+  colunas: { contato: boolean; pendencia: boolean; acoes: boolean };
   abrir: (aberto: Aberto) => void;
+  abrirPessoa: (pessoa: Pessoa, foco: HTMLElement | null) => void;
   aoFalhar: (erro?: string) => void;
   /** Leva o foco de volta à pessoa. */
   voltar: () => void;
 }) {
   const recado = useRecado();
   const mais = useRef<HTMLButtonElement>(null);
+  const nome = useRef<HTMLButtonElement>(null);
   const reenvio = useEnvio(reenviarConvite, () => {
     aoFalhar(undefined);
     recado(`Convite reenviado para ${pessoa.nome}.`);
@@ -282,285 +307,224 @@ function Linha({
     pessoa,
     poderes,
   );
-  // Sem coluna para o botão, a pendência vira o primeiro item do "⋯".
-  const botao = !forma.item && forma.tem("pendencia") ? pendencia : null;
 
+  // A recusa aparece acima da lista: o recado só confirma.
+  const antesDeReenviar = useRecusa(reenvio, aoFalhar);
   const reenviar = (origem: HTMLElement | null) => {
     antesDeReenviar(origem, mais.current);
     const dados = new FormData();
     dados.set("conviteId", pessoa.id);
     reenvio.enviar(dados);
   };
-  // A recusa aparece acima da lista: o recado só confirma.
-  const antesDeReenviar = useRecusa(reenvio, aoFalhar);
 
   const itemCargo = mudaCargo && (
     <ItemDoMenu
       key="cargo"
       onSelect={() => abrir({ o: "cargo", pessoa, foco: mais.current })}
     >
-      <ShieldCheck className="size-5 shrink-0" aria-hidden="true" />
+      <ShieldCheck aria-hidden="true" />
       {semCargo(pessoa) ? "Dar cargo" : "Mudar cargo"}
     </ItemDoMenu>
   );
-  const itemReenviar = reenvia && botao !== "reenviar" && (
+  const itemReenviar = reenvia && (
     <ItemDoMenu key="reenviar" onSelect={() => reenviar(mais.current)}>
-      <Mail className="size-5 shrink-0" aria-hidden="true" />
+      <Mail aria-hidden="true" />
       Reenviar convite
     </ItemDoMenu>
   );
-  const itemSenha = geraSenha && botao !== "senha" && (
+  const itemSenha = geraSenha && (
     <ItemDoMenu
       key="senha"
       onSelect={() => abrir({ o: "senha", pessoa, foco: mais.current })}
     >
-      <KeyRound className="size-5 shrink-0" aria-hidden="true" />
+      <KeyRound aria-hidden="true" />
       {pessoa.situacao === "aguardando-senha"
         ? "Gerar senha provisória"
         : "Gerar nova senha provisória"}
     </ItemDoMenu>
   );
-  // A pendência que ficou sem botão vem primeiro.
-  const primeiro = botao
-    ? null
-    : pendencia === "reenviar"
-      ? itemReenviar
+  // A pendência vem primeiro no "⋯": em tela estreita a coluna do botão dela
+  // não aparece, e é por aqui que se resolve.
+  const comuns = (
+    pendencia === "reenviar"
+      ? [itemReenviar, itemCargo, itemSenha]
       : pendencia === "senha"
-        ? itemSenha
-        : null;
-  const comuns = [primeiro, itemCargo, itemReenviar, itemSenha].filter(
-    (i, n, todos) => i && (n === 0 || i !== todos[0]),
-  );
-  const reativar = pessoa.podeReativar && (
-    <ItemDoMenu
-      onSelect={() => abrir({ o: "reativar", pessoa, foco: mais.current })}
-    >
-      <UserCheck className="size-5 shrink-0" aria-hidden="true" />
-      Reativar acesso
-    </ItemDoMenu>
-  );
+        ? [itemSenha, itemCargo, itemReenviar]
+        : [itemCargo, itemReenviar, itemSenha]
+  ).filter(Boolean);
   const perigosos = pessoa.podeSuspender || reenvia;
-  const menu = (comuns.length > 0 || pessoa.podeReativar || perigosos) && (
+  const menu = alguma && (
     <Menu
       gatilho={
         <BotaoIcone
           ref={mais}
           aria-label={`Mais ações de ${pessoa.nome}`}
-          // Na tabela a linha tem 44 px; no item há espaço para o dedo.
-          className={cn("relative scroll-mt-9", !forma.item && "size-10!")}
+          // Na tabela o botão tem a altura do pequeno, para caber na linha.
+          className={cn("scroll-mt-12", !item && "size-pequeno")}
         >
-          <Ellipsis className="size-4.5" aria-hidden="true" />
+          <Ellipsis aria-hidden="true" className="size-4" />
         </BotaoIcone>
       }
     >
       {comuns}
-      {reativar}
+      {pessoa.podeReativar && (
+        <ItemDoMenu
+          onSelect={() => abrir({ o: "reativar", pessoa, foco: mais.current })}
+        >
+          <UserCheck aria-hidden="true" />
+          Reativar acesso
+        </ItemDoMenu>
+      )}
       {perigosos && (comuns.length > 0 || pessoa.podeReativar) && (
         <SeparadorDoMenu />
       )}
       {pessoa.podeSuspender && (
         <ItemDoMenu
-          className="text-critico"
+          className="text-vencido"
           onSelect={() => abrir({ o: "suspender", pessoa, foco: mais.current })}
         >
-          <Ban className="size-5 shrink-0" aria-hidden="true" />
+          <Ban aria-hidden="true" />
           Suspender acesso
         </ItemDoMenu>
       )}
       {reenvia && (
         <ItemDoMenu
-          className="text-critico"
+          className="text-vencido"
           onSelect={() => abrir({ o: "cancelar", pessoa, foco: mais.current })}
         >
-          <Trash2 className="size-5 shrink-0" aria-hidden="true" />
+          <Trash2 aria-hidden="true" />
           Cancelar convite
         </ItemDoMenu>
       )}
     </Menu>
   );
 
-  const nome = (
-    <NomeDaLinha
-      onClick={(e) => abrir({ o: "pessoa", pessoa, foco: e.currentTarget })}
-    >
-      <TextoCortado>{pessoa.nome}</TextoCortado>
-    </NomeDaLinha>
-  );
-
-  if (forma.item) {
+  if (item) {
+    // Uma etiqueta só: a situação que pede atenção; sem ela, o treinamento.
+    const etiqueta =
+      situacaoDe(pessoa) !== "ativo" ? (
+        <SituacaoDaPessoa pessoa={pessoa} />
+      ) : pessoa.treinamento?.situacao ? (
+        <TreinamentoDaPessoa treinamento={pessoa.treinamento} />
+      ) : null;
     const segunda = semCargo(pessoa)
-      ? contatoDe(pessoa)
-      : cargosDe(pessoa, repetidos);
+      ? (contatoDe(pessoa) ?? "Sem cargo")
+      : `${cargosDe(pessoa)} · ${lugaresDe(pessoa)}`;
     return (
-      <ItemDaLista
+      <li
         data-linha={pessoa.id}
-        className={novo ? "animate-acender" : ""}
+        className={cn(
+          "flex items-center border-b border-borda last:border-b-0",
+          novo && "animate-acender",
+        )}
       >
-        <div className="min-w-0 flex-1">
-          {nome}
-          {segunda && (
-            <TextoCortado className="text-texto-suave">{segunda}</TextoCortado>
-          )}
-          {situacaoDe(pessoa) !== "ativo" && (
-            <Situacao pessoa={pessoa} inteira />
-          )}
-        </div>
-        {menu}
-      </ItemDaLista>
+        <button
+          ref={nome}
+          type="button"
+          data-abre
+          onClick={() => abrirPessoa(pessoa, nome.current)}
+          className="grid min-h-16 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 px-4 py-2 text-left hover:bg-recuado"
+        >
+          {/* O nome leva a linha inteira; quem encolhe ao lado da etiqueta
+              é o cargo, que se lê inteiro na janela. */}
+          <span className="col-span-2 truncate font-medium">{pessoa.nome}</span>
+          <span className="truncate text-sm text-apoio">{segunda}</span>
+          {etiqueta ?? <span />}
+        </button>
+        {menu && <span className="shrink-0 pr-1">{menu}</span>}
+      </li>
     );
   }
 
-  const vazio = (quer: string) => (
-    <span className="text-texto-suave">
-      <span aria-hidden="true">–</span>
-      <span className="sr-only">{quer}</span>
-    </span>
-  );
+  const rotuloDaPendencia =
+    pendencia === "reenviar"
+      ? "Reenviar"
+      : pessoa.situacao === "aguardando-senha"
+        ? "Gerar senha"
+        : "Nova senha";
   return (
-    <LinhaDaTabela
+    <tr
       data-linha={pessoa.id}
-      className={novo ? "animate-acender" : ""}
+      className={cn(TR, "cursor-pointer", novo && "animate-acender")}
+      // A linha inteira abre a pessoa; os botões de dentro fazem o que é deles.
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest("button, a, [role=menu]")) return;
+        nome.current?.focus();
+        abrirPessoa(pessoa, nome.current);
+      }}
     >
-      <Celula>{nome}</Celula>
-      {forma.tem("contato") && (
-        <Celula className="text-texto-suave tabular-nums">
-          {contatoDe(pessoa) ? (
-            <TextoCortado>{contatoDe(pessoa) as string}</TextoCortado>
-          ) : (
+      <td className={cn(TD, "truncate")}>
+        <button
+          ref={nome}
+          type="button"
+          data-abre
+          onClick={() => abrirPessoa(pessoa, nome.current)}
+          className="max-w-full truncate rounded-md text-left align-middle font-medium"
+        >
+          {pessoa.nome}
+        </button>
+      </td>
+      {colunas.contato && (
+        <td className={cn(TD, DE_1280, "truncate text-apoio tabular-nums")}>
+          {contatoDe(pessoa) ?? (
             // O CPF só vem para o Master: a conta por CPF tem um, e não se diz
             // que ela não tem.
-            vazio(
-              pessoa.acesso === "cpf" ? "entra com CPF" : "sem e-mail nem CPF",
-            )
+            <Traco
+              quer={
+                pessoa.acesso === "cpf" ? "entra com CPF" : "sem e-mail nem CPF"
+              }
+            />
           )}
-        </Celula>
+        </td>
       )}
-      <Celula>
-        {semCargo(pessoa) ? (
-          vazio("sem cargo")
+      <td className={cn(TD, DE_1024, "truncate")} title={cargosDe(pessoa)}>
+        {semCargo(pessoa) ? <Traco quer="sem cargo" /> : cargosDe(pessoa)}
+      </td>
+      <td className={cn(TD, "truncate")} title={lugaresDe(pessoa)}>
+        {semCargo(pessoa) ? <Traco quer="sem lugar" /> : lugaresDe(pessoa)}
+      </td>
+      <td className={TD}>
+        <TreinamentoDaPessoa treinamento={pessoa.treinamento} />
+      </td>
+      <td className={cn(TD, DE_1280, "text-right tabular-nums")}>
+        {pessoa.treinamento?.venceEm ? (
+          dataCurta(pessoa.treinamento.venceEm)
         ) : (
-          <TextoCortado>{cargosDe(pessoa, repetidos)}</TextoCortado>
+          <Traco quer="sem validade" />
         )}
-      </Celula>
-      <Celula>
-        <Situacao pessoa={pessoa} />
-      </Celula>
-      {forma.tem("pendencia") && (
-        <Celula>
-          {botao && (
+      </td>
+      <td className={TD}>
+        <SituacaoDaPessoa pessoa={pessoa} />
+      </td>
+      {colunas.pendencia && (
+        <td className={cn(TD, DE_1280)}>
+          {pendencia && (
             <Botao
               variante="secundario"
               tamanho="pequeno"
-              className="relative min-h-9! w-full scroll-mt-9 px-2! whitespace-nowrap"
+              className="w-full whitespace-nowrap"
               noLugar
-              carregando={botao === "reenviar" && reenvio.enviando}
+              carregando={pendencia === "reenviar" && reenvio.enviando}
               aria-label={
-                botao === "reenviar"
+                pendencia === "reenviar"
                   ? `Reenviar convite para ${pessoa.nome}`
                   : pessoa.situacao === "aguardando-senha"
                     ? `Gerar senha para ${pessoa.nome}`
                     : `Gerar nova senha para ${pessoa.nome}`
               }
               onClick={(e) =>
-                botao === "reenviar"
+                pendencia === "reenviar"
                   ? reenviar(e.currentTarget)
                   : abrir({ o: "senha", pessoa, foco: e.currentTarget })
               }
             >
-              {botao === "reenviar"
-                ? "Reenviar"
-                : pessoa.situacao === "aguardando-senha"
-                  ? "Gerar senha"
-                  : "Nova senha"}
+              {rotuloDaPendencia}
             </Botao>
           )}
-        </Celula>
+        </td>
       )}
-      {forma.tem("acoes") && <Celula>{alguma && menu}</Celula>}
-    </LinhaDaTabela>
-  );
-}
-
-/** Onde se lê inteiro o que a lista cortou. */
-function JanelaDaPessoa({
-  aberto,
-  podeMudar,
-  aoMudarCargo,
-  aoFechar,
-}: {
-  aberto: Aberto;
-  podeMudar: boolean;
-  aoMudarCargo: () => void;
-  aoFechar: () => void;
-}) {
-  const { pessoa, foco } = aberto;
-  const propriedades = [
-    pessoa.email && ["E-mail", pessoa.email],
-    pessoa.cpf && ["CPF", pessoa.cpf],
-    ["Situação", SITUACOES[situacaoDe(pessoa)][0]],
-  ].filter(Boolean) as [string, string][];
-  const porCargo = [...new Set(pessoa.cargos.map((c) => c.nome))].map(
-    (nome) => {
-      const dele = pessoa.cargos.filter((c) => c.nome === nome);
-      return {
-        nome,
-        lugares: dele.some((c) => c.lugar.tipo === "empresa")
-          ? ["Empresa inteira"]
-          : dele.map((c) => nomeDoLugar(c) ?? ""),
-      };
-    },
-  );
-
-  return (
-    <Dialogo
-      aberto
-      aoFechar={aoFechar}
-      devolverFocoA={foco}
-      titulo={pessoa.nome}
-    >
-      <dl className="grid grid-cols-1 gap-3 text-corpo">
-        <div>
-          <dt className="text-legenda text-texto-suave">Cargo</dt>
-          {porCargo.length === 0 && <dd>Sem cargo</dd>}
-          {porCargo.map((c) => (
-            <dd key={c.nome} className="wrap-anywhere">
-              {c.nome}
-              <span className="block text-texto-suave">
-                {c.lugares.join(", ")}
-              </span>
-            </dd>
-          ))}
-        </div>
-        {propriedades.map(([nome, valor]) => (
-          <div key={nome}>
-            <dt className="text-legenda text-texto-suave">{nome}</dt>
-            <dd className="wrap-anywhere">{valor}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className="flex flex-wrap justify-end gap-3">
-        <Botao variante="discreto" onClick={aoFechar}>
-          Fechar
-        </Botao>
-        {/* Só quando o servidor diz que a ficha abre para quem olha: sem
-            isso o link levaria a "não encontrada". Sem pré-carga: abrir a
-            ficha de outra pessoa fica na auditoria. */}
-        {pessoa.temFicha && (
-          <Link
-            href={`/brigada/pessoas/${pessoa.id}`}
-            prefetch={false}
-            className={classesDoBotao({ variante: "secundario" })}
-          >
-            Ver ficha
-          </Link>
-        )}
-        {podeMudar && (
-          <Botao variante="secundario" onClick={aoMudarCargo}>
-            {semCargo(pessoa) ? "Dar cargo" : "Mudar cargo"}
-          </Botao>
-        )}
-      </div>
-    </Dialogo>
+      {colunas.acoes && <td className={cn(TD, "px-1 text-center")}>{menu}</td>}
+    </tr>
   );
 }
 
@@ -743,24 +707,118 @@ function CancelarConvite({
 }
 
 export function ListaDePessoas({
-  pessoas,
+  resultado,
+  estado,
+  porPagina,
   cargos,
   lugares,
   poderes,
 }: {
-  pessoas: Pessoa[];
+  resultado: Resultado;
+  /** O que o servidor leu do endereço para montar esta página. */
+  estado: EstadoDePessoas;
+  porPagina: number;
+  /** Os cargos que quem pede pode dar: para as janelas de cargo. */
   cargos: CargoDaTela[];
   lugares: LugaresParaCargo;
   poderes: Poderes;
 }) {
-  const filtro = useSearchParams().get("cargo") ?? "";
-  const [busca, setBusca] = useState("");
+  const { itens, total, abas, opcoes } = resultado;
+  const router = useRouter();
+  const estreito = useEstreito();
+  const [indo, transicao] = useTransition();
+  // A aba troca na hora do clique; a lista chega logo depois.
+  const [aba, verAba] = useOptimistic(resultado.aba);
   const [aberto, setAberto] = useState<Aberto>();
   const [falha, setFalha] = useState<string>();
+  const [filtrando, setFiltrando] = useState(false);
   /** O convite cancelado e o lugar que a linha dele ocupava. */
   const [cancelado, setCancelado] = useState<{ id: string; lugar: number }>();
   const tudo = useRef<HTMLDivElement>(null);
-  const { ordem, ordenar } = useOrdem("nome");
+
+  // O estado mais novo, para o que roda depois (a espera da busca).
+  const atual = useRef(estado);
+  atual.current = estado;
+
+  /** Muda a lista: vai ao servidor. Aba, busca ou filtro voltam à página 1. */
+  const ir = (
+    muda: Partial<EstadoDePessoas>,
+    como: "push" | "replace" = "push",
+  ) =>
+    transicao(() => {
+      if (muda.aba) verAba(muda.aba);
+      router[como](
+        enderecoDePessoas({
+          ...atual.current,
+          pagina: 0,
+          ...muda,
+          pessoa: null,
+        }),
+        { scroll: false },
+      );
+    });
+
+  // A busca espera a pessoa parar de digitar. Só letras vão para o endereço:
+  // um CPF digitado aqui não pode parar no histórico do navegador (o servidor
+  // também recusa, isto é só para nem sair daqui).
+  const [texto, setTexto] = useState(estado.busca);
+  const enviada = useRef(estado.busca);
+  const espera = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    // Só quando a busca mudou por fora (o "Limpar", o voltar do navegador).
+    if (estado.busca === enviada.current) return;
+    enviada.current = estado.busca;
+    setTexto(estado.busca);
+  }, [estado.busca]);
+  useEffect(() => () => clearTimeout(espera.current), []);
+  const buscar = (valor: string) => {
+    setTexto(valor);
+    clearTimeout(espera.current);
+    espera.current = setTimeout(() => {
+      const limpa = lerBusca(valor.replace(/\d/g, ""));
+      if (limpa === atual.current.busca) return;
+      enviada.current = limpa;
+      ir({ busca: limpa }, "replace");
+    }, 350);
+  };
+  const limpar = () => {
+    clearTimeout(espera.current);
+    enviada.current = "";
+    setTexto("");
+    ir({ ...PESSOAS_SEM_FILTRO, aba: atual.current.aba });
+  };
+
+  // A PESSOA NA JANELA. O id fica no endereço (a janela tem link), mas trocar
+  // só ele não vai ao servidor: `pushState` muda o endereço sem reler a lista.
+  // A página nunca lê a ficha por esse id; quem pede é a janela, depois de
+  // montada (ver janela-da-pessoa.tsx).
+  const parametros = useSearchParams();
+  const naJanela = lerEstadoDePessoas({
+    pessoa: parametros.get("pessoa") ?? undefined,
+  }).pessoa;
+  const origem = useRef<HTMLElement | null>(null);
+  const abrirPessoa = (pessoa: Pessoa, foco: HTMLElement | null) => {
+    origem.current = foco;
+    // Convite não é pessoa da empresa e não tem ficha: abre sem endereço.
+    if (pessoa.tipo === "convite") {
+      setAberto({ o: "convite", pessoa, foco });
+      return;
+    }
+    window.history.pushState(
+      null,
+      "",
+      enderecoDePessoas({ ...atual.current, pessoa: pessoa.id }),
+    );
+  };
+  const fecharJanela = () =>
+    window.history.replaceState(
+      null,
+      "",
+      enderecoDePessoas({ ...atual.current, pessoa: null }),
+    );
+  const daJanela = naJanela
+    ? itens.find((p) => p.tipo === "membro" && p.id === naJanela)
+    : undefined;
 
   const titulo = () => {
     const h1 = tudo.current?.parentElement?.querySelector<HTMLElement>("h1");
@@ -783,9 +841,9 @@ export function ListaDePessoas({
       );
     });
   const fechar = () => {
-    // Cancelar convite cuida do próprio foco, e a janela da pessoa não muda
+    // Cancelar convite cuida do próprio foco, e a janela do convite não muda
     // nada. Fechar sem mudar não solta o foco: isto não faz nada.
-    if (aberto && aberto.o !== "pessoa" && aberto.o !== "cancelar") {
+    if (aberto && aberto.o !== "convite" && aberto.o !== "cancelar") {
       voltarA(aberto.pessoa.id, aberto.lugar ?? 0);
     }
     setAberto(undefined);
@@ -794,7 +852,7 @@ export function ListaDePessoas({
   // A linha cancelada leva junto o botão que tinha o foco. Só depois de ela
   // sair o foco vai para a que subiu no lugar, ou para o título da página.
   useEffect(() => {
-    if (!cancelado || pessoas.some((p) => p.id === cancelado.id)) return;
+    if (!cancelado || itens.some((p) => p.id === cancelado.id)) return;
     const restantes =
       tudo.current?.querySelectorAll<HTMLElement>("[data-linha]");
     const linha = restantes?.[Math.min(cancelado.lugar, restantes.length - 1)];
@@ -807,103 +865,73 @@ export function ListaDePessoas({
     }
     alvo?.focus();
     setCancelado(undefined);
-  }, [cancelado, pessoas]);
+  }, [cancelado, itens]);
 
-  const soEu = pessoas.length === 1 && pessoas[0].euMesmo;
+  const comFiltro =
+    estado.busca !== "" ||
+    estado.unidadeId !== null ||
+    estado.edificacaoId !== null ||
+    estado.cargoId !== null ||
+    estado.situacao !== null;
+  const ligados =
+    (estado.unidadeId || estado.edificacaoId ? 1 : 0) +
+    (estado.cargoId ? 1 : 0) +
+    (estado.situacao ? 1 : 0);
+  // Só você na empresa: a conta é a da aba "Todas" sem filtro nenhum.
+  const soEu = !comFiltro && abas.todas === 1 && itens[0]?.euMesmo === true;
   const podeAdicionar = poderes.cadastrar || poderes.convidar;
-  const repetidos = prediosRepetidos(pessoas);
-  const comparar = (a: Pessoa, b: Pessoa) => {
-    if (ordem.coluna === "cargo") {
-      // Quem não tem cargo fica no fim, nos dois sentidos.
-      const vazio = Number(semCargo(a)) - Number(semCargo(b));
-      const porCargo = cargosDe(a, repetidos).localeCompare(
-        cargosDe(b, repetidos),
-        "pt-BR",
-      );
-      return vazio || porCargo * ordem.sentido;
-    }
-    return a.nome.localeCompare(b.nome, "pt-BR") * ordem.sentido;
+
+  const acoes = itens.map((p) => acoesDe(p, poderes));
+  const colunas = {
+    // Quem decide se há contato é o servidor: se alguma linha trouxe, a
+    // coluna existe, como na lista antiga. O poder entra para a coluna não
+    // piscar entre as páginas de quem cadastra, convida ou dá cargo.
+    contato:
+      poderes.cadastrar ||
+      poderes.convidar ||
+      poderes.atribuir ||
+      itens.some(contatoDe),
+    pendencia: acoes.some((a) => a.pendencia),
+    acoes: acoes.some((a) => a.alguma),
   };
-  const visiveis = pessoas
-    .filter((p) =>
-      filtro === "sem"
-        ? semCargo(p)
-        : !filtro || p.cargos.some((c) => c.id === filtro),
-    )
-    .filter((p) => semAcento(p.nome).includes(semAcento(busca.trim())))
-    // A ordem vale dentro de cada grupo; o empate fica por nome, como veio.
-    .sort(comparar);
-  const grupos: Grupo<Pessoa>[] = GRUPOS.map((g) => ({
-    ...g,
-    itens: visiveis.filter((p) => grupoDe(p) === g.id),
-  }));
-  /** Na ordem em que aparecem, para o foco saber qual linha subiu. */
-  const naTela = grupos.flatMap((g) => g.itens);
+  const quantasColunas =
+    6 +
+    Number(colunas.contato) +
+    Number(colunas.pendencia) +
+    Number(colunas.acoes);
 
-  const filtrar = (cargoId: string) =>
-    window.history.replaceState(
-      null,
-      "",
-      cargoId ? `/pessoas?cargo=${cargoId}` : "/pessoas",
-    );
+  const paginas = Math.max(1, Math.ceil(total / porPagina));
+  const primeira = estado.pagina * porPagina + 1;
 
-  const todas = pessoas.map((p) => acoesDe(p, poderes));
-  const colunas: Coluna[] = [
-    {
-      id: "nome",
-      titulo: "Pessoa",
-      trilha: "minmax(9rem,1.3fr)",
-      ordena: true,
-    },
-    // Sem nenhum contato (o servidor não manda), a coluna não existe.
-    ...(pessoas.some(contatoDe)
-      ? [
-          {
-            id: "contato",
-            titulo: pessoas.some((p) => p.cpf) ? "E-mail ou CPF" : "E-mail",
-            trilha: "minmax(10rem,1.4fr)",
-            desde: 60,
-          },
-        ]
-      : []),
-    { id: "cargo", titulo: "Cargo", trilha: "minmax(8rem,1fr)", ordena: true },
-    { id: "situacao", titulo: "Situação", trilha: "14.5rem" },
-    ...(todas.some((a) => a.pendencia)
-      ? [
-          {
-            id: "pendencia",
-            titulo: "Pendência",
-            trilha: "7rem",
-            desde: 48,
-            tituloEscondido: true,
-          },
-        ]
-      : []),
-    ...(todas.some((a) => a.alguma)
-      ? [
-          {
-            id: "acoes",
-            titulo: "Ações",
-            trilha: "2.5rem",
-            tituloEscondido: true,
-          },
-        ]
-      : []),
-  ];
-  const masters = cargos.filter((c) => c.master).map((c) => c.id);
-  const ehMasterAtivo = (p: Pessoa) =>
-    p.situacao === "ativo" &&
-    p.cargos.some((c) => !c.unidadeId && masters.includes(c.id));
-  // O mesmo critério do servidor: sobra um Master que entre com e-mail (conta
-  // de CPF não recupera a senha). Entre os de CPF, basta sobrar algum.
-  const ehUltimoMaster = (p: Pessoa) =>
-    ehMasterAtivo(p) &&
-    !pessoas.some(
-      (o) =>
-        o.id !== p.id &&
-        ehMasterAtivo(o) &&
-        (p.acesso === "cpf" || o.acesso === "email"),
-    );
+  const linha = (p: Pessoa, lugar: number) => (
+    <Linha
+      key={p.id}
+      pessoa={p}
+      poderes={poderes}
+      item={estreito}
+      colunas={colunas}
+      abrir={(a) => setAberto({ ...a, lugar })}
+      abrirPessoa={abrirPessoa}
+      aoFalhar={setFalha}
+      voltar={() => voltarA(p.id, lugar)}
+    />
+  );
+  const vazio = (
+    <>
+      {comFiltro
+        ? "Nenhuma pessoa com esses filtros."
+        : "Ninguém nesta aba por enquanto."}{" "}
+      {comFiltro && (
+        <button
+          type="button"
+          onClick={limpar}
+          className="rounded-md font-medium text-elo underline"
+        >
+          Limpar filtros
+        </button>
+      )}
+    </>
+  );
 
   return (
     <>
@@ -912,7 +940,7 @@ export function ListaDePessoas({
         // Só você na lista: o estado vazio já traz os mesmos botões.
         primario={
           !soEu &&
-          (poderes.cadastrar || poderes.convidar) && {
+          podeAdicionar && {
             rotulo: "Adicionar pessoa",
             icone: <Plus aria-hidden="true" />,
             cria: true,
@@ -920,7 +948,7 @@ export function ListaDePessoas({
           }
         }
         mais={
-          !soEu && (poderes.cadastrar || poderes.convidar)
+          !soEu && podeAdicionar
             ? [
                 {
                   rotulo: "Adicionar várias",
@@ -932,98 +960,12 @@ export function ListaDePessoas({
         }
       />
 
-      <div ref={tudo} className="mt-3 grid grid-cols-1 gap-3">
-        {!soEu && (
-          // Uma linha também no celular: a lista começa mais acima.
-          <div className="flex max-w-formulario items-end gap-3">
-            {pessoas.length >= 10 && (
-              <div className="min-w-0 flex-1">
-                <Campo
-                  rotulo="Buscar por nome"
-                  name="busca"
-                  type="search"
-                  autoComplete="off"
-                  value={busca}
-                  onChange={(e) => setBusca(e.target.value)}
-                />
-              </div>
-            )}
-            <div className="min-w-0 flex-1">
-              <Selecao
-                rotulo="Cargo"
-                value={filtro}
-                onChange={(e) => filtrar(e.target.value)}
-              >
-                <option value="">Todos os cargos</option>
-                <option value="sem">Sem cargo</option>
-                {cargos.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nome}
-                  </option>
-                ))}
-              </Selecao>
-            </div>
-          </div>
-        )}
-
-        <AvisoDeErro mensagem={falha} />
-
-        {visiveis.length > 0 ? (
-          <Lista
-            nome="Pessoas"
-            colunas={colunas}
-            itemAbaixoDe={40}
-            grupos={grupos}
-            ordem={ordem}
-            aoOrdenar={ordenar}
-            linha={(p, forma) => (
-              <Linha
-                key={p.id}
-                pessoa={p}
-                repetidos={repetidos}
-                poderes={poderes}
-                forma={forma}
-                abrir={(a) =>
-                  setAberto({ ...a, lugar: naTela.indexOf(a.pessoa) })
-                }
-                aoFalhar={setFalha}
-                voltar={() => voltarA(p.id, naTela.indexOf(p))}
-              />
-            )}
-          />
-        ) : busca.trim() ? (
-          <EstadoVazio
-            naLista
-            icone={Search}
-            titulo="Nenhuma pessoa encontrada"
-            texto="Confira o nome ou limpe a busca."
-          >
-            <Botao
-              variante="discreto"
-              className="-ml-4 max-w-none! whitespace-nowrap"
-              onClick={() => setBusca("")}
-            >
-              Limpar busca
-            </Botao>
-          </EstadoVazio>
-        ) : (
-          <EstadoVazio
-            naLista
-            icone={Users}
-            titulo="Ninguém tem este cargo"
-            texto="Escolha outro cargo ou veja todo mundo."
-          >
-            <Botao
-              variante="secundario"
-              tamanho="grande"
-              onClick={() => filtrar("")}
-            >
-              Ver todas as pessoas
-            </Botao>
-          </EstadoVazio>
-        )}
-
-        {soEu && (
+      <div
+        ref={tudo}
+        data-pessoas
+        className="@container/pessoas mt-4 grid grid-cols-1 gap-4"
+      >
+        {soEu ? (
           <EstadoVazio
             naLista
             icone={Users}
@@ -1038,17 +980,275 @@ export function ListaDePessoas({
                 : "Quem administra a empresa pode adicionar."
             }
           >
-            {podeAdicionar ? <Adicionar poderes={poderes} /> : undefined}
+            {podeAdicionar ? (
+              <>
+                <Link href="/pessoas/adicionar" className={classesDoBotao()}>
+                  <Plus aria-hidden="true" />
+                  Adicionar pessoa
+                </Link>
+                <Link
+                  href="/pessoas/adicionar-varias"
+                  className={classesDoBotao({ variante: "secundario" })}
+                >
+                  Adicionar várias
+                </Link>
+              </>
+            ) : undefined}
           </EstadoVazio>
+        ) : (
+          <>
+            <Abas valor={aba} aoMudar={(a) => ir({ aba: a as AbaDePessoas })}>
+              <ListaDeAbas rotulo="Grupo de pessoas">
+                {NOMES_DAS_ABAS.map(([valor, nome]) => (
+                  <Aba key={valor} valor={valor} conta={abas[valor]}>
+                    {nome}
+                  </Aba>
+                ))}
+              </ListaDeAbas>
+            </Abas>
+
+            <div data-filtros className="flex flex-wrap items-center gap-2">
+              <input
+                type="search"
+                name="busca"
+                aria-label="Buscar por nome"
+                placeholder="Buscar nome"
+                autoComplete="off"
+                value={texto}
+                onChange={(e) => buscar(e.target.value)}
+                className={cn(CONTROLE, "w-0 flex-1 md:w-64 md:flex-none")}
+              />
+              {estreito ? (
+                // No celular os filtros vão para uma folha, atrás deste botão.
+                <Botao variante="secundario" onClick={() => setFiltrando(true)}>
+                  <ListFilter aria-hidden="true" />
+                  Filtros{ligados > 0 ? ` (${ligados})` : ""}
+                </Botao>
+              ) : (
+                <>
+                  {opcoes.unidades.length > 0 && (
+                    <Filtro
+                      rotulo="Lugar"
+                      value={lugarDe(estado)}
+                      onChange={(e) => ir(lerLugar(e.target.value))}
+                    >
+                      <OpcoesDeLugar unidades={opcoes.unidades} />
+                    </Filtro>
+                  )}
+                  <Filtro
+                    rotulo="Cargo"
+                    value={estado.cargoId ?? ""}
+                    onChange={(e) => ir({ cargoId: e.target.value || null })}
+                  >
+                    <OpcoesDeCargo cargos={opcoes.cargos} />
+                    <option value="sem">Sem cargo</option>
+                  </Filtro>
+                  <Filtro
+                    rotulo="Situação"
+                    value={estado.situacao ?? ""}
+                    onChange={(e) =>
+                      ir({ situacao: lerSituacao(e.target.value) })
+                    }
+                  >
+                    <OpcoesDeSituacao />
+                  </Filtro>
+                  {comFiltro && (
+                    <Botao variante="discreto" onClick={limpar}>
+                      Limpar
+                    </Botao>
+                  )}
+                </>
+              )}
+            </div>
+
+            <AvisoDeErro mensagem={falha} />
+
+            <div
+              data-moldura-da-lista
+              aria-busy={indo || undefined}
+              className={cn(
+                "overflow-hidden rounded-cartao border border-borda bg-tela transition-opacity",
+                indo && "opacity-60",
+              )}
+            >
+              {estreito ? (
+                itens.length === 0 ? (
+                  <p className="flex min-h-24 items-center justify-center px-4 text-center text-apoio">
+                    <span>{vazio}</span>
+                  </p>
+                ) : (
+                  <ul aria-label="Pessoas">{itens.map(linha)}</ul>
+                )
+              ) : (
+                <table className={TABELA}>
+                  <caption className="sr-only">Pessoas</caption>
+                  <thead>
+                    <tr>
+                      <th className={TH}>Nome</th>
+                      {colunas.contato && (
+                        <th className={cn(TH, DE_1280, "w-64")}>
+                          {itens.some((p) => p.cpf)
+                            ? "E-mail ou CPF"
+                            : "E-mail"}
+                        </th>
+                      )}
+                      <th className={cn(TH, DE_1024, "w-48")}>Cargo</th>
+                      <th className={cn(TH, "w-44")}>Lugar</th>
+                      <th className={cn(TH, "w-40")}>Treinamento</th>
+                      <th className={cn(TH, DE_1280, "w-28 text-right")}>
+                        Validade
+                      </th>
+                      <th className={cn(TH, "w-52")}>Situação</th>
+                      {colunas.pendencia && (
+                        <th className={cn(TH, DE_1280, "w-36")}>
+                          <span className="sr-only">Pendência</span>
+                        </th>
+                      )}
+                      {colunas.acoes && (
+                        <th className={cn(TH, "w-12 px-1")}>
+                          <span className="sr-only">Ações</span>
+                        </th>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {itens.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={quantasColunas}
+                          className="h-24 px-4 text-center text-apoio"
+                        >
+                          {vazio}
+                        </td>
+                      </tr>
+                    ) : (
+                      itens.map(linha)
+                    )}
+                  </tbody>
+                </table>
+              )}
+              <div
+                data-rodape-da-lista
+                className="flex items-center justify-between gap-4 border-t border-borda px-4 py-2 text-sm"
+              >
+                <span className="text-apoio tabular-nums">
+                  {total === 0
+                    ? "0 de 0"
+                    : `${primeira}–${primeira + itens.length - 1} de ${total}`}
+                </span>
+                <div className="flex items-center gap-2">
+                  <BotaoIcone
+                    aria-label="Página anterior"
+                    className="size-pequeno"
+                    disabled={estado.pagina === 0}
+                    onClick={() => ir({ pagina: estado.pagina - 1 })}
+                  >
+                    <ChevronLeft aria-hidden="true" className="size-4" />
+                  </BotaoIcone>
+                  <span className="w-28 text-center tabular-nums">
+                    Página {Math.min(estado.pagina + 1, paginas)} de {paginas}
+                  </span>
+                  <BotaoIcone
+                    aria-label="Próxima página"
+                    className="size-pequeno"
+                    disabled={!resultado.temMais}
+                    onClick={() => ir({ pagina: estado.pagina + 1 })}
+                  >
+                    <ChevronRight aria-hidden="true" className="size-4" />
+                  </BotaoIcone>
+                </div>
+              </div>
+            </div>
+          </>
         )}
       </div>
 
-      {aberto?.o === "pessoa" && (
+      {/* Os mesmos filtros da barra, numa folha de baixo, para o celular. */}
+      <Dialogo
+        aberto={filtrando}
+        aoFechar={() => setFiltrando(false)}
+        largura="formulario"
+        titulo="Filtros"
+        rodape={
+          <>
+            <Botao variante="secundario" onClick={limpar}>
+              Limpar filtros
+            </Botao>
+            <Botao onClick={() => setFiltrando(false)}>
+              {total === 1 ? "Ver 1 resultado" : `Ver ${total} resultados`}
+            </Botao>
+          </>
+        }
+      >
+        <div className="grid grid-cols-1 gap-4">
+          {opcoes.unidades.length > 0 && (
+            <Selecao
+              rotulo="Lugar"
+              value={lugarDe(estado)}
+              onChange={(e) => ir(lerLugar(e.target.value))}
+            >
+              <OpcoesDeLugar unidades={opcoes.unidades} />
+            </Selecao>
+          )}
+          <Selecao
+            rotulo="Cargo"
+            value={estado.cargoId ?? ""}
+            onChange={(e) => ir({ cargoId: e.target.value || null })}
+          >
+            <OpcoesDeCargo cargos={opcoes.cargos} />
+            <option value="sem">Sem cargo</option>
+          </Selecao>
+          <Selecao
+            rotulo="Situação"
+            value={estado.situacao ?? ""}
+            onChange={(e) => ir({ situacao: lerSituacao(e.target.value) })}
+          >
+            <OpcoesDeSituacao />
+          </Selecao>
+        </div>
+      </Dialogo>
+
+      {naJanela && (
         <JanelaDaPessoa
-          aberto={aberto}
-          podeMudar={acoesDe(aberto.pessoa, poderes).mudaCargo}
-          aoMudarCargo={() => setAberto({ ...aberto, o: "cargo" })}
+          // Outra pessoa, outra janela: nada da ficha anterior fica na tela.
+          key={naJanela}
+          id={naJanela}
+          pessoa={daJanela}
+          aoFechar={fecharJanela}
+          devolverFocoA={origem.current}
+          acoes={
+            daJanela &&
+            acoesDe(daJanela, poderes).mudaCargo && (
+              <Botao
+                onClick={() => {
+                  fecharJanela();
+                  setAberto({
+                    o: "cargo",
+                    pessoa: daJanela,
+                    foco: origem.current,
+                    lugar: itens.indexOf(daJanela),
+                  });
+                }}
+              >
+                {semCargo(daJanela) ? "Dar cargo" : "Mudar cargo"}
+              </Botao>
+            )
+          }
+        />
+      )}
+      {aberto?.o === "convite" && (
+        <JanelaDaPessoa
+          id={aberto.pessoa.id}
+          pessoa={aberto.pessoa}
           aoFechar={fechar}
+          devolverFocoA={aberto.foco}
+          acoes={
+            acoesDe(aberto.pessoa, poderes).mudaCargo && (
+              <Botao onClick={() => setAberto({ ...aberto, o: "cargo" })}>
+                {semCargo(aberto.pessoa) ? "Dar cargo" : "Mudar cargo"}
+              </Botao>
+            )
+          }
         />
       )}
       {aberto?.o === "cargo" &&
@@ -1057,7 +1257,8 @@ export function ListaDePessoas({
             pessoa={aberto.pessoa}
             cargos={cargos}
             lugares={lugares}
-            ultimoMaster={ehUltimoMaster(aberto.pessoa)}
+            // Calculado no servidor, com a empresa inteira: a página só tem 50.
+            ultimoMaster={aberto.pessoa.ultimoMaster}
             aoFechar={fechar}
             devolverFocoA={aberto.foco}
           />
@@ -1081,7 +1282,7 @@ export function ListaDePessoas({
           aoCancelar={() =>
             setCancelado({
               id: aberto.pessoa.id,
-              lugar: naTela.findIndex((p) => p.id === aberto.pessoa.id),
+              lugar: itens.findIndex((p) => p.id === aberto.pessoa.id),
             })
           }
         />
