@@ -19,6 +19,10 @@ import { classesDoBotao } from "@/ui/classes-botao";
 import { cn } from "@/ui/cn";
 import { Etiqueta } from "@/ui/etiqueta";
 import { FAIXA_DE_NUMEROS, Numero } from "@/ui/numero";
+import {
+  naAbaVencimentos as montarAbaVencimentos,
+  type PedidoDeAlertas,
+} from "../alertas/endereco";
 import { partesDaLinha } from "../alertas/linha";
 import { mesPorExtenso, nomeDoMes } from "../rondas/textos";
 import type { DoPainel } from "./partes";
@@ -29,11 +33,10 @@ import { TodosOsPredios } from "./todos-os-predios";
 const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /** O endereço da aba Vencimentos, com os filtros que a lista entende. */
-export const naAbaVencimentos = (filtros = "", unidadeId?: string) =>
-  comUnidade(
-    `/painel?aba=vencimentos${filtros ? `&${filtros}` : ""}`,
-    unidadeId,
-  );
+export const naAbaVencimentos = (
+  filtros: PedidoDeAlertas = {},
+  unidadeId?: string,
+) => montarAbaVencimentos({ ...filtros, unidadeId });
 
 const ACAO = classesDoBotao({ variante: "discreto", tamanho: "pequeno" });
 
@@ -90,13 +93,19 @@ export function Numeros({
                 ? `${prazos.semData} sem data informada`
                 : "equipamentos com prazo vencido"
             }
-            href={naAbaVencimentos("assunto=prazos&quando=passou", unidadeId)}
+            href={naAbaVencimentos(
+              { assunto: "prazos", quando: "passou" },
+              unidadeId,
+            )}
           />
           <Numero
             rotulo="A vencer em 30 dias"
             valor={String(prazos.vencendo)}
             contexto="equipamentos com prazo perto"
-            href={naAbaVencimentos("assunto=prazos&quando=proximos", unidadeId)}
+            href={naAbaVencimentos(
+              { assunto: "prazos", quando: "proximos" },
+              unidadeId,
+            )}
           />
         </>
       )}
@@ -144,7 +153,7 @@ export function BlocoPedeAtencao({
       titulo="Pede atenção"
       acao={
         pede && pede.total > 0 ? (
-          <Link href={naAbaVencimentos("", unidadeId)} className={ACAO}>
+          <Link href={naAbaVencimentos({}, unidadeId)} className={ACAO}>
             Ver todos ({pede.total})
           </Link>
         ) : undefined

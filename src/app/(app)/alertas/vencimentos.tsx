@@ -4,15 +4,21 @@
 import { FireExtinguisher } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ALERTAS_POR_PAGINA, listarAlertas } from "@/modulos/alertas/consulta";
-import { ASSUNTOS, type Assunto, QUANDOS } from "@/modulos/alertas/regras";
+import {
+  ALERTAS_POR_PAGINA,
+  listarAlertas,
+  temAlertas,
+} from "@/modulos/alertas/consulta";
+import type { Assunto } from "@/modulos/alertas/regras";
 import { DO_TIPO, hojeEmBrasilia, TIPOS } from "@/modulos/equipamentos/regras";
-import { type Ator, pode } from "@/modulos/organizacoes/pode";
+import { exigirContexto } from "@/modulos/identidade/sessao";
+import { pode } from "@/modulos/organizacoes/pode";
 import { passosDeComeco } from "@/modulos/painel/passos";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { EstadoVazio } from "@/ui/estado-vazio";
 import { LinkIsolado } from "@/ui/link-isolado";
 import { conta } from "../painel/textos";
+import { type BuscaNoEndereco, lerPedido, naAbaVencimentos } from "./endereco";
 import { ListaDeAlertas } from "./lista";
 
 const ASSUNTO: Record<Assunto, string> = {
@@ -29,47 +35,21 @@ const QUANDO = {
   sem_data: "Sem data",
 };
 
-/** Onde a aba mora. Os filtros vão depois, no mesmo endereço. */
-export const ABA_VENCIMENTOS = "/painel?aba=vencimentos";
-
 /**
- * Quem chama já conferiu a sessão e `temAlertas(ator)`: aqui só se lê o que
- * `listarAlertas` corta pelo que a pessoa vê.
+ * A própria lista obtém a sessão e confere `temAlertas` antes de ir ao banco:
+ * não recebe o ator de ninguém. Quem não tem Alertas não recebe nada.
  */
 export async function Vencimentos({
-  ator,
   pedidoNoEndereco,
 }: {
-  ator: Ator;
-  pedidoNoEndereco: Record<string, string | string[] | undefined>;
+  pedidoNoEndereco: BuscaNoEndereco;
 }) {
-  const um = (nome: string) => {
-    const v = pedidoNoEndereco[nome];
-    return typeof v === "string" && v ? v : undefined;
-  };
-  const assunto = ASSUNTOS.find((a) => a === um("assunto"));
-  const pagina = Math.max(0, Math.trunc(Number(um("pagina")) || 0));
-  const pedido = {
-    assunto,
-    quando: QUANDOS.find((q) => q === um("quando")),
-    // Vale só dentro de Respostas: com outro assunto, esvaziaria a lista.
-    resposta: assunto === "respostas" ? um("resposta") : undefined,
-    tipo: TIPOS.find((t) => t === um("tipo")),
-    unidadeId: um("unidade"),
-    edificacaoId: um("edificacao"),
-  };
+  const { ator } = await exigirContexto();
+  if (!temAlertas(ator)) return null;
+  const { pedido, pagina } = lerPedido(pedidoNoEndereco);
   const dados = await listarAlertas(ator, { ...pedido, pagina });
   const hoje = hojeEmBrasilia();
-  const naPagina = (n: number) => {
-    const endereco = new URLSearchParams(
-      Object.entries(pedidoNoEndereco).flatMap(([k, v]) =>
-        typeof v === "string" && k !== "pagina" && k !== "aba" ? [[k, v]] : [],
-      ),
-    );
-    if (n > 0) endereco.set("pagina", String(n));
-    const filtros = endereco.toString();
-    return filtros ? `${ABA_VENCIMENTOS}&${filtros}` : ABA_VENCIMENTOS;
-  };
+  const naPagina = (n: number) => naAbaVencimentos(pedido, n);
   // Resolvido o que estava na última página, ela deixa de existir.
   if (dados.total > 0 && dados.itens.length === 0) {
     redirect(naPagina(Math.ceil(dados.total / ALERTAS_POR_PAGINA) - 1));
@@ -161,7 +141,7 @@ export async function Vencimentos({
               ? "Só os problemas sem decisão."
               : "Só as justificativas."}
           </p>
-          <LinkIsolado href={`${ABA_VENCIMENTOS}&assunto=respostas`}>
+          <LinkIsolado href={naAbaVencimentos({ assunto: "respostas" })}>
             Ver todas as respostas
           </LinkIsolado>
         </div>
@@ -176,7 +156,7 @@ export async function Vencimentos({
         ativos={ativos}
         filtrando={filtrando}
         hoje={hoje}
-        limpar={ABA_VENCIMENTOS}
+        limpar={naAbaVencimentos()}
         anterior={pagina > 0 ? naPagina(pagina - 1) : null}
         proxima={dados.temMais ? naPagina(pagina + 1) : null}
         vazio={

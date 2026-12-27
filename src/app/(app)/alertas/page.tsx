@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { temAlertas } from "@/modulos/alertas/consulta";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import Carregando from "../loading";
-import { ABA_VENCIMENTOS } from "./vencimentos";
+import { lerPedido, naAbaVencimentos } from "./endereco";
 
 export const metadata: Metadata = { title: "Alertas" };
 
@@ -13,18 +13,15 @@ type Busca = PageProps<"/alertas">["searchParams"];
 /**
  * A lista de alertas virou a aba "Vencimentos" do Início. Este endereço
  * continua valendo (está em links guardados e nas outras telas) e leva para
- * a aba com os mesmos filtros: assunto, quando, lugar, tipo e página. Quem
- * não tem Alertas cai no Início, sem a aba.
+ * a aba com os filtros que a lista conhece: assunto, quando, tipo, lugar e
+ * página. O que mais vier no endereço é descartado pelo leitor. Quem não
+ * tem Alertas cai no Início, sem a aba.
  */
 async function Conteudo({ busca }: { busca: Busca }): Promise<never> {
   const { ator } = await exigirContexto();
   if (!temAlertas(ator)) redirect("/painel");
-  const filtros = new URLSearchParams(
-    Object.entries(await busca).flatMap(([k, v]) =>
-      typeof v === "string" && k !== "aba" ? [[k, v]] : [],
-    ),
-  ).toString();
-  redirect(filtros ? `${ABA_VENCIMENTOS}&${filtros}` : ABA_VENCIMENTOS);
+  const { pedido, pagina } = lerPedido(await busca);
+  redirect(naAbaVencimentos(pedido, pagina));
 }
 
 export default function Pagina({ searchParams }: PageProps<"/alertas">) {

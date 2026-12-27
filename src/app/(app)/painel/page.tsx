@@ -53,7 +53,7 @@ import {
 } from "./partes";
 import { cuidaDosPassos, OQueFalta, Passos } from "./passos";
 import { ParteComFalha } from "./tentar-de-novo";
-import { cartaoDoComeco } from "./textos";
+import { cartaoDoComeco, comUnidade } from "./textos";
 
 export const metadata: Metadata = { title: "Início" };
 
@@ -106,12 +106,12 @@ async function Conteudo({ busca }: { busca: Busca }) {
     {
       valor: "hoje",
       rotulo: "Hoje",
-      href: unidadeId ? `/painel?unidade=${unidadeId}` : "/painel",
+      href: comUnidade("/painel", unidadeId),
     },
     {
       valor: "vencimentos",
       rotulo: "Vencimentos",
-      href: naAbaVencimentos("", unidadeId),
+      href: naAbaVencimentos({}, unidadeId),
       conta: noHoje,
     },
   ];
@@ -123,7 +123,7 @@ async function Conteudo({ busca }: { busca: Busca }) {
           <AbasDoInicio valor="vencimentos" abas={abas()}>
             {/* A busca da lista recomeça quando a pessoa sai e volta. */}
             <LimparAoSair>
-              <Vencimentos ator={ator} pedidoNoEndereco={pedidoNoEndereco} />
+              <Vencimentos pedidoNoEndereco={pedidoNoEndereco} />
             </LimparAoSair>
           </AbasDoInicio>
         </div>

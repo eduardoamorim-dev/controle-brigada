@@ -25,7 +25,8 @@ export const lista = (nomes: string[]) =>
 /** Leva a unidade escolhida no painel, para o número bater com a lista. */
 export function comUnidade(href: string, unidadeId?: string) {
   if (!unidadeId) return href;
-  return `${href}${href.includes("?") ? "&" : "?"}unidade=${unidadeId}`;
+  // Escapado: o valor veio do endereço e volta para um link.
+  return `${href}${href.includes("?") ? "&" : "?"}unidade=${encodeURIComponent(unidadeId)}`;
 }
 
 export function cartaoDoComeco(
