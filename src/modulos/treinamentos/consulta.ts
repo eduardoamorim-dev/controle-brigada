@@ -14,6 +14,10 @@ import { type Ator, concessoesPara, pode } from "@/modulos/organizacoes/pode";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
 import { cuidaEm, leEm, pessoasDaEmpresa } from "./comum";
 import {
+  PAGINA_MAXIMA_DE_TREINAMENTOS,
+  SITUACOES_DO_TREINAMENTO,
+} from "./endereco";
+import {
   type Presenca,
   type SituacaoDoCertificado,
   situacaoDoCertificado,
@@ -24,7 +28,9 @@ import { participacao, tipoDeTreinamento, treinamento } from "./schema";
 
 // As leituras. Toda pessoa vê os próprios treinamentos; o resto segue o lugar.
 
-const SITUACOES = ["aberto", "fechado", "cancelado"] as const;
+/** Há turmas além das próprias para esta pessoa ver. */
+const vejoTurmasDeOutros = (ator: Ator) =>
+  pode(ator, "brigada.treinamentos") || pode(ator, "brigada.ver");
 
 async function nomesDosLugares(tx: Transacao) {
   const unidades = new Map(
@@ -45,8 +51,7 @@ async function nomesDosLugares(tx: Transacao) {
  */
 export function tiposDeTreinamento(ator: Ator) {
   const cuidoDosTipos = pode(ator, "brigada.treinamentos", {});
-  const vejoTurmasDeOutros =
-    pode(ator, "brigada.treinamentos") || pode(ator, "brigada.ver");
+  const vejoOutros = vejoTurmasDeOutros(ator);
   return comContexto(contextoDe(ator), async (tx) =>
     (
       await tx
@@ -56,9 +61,7 @@ export function tiposDeTreinamento(ator: Ator) {
           cuidoDosTipos
             ? undefined
             : or(
-                vejoTurmasDeOutros
-                  ? isNull(tipoDeTreinamento.arquivadoEm)
-                  : undefined,
+                vejoOutros ? isNull(tipoDeTreinamento.arquivadoEm) : undefined,
                 inArray(
                   tipoDeTreinamento.id,
                   tx
@@ -186,11 +189,12 @@ export async function listarTreinamentos(
     pagina?: number;
   } = {},
 ) {
-  const situacao = SITUACOES.find((s) => s === filtros.situacao);
+  const situacao = SITUACOES_DO_TREINAMENTO.find((s) => s === filtros.situacao);
   const pagina = Math.min(
     Math.max(0, Math.trunc(filtros.pagina ?? 0) || 0),
-    100_000,
+    PAGINA_MAXIMA_DE_TREINAMENTOS,
   );
+  const hoje = hojeEmBrasilia();
   return comContexto(contextoDe(ator), async (tx) => {
     // Conta e pagina no banco, e só lê a página: turma não se apaga.
     const visiveis = and(
@@ -262,6 +266,8 @@ export async function listarTreinamentos(
     return {
       total,
       temMais: (pagina + 1) * TREINAMENTOS_POR_PAGINA < total,
+      /** Falso: só as próprias turmas, e o filtro "Mostrar" não serve. */
+      vejoOutros: vejoTurmasDeOutros(ator),
       itens: daPagina.map((t) => {
         const c = contagens.get(t.id);
         // Quem só participa não fica sabendo quantos são os outros.
@@ -277,6 +283,11 @@ export async function listarTreinamentos(
           presentes: contar ? (c?.presentes ?? 0) : null,
           participo: minhas.has(t.id),
           minhaPresenca: minhas.get(t.id) ?? null,
+          /** A mesma conta de `pode.confirmar` na ficha. */
+          podeConfirmar:
+            t.situacao === "aberto" &&
+            t.data <= hoje &&
+            minhas.get(t.id) === null,
         };
       }),
     };
@@ -526,20 +537,46 @@ export async function oQueVence(
   });
 }
 
+/** Os lugares abertos em que a pessoa cuida dos treinamentos. */
+async function lugaresQueCuido(tx: Transacao, ator: Ator) {
+  const unidades = await tx
+    .select()
+    .from(unidade)
+    .where(isNull(unidade.arquivadoEm))
+    .orderBy(unidade.nome, unidade.id);
+  const predios = await tx
+    .select()
+    .from(edificacao)
+    .where(isNull(edificacao.arquivadoEm))
+    .orderBy(edificacao.nome, edificacao.id);
+  return {
+    unidades: unidades
+      .filter((u) => cuidaEm(ator, { unidadeId: u.id, edificacaoId: null }))
+      .map((u) => ({ id: u.id, nome: u.nome })),
+    edificacoes: predios
+      // Prédio aberto em unidade arquivada não é lugar para turma nova.
+      .filter((p) => unidades.some((u) => u.id === p.unidadeId))
+      .filter((p) =>
+        cuidaEm(ator, { unidadeId: p.unidadeId, edificacaoId: p.id }),
+      )
+      .map((p) => ({ id: p.id, nome: p.nome, unidadeId: p.unidadeId })),
+  };
+}
+
+/**
+ * Só os lugares, para o filtro de Vencimentos, sem ler pessoa nenhuma. Null:
+ * a pessoa não cuida de treinamentos.
+ */
+export async function lugaresDoTreinamento(ator: Ator) {
+  if (!pode(ator, "brigada.treinamentos")) return null;
+  return comContexto(contextoDe(ator), (tx) => lugaresQueCuido(tx, ator));
+}
+
 /** O que o formulário oferece a quem cuida de treinamentos em algum lugar. */
 export async function opcoesDoTreinamento(ator: Ator) {
   if (!pode(ator, "brigada.treinamentos")) return null;
   return comContexto(contextoDe(ator), async (tx) => {
-    const unidades = await tx
-      .select()
-      .from(unidade)
-      .where(isNull(unidade.arquivadoEm))
-      .orderBy(unidade.nome, unidade.id);
-    const predios = await tx
-      .select()
-      .from(edificacao)
-      .where(isNull(edificacao.arquivadoEm))
-      .orderBy(edificacao.nome, edificacao.id);
+    const lugares = await lugaresQueCuido(tx, ator);
     const pessoas = await pessoasDaEmpresa(tx, ator);
     return {
       tipos: await tx
@@ -549,16 +586,7 @@ export async function opcoesDoTreinamento(ator: Ator) {
         .orderBy(tipoDeTreinamento.nome),
       empresaInteira: cuidaEm(ator, { unidadeId: null, edificacaoId: null }),
       editarTipos: pode(ator, "brigada.treinamentos", {}),
-      unidades: unidades
-        .filter((u) => cuidaEm(ator, { unidadeId: u.id, edificacaoId: null }))
-        .map((u) => ({ id: u.id, nome: u.nome })),
-      edificacoes: predios
-        // Prédio aberto em unidade arquivada não é lugar para turma nova.
-        .filter((p) => unidades.some((u) => u.id === p.unidadeId))
-        .filter((p) =>
-          cuidaEm(ator, { unidadeId: p.unidadeId, edificacaoId: p.id }),
-        )
-        .map((p) => ({ id: p.id, nome: p.nome, unidadeId: p.unidadeId })),
+      ...lugares,
       pessoas: [...pessoas.values()]
         .filter((p) => p.vejo && !p.suspensa)
         .map((p) => ({ id: p.id, nome: p.nome }))

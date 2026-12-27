@@ -1318,3 +1318,72 @@ describe("o filtro por lugar não conta onde a pessoa tem cargo", () => {
     expect(await nomes(await atual(bia), naFilial)).toEqual(["Bia"]);
   });
 });
+
+describe("o que a tela nova lê junto", () => {
+  it("podeConfirmar acompanha o que a confirmação aceita", async () => {
+    const e = await empresa();
+    const ana = await pessoa(e, "Ana", [], e.sede);
+    const criar = async (data: string, quem: Ator[]) =>
+      (await op.criarTreinamento(e.ator, novo(e, quem, { data }), ip)).id;
+    const aberta = await criar(hoje, [ana]);
+    const futura = await criar(somarDias(hoje, 7), [ana]);
+    const deOutros = await criar(hoje, [e.ator]);
+    const fechada = await criar(somarDias(hoje, -1), [ana]);
+    await op.fecharTreinamento(e.ator, { id: fechada }, ip);
+    const comFalta = await criar(hoje, [ana]);
+    await op.marcarPresenca(
+      e.ator,
+      { id: comFalta, membroIds: [ana.membroId], presenca: "ausente" },
+      ip,
+    );
+    const linhas = async (quem: Ator) =>
+      new Map(
+        (await consulta.listarTreinamentos(quem)).itens.map((t) => [
+          t.id,
+          t.podeConfirmar,
+        ]),
+      );
+    const deAna = await linhas(ana);
+    expect(deAna.get(aberta)).toBe(true);
+    // Onde diz que não, a confirmação também recusa.
+    for (const id of [futura, fechada, comFalta]) {
+      expect(deAna.get(id)).toBe(false);
+      await expect(op.confirmarPresenca(ana, { id }, ip)).rejects.toThrow();
+    }
+    // Quem cuida vê a turma dos outros, mas não confirma por ninguém.
+    expect((await linhas(e.ator)).get(aberta)).toBe(false);
+    expect((await linhas(e.ator)).get(deOutros)).toBe(true);
+    await op.confirmarPresenca(ana, { id: aberta }, ip);
+    expect((await linhas(ana)).get(aberta)).toBe(false);
+  });
+
+  it("vejoOutros e os lugares, por alcance", async () => {
+    const e = await empresa();
+    const chefe = await pessoa(e, "Chefe", CHEFE, e.sede);
+    const leitor = await pessoa(e, "Leitor", ["brigada.ver"], e.sede);
+    const ana = await pessoa(e, "Ana", [], e.sede);
+    for (const [quem, esperado] of [
+      [e.ator, true],
+      [chefe, true],
+      [leitor, true],
+      [ana, false],
+    ] as const) {
+      expect((await consulta.listarTreinamentos(quem)).vejoOutros).toBe(
+        esperado,
+      );
+    }
+    expect(await consulta.lugaresDoTreinamento(leitor)).toBeNull();
+    expect(await consulta.lugaresDoTreinamento(ana)).toBeNull();
+    const doChefe = await consulta.lugaresDoTreinamento(chefe);
+    expect(doChefe?.unidades).toEqual([]);
+    expect(doChefe?.edificacoes.map((p) => p.nome)).toEqual(["Sede"]);
+    // São os mesmos lugares do formulário.
+    for (const quem of [e.ator, chefe]) {
+      const opcoes = await consulta.opcoesDoTreinamento(quem);
+      expect(await consulta.lugaresDoTreinamento(quem)).toEqual({
+        unidades: opcoes?.unidades,
+        edificacoes: opcoes?.edificacoes,
+      });
+    }
+  });
+});
