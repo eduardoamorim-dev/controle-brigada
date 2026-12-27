@@ -6,8 +6,11 @@ import { comContexto } from "@/db/cliente";
 import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { adicionarEquipamentos } from "@/modulos/equipamentos/cadastro";
-import { enviarParaManutencao } from "@/modulos/equipamentos/operacoes";
-import { hojeEmBrasilia } from "@/modulos/equipamentos/regras";
+import {
+  enviarParaManutencao,
+  retirarDeUso,
+} from "@/modulos/equipamentos/operacoes";
+import { hojeEmBrasilia, somarMeses } from "@/modulos/equipamentos/regras";
 import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
 import { criarEdificacao } from "@/modulos/estrutura/edificacoes";
 import { local } from "@/modulos/estrutura/schema";
@@ -28,6 +31,7 @@ import {
   salvarInspecao,
 } from "@/modulos/rondas/inspecao";
 import * as justificativas from "@/modulos/rondas/justificativas";
+import * as ncs from "@/modulos/rondas/ncs";
 import * as planejamento from "@/modulos/rondas/planejamento";
 import { ronda } from "@/modulos/rondas/schema";
 import { contadoresDoMenu } from "./menu";
@@ -458,4 +462,170 @@ describe("contadoresDoMenu", () => {
       concluidas: 1,
     });
   }, 120_000);
+});
+
+// O que a revisão da T-131c achou sem teste: a regra estava certa, mas trocá-la
+// não derrubava teste nenhum. Empresa própria, com a programação de extintores
+// só na Sede, para cada caso mexer num número só.
+describe("contadoresDoMenu, bordas da conta das rondas", () => {
+  let ator: Ator;
+  let unidade: string;
+  let aSede: { id: string; terreo: string };
+  let oAnexo: { id: string; terreo: string };
+  let e1: string;
+  let e2: string;
+  let e3: string;
+  let fora: string;
+  let p1: string;
+  let p2: string;
+  let rondaExt: string;
+  let rondaSin: string;
+  let soAnexo: Ator;
+
+  const rondas = async (quem: Ator) => (await contadoresDoMenu(quem)).rondas;
+  const igualATela = async () => {
+    for (const quem of [ator, soAnexo]) {
+      expect(await contadoresDoMenu(quem)).toEqual(await pelasTelas(quem));
+    }
+  };
+
+  beforeAll(async () => {
+    const conta = await criarContaConfirmada(emailAleatorio(), SENHA);
+    usuarios.push(conta.id);
+    await criarOrganizacao({
+      usuarioId: conta.id,
+      nomeDaEmpresa: "Menu C",
+      nomeDaUnidade: "Matriz",
+      ip,
+    });
+    ator = await atorDe(conta.id);
+    unidade = (await estruturaDaEmpresa(ator))[0].id;
+    aSede = await novoPredio(ator, unidade, "Sede");
+    oAnexo = await novoPredio(ator, unidade, "Anexo");
+    e1 = await cadastrar(ator, aSede.terreo, "EXT-001");
+    e2 = await cadastrar(ator, aSede.terreo, "EXT-002");
+    e3 = await cadastrar(ator, aSede.terreo, "EXT-003");
+    // Extintor do Anexo: a programação de extintores não cobre o Anexo.
+    fora = await cadastrar(ator, oAnexo.terreo, "EXT-004");
+    p1 = await cadastrar(ator, aSede.terreo, "SIN-001", "sinalizacao");
+    p2 = await cadastrar(ator, aSede.terreo, "SIN-002", "sinalizacao");
+    await planejamento.criarProgramacoes(
+      ator,
+      {
+        tipos: ["extintor"],
+        unidadeId: unidade,
+        edificacaoIds: [aSede.id],
+        repeticao: 1,
+        dia: null,
+      },
+      ip,
+    );
+    await planejamento.criarProgramacoes(
+      ator,
+      {
+        tipos: ["sinalizacao"],
+        unidadeId: unidade,
+        edificacaoIds: null,
+        repeticao: 1,
+        dia: null,
+      },
+      ip,
+    );
+    soAnexo = await pessoa(
+      ator,
+      ["rondas.ver", "nao_conformidades.ver"],
+      unidade,
+      oAnexo.id,
+    );
+    const lista = (await consulta.listarRondas(ator)).rondas;
+    rondaExt = lista.find((r) => r.tipo === "extintor")?.id ?? "";
+    rondaSin = lista.find((r) => r.tipo === "sinalizacao")?.id ?? "";
+  }, 180_000);
+
+  it("só entram os prédios da programação", async () => {
+    // O extintor do Anexo existe, mas a ronda é só da Sede: quem só vê o Anexo
+    // não tem ronda nenhuma à vista.
+    expect(fora).not.toBe("");
+    expect(await rondas(soAnexo)).toBeNull();
+    expect(await rondas(ator)).toEqual({ concluidas: 0, total: 2 });
+    await igualATela();
+  });
+
+  it("vale a última justificativa, não a primeira", async () => {
+    await inspecionar(ator, rondaExt, e1);
+    await inspecionar(ator, rondaExt, e2);
+    // A primeira é recusada; a segunda, aceita. Vale a segunda.
+    const primeira = await semAcesso(ator, rondaExt, e3);
+    await justificativas.responderJustificativa(
+      ator,
+      { id: primeira, aceitar: false, recado: "Peça a chave na portaria." },
+      ip,
+    );
+    expect(await rondas(ator)).toEqual({ concluidas: 0, total: 2 });
+    await igualATela();
+    const segunda = await semAcesso(ator, rondaExt, e3);
+    await justificativas.responderJustificativa(
+      ator,
+      { id: segunda, aceitar: true },
+      ip,
+    );
+    expect(await rondas(ator)).toEqual({ concluidas: 1, total: 2 });
+    await igualATela();
+  }, 120_000);
+
+  it("em manutenção sem inspeção sai da conta, e a ronda conclui com o resto", async () => {
+    await enviarParaManutencao(ator, p2, { versao: 1 }, ip);
+    await inspecionar(ator, rondaSin, p1);
+    // Com a placa em manutenção contando, a de sinalização não concluiria.
+    expect(await rondas(ator)).toEqual({ concluidas: 2, total: 2 });
+    await igualATela();
+  });
+
+  it("retirado de uso não entra", async () => {
+    // Um extintor novo na Sede, sem inspeção: a ronda deixa de estar concluída.
+    const novo = await cadastrar(ator, aSede.terreo, "EXT-005");
+    expect(await rondas(ator)).toEqual({ concluidas: 1, total: 2 });
+    await igualATela();
+    // Retirado, some da conta e a ronda volta a estar concluída.
+    await retirarDeUso(ator, novo, { versao: 1, motivo: "condenado" }, ip);
+    expect(await rondas(ator)).toEqual({ concluidas: 2, total: 2 });
+    await igualATela();
+  });
+
+  it("ronda aberta de outro mês não entra: antes da virada, não há selo", async () => {
+    // O mês seguinte, sem ninguém ter aberto Rondas: as rondas deste mês
+    // continuam abertas no banco, e as do mês novo ainda não existem.
+    const hoje = hojeEmBrasilia();
+    const mesQueVem = somarMeses(`${hoje.slice(0, 7)}-15`, 1);
+    expect(
+      (await contadoresDoMenu(ator, mesQueVem, mesQueVem)).rondas,
+    ).toBeNull();
+    expect((await contadoresDoMenu(ator, hoje, hoje)).rondas).toEqual({
+      concluidas: 2,
+      total: 2,
+    });
+  });
+
+  it("não-conformidade concluída deixa de contar", async () => {
+    const outro = await cadastrar(ator, aSede.terreo, "EXT-006");
+    await inspecionar(ator, rondaExt, outro, true);
+    expect((await contadoresDoMenu(ator)).ncsAbertas).toBe(1);
+    await igualATela();
+    const { itens } = await consulta.listarNaoConformidades(ator);
+    expect(itens).toHaveLength(1);
+    await ncs.concluir(
+      ator,
+      {
+        id: itens[0].id,
+        // Recém-aberta pela inspeção, ninguém mexeu nela.
+        versao: 1,
+        conclusao: "resolvido",
+        texto: "Lacre trocado.",
+        fotoIds: [await tirarFoto(ator, outro)],
+      },
+      ip,
+    );
+    expect((await contadoresDoMenu(ator)).ncsAbertas).toBe(0);
+    await igualATela();
+  });
 });

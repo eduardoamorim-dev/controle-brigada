@@ -64,7 +64,9 @@ const id = (valor: string | string[] | undefined) => {
  */
 export function lerEstadoDaLista(parametros: Parametros): EstadoDaLista {
   const coluna = COLUNAS_DE_ORDEM.find((c) => c === um(parametros.ordem));
-  const pagina = Number(um(parametros.pagina));
+  // Só algarismos: `Number` aceitaria "1e3" e "0x10".
+  const escrita = um(parametros.pagina) ?? "";
+  const pagina = /^\d{1,9}$/.test(escrita) ? Number(escrita) : 0;
   return {
     tipo: TIPOS.find((t) => t === um(parametros.tipo)) ?? null,
     unidadeId: id(parametros.unidade),

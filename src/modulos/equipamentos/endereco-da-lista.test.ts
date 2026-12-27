@@ -56,10 +56,22 @@ describe("lerEstadoDaLista", () => {
         item: "x",
       }),
     ).toEqual(LISTA_SEM_FILTRO);
-    for (const pagina of ["0", "1.5", "abc", "", "1e9999"]) {
+    for (const pagina of [
+      "0",
+      "1.5",
+      "abc",
+      "",
+      "1e9999",
+      "1e3",
+      "0x10",
+      " 2",
+      "+2",
+      "9999999999",
+    ]) {
       expect(lerEstadoDaLista({ pagina }).pagina).toBe(0);
     }
     expect(lerEstadoDaLista({ pagina: "999999999" }).pagina).toBe(100_000);
+    expect(lerEstadoDaLista({ pagina: "007" }).pagina).toBe(6);
   });
 
   it("sentido só vale com coluna, e o que não for desc é asc", () => {

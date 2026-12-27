@@ -1,9 +1,11 @@
 import "@/db/teste/ambiente";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
+import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { comContexto } from "@/db/cliente";
 import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
+import { urlDoDono } from "@/db/teste/endereco";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
 import { criarEdificacao } from "@/modulos/estrutura/edificacoes";
@@ -100,7 +102,7 @@ const cadastrar = async (
   ator: Ator,
   localId: string,
   codigo: string,
-  tipo: "extintor" | "sinalizacao" = "extintor",
+  tipo: "extintor" | "sinalizacao" | "alarme" = "extintor",
 ) =>
   (
     await adicionarEquipamentos(
@@ -114,7 +116,9 @@ const cadastrar = async (
         atributos:
           tipo === "extintor"
             ? { agente: "po_abc", carga: "6" }
-            : { categoria: "orientacao" },
+            : tipo === "alarme"
+              ? { tipo: "fumaca" }
+              : { categoria: "orientacao" },
       },
       ip,
     )
@@ -172,7 +176,12 @@ async function pessoa(dono: Ator, cargos: [string[], string | null][]) {
 }
 
 /** Uma inspeção com tudo conforme. */
-async function inspecionar(ator: Ator, rondaId: string, equipamentoId: string) {
+async function inspecionar(
+  ator: Ator,
+  rondaId: string,
+  equipamentoId: string,
+  motivoDeRefazer?: string,
+) {
   const tela = await rondas.telaDeInspecao(ator, rondaId, equipamentoId);
   if (!tela) throw new Error("sem tela");
   const respostas: PedidoDeInspecao["respostas"] = tela.itens.map((item) => ({
@@ -189,6 +198,7 @@ async function inspecionar(ator: Ator, rondaId: string, equipamentoId: string) {
       comecouEm: new Date().toISOString(),
       aberta: "lista",
       respostas,
+      ...(motivoDeRefazer && { motivoDeRefazer }),
     },
     ip,
   );
@@ -619,5 +629,82 @@ describe("listarEquipamentos, última inspeção", () => {
       "EXT-005",
       "SIN-001",
     ]);
+  });
+});
+
+// O que a revisão da T-131b achou sem teste: a regra estava certa, mas trocá-la
+// não derrubava teste nenhum. Fica no fim: os casos acrescentam equipamentos.
+describe("listarEquipamentos, bordas da ordem e da última inspeção", () => {
+  it("a ordem por tipo é a das famílias, não a do alfabeto", async () => {
+    // "alarme" vem primeiro no alfabeto e quase por último nas famílias.
+    await cadastrar(dono, sede.terreo, "ALA-001", "alarme");
+    const tipos = (
+      await listarEquipamentos(
+        dono,
+        null,
+        { edificacaoId: sede.id },
+        { ordem: { por: "tipo", sentido: "asc" } },
+      )
+    ).itens.map((i) => i.tipo);
+    expect([...new Set(tipos)]).toEqual(["extintor", "sinalizacao", "alarme"]);
+  });
+
+  it("a ordem por código é a de quem lê: E-2 antes de E-10", async () => {
+    const outro = await novoPredio(dono, unidadeId, "Oficina");
+    await cadastrar(dono, outro.terreo, "E-10");
+    await cadastrar(dono, outro.terreo, "E-2");
+    const filtros = { edificacaoId: outro.id };
+    expect(
+      await codigos(dono, { por: "codigo", sentido: "asc" }, filtros),
+    ).toEqual(["E-2", "E-10"]);
+    expect(
+      await codigos(dono, { por: "codigo", sentido: "desc" }, filtros),
+    ).toEqual(["E-10", "E-2"]);
+  });
+
+  it("a inspeção substituída não conta, e a da fila vale pela hora em que foi feita", async () => {
+    // O b é inspecionado duas vezes: a primeira fica substituída.
+    await inspecionar(dono, rondaDeExtintores, b);
+    await inspecionar(dono, rondaDeExtintores, b, "Conferi de novo o lacre.");
+    // A que vale passa a ser "da fila", feita dois dias antes de chegar. Só o
+    // dono do banco muda essas colunas.
+    const banco = new Client({ connectionString: urlDoDono() });
+    await banco.connect();
+    let feitaEm: Date;
+    try {
+      const { rows } = await banco.query(
+        `update inspecao set origem = 'fila', feita_em = criado_em - interval '2 days'
+          where equipamento_id = $1 and substituida_por is null
+          returning feita_em`,
+        [b],
+      );
+      expect(rows).toHaveLength(1);
+      feitaEm = new Date(rows[0].feita_em);
+      const { rows: velhas } = await banco.query(
+        "select criado_em from inspecao where equipamento_id = $1 and substituida_por is not null",
+        [b],
+      );
+      // A substituída chegou depois da hora "feita" da que vale: se contasse,
+      // ganharia.
+      expect(velhas).toHaveLength(1);
+      expect(new Date(velhas[0].criado_em).getTime()).toBeGreaterThan(
+        feitaEm.getTime(),
+      );
+    } finally {
+      await banco.end();
+    }
+    const { itens } = await listarEquipamentos(dono, null, {});
+    const doB = itens.find((i) => i.id === b)?.ultimaInspecao;
+    // Nem a hora da substituída, nem a hora da chegada: a hora em que foi feita.
+    expect(doB?.em?.getTime()).toBe(feitaEm.getTime());
+    // Na ordem, é a mais antiga de todas as inspecionadas.
+    const crescente = await codigos(dono, { por: "inspecao", sentido: "asc" });
+    expect(crescente[0]).toBe("EXT-001");
+    const decrescente = await codigos(dono, {
+      por: "inspecao",
+      sentido: "desc",
+    });
+    const inspecionados = itens.filter((i) => i.ultimaInspecao?.em).length;
+    expect(decrescente[inspecionados - 1]).toBe("EXT-001");
   });
 });
