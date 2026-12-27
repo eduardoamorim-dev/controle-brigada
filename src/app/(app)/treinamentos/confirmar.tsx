@@ -12,7 +12,7 @@ export function ConfirmarPresenca({ id }: { id: string }) {
   // O botão some quando dá certo: o foco vai ao nome do treinamento.
   const linha = useRef<HTMLElement | null>(null);
   const envio = useAcao(confirmarPresenca, () =>
-    linha.current?.querySelector("a")?.focus(),
+    linha.current?.querySelector<HTMLElement>("[data-turma-link]")?.focus(),
   );
   const { estado, recusa, enviando, mandar } = envio;
   const devolver = useRecusa(envio);
@@ -21,7 +21,7 @@ export function ConfirmarPresenca({ id }: { id: string }) {
       <Botao
         carregando={enviando}
         onClick={(e) => {
-          linha.current = e.currentTarget.closest("li");
+          linha.current = e.currentTarget.closest("[data-turma]");
           devolver(e.currentTarget);
           mandar({ id }, id);
         }}

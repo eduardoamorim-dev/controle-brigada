@@ -12,7 +12,9 @@ import { BarraDeAcoes } from "@/ui/barra-de-acoes";
 import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
 import { classesDoBotao } from "@/ui/classes-botao";
+import { cn } from "@/ui/cn";
 import { Selecao } from "@/ui/selecao";
+import { Travavel } from "@/ui/travavel";
 import { useChave } from "../equipamentos/dialogo";
 import { useAcao } from "./comum";
 import { pedirFoco } from "./foco";
@@ -160,11 +162,19 @@ export function FormularioDeTreinamento({
       }}
     >
       <AvisoDeErro mensagem={estado.erro} resposta={estado} />
-      <fieldset
-        disabled={enviando}
-        className="grid min-w-0 grid-cols-1 content-start gap-4"
+      <Travavel
+        travado={enviando}
+        className={cn(
+          "grid min-w-0 grid-cols-1 content-start items-start gap-4",
+          !editado && "lg:grid-cols-2 lg:gap-6",
+        )}
       >
-        <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
+        <div
+          className={cn(
+            "grid min-w-0 grid-cols-1 items-start gap-4",
+            editado && "md:grid-cols-2",
+          )}
+        >
           <Selecao
             rotulo="Tipo"
             value={tipoId}
@@ -241,18 +251,20 @@ export function FormularioDeTreinamento({
             />
           )}
         </div>
-        {!editado && semVerBrigada && (
-          <p className="text-corpo text-atencao">{SO_A_SI}</p>
-        )}
         {!editado && (
-          <EscolherPessoas
-            pessoas={opcoes.pessoas}
-            marcadas={marcadas}
-            aoMudar={setMarcadas}
-            erro={erros.participantes}
-          />
+          <div className="grid min-w-0 grid-cols-1 gap-3">
+            {semVerBrigada && (
+              <p className="text-corpo text-atencao">{SO_A_SI}</p>
+            )}
+            <EscolherPessoas
+              pessoas={opcoes.pessoas}
+              marcadas={marcadas}
+              aoMudar={setMarcadas}
+              erro={erros.participantes}
+            />
+          </div>
         )}
-      </fieldset>
+      </Travavel>
       <BarraDeAcoes largura="">
         <Link
           href={editado ? `/treinamentos/${editado.id}` : "/treinamentos"}

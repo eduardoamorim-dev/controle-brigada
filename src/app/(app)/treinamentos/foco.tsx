@@ -20,7 +20,7 @@ export function FocoAoChegar({ onde }: { onde: "titulo" | "lista" }) {
       pedido = undefined;
       const alvo = [
         ...document.querySelectorAll<HTMLElement>(
-          onde === "titulo" ? "main h1" : "main li a",
+          onde === "titulo" ? "main h1" : "main [data-turma-link]",
         ),
       ].find((e) => e.offsetParent);
       if (onde === "titulo") alvo?.setAttribute("tabindex", "-1");

@@ -12,10 +12,13 @@ import {
 } from "@/modulos/treinamentos/acoes";
 import type { fichaDoTreinamento } from "@/modulos/treinamentos/consulta";
 import { AvisoDeErro } from "@/ui/aviso";
+import { TABELA, TD, TH, TR } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { Caixa } from "@/ui/caixa";
+import { cn } from "@/ui/cn";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { useEstreito } from "@/ui/use-estreito";
 import { useFocoSalvo } from "../../empresa/estrutura/foco";
 import { dataPorExtenso } from "../../equipamentos/textos";
 import { useRecusa } from "../../use-envio";
@@ -127,6 +130,7 @@ function JanelaDeParticipantes({
       aberto
       aoFechar={aoFechar}
       devolverFocoA={foco}
+      largura="detalhe"
       titulo="Participantes"
       texto={
         ficha.situacao === "fechado"
@@ -180,6 +184,7 @@ export function Ficha({
   hoje: string;
 }) {
   const router = useRouter();
+  const estreito = useEstreito();
   // Fechar, cancelar ou confirmar tira o botão que tinha o foco.
   useFocoSalvo(ficha);
   const [janela, setJanela] = useState<Janela>();
@@ -238,6 +243,24 @@ export function Ficha({
       }
     : fechar;
 
+  const nomeDe = (p: Participante) => (p.euMesmo ? `${p.nome} (você)` : p.nome);
+  const marcaDe = (p: Participante, ajuda?: string) => (
+    <Caixa
+      rotulo={nomeDe(p)}
+      ajuda={ajuda}
+      travada={presenca.enviando}
+      marcada={marcadas.has(p.membroId)}
+      aoMudar={(m) =>
+        setMarcadas((antes) => {
+          const depois = new Set(antes);
+          if (m) depois.add(p.membroId);
+          else depois.delete(p.membroId);
+          return depois;
+        })
+      }
+    />
+  );
+
   const dados = [
     ["Data", dataPorExtenso(ficha.data)],
     ["Carga horária", horas(ficha.cargaHoraria)],
@@ -290,7 +313,7 @@ export function Ficha({
             : []),
         ]}
       />
-      <div className="mt-secao grid grid-cols-1 gap-secao text-corpo">
+      <div className="mt-4 grid grid-cols-1 gap-4 text-leitura md:gap-6">
         {/* No celular o primário do cabeçalho não aparece. */}
         {primario && (
           <Botao
@@ -303,27 +326,30 @@ export function Ficha({
           </Botao>
         )}
         <AvisoDeErro mensagem={confirmar.recusa} resposta={confirmar.estado} />
-        <div>
-          <EtiquetaDoTreinamento situacao={ficha.situacao} />
+        <div className="grid grid-cols-1 gap-4 rounded-cartao border border-borda bg-tela p-4">
+          <div>
+            <EtiquetaDoTreinamento situacao={ficha.situacao} />
+          </div>
+          <dl className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] gap-4">
+            {dados.map(([nome, valor]) => (
+              <div key={nome} className="min-w-0">
+                <dt className="text-sm text-apoio">{nome}</dt>
+                <dd className="wrap-anywhere">{valor}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
-        <dl className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-4">
-          {dados.map(([nome, valor]) => (
-            <div key={nome}>
-              <dt className="text-texto-suave">{nome}</dt>
-              <dd className="wrap-anywhere">{valor}</dd>
-            </div>
-          ))}
-        </dl>
-        <section className="grid grid-cols-1 gap-3">
+        {/* `min-w-0`: a tabela não pode alargar a página. */}
+        <section className="grid min-w-0 grid-cols-1 gap-3">
           <h2 className="text-subtitulo">Lista de presença</h2>
           {ficha.situacao === "aberto" && ficha.data > hoje && (
-            <p className="text-texto-suave">
+            <p className="text-apoio">
               A presença pode ser marcada a partir de{" "}
               {dataPorExtenso(ficha.data)}.
             </p>
           )}
           {lista.length === 0 ? (
-            <p className="text-texto-suave">
+            <p className="text-apoio">
               {ficha.pode.mudarParticipantes
                 ? "Ninguém na lista ainda."
                 : "Ninguém na lista que você possa ver."}
@@ -331,11 +357,11 @@ export function Ficha({
           ) : (
             // Quem só participa vê só a própria linha: contar enganaria.
             lista.some((p) => !p.euMesmo) && (
-              <p className="text-texto-suave">{resumo}</p>
+              <p className="text-apoio">{resumo}</p>
             )
           )}
           {ficha.outros > 0 && (
-            <p className="text-texto-suave">
+            <p className="text-apoio">
               Mais {ficha.outros} {ficha.outros === 1 ? "pessoa" : "pessoas"}{" "}
               que você não vê.
             </p>
@@ -361,36 +387,58 @@ export function Ficha({
               </div>
             </div>
           )}
-          <ul className="-mx-pagina border-t border-linha">
-            {lista.map((p) => (
-              <li key={p.membroId} className="border-b border-linha px-pagina">
-                {ficha.pode.marcar ? (
-                  <Caixa
-                    rotulo={p.euMesmo ? `${p.nome} (você)` : p.nome}
-                    ajuda={presencaDe(p)}
-                    travada={presenca.enviando}
-                    marcada={marcadas.has(p.membroId)}
-                    aoMudar={(m) =>
-                      setMarcadas((antes) => {
-                        const depois = new Set(antes);
-                        if (m) depois.add(p.membroId);
-                        else depois.delete(p.membroId);
-                        return depois;
-                      })
-                    }
-                  />
-                ) : (
-                  <div className="py-3 wrap-anywhere">
-                    <p>{p.euMesmo ? `${p.nome} (você)` : p.nome}</p>
-                    <p className="text-texto-suave">{presencaDe(p)}</p>
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
+          {lista.length > 0 && (
+            <div className="overflow-hidden rounded-cartao border border-borda bg-tela">
+              {estreito ? (
+                <ul aria-label="Lista de presença">
+                  {lista.map((p) => (
+                    <li
+                      key={p.membroId}
+                      className="border-b border-borda px-4 last:border-b-0"
+                    >
+                      {ficha.pode.marcar ? (
+                        marcaDe(p, presencaDe(p))
+                      ) : (
+                        <div className="py-3 wrap-anywhere">
+                          <p>{nomeDe(p)}</p>
+                          <p className="text-apoio">{presencaDe(p)}</p>
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <table className={TABELA}>
+                  <caption className="sr-only">Lista de presença</caption>
+                  <thead>
+                    <tr>
+                      <th className={TH}>Nome</th>
+                      <th className={cn(TH, "w-1/2")}>Marcação</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lista.map((p) => (
+                      <tr key={p.membroId} className={TR}>
+                        <td className={cn(TD, !ficha.pode.marcar && "py-2")}>
+                          <div className="whitespace-normal wrap-anywhere">
+                            {ficha.pode.marcar ? marcaDe(p) : nomeDe(p)}
+                          </div>
+                        </td>
+                        <td className={cn(TD, "py-2 text-apoio")}>
+                          <span className="block whitespace-normal">
+                            {presencaDe(p)}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
           <AvisoDeErro mensagem={presenca.recusa} resposta={presenca.estado} />
           {escolhidas.length > 0 && ficha.pode.marcar && (
-            <div className="sticky bottom-0 -mx-pagina flex flex-wrap items-center gap-3 border-t border-linha bg-fundo px-pagina py-3">
+            <div className="sticky bottom-0 -mx-pagina flex flex-wrap items-center gap-3 border-t border-borda bg-fundo px-pagina py-3">
               <p className="font-medium">
                 {escolhidas.length}{" "}
                 {escolhidas.length === 1 ? "marcado" : "marcados"}
