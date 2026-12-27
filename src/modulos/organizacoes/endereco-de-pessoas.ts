@@ -3,6 +3,7 @@ import { lerBusca } from "@/modulos/organograma/regras";
 import type {
   AbaDePessoas,
   FiltrosDePessoas,
+  LugarExato,
   SituacaoDePessoas,
 } from "./lista-de-pessoas";
 
@@ -27,6 +28,14 @@ export type EstadoDePessoas = {
   situacao: SituacaoDePessoas | null;
   /** Um id de cargo, ou "sem" (quem não tem cargo). */
   cargoId: string | null;
+  /**
+   * O recorte exato de lugar, de quando se toca num nó da Brigada por lugar:
+   * só quem tem cargo dado exatamente ali. "empresa" não leva unidade nem
+   * prédio; "unidade" leva a unidade e não leva prédio; "predio" leva o
+   * prédio. Sem o lugar que pede, vira null. Trocar o filtro comum de lugar é
+   * de quem chama passar `lugar: null`.
+   */
+  lugar: LugarExato | null;
   /** Começa em 0. No endereço aparece a partir de 1. */
   pagina: number;
   /** O id (de membro) da pessoa aberta na janela. */
@@ -36,6 +45,11 @@ export type EstadoDePessoas = {
    * com as duas no endereço, fica a pessoa aberta.
    */
   adicionar: "uma" | null;
+  /**
+   * A janela "Por lugar" está aberta. Só uma janela mora no endereço: com
+   * `pessoa` ou `adicionar` junto, ficam elas, nessa ordem.
+   */
+  porLugar: boolean;
 };
 
 export const PESSOAS_SEM_FILTRO: EstadoDePessoas = {
@@ -48,6 +62,8 @@ export const PESSOAS_SEM_FILTRO: EstadoDePessoas = {
   pagina: 0,
   pessoa: null,
   adicionar: null,
+  lugar: null,
+  porLugar: false,
 };
 
 // As abas de `lista-de-pessoas.ts`, que é só do servidor. O tipo obriga esta
@@ -84,6 +100,39 @@ const SITUACOES: Record<SituacaoDePessoas, true> = {
 const ehSituacao = (valor: unknown): valor is SituacaoDePessoas =>
   typeof valor === "string" && Object.hasOwn(SITUACOES, valor);
 
+// Os lugares exatos de `lista-de-pessoas.ts`; o tipo obriga a ter os mesmos.
+const LUGARES: Record<LugarExato, true> = {
+  empresa: true,
+  unidade: true,
+  predio: true,
+};
+const ehLugar = (valor: unknown): valor is LugarExato =>
+  typeof valor === "string" && Object.hasOwn(LUGARES, valor);
+
+/**
+ * Fecha o que não combina, igual na leitura e na escrita: o recorte exato sem
+ * o lugar que pede não vale, e o lugar que ele não usa sai. Das janelas, fica
+ * uma só.
+ */
+function fechar(e: EstadoDePessoas): EstadoDePessoas {
+  const lugar =
+    e.lugar === "empresa" ||
+    (e.lugar === "unidade" && e.unidadeId) ||
+    (e.lugar === "predio" && e.edificacaoId)
+      ? e.lugar
+      : null;
+  const adicionar = !e.pessoa && e.adicionar === "uma" ? "uma" : null;
+  return {
+    ...e,
+    lugar,
+    unidadeId: lugar === "empresa" ? null : e.unidadeId,
+    edificacaoId:
+      lugar === "empresa" || lugar === "unidade" ? null : e.edificacaoId,
+    adicionar,
+    porLugar: !e.pessoa && !adicionar && e.porLugar === true,
+  };
+}
+
 const ehAba = (valor: unknown): valor is AbaDePessoas =>
   typeof valor === "string" && Object.hasOwn(ABAS, valor);
 
@@ -108,8 +157,8 @@ export function lerEstadoDePessoas(parametros: Parametros): EstadoDePessoas {
   const escrita = um(parametros.pagina) ?? "";
   const pagina = /^\d{1,9}$/.test(escrita) ? Number(escrita) : 0;
   const situacao = um(parametros.situacao);
-  const pessoa = id(parametros.pessoa);
-  return {
+  const lugar = um(parametros.lugar);
+  return fechar({
     aba: ehAba(aba) ? aba : "todas",
     situacao: ehSituacao(situacao) ? situacao : null,
     busca: buscaPorNome(um(parametros.busca)),
@@ -122,14 +171,17 @@ export function lerEstadoDePessoas(parametros: Parametros): EstadoDePessoas {
       Number.isInteger(pagina) && pagina >= 1
         ? Math.min(pagina - 1, 100_000)
         : 0,
-    pessoa,
-    adicionar: !pessoa && um(parametros.adicionar) === "uma" ? "uma" : null,
-  };
+    pessoa: id(parametros.pessoa),
+    adicionar: um(parametros.adicionar) === "uma" ? "uma" : null,
+    lugar: ehLugar(lugar) ? lugar : null,
+    // Só o valor "1".
+    porLugar: um(parametros["por-lugar"]) === "1",
+  });
 }
 
 /**
- * O que `listarPessoas` recebe. A pessoa aberta e a janela de adicionar não
- * são filtro da lista.
+ * O que `listarPessoas` recebe. A pessoa aberta e as janelas de adicionar e
+ * "Por lugar" não são filtro da lista.
  */
 export const filtrosDePessoas = (e: EstadoDePessoas): FiltrosDePessoas => ({
   aba: e.aba,
@@ -138,6 +190,7 @@ export const filtrosDePessoas = (e: EstadoDePessoas): FiltrosDePessoas => ({
   unidadeId: e.unidadeId ?? undefined,
   edificacaoId: e.edificacaoId ?? undefined,
   cargoId: e.cargoId ?? undefined,
+  lugar: e.lugar ?? undefined,
   pagina: e.pagina,
 });
 
@@ -149,7 +202,7 @@ export function enderecoDePessoas(
   estado: Partial<EstadoDePessoas>,
   base = "/pessoas",
 ): string {
-  const e = { ...PESSOAS_SEM_FILTRO, ...estado };
+  const e = fechar({ ...PESSOAS_SEM_FILTRO, ...estado });
   const pares: [string, string | null][] = [
     ["aba", e.aba === "todas" ? null : e.aba],
     ["busca", buscaPorNome(e.busca) || null],
@@ -157,8 +210,10 @@ export function enderecoDePessoas(
     ["unidade", e.unidadeId],
     ["predio", e.edificacaoId],
     ["cargo", e.cargoId],
+    ["lugar", e.lugar],
     ["pagina", e.pagina > 0 ? String(e.pagina + 1) : null],
-    ["adicionar", !e.pessoa && e.adicionar === "uma" ? "uma" : null],
+    ["por-lugar", e.porLugar ? "1" : null],
+    ["adicionar", e.adicionar],
     ["pessoa", e.pessoa],
   ];
   const busca = new URLSearchParams(

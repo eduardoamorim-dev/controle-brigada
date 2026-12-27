@@ -36,6 +36,8 @@ describe("lerEstadoDePessoas", () => {
       pagina: 2,
       pessoa: OUTRO,
       adicionar: null,
+      lugar: null,
+      porLugar: false,
     });
   });
 
@@ -171,6 +173,8 @@ describe("a janela de adicionar no endereço", () => {
     expect(lerEstadoDePessoas({ adicionar: "uma", pessoa: ID })).toMatchObject({
       pessoa: ID,
       adicionar: null,
+      lugar: null,
+      porLugar: false,
     });
     expect(enderecoDePessoas({ adicionar: "uma", pessoa: ID })).toBe(
       `/pessoas?pessoa=${ID}`,
@@ -179,6 +183,133 @@ describe("a janela de adicionar no endereço", () => {
     expect(
       lerEstadoDePessoas({ adicionar: "uma", pessoa: "x" }).adicionar,
     ).toBe("uma");
+  });
+});
+
+describe("o recorte exato de lugar no endereço", () => {
+  it("lê os três valores e ignora o resto", () => {
+    expect(lerEstadoDePessoas({ lugar: "empresa" }).lugar).toBe("empresa");
+    expect(lerEstadoDePessoas({ lugar: "unidade", unidade: ID }).lugar).toBe(
+      "unidade",
+    );
+    expect(lerEstadoDePessoas({ lugar: "predio", predio: ID }).lugar).toBe(
+      "predio",
+    );
+    for (const torto of ["", "1", "EMPRESA", "local", "exato", "true"]) {
+      expect(lerEstadoDePessoas({ lugar: torto }).lugar).toBeNull();
+    }
+  });
+
+  it("fecha o que não combina, na leitura e na escrita", () => {
+    // Empresa inteira não leva unidade nem prédio.
+    expect(
+      lerEstadoDePessoas({ lugar: "empresa", unidade: ID, predio: OUTRO }),
+    ).toMatchObject({ lugar: "empresa", unidadeId: null, edificacaoId: null });
+    expect(
+      enderecoDePessoas({
+        lugar: "empresa",
+        unidadeId: ID,
+        edificacaoId: OUTRO,
+      }),
+    ).toBe("/pessoas?lugar=empresa");
+    // A unidade em si não leva prédio.
+    expect(
+      lerEstadoDePessoas({ lugar: "unidade", unidade: ID, predio: OUTRO }),
+    ).toMatchObject({ lugar: "unidade", unidadeId: ID, edificacaoId: null });
+    expect(
+      enderecoDePessoas({
+        lugar: "unidade",
+        unidadeId: ID,
+        edificacaoId: OUTRO,
+      }),
+    ).toBe(`/pessoas?unidade=${ID}&lugar=unidade`);
+    // Sem o lugar que pede, o recorte não vale e o filtro comum fica.
+    expect(
+      lerEstadoDePessoas({ lugar: "unidade", predio: OUTRO }),
+    ).toMatchObject({ lugar: null, edificacaoId: OUTRO });
+    expect(lerEstadoDePessoas({ lugar: "unidade", unidade: "x" }).lugar).toBe(
+      null,
+    );
+    expect(lerEstadoDePessoas({ lugar: "predio", unidade: ID })).toMatchObject({
+      lugar: null,
+      unidadeId: ID,
+    });
+    expect(enderecoDePessoas({ lugar: "unidade" })).toBe("/pessoas");
+    expect(enderecoDePessoas({ lugar: "predio", unidadeId: ID })).toBe(
+      `/pessoas?unidade=${ID}`,
+    );
+    // O prédio fica com a unidade, se veio.
+    expect(
+      enderecoDePessoas({
+        aba: "brigada",
+        lugar: "predio",
+        unidadeId: ID,
+        edificacaoId: OUTRO,
+        cargoId: ID,
+      }),
+    ).toBe(
+      `/pessoas?aba=brigada&unidade=${ID}&predio=${OUTRO}&cargo=${ID}&lugar=predio`,
+    );
+  });
+
+  it("chega à consulta e volta igual pelo endereço", () => {
+    const estado = lerEstadoDePessoas({
+      aba: "brigada",
+      lugar: "unidade",
+      unidade: ID,
+      cargo: OUTRO,
+    });
+    expect(filtrosDePessoas(estado)).toMatchObject({
+      aba: "brigada",
+      lugar: "unidade",
+      unidadeId: ID,
+      edificacaoId: undefined,
+      cargoId: OUTRO,
+    });
+    expect(filtrosDePessoas(PESSOAS_SEM_FILTRO).lugar).toBeUndefined();
+    const endereco = new URL(enderecoDePessoas(estado), "http://x");
+    expect(
+      lerEstadoDePessoas(Object.fromEntries(endereco.searchParams)),
+    ).toEqual(estado);
+  });
+});
+
+describe("a janela Por lugar no endereço", () => {
+  it("lê e escreve ?por-lugar=1, e só esse valor", () => {
+    expect(lerEstadoDePessoas({ "por-lugar": "1" }).porLugar).toBe(true);
+    for (const torto of ["", "0", "2", "true", "sim", "01"]) {
+      expect(lerEstadoDePessoas({ "por-lugar": torto }).porLugar).toBe(false);
+    }
+    expect(enderecoDePessoas({ aba: "brigada", porLugar: true })).toBe(
+      "/pessoas?aba=brigada&por-lugar=1",
+    );
+    expect(enderecoDePessoas({ porLugar: false })).toBe("/pessoas");
+    // Não é filtro da lista.
+    expect(filtrosDePessoas({ ...PESSOAS_SEM_FILTRO, porLugar: true })).toEqual(
+      filtrosDePessoas(PESSOAS_SEM_FILTRO),
+    );
+  });
+
+  it("só uma janela mora no endereço: pessoa, depois adicionar, depois por lugar", () => {
+    expect(
+      lerEstadoDePessoas({ "por-lugar": "1", adicionar: "uma", pessoa: ID }),
+    ).toMatchObject({ pessoa: ID, adicionar: null, porLugar: false });
+    expect(
+      lerEstadoDePessoas({ "por-lugar": "1", adicionar: "uma" }),
+    ).toMatchObject({ pessoa: null, adicionar: "uma", porLugar: false });
+    expect(lerEstadoDePessoas({ "por-lugar": "1", pessoa: ID }).porLugar).toBe(
+      false,
+    );
+    expect(
+      enderecoDePessoas({ porLugar: true, adicionar: "uma", pessoa: ID }),
+    ).toBe(`/pessoas?pessoa=${ID}`);
+    expect(enderecoDePessoas({ porLugar: true, adicionar: "uma" })).toBe(
+      "/pessoas?adicionar=uma",
+    );
+    // Pessoa torta não é janela aberta.
+    expect(lerEstadoDePessoas({ "por-lugar": "1", pessoa: "x" }).porLugar).toBe(
+      true,
+    );
   });
 });
 
@@ -210,6 +341,8 @@ describe("enderecoDePessoas", () => {
       pagina: 4,
       pessoa: ID,
       adicionar: null,
+      lugar: null,
+      porLugar: false,
     };
     const endereco = new URL(enderecoDePessoas(estado), "http://x");
     expect(

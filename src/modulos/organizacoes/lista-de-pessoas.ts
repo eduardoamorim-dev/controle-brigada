@@ -104,6 +104,14 @@ export const grupoDaPessoa = (
 /** No filtro de cargo: quem não tem cargo nenhum (dos que quem pede vê). */
 export const SEM_CARGO = "sem";
 
+/**
+ * O recorte exato de lugar: a pessoa tem um cargo dado EXATAMENTE ali. É a
+ * conta da Brigada por lugar (`brigadaPorLugar`), para a lista que abre de um
+ * nó da árvore ter o mesmo número dele.
+ */
+export const LUGARES_EXATOS = ["empresa", "unidade", "predio"] as const;
+export type LugarExato = (typeof LUGARES_EXATOS)[number];
+
 export type FiltrosDePessoas = {
   aba?: string;
   /** Pedaço do nome. Só o nome: e-mail e CPF não se buscam. */
@@ -116,6 +124,14 @@ export type FiltrosDePessoas = {
   situacao?: string;
   /** Um id de cargo, ou `SEM_CARGO`. */
   cargoId?: string;
+  /**
+   * Um de `LUGARES_EXATOS`. "empresa": cargo dado na empresa inteira (unidade
+   * e prédio do filtro não contam). "unidade": cargo dado na unidade em si,
+   * sem os prédios dela (precisa de `unidadeId`). "predio": cargo dado no
+   * prédio (precisa de `edificacaoId`). Com `cargoId` junto, é ESTE cargo
+   * naquele lugar. Sem o lugar que ele pede, não vale, e o filtro é o de hoje.
+   */
+  lugar?: string;
   pagina?: number;
 };
 
@@ -233,6 +249,16 @@ export async function listarPessoas(
   const situacao = SITUACOES_DE_PESSOAS.find((s) => s === filtros.situacao);
   const semCargo = filtros.cargoId === SEM_CARGO;
   const cargoId = id(filtros.cargoId);
+  // O lugar exato pedido, ou undefined: sem recorte, ou recorte sem o lugar.
+  const pedido = LUGARES_EXATOS.find((l) => l === filtros.lugar);
+  const exato =
+    pedido === "empresa"
+      ? { unidadeId: null, edificacaoId: null }
+      : pedido === "unidade" && unidadeId
+        ? { unidadeId, edificacaoId: null }
+        : pedido === "predio" && edificacaoId
+          ? { edificacaoId }
+          : undefined;
   const pagina = Math.min(
     Math.max(0, Math.trunc(filtros.pagina ?? 0) || 0),
     100_000,
@@ -308,11 +334,23 @@ export async function listarPessoas(
         (situacao === "aguardando-senha"
           ? p.situacao === "aguardando-senha"
           : grupoDaPessoa(p) === situacao)) &&
-      (semCargo
-        ? p.cargos.length === 0
-        : !cargoId || p.cargos.some((c) => c.id === cargoId)) &&
-      (!unidadeId || p.cargos.some((c) => c.unidadeId === unidadeId)) &&
-      (!edificacaoId || p.cargos.some((c) => c.edificacaoId === edificacaoId)),
+      (exato
+        ? // Um cargo dado exatamente ali; com o filtro de cargo, esse cargo.
+          // "Sem cargo" e "tem cargo ali" não se juntam: ninguém.
+          !semCargo &&
+          p.cargos.some(
+            (c) =>
+              (c.edificacaoId ?? null) === exato.edificacaoId &&
+              (exato.unidadeId === undefined ||
+                (c.unidadeId ?? null) === exato.unidadeId) &&
+              (!cargoId || c.id === cargoId),
+          )
+        : (semCargo
+            ? p.cargos.length === 0
+            : !cargoId || p.cargos.some((c) => c.id === cargoId)) &&
+          (!unidadeId || p.cargos.some((c) => c.unidadeId === unidadeId)) &&
+          (!edificacaoId ||
+            p.cargos.some((c) => c.edificacaoId === edificacaoId))),
   );
   const conta = (a: AbaDePessoas) => daBarra.filter(NA_ABA[a]).length;
   const daAba = daBarra.filter(NA_ABA[aba]);
