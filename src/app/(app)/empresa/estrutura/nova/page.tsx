@@ -1,35 +1,21 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
-import { exigirContexto } from "@/modulos/identidade/sessao";
-import { pode } from "@/modulos/organizacoes/pode";
-import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import Carregando from "../../../loading";
-import { SemAcesso } from "../../../sem-acesso";
-import { FormularioDaEdificacao } from "./formulario";
+import { irParaPredios } from "../../../predios/destino";
 
 export const metadata: Metadata = { title: "Adicionar edificação" };
 
-async function Conteudo() {
-  const { ator } = await exigirContexto();
-  if (!pode(ator, "empresa.estrutura")) return <SemAcesso />;
-  // Só as unidades em que dá para criar.
-  const unidades = (await estruturaDaEmpresa(ator))
-    .filter((u) => u.podeEditar)
-    .map(({ id, nome }) => ({ id, nome }));
-  if (unidades.length === 0) return <SemAcesso />;
+type Props = PageProps<"/empresa/estrutura/nova">;
 
-  return (
-    <LimparAoSair>
-      <FormularioDaEdificacao unidades={unidades} />
-    </LimparAoSair>
-  );
+// Endereço antigo: agora é uma janela por cima da lista de Prédios.
+async function Conteudo({ searchParams }: Props) {
+  return irParaPredios(async () => ({ de: "nova" }), searchParams);
 }
 
-export default function Pagina() {
+export default function Pagina(props: Props) {
   return (
     <Suspense fallback={<Carregando />}>
-      <Conteudo />
+      <Conteudo {...props} />
     </Suspense>
   );
 }

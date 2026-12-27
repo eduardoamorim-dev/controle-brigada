@@ -3,6 +3,7 @@ import { podeVerAuditoria } from "@/modulos/auditoria/catalogo";
 import { podeAbrirPessoas } from "@/modulos/organizacoes/pessoas";
 import { type Ator, pode } from "@/modulos/organizacoes/pode";
 import { tipoDePainel } from "@/modulos/painel/comece";
+import { vePrediosNoMenu } from "@/modulos/predios/abas";
 import { temRegularizacao } from "@/modulos/regularizacao/comum";
 import { podeExportarRelatorio } from "@/modulos/relatorios/consulta";
 import { RELATORIOS } from "@/modulos/relatorios/tipos";
@@ -110,9 +111,10 @@ export function gruposDoMenu(
           rotulo: "Dados da empresa",
           icone: "empresa",
         }),
-        ...se(pode(ator, "empresa.estrutura"), {
-          href: "/empresa/estrutura",
-          rotulo: "Estrutura",
+        // Quem via "Estrutura" ou "Regularização" no menu (ver o módulo).
+        ...se(vePrediosNoMenu(ator), {
+          href: "/predios",
+          rotulo: "Prédios",
           icone: "estrutura",
         }),
         ...se(pode(ator, "empresa.cargos", {}), {

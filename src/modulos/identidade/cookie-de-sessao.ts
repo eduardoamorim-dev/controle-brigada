@@ -17,6 +17,7 @@ export const RENOVAM_O_APARELHO = [
   "/painel",
   "/empresa",
   "/pessoas",
+  "/predios",
   "/equipamentos",
   "/rondas",
   "/nao-conformidades",

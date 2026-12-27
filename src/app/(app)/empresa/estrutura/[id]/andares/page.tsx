@@ -1,46 +1,24 @@
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
-import { arvoreDaEdificacao } from "@/modulos/estrutura/consulta";
-import { exigirContexto } from "@/modulos/identidade/sessao";
-import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import Carregando from "../../../../loading";
-import { SemAcesso } from "../../../../sem-acesso";
-import { FormularioDeAndares } from "./formulario";
+import { irParaPredios } from "../../../../predios/destino";
 
 export const metadata: Metadata = { title: "Criar vários andares" };
 
-type Parametros = PageProps<"/empresa/estrutura/[id]/andares">["params"];
+type Props = PageProps<"/empresa/estrutura/[id]/andares">;
 
-async function Conteudo({ parametros }: { parametros: Parametros }) {
-  const { ator } = await exigirContexto();
-  const { id } = await parametros;
-  const achada = await arvoreDaEdificacao(ator, id);
-  if (!achada) notFound();
-  const { unidade, edificacao } = achada;
-  if (!edificacao.podeEditar) return <SemAcesso />;
-  // Arquivada só abre para leitura.
-  if (unidade.arquivado || edificacao.arquivado) {
-    redirect(`/empresa/estrutura/${edificacao.id}`);
-  }
-
-  return (
-    <LimparAoSair key={id}>
-      <FormularioDeAndares
-        edificacao={{ id: edificacao.id, nome: edificacao.nome }}
-        // Nome não se repete entre irmãos: o que já está na raiz trava.
-        existentes={edificacao.locais.map((l) => l.nome)}
-      />
-    </LimparAoSair>
-  );
+// Endereço antigo: agora é uma janela na ficha do prédio.
+async function Conteudo({ params }: Props) {
+  return irParaPredios(async () => ({
+    de: "andares",
+    id: (await params).id,
+  }));
 }
 
-export default function Pagina({
-  params,
-}: PageProps<"/empresa/estrutura/[id]/andares">) {
+export default function Pagina(props: Props) {
   return (
     <Suspense fallback={<Carregando />}>
-      <Conteudo parametros={params} />
+      <Conteudo {...props} />
     </Suspense>
   );
 }
