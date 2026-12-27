@@ -123,13 +123,17 @@ export function Confirmacao({ logado }: { logado: boolean }) {
 
   if (!token) {
     return (
-      <TelaDeEstado
-        icone={Link2Off}
-        titulo="Link incompleto"
-        texto="Abra de novo o link que enviamos por e-mail, ou peça um novo."
-      >
-        <SemSaidaPeloLink />
-      </TelaDeEstado>
+      // O foco vai para o aviso, como nos outros estados sem saída (convite,
+      // link sem validade): o leitor de tela diz o que aconteceu.
+      <AvisoFocado>
+        <TelaDeEstado
+          icone={Link2Off}
+          titulo="Link incompleto"
+          texto="Abra de novo o link que enviamos por e-mail, ou peça um novo."
+        >
+          <SemSaidaPeloLink />
+        </TelaDeEstado>
+      </AvisoFocado>
     );
   }
 
