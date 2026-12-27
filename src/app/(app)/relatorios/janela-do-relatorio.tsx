@@ -78,6 +78,9 @@ export function JanelaDoRelatorio({
     Partial<Record<"de" | "ate", string>>
   >({});
   const formulario = useRef<HTMLFormElement>(null);
+  // Conta as recusas de data pela metade: o foco só vai ao campo depois de a
+  // tela marcar o campo, por isso passa por um efeito (mais abaixo).
+  const [datasRecusadas, setDatasRecusadas] = useState(0);
   // Os botões ficam no rodapé da janela, fora do <form>: ligam-se a ele pelo id.
   const doFormulario = useId();
   const envio = useEnvio<EstadoDoRelatorio>(
@@ -146,6 +149,20 @@ export function JanelaDoRelatorio({
   // nessa hora abriria a janela já rolada no celular, com os primeiros
   // filtros escondidos acima: só rola depois de um envio de verdade.
   const jaEnviou = useRef(false);
+  /**
+   * Leva à vista e ao foco o primeiro campo recusado, e diz se havia um. Ao
+   * centro da área que rola: o rótulo fica acima do campo e a mensagem abaixo.
+   */
+  const irAoRecusado = () => {
+    const campo = formulario.current?.querySelector<HTMLElement>(
+      '[aria-invalid="true"]',
+    );
+    if (!campo) return false;
+    campo.focus({ preventScroll: true });
+    campo.scrollIntoView({ block: "center" });
+    return true;
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: roda por resposta; a função só lê o formulário.
   useEffect(() => {
     if (enviando) {
       jaEnviou.current = true;
@@ -153,8 +170,11 @@ export function JanelaDoRelatorio({
     }
     noAr.current = false;
     if (!jaEnviou.current) return;
-    // No celular os filtros enchem a folha de baixo: a resposta (o resultado
-    // ou a recusa) rola para dentro da vista.
+    // Recusa num campo: quem vai à vista e recebe o foco é o campo, e não o
+    // bloco do resultado, que nessa hora está vazio.
+    if (irAoRecusado()) return;
+    // No celular os filtros enchem a folha de baixo: o resultado (ou a recusa
+    // sem campo próprio) rola para dentro da vista.
     resultado.current?.scrollIntoView({ block: "nearest" });
     if (!usado.current?.isConnected) return;
     const foco = document.activeElement;
@@ -162,6 +182,11 @@ export function JanelaDoRelatorio({
       usado.current.focus();
     }
   }, [enviando]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: roda por recusa; a função só lê o formulário.
+  useEffect(() => {
+    if (datasRecusadas > 0) irAoRecusado();
+  }, [datasRecusadas]);
 
   const mudar = (mudancas: FiltrosDoRelatorio) => {
     setFiltros((antes) => ({ ...antes, ...mudancas }));
@@ -190,7 +215,15 @@ export function JanelaDoRelatorio({
       }
     }
     setIncompletas(ruins);
-    if (Object.keys(ruins).length > 0) return;
+    if (Object.keys(ruins).length > 0) {
+      // Nada foi enviado: o resultado de antes era de outros filtros e sai da
+      // tela, e o foco vai para a data que falta completar.
+      envio.limpar();
+      envioDaFolha.limpar();
+      setFolha(null);
+      setDatasRecusadas((n) => n + 1);
+      return;
+    }
     const dados = new FormData();
     dados.set("filtros", JSON.stringify(filtros));
     setUltimo(paraImprimir ? "folha" : "csv");
