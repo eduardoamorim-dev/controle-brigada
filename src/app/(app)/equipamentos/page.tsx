@@ -1,135 +1,118 @@
-import { FileUp, Printer } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import {
   edificacoesParaEquipamentos,
-  resumoPorTipo,
+  listarEquipamentos,
+  ultimaEmpresa,
 } from "@/modulos/equipamentos/consulta";
-import { DO_TIPO } from "@/modulos/equipamentos/regras";
+import {
+  enderecoDaLista,
+  lerEstadoDaLista,
+} from "@/modulos/equipamentos/endereco-da-lista";
+import { hojeEmBrasilia, POR_PAGINA } from "@/modulos/equipamentos/regras";
+import { estruturaPronta } from "@/modulos/estrutura/consulta";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
-import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
-import { classesDoBotao } from "@/ui/classes-botao";
-import { BotaoLerQr } from "../../_ler-qr/botao-ler-qr";
-import Carregando from "../loading";
+import { CabecalhoEsperando } from "@/ui/cabecalho-da-pagina";
+import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import { SemAcesso } from "../sem-acesso";
-import { EtiquetaDePrazo } from "./etiqueta-de-prazo";
-import { enderecoComFiltros, filtrosDe } from "./filtros";
-import { FiltrosDosCartoes } from "./lugar";
-import { contagemDePrazo } from "./textos";
-import { enderecoDe } from "./tipos";
+import { estadoDaTela, filtrosDoEstado } from "./estado-da-lista";
+import { lerFichaAberta } from "./ficha-aberta";
+import { ListaDeEquipamentos } from "./lista-de-equipamentos";
 
 export const metadata: Metadata = { title: "Equipamentos" };
 
 type Busca = PageProps<"/equipamentos">["searchParams"];
 
-const SITUACOES = ["vencido", "breve", "sem_data"] as const;
-
 async function Conteudo({ busca }: { busca: Busca }) {
+  // A sessão vem antes de qualquer leitura (CLAUDE.md): a empresa e quem pede
+  // saem dela, nunca do endereço.
   const { ator } = await exigirContexto();
   if (!pode(ator, "equipamentos.ver")) return <SemAcesso />;
-  const { unidadeId, edificacaoId } = filtrosDe(await busca);
-  const filtros = { unidadeId, edificacaoId };
-  const [resumo, edificacoes] = await Promise.all([
-    resumoPorTipo(ator, filtros),
-    edificacoesParaEquipamentos(ator, "ver"),
-  ]);
+
+  // Do endereço sai só o que a lista mostra: tudo passa por listas fechadas e
+  // por conferência de id, e a consulta corta de novo pelo alcance da pessoa.
+  const lido = await busca;
+  const estado = estadoDaTela(lerEstadoDaLista(lido));
+  const hoje = hojeEmBrasilia();
+  const [resultado, doFiltro, doCadastro, empresa, montada, aberta] =
+    await Promise.all([
+      listarEquipamentos(ator, estado.tipo, filtrosDoEstado(estado), {
+        pagina: estado.pagina,
+        hoje,
+        ordem: estado.ordem,
+      }),
+      edificacoesParaEquipamentos(ator, "ver"),
+      edificacoesParaEquipamentos(ator, "editar"),
+      ultimaEmpresa(ator),
+      estruturaPronta(ator),
+      // O equipamento aberto na janela: o `item` do endereço já passou pela
+      // conferência de id, e a leitura corta pelo alcance de quem pede.
+      estado.item ? lerFichaAberta(estado.item, lido.etiqueta, hoje) : null,
+    ]);
+
+  // Página além do fim (a lista encolheu, ou o endereço é velho): vai para a
+  // última que existe, com os mesmos filtros.
+  if (estado.pagina > 0 && resultado.itens.length === 0) {
+    redirect(
+      enderecoDaLista({
+        ...estado,
+        pagina: Math.max(0, Math.ceil(resultado.total / POR_PAGINA) - 1),
+      }),
+    );
+  }
+
+  // A empresa não tem equipamento nenhum, nem retirado? `totalSemFiltro` conta
+  // os do tipo pedido que não estão retirados, sem os outros filtros. Só dá
+  // para dizer sem tipo e sem situação no endereço, e a segunda leitura (os
+  // retirados) só acontece com a primeira zerada.
+  const semNenhum =
+    estado.tipo === null &&
+    estado.situacao === null &&
+    resultado.totalSemFiltro === 0 &&
+    (await listarEquipamentos(ator, null, { situacao: "retirado" }, { hoje }))
+      .totalSemFiltro === 0;
 
   return (
-    <>
-      <CabecalhoDaPagina
-        titulo="Equipamentos"
-        secundario={<BotaoLerQr noCabecalho />}
-        mais={[
-          ...(pode(ator, "equipamentos.editar")
-            ? [
-                {
-                  rotulo: "Importar planilha",
-                  icone: <FileUp aria-hidden="true" />,
-                  href: "/equipamentos/importar",
-                },
-              ]
-            : []),
-          ...(pode(ator, "equipamentos.etiquetas")
-            ? [
-                {
-                  rotulo: "Imprimir etiquetas",
-                  icone: <Printer aria-hidden="true" />,
-                  href: "/equipamentos/etiquetas",
-                },
-              ]
-            : []),
-        ]}
+    <LimparAoSair>
+      <ListaDeEquipamentos
+        resultado={resultado}
+        estado={estado}
+        semNenhum={semNenhum}
+        estruturaPronta={montada}
+        podeAdicionar={doCadastro.length > 0}
+        podeMontar={pode(ator, "empresa.estrutura")}
+        podeEtiquetar={pode(ator, "equipamentos.etiquetas")}
+        podeImportar={pode(ator, "equipamentos.editar")}
+        veRondas={pode(ator, "rondas.ver")}
+        doFiltro={doFiltro}
+        edificacoes={doCadastro}
+        hoje={hoje}
+        empresaAnterior={empresa ?? ""}
+        aberta={aberta}
       />
-      <div className="mt-secao grid grid-cols-1 gap-secao">
-        {edificacoes.length > 1 && (
-          <FiltrosDosCartoes edificacoes={edificacoes} filtros={filtros} />
-        )}
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-grade">
-          {resumo.map((r) => {
-            const emUso = r.emUso;
-            const total = emUso + r.manutencao;
-            const nome = DO_TIPO[r.tipo].nome;
-            const alertas = SITUACOES.filter((s) => r[s] > 0);
-            return (
-              <li
-                key={r.tipo}
-                className="flex min-w-0 flex-col gap-3 rounded-cartao border border-linha bg-painel p-cartao shadow-cartao wrap-anywhere"
-              >
-                <h2 className="text-subtitulo">{nome}</h2>
-                <p className="text-corpo text-texto-suave">
-                  {total === 0
-                    ? "Nenhum cadastrado"
-                    : [
-                        `${emUso} em uso`,
-                        r.manutencao > 0 && `${r.manutencao} em manutenção`,
-                      ]
-                        .filter(Boolean)
-                        .join(", ")}
-                </p>
-                {/* Sem prazo a acompanhar, não há o que estar em dia. */}
-                {r.comPrazo > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {alertas.length === 0 ? (
-                      <EtiquetaDePrazo situacao="em_dia">
-                        Em dia
-                      </EtiquetaDePrazo>
-                    ) : (
-                      alertas.map((s) => (
-                        <EtiquetaDePrazo key={s} situacao={s}>
-                          {contagemDePrazo(s, r[s])}
-                        </EtiquetaDePrazo>
-                      ))
-                    )}
-                  </div>
-                )}
-                <Link
-                  href={enderecoComFiltros(enderecoDe(r.tipo), filtros)}
-                  className={classesDoBotao({
-                    variante: "secundario",
-                    tamanho: "grande",
-                    className: "mt-auto w-full",
-                  })}
-                >
-                  {/* O nome inteiro quebrava no hífen, e o cartão já o traz no título. */}
-                  Ver{" "}
-                  {r.tipo === "rota"
-                    ? "portas e rotas"
-                    : nome.toLocaleLowerCase("pt-BR")}
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+    </LimparAoSair>
+  );
+}
+
+function Esperando() {
+  return (
+    <div aria-busy="true" aria-live="polite">
+      <span className="sr-only">Carregando</span>
+      <CabecalhoEsperando comBotao />
+      <div className="mt-4 grid animate-pulse grid-cols-1 gap-4">
+        <div className="h-9 w-96 max-w-full rounded-controle bg-recuado" />
+        <div className="h-comando w-64 max-w-full rounded-controle bg-recuado" />
+        <div className="h-96 rounded-cartao border border-borda bg-recuado" />
       </div>
-    </>
+    </div>
   );
 }
 
 export default function Pagina({ searchParams }: PageProps<"/equipamentos">) {
   return (
-    <Suspense fallback={<Carregando />}>
+    <Suspense fallback={<Esperando />}>
       <Conteudo busca={searchParams} />
     </Suspense>
   );

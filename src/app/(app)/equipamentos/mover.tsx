@@ -12,6 +12,7 @@ import {
 } from "../escolher-local";
 import { BuscaDeLocal } from "./busca-de-local";
 import { DialogoDeEquipamento, recusaTardia, useChave } from "./dialogo";
+import { contarEquipamentos } from "./estado-da-lista";
 import { locaisParaVoltar } from "./locais";
 import { contar } from "./tipos";
 
@@ -67,7 +68,14 @@ export function DialogoDeMover({
   return (
     <DialogoDeEquipamento
       {...janela}
-      titulo={`Mover ${um ? um.codigo : contar(itens[0].tipo, itens.length)}`}
+      // Na lista única o lote pode juntar tipos: aí o título não nomeia um.
+      titulo={`Mover ${
+        um
+          ? um.codigo
+          : itens.every((i) => i.tipo === itens[0].tipo)
+            ? contar(itens[0].tipo, itens.length)
+            : contarEquipamentos(itens.length)
+      }`}
       texto={um ? `Hoje está em: ${caminhoDe(um, comUnidade)}.` : undefined}
       aoFicarVelho={aoFicarVelho}
       botao="Mover"
