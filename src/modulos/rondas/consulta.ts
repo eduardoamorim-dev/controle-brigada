@@ -49,6 +49,8 @@ import {
 } from "./lista";
 import { lerTipo, versao, vigente } from "./modelos";
 import {
+  FILTROS_DA_RONDA,
+  type FiltroDaRonda,
   GRAVIDADES,
   hojeDasRondas,
   mesDe,
@@ -372,13 +374,8 @@ export async function listarRondas(
   });
 }
 
-export const FILTROS_DA_RONDA = [
-  "falta",
-  "feitos",
-  "sem_acesso",
-  "com_problema",
-  "manutencao",
-] as const;
+// A lista mora em regras.ts (sem banco); daqui sai para quem já a importava.
+export { FILTROS_DA_RONDA };
 
 /**
  * Uma ronda: os pavimentos com o progresso e quem faz cada um, e uma página de
@@ -528,18 +525,29 @@ export async function telaDaRonda(
             (locais.get(b.localId)?.ordem ?? 0) ||
           a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true }),
       );
-    const escolhidos = aVista.filter((i) => {
+    const noFiltro = (i: NaLista, qual: string) => {
       // A aba "Tudo": o que está em manutenção aparece junto.
-      if (filtro === "tudo") return true;
-      if (filtro === "manutencao") return i.manutencao;
+      if (qual === "tudo") return true;
+      if (qual === "manutencao") return i.manutencao;
       if (i.manutencao) return false;
-      if (filtro === "feitos") return resolvido(i.estado);
-      if (filtro === "sem_acesso") {
+      if (qual === "feitos") return resolvido(i.estado);
+      if (qual === "sem_acesso") {
         return i.estado === "sem_acesso" || i.estado === "esperando";
       }
-      if (filtro === "com_problema") return i.estado === "nao_conforme";
+      if (qual === "com_problema") return i.estado === "nao_conforme";
       return !resolvido(i.estado);
-    });
+    };
+    const escolhidos = aVista.filter((i) => noFiltro(i, filtro));
+    // Quantos cada aba tem, no pavimento escolhido. Sai da lista que já está
+    // na mão: nenhuma leitura a mais. As abas se cruzam, como sempre: "feitos"
+    // inclui o que tem problema e o sem acesso aceito, e quem espera resposta
+    // está em "falta" e em "sem acesso". Por isso as cinco não somam o total.
+    const contagens = Object.fromEntries(
+      FILTROS_DA_RONDA.map((f) => [
+        f,
+        aVista.filter((i) => noFiltro(i, f)).length,
+      ]),
+    ) as Record<FiltroDaRonda, number>;
     const desde = lerPagina(pagina) * POR_PAGINA;
     const daPagina = escolhidos.slice(desde, desde + POR_PAGINA);
     const marcas = await marcasDe(
@@ -561,6 +569,8 @@ export async function telaDaRonda(
       unidade: daRonda?.nome,
       meusVazio,
       grupos,
+      /** Quantos equipamentos cada aba tem, no pavimento escolhido. */
+      contagens,
       proximo: proximo
         ? {
             id: proximo.id,

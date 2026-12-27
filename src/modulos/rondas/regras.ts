@@ -8,6 +8,21 @@ import {
   somarMeses,
 } from "@/modulos/equipamentos/regras";
 
+// ---------------------------------------------------------------- filtros
+
+/**
+ * As abas da página de uma ronda (o "mostrar" do endereço). Aqui, sem banco,
+ * porque o leitor do endereço e a tela também usam.
+ */
+export const FILTROS_DA_RONDA = [
+  "falta",
+  "feitos",
+  "sem_acesso",
+  "com_problema",
+  "manutencao",
+] as const;
+export type FiltroDaRonda = (typeof FILTROS_DA_RONDA)[number];
+
 // ---------------------------------------------------------------- mês
 
 /** "AAAA-MM": compara como texto. */
