@@ -6,6 +6,7 @@ import {
   opcoesDaAta,
   textoDaVersao,
 } from "@/modulos/atas/consulta";
+import { lerVersaoDaAta } from "@/modulos/atas/endereco";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import Carregando from "../../loading";
@@ -24,10 +25,9 @@ async function Conteudo({ params, searchParams }: Props) {
 
   // "?versao=2" mostra um texto que já foi substituído por retificação. Só
   // número inteiro de uma versão anterior; o resto cai na versão atual.
-  const pedida = (await searchParams).versao;
-  const numero = typeof pedida === "string" ? Number(pedida) : Number.NaN;
+  const numero = lerVersaoDaAta(await searchParams);
   const anterior =
-    Number.isInteger(numero) && numero >= 1 && numero < ficha.versaoDoTexto
+    numero !== null && numero < ficha.versaoDoTexto
       ? await textoDaVersao(ator, id, numero)
       : null;
 
@@ -38,7 +38,9 @@ async function Conteudo({ params, searchParams }: Props) {
       <Ficha
         ficha={ficha}
         pessoas={opcoes?.pessoas ?? []}
-        anterior={anterior ? { ...anterior, versao: numero } : null}
+        anterior={
+          anterior && numero !== null ? { ...anterior, versao: numero } : null
+        }
       />
     </LimparAoSair>
   );

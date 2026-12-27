@@ -23,12 +23,15 @@ import {
   retificarAta,
 } from "@/modulos/atas/acoes";
 import type { fichaDaAta } from "@/modulos/atas/consulta";
+import { enderecoDaAta } from "@/modulos/atas/endereco";
 import { TEXTO_MAXIMO, TITULO_MAXIMO } from "@/modulos/atas/regras";
 import { AreaDeTexto } from "@/ui/area-de-texto";
 import { AvisoDeErro } from "@/ui/aviso";
+import { Bloco } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
 import {
   type AcaoDoCabecalho,
+  AcoesNoPe,
   CabecalhoDaPagina,
 } from "@/ui/cabecalho-da-pagina";
 import { Campo } from "@/ui/campo";
@@ -147,6 +150,8 @@ function JanelaDeRetificacao({
       aberto
       aoFechar={aoFechar}
       devolverFocoA={foco}
+      // Janela larga: o texto de uma ata é longo.
+      largura="detalhe"
       titulo="Retificar a ata"
       texto="O texto assinado não é reescrito: nasce uma versão nova, as assinaturas de agora ficam marcadas como da versão anterior e todos assinam de novo."
     >
@@ -228,6 +233,7 @@ function JanelaDeParticipantes({
       aberto
       aoFechar={aoFechar}
       devolverFocoA={foco}
+      largura="detalhe"
       titulo="Participantes"
       texto="Quem já assinou não sai da ata."
     >
@@ -278,13 +284,13 @@ function LinhaDaDeliberacao({ d, n }: { d: Deliberacao; n: number }) {
   const { estado, recusa, enviando, mandar } = useAcao(concluirDeliberacao);
   const concluida = d.situacao === "concluida";
   return (
-    <li className="grid grid-cols-1 gap-2 border-b border-linha px-pagina py-3">
+    <li className="grid grid-cols-1 gap-2 border-b border-borda px-4 py-3 last:border-b-0">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1 basis-64 wrap-anywhere">
           <p className="whitespace-pre-wrap">
             {n}. {d.texto}
           </p>
-          <p className="text-texto-suave">
+          <p className="text-apoio">
             {[
               // Sem nome: alguém que a pessoa não vê em Pessoas, ou cuja conta
               // foi apagada.
@@ -420,22 +426,15 @@ export function Ficha({
         secundario={editar}
         mais={mais}
       />
-      <div className="mt-secao grid grid-cols-1 gap-secao text-corpo">
-        {/* No celular o primário do cabeçalho não aparece. */}
-        {primario && (
-          <Botao
-            tamanho="grande"
-            className="md:hidden"
-            onClick={(e) => primario.fazer?.(e.currentTarget)}
-          >
-            {primario.rotulo}
-          </Botao>
-        )}
+      <div
+        data-ata
+        className="@container/ata mt-4 grid grid-cols-1 gap-4 text-leitura"
+      >
         <AvisoDeErro mensagem={naoAssinou} />
         <div className="flex flex-wrap items-center gap-3">
           <EtiquetaDaAta situacao={ficha.situacao} />
           {ficha.situacao === "rascunho" && (
-            <p className="text-texto-suave">
+            <p className="text-apoio">
               Só quem cuida das atas vê o rascunho. Ninguém assina antes de
               publicar.
               {/* Sem isto o botão de publicar some sem explicação. */}
@@ -445,7 +444,7 @@ export function Ficha({
             </p>
           )}
           {ficha.situacao === "cancelada" && (
-            <p className="text-texto-suave">
+            <p className="text-apoio">
               Esta ata foi cancelada. O texto e as assinaturas continuam
               guardados.
             </p>
@@ -463,130 +462,158 @@ export function Ficha({
             {ficha.pode.assinar ? ": leia de novo e assine." : "."}
           </p>
         )}
-        <dl className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-4">
-          {dados.map(([nome, valor]) => (
-            <div key={nome}>
-              <dt className="text-texto-suave">{nome}</dt>
-              <dd className="wrap-anywhere">{valor}</dd>
-            </div>
-          ))}
-        </dl>
-
-        <section className="grid grid-cols-1 gap-3">
-          <h2 className="text-subtitulo">
-            {anterior ? `Texto da versão ${anterior.versao}` : "Texto da ata"}
-          </h2>
-          {anterior && (
-            <p className="font-medium">
-              Esta versão, de {diaEHora(anterior.em)}, foi substituída por uma
-              retificação.{" "}
-              <Link href={aqui} className="link-sublinhado">
-                Ler a versão atual
-              </Link>
-            </p>
-          )}
-          {anterior && <p className="font-medium">{anterior.titulo}</p>}
-          {/* Texto de usuário: texto comum, com as quebras de linha dele. */}
-          <p className="whitespace-pre-wrap wrap-anywhere">
-            {anterior ? anterior.texto : ficha.texto}
-          </p>
-          {antigas.length > 0 && (
-            <div>
-              <h3 className="font-medium">Versões anteriores</h3>
-              <ul>
-                {antigas.map((v) => (
-                  <li key={v.versao}>
+        {/* Duas colunas quando a página tem 1024 de largura (a do conteúdo, e
+            não a da tela: o menu toma um pedaço): o texto à esquerda e uma lateral de
+            largura fixa. A segunda linha da grade fica com a altura que
+            sobra, para os dois blocos da direita não se afastarem. No celular
+            é uma coluna, na ordem de sempre: os dados, o texto, as
+            deliberações e as pessoas. */}
+        <div className="grid grid-cols-1 items-start gap-4 @5xl/ata:grid-cols-[minmax(0,1fr)_340px] @5xl/ata:grid-rows-[auto_1fr]">
+          <Bloco
+            titulo="Dados"
+            className="@5xl/ata:col-start-2 @5xl/ata:row-start-1"
+          >
+            <dl className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] gap-3 p-4">
+              {dados.map(([nome, valor]) => (
+                <div key={nome}>
+                  <dt className="text-base text-apoio">{nome}</dt>
+                  <dd className="wrap-anywhere">{valor}</dd>
+                </div>
+              ))}
+            </dl>
+          </Bloco>
+          <div className="grid min-w-0 grid-cols-1 gap-4 @5xl/ata:col-start-1 @5xl/ata:row-span-2 @5xl/ata:row-start-1">
+            <Bloco
+              titulo={
+                anterior ? `Texto da versão ${anterior.versao}` : "Texto da ata"
+              }
+            >
+              <div className="grid grid-cols-1 gap-3 p-4">
+                {anterior && (
+                  <p className="font-medium">
+                    Esta versão, de {diaEHora(anterior.em)}, foi substituída por
+                    uma retificação.{" "}
                     <Link
-                      href={`${aqui}?versao=${v.versao}`}
+                      href={enderecoDaAta(ficha.id)}
                       className="link-sublinhado"
-                      aria-current={
-                        anterior?.versao === v.versao ? "page" : undefined
-                      }
                     >
-                      Versão {v.versao}, de {diaEHora(v.em)}
+                      Ler a versão atual
                     </Link>
+                  </p>
+                )}
+                {anterior && <p className="font-medium">{anterior.titulo}</p>}
+                {/* Texto de usuário: texto comum, com as quebras de linha dele. */}
+                <p className="whitespace-pre-wrap wrap-anywhere">
+                  {anterior ? anterior.texto : ficha.texto}
+                </p>
+                {antigas.length > 0 && (
+                  <div>
+                    <h3 className="font-medium">Versões anteriores</h3>
+                    <ul>
+                      {antigas.map((v) => (
+                        <li key={v.versao}>
+                          <Link
+                            href={enderecoDaAta(ficha.id, v.versao)}
+                            // O alvo com a altura de um comando: dá para
+                            // acertar com o dedo.
+                            className="link-sublinhado inline-flex min-h-comando items-center"
+                            aria-current={
+                              anterior?.versao === v.versao ? "page" : undefined
+                            }
+                          >
+                            Versão {v.versao}, de {diaEHora(v.em)}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            </Bloco>
+            <Bloco titulo="Deliberações">
+              {ficha.deliberacoes.length === 0 ? (
+                <p className="p-4 text-apoio">Nenhuma deliberação nesta ata.</p>
+              ) : (
+                <ol>
+                  {ficha.deliberacoes.map((d, i) => (
+                    <LinhaDaDeliberacao key={d.id} d={d} n={i + 1} />
+                  ))}
+                </ol>
+              )}
+            </Bloco>
+          </div>
+          <Bloco
+            titulo={
+              ficha.situacao === "rascunho" ? "Participantes" : "Assinaturas"
+            }
+            className="@5xl/ata:col-start-2 @5xl/ata:row-start-2"
+          >
+            {(ficha.situacao !== "rascunho" && ficha.assinaturas !== null) ||
+            lista.length === 0 ||
+            ficha.outros > 0 ? (
+              <div className="grid grid-cols-1 gap-1 px-4 py-3 text-apoio">
+                {ficha.situacao !== "rascunho" &&
+                  ficha.assinaturas !== null && (
+                    <p>
+                      {/* Duas contas separadas, e não "N de M": a primeira
+                          inclui quem assinou e já saiu da empresa, que não é
+                          participante e cujo nome nem sempre vem para quem
+                          cuida. */}
+                      Assinaram a versão atual: {ficha.assinaturas}.
+                      Participantes hoje: {totalDeParticipantes}.
+                    </p>
+                  )}
+                {lista.length === 0 && (
+                  <p>
+                    {ficha.pode.editar || ficha.pode.mudarParticipantes
+                      ? "Ninguém na lista ainda."
+                      : "Ninguém na lista que você possa ver."}
+                  </p>
+                )}
+                {ficha.outros > 0 && (
+                  <p>Mais {quantas(ficha.outros, "pessoa")} que você não vê.</p>
+                )}
+              </div>
+            ) : null}
+            {(lista.length > 0 || ficha.assinaturasSemConta.length > 0) && (
+              <ul className="border-t border-borda first:border-t-0">
+                {lista.map((p) => (
+                  <li
+                    key={p.membroId}
+                    className="border-b border-borda px-4 py-2 wrap-anywhere last:border-b-0"
+                  >
+                    <p>{p.euMesmo ? `${p.nome} (você)` : p.nome}</p>
+                    {/* A assinatura dos outros só aparece para quem cuida. */}
+                    {ficha.situacao !== "rascunho" &&
+                      (p.euMesmo || ficha.pode.verAssinaturas) && (
+                        <p className="text-base text-apoio">
+                          {assinaturaDe(p, ficha.situacao === "cancelada")}
+                        </p>
+                      )}
+                  </li>
+                ))}
+                {/* Quem assinou e teve a conta apagada: o nome é o da época. Só
+                    chega para quem cuida. */}
+                {ficha.assinaturasSemConta.map((s) => (
+                  <li
+                    key={`${s.nome}-${new Date(s.assinouEm).getTime()}`}
+                    className="border-b border-borda px-4 py-2 wrap-anywhere last:border-b-0"
+                  >
+                    <p>{s.nome} (sem conta na empresa)</p>
+                    <p className="text-base text-apoio">
+                      {s.assinou === "atual"
+                        ? `Assinou em ${diaEHora(s.assinouEm)}`
+                        : "Assinou a versão anterior"}
+                    </p>
                   </li>
                 ))}
               </ul>
-            </div>
-          )}
-        </section>
-
-        <section className="grid grid-cols-1 gap-3">
-          <h2 className="text-subtitulo">Deliberações</h2>
-          {ficha.deliberacoes.length === 0 ? (
-            <p className="text-texto-suave">Nenhuma deliberação nesta ata.</p>
-          ) : (
-            <ol className="-mx-pagina border-t border-linha">
-              {ficha.deliberacoes.map((d, i) => (
-                <LinhaDaDeliberacao key={d.id} d={d} n={i + 1} />
-              ))}
-            </ol>
-          )}
-        </section>
-
-        <section className="grid grid-cols-1 gap-3">
-          <h2 className="text-subtitulo">
-            {ficha.situacao === "rascunho" ? "Participantes" : "Assinaturas"}
-          </h2>
-          {ficha.situacao !== "rascunho" && ficha.assinaturas !== null && (
-            <p className="text-texto-suave">
-              {/* Duas contas separadas, e não "N de M": a primeira inclui
-                  quem assinou e já saiu da empresa, que não é participante e
-                  cujo nome nem sempre vem para quem cuida. */}
-              Assinaram a versão atual: {ficha.assinaturas}. Participantes hoje:{" "}
-              {totalDeParticipantes}.
-            </p>
-          )}
-          {lista.length === 0 && (
-            <p className="text-texto-suave">
-              {ficha.pode.editar || ficha.pode.mudarParticipantes
-                ? "Ninguém na lista ainda."
-                : "Ninguém na lista que você possa ver."}
-            </p>
-          )}
-          {ficha.outros > 0 && (
-            <p className="text-texto-suave">
-              Mais {quantas(ficha.outros, "pessoa")} que você não vê.
-            </p>
-          )}
-          {(lista.length > 0 || ficha.assinaturasSemConta.length > 0) && (
-            <ul className="-mx-pagina border-t border-linha">
-              {lista.map((p) => (
-                <li
-                  key={p.membroId}
-                  className="border-b border-linha px-pagina py-3 wrap-anywhere"
-                >
-                  <p>{p.euMesmo ? `${p.nome} (você)` : p.nome}</p>
-                  {/* A assinatura dos outros só aparece para quem cuida. */}
-                  {ficha.situacao !== "rascunho" &&
-                    (p.euMesmo || ficha.pode.verAssinaturas) && (
-                      <p className="text-texto-suave">
-                        {assinaturaDe(p, ficha.situacao === "cancelada")}
-                      </p>
-                    )}
-                </li>
-              ))}
-              {/* Quem assinou e teve a conta apagada: o nome é o da época. Só
-                  chega para quem cuida. */}
-              {ficha.assinaturasSemConta.map((s) => (
-                <li
-                  key={`${s.nome}-${new Date(s.assinouEm).getTime()}`}
-                  className="border-b border-linha px-pagina py-3 wrap-anywhere"
-                >
-                  <p>{s.nome} (sem conta na empresa)</p>
-                  <p className="text-texto-suave">
-                    {s.assinou === "atual"
-                      ? `Assinou em ${diaEHora(s.assinouEm)}`
-                      : "Assinou a versão anterior"}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+            )}
+          </Bloco>
+        </div>
       </div>
-
+      {/* No celular o principal (assinar, publicar) mora na barra do pé. */}
+      <AcoesNoPe acoes={[primario]} />
       {janela?.qual === "assinar" && (
         <Confirmacao
           titulo="Assinar a ata?"

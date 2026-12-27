@@ -3,7 +3,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { criarAta, editarAta } from "@/modulos/atas/acoes";
 import {
   DELIBERACAO_MAXIMA,
@@ -17,6 +17,7 @@ import { BarraDeAcoes } from "@/ui/barra-de-acoes";
 import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
 import { classesDoBotao } from "@/ui/classes-botao";
+import { cn } from "@/ui/cn";
 import { Selecao } from "@/ui/selecao";
 import { useChave } from "../equipamentos/dialogo";
 import { useAcao } from "../treinamentos/comum";
@@ -25,6 +26,36 @@ import {
   EscolherPessoas,
   type PessoaDaLista,
 } from "../treinamentos/participantes";
+
+/**
+ * A moldura de um bloco do formulário: a do molde (borda, canto de 12), mas
+ * SEM o recipiente de consulta do `Bloco` de `src/ui` (`@container/bloco`).
+ * Os campos ficam dentro de um `fieldset` (é ele que os trava durante o
+ * envio), e um recipiente de consulta dentro de `fieldset` faz o navegador
+ * deixar de desenhar o bloco vizinho quando entra conteúdo novo: foi o
+ * defeito dos formulários de Equipamentos. Aqui ninguém consulta a largura
+ * do bloco: as colunas saem do recipiente do formulário. Não tem título
+ * próprio: quem o dá é a legenda do grupo de campos ("Participantes: N").
+ */
+function Moldura({
+  className,
+  children,
+}: {
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      data-bloco
+      className={cn(
+        "min-w-0 rounded-cartao border border-borda bg-tela p-4",
+        className,
+      )}
+    >
+      {children}
+    </section>
+  );
+}
 
 export type Opcoes = Lugares & {
   pessoas: PessoaDaLista[];
@@ -192,24 +223,28 @@ export function FormularioDeAta({
     <form
       ref={formulario}
       noValidate
-      className="mt-secao flex flex-1 flex-col gap-secao"
+      className="@container/ata mt-4 flex flex-1 flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         enviar();
       }}
     >
       <AvisoDeErro mensagem={estado.erro} resposta={estado} />
-      <p className="text-corpo text-texto-suave">
+      <p className="text-leitura text-apoio">
         A ata fica como rascunho, só para quem cuida das atas, até ser
         publicada. Depois de publicada, o texto e as deliberações travam e os
         participantes assinam.
       </p>
+      {/* Duas colunas quando o formulário tem 1024 de largura: a ata à
+          esquerda e as pessoas numa lateral de largura fixa. A segunda linha
+          da grade fica com a altura que sobra. No celular é uma coluna, na
+          ordem de sempre: a ata, as pessoas, as deliberações. */}
       <fieldset
         disabled={enviando}
-        className="grid min-w-0 grid-cols-1 content-start gap-secao"
+        className="grid min-w-0 grid-cols-1 content-start items-start gap-4 @5xl/ata:grid-cols-[minmax(0,1fr)_340px] @5xl/ata:grid-rows-[auto_1fr]"
       >
-        <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
-          <div className="md:col-span-2">
+        <Moldura className="grid grid-cols-1 items-start gap-4 @2xl/ata:grid-cols-2">
+          <div className="@2xl/ata:col-span-2">
             <Campo
               rotulo="Título"
               name="titulo"
@@ -244,7 +279,7 @@ export function FormularioDeAta({
               </option>
             ))}
           </Selecao>
-          <div className="md:col-span-2">
+          <div className="@2xl/ata:col-span-2">
             <AreaDeTexto
               rotulo="Pauta e texto da ata"
               name="texto"
@@ -255,117 +290,126 @@ export function FormularioDeAta({
               onChange={(e) => setTexto(e.target.value)}
             />
           </div>
-        </div>
+        </Moldura>
 
-        <EscolherPessoas
-          pessoas={pessoas}
-          marcadas={marcadas}
-          aoMudar={setMarcadas}
-          erro={erros.participantes}
-        />
+        {/* Em duas colunas, a lista de pessoas rola por dentro: com muita
+            gente a lateral ficaria várias vezes mais alta que a ata. E fica
+            presa no alto enquanto a página rola, ao lado das deliberações. */}
+        <Moldura className="@5xl/ata:col-start-2 @5xl/ata:row-span-2 @5xl/ata:row-start-1 @5xl/ata:sticky @5xl/ata:top-16 @5xl/ata:max-h-[calc(100dvh-13rem)] @5xl/ata:overflow-y-auto">
+          <EscolherPessoas
+            pessoas={pessoas}
+            marcadas={marcadas}
+            aoMudar={setMarcadas}
+            erro={erros.participantes}
+          />
+        </Moldura>
 
-        <fieldset
-          aria-invalid={erros.deliberacoes ? true : undefined}
-          tabIndex={-1}
-          className="grid min-w-0 grid-cols-1 gap-3"
-        >
-          <legend className="mb-2 text-corpo font-medium">
-            Deliberações: {deliberacoes.length}
-          </legend>
-          {erros.deliberacoes && (
-            <p className="text-corpo text-critico">{erros.deliberacoes}</p>
-          )}
-          {deliberacoes.length === 0 && (
-            <p className="text-corpo text-texto-suave">
-              Nenhuma. Cada deliberação tem um responsável e um prazo.
-            </p>
-          )}
-          <ol className="grid grid-cols-1 gap-4">
-            {deliberacoes.map((d, i) => (
-              <li
-                key={d.n}
-                className="grid grid-cols-1 gap-3 rounded-cartao border border-linha bg-painel p-cartao"
-              >
-                <AreaDeTexto
-                  rotulo={`Deliberação ${i + 1}`}
-                  name={`deliberacao-${d.n}`}
-                  rows={3}
-                  maxLength={DELIBERACAO_MAXIMA}
-                  value={d.texto}
-                  onChange={(e) =>
-                    mudarDeliberacao(d.n, { texto: e.target.value })
-                  }
-                />
-                <div className="grid grid-cols-1 items-end gap-3 md:grid-cols-[1fr_14rem_auto]">
-                  <Selecao
-                    rotulo="Responsável"
-                    value={d.responsavelId}
+        <Moldura className="@5xl/ata:col-start-1 @5xl/ata:row-start-2">
+          <fieldset
+            aria-invalid={erros.deliberacoes ? true : undefined}
+            tabIndex={-1}
+            className="grid min-w-0 grid-cols-1 gap-3"
+          >
+            <legend className="mb-2 text-leitura font-medium">
+              Deliberações: {deliberacoes.length}
+            </legend>
+            {erros.deliberacoes && (
+              <p className="text-leitura text-critico">{erros.deliberacoes}</p>
+            )}
+            {deliberacoes.length === 0 && (
+              <p className="text-leitura text-apoio">
+                Nenhuma. Cada deliberação tem um responsável e um prazo.
+              </p>
+            )}
+            <ol className="grid grid-cols-1 gap-4">
+              {deliberacoes.map((d, i) => (
+                <li
+                  key={d.n}
+                  className="grid grid-cols-1 gap-3 rounded-controle border border-borda bg-recuado p-4"
+                >
+                  <AreaDeTexto
+                    rotulo={`Deliberação ${i + 1}`}
+                    name={`deliberacao-${d.n}`}
+                    rows={3}
+                    maxLength={DELIBERACAO_MAXIMA}
+                    value={d.texto}
                     onChange={(e) =>
-                      mudarDeliberacao(d.n, { responsavelId: e.target.value })
-                    }
-                  >
-                    <option value="">
-                      {d.oculto ? "Responsável que você não vê" : "Escolha…"}
-                    </option>
-                    {pessoas.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.nome}
-                      </option>
-                    ))}
-                  </Selecao>
-                  <Campo
-                    rotulo="Prazo"
-                    name={`prazo-${d.n}`}
-                    type="date"
-                    value={d.prazo}
-                    onChange={(e) =>
-                      mudarDeliberacao(d.n, { prazo: e.target.value })
+                      mudarDeliberacao(d.n, { texto: e.target.value })
                     }
                   />
-                  <Botao
-                    variante="secundario"
-                    tamanho="campo"
-                    aria-label={`Tirar a deliberação ${i + 1}`}
-                    onClick={() => {
-                      setDeliberacoes((antes) =>
-                        antes.filter((o) => o.n !== d.n),
-                      );
-                      adicionar.current?.focus();
-                    }}
-                  >
-                    <Trash2 className="size-5" aria-hidden="true" />
-                    Tirar
-                  </Botao>
-                </div>
-              </li>
-            ))}
-          </ol>
-          <div>
-            <Botao
-              ref={adicionar}
-              variante="secundario"
-              disabled={deliberacoes.length >= DELIBERACOES_POR_ATA}
-              onClick={() => {
-                proximo.current += 1;
-                setDeliberacoes((antes) => [
-                  ...antes,
-                  {
-                    n: proximo.current,
-                    oculto: false,
-                    texto: "",
-                    responsavelId: "",
-                    prazo: "",
-                  },
-                ]);
-              }}
-            >
-              <Plus className="size-5" aria-hidden="true" />
-              Adicionar deliberação
-            </Botao>
-          </div>
-        </fieldset>
+                  <div className="grid grid-cols-1 items-end gap-3 @2xl/ata:grid-cols-[1fr_14rem_auto]">
+                    <Selecao
+                      rotulo="Responsável"
+                      value={d.responsavelId}
+                      onChange={(e) =>
+                        mudarDeliberacao(d.n, { responsavelId: e.target.value })
+                      }
+                    >
+                      <option value="">
+                        {d.oculto ? "Responsável que você não vê" : "Escolha…"}
+                      </option>
+                      {pessoas.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.nome}
+                        </option>
+                      ))}
+                    </Selecao>
+                    <Campo
+                      rotulo="Prazo"
+                      name={`prazo-${d.n}`}
+                      type="date"
+                      value={d.prazo}
+                      onChange={(e) =>
+                        mudarDeliberacao(d.n, { prazo: e.target.value })
+                      }
+                    />
+                    <Botao
+                      variante="secundario"
+                      tamanho="campo"
+                      aria-label={`Tirar a deliberação ${i + 1}`}
+                      onClick={() => {
+                        setDeliberacoes((antes) =>
+                          antes.filter((o) => o.n !== d.n),
+                        );
+                        adicionar.current?.focus();
+                      }}
+                    >
+                      <Trash2 className="size-5" aria-hidden="true" />
+                      Tirar
+                    </Botao>
+                  </div>
+                </li>
+              ))}
+            </ol>
+            <div>
+              <Botao
+                ref={adicionar}
+                variante="secundario"
+                disabled={deliberacoes.length >= DELIBERACOES_POR_ATA}
+                onClick={() => {
+                  proximo.current += 1;
+                  setDeliberacoes((antes) => [
+                    ...antes,
+                    {
+                      n: proximo.current,
+                      oculto: false,
+                      texto: "",
+                      responsavelId: "",
+                      prazo: "",
+                    },
+                  ]);
+                }}
+              >
+                <Plus className="size-5" aria-hidden="true" />
+                Adicionar deliberação
+              </Botao>
+            </div>
+          </fieldset>
+        </Moldura>
       </fieldset>
-      <BarraDeAcoes largura="">
+
+      {/* No celular os botões se empilham, com o principal em cima. */}
+      <BarraDeAcoes largura="w-full" empilhada>
         <Link
           href={editada ? `/atas/${editada.id}` : "/atas"}
           className={classesDoBotao({
@@ -375,7 +419,12 @@ export function FormularioDeAta({
         >
           Cancelar
         </Link>
-        <Botao type="submit" tamanho="grande" carregando={enviando}>
+        <Botao
+          type="submit"
+          tamanho="grande"
+          className="max-md:order-first"
+          carregando={enviando}
+        >
           {editada ? "Salvar rascunho" : "Criar rascunho"}
         </Botao>
       </BarraDeAcoes>
