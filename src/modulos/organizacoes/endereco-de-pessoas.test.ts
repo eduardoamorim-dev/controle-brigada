@@ -35,6 +35,7 @@ describe("lerEstadoDePessoas", () => {
       cargoId: ID,
       pagina: 2,
       pessoa: OUTRO,
+      adicionar: null,
     });
   });
 
@@ -49,6 +50,7 @@ describe("lerEstadoDePessoas", () => {
         cargo: "../..",
         pagina: "-4",
         pessoa: "x",
+        adicionar: "varias",
       }),
     ).toEqual(PESSOAS_SEM_FILTRO);
     for (const pagina of [
@@ -97,7 +99,12 @@ describe("o que protege o endereço", () => {
 describe("filtrosDePessoas", () => {
   it("entrega o que a consulta recebe, sem a pessoa aberta", () => {
     expect(
-      filtrosDePessoas({ ...PESSOAS_SEM_FILTRO, cargoId: ID, pessoa: OUTRO }),
+      filtrosDePessoas({
+        ...PESSOAS_SEM_FILTRO,
+        cargoId: ID,
+        pessoa: OUTRO,
+        adicionar: "uma",
+      }),
     ).toEqual({
       aba: "todas",
       busca: undefined,
@@ -107,6 +114,71 @@ describe("filtrosDePessoas", () => {
       cargoId: ID,
       pagina: 0,
     });
+  });
+});
+
+describe("filtrosDePessoas, com tudo preenchido", () => {
+  it("leva a situação e os outros filtros do endereço à consulta", () => {
+    const estado = lerEstadoDePessoas({
+      aba: "brigada",
+      busca: "Ana",
+      situacao: "atencao",
+      unidade: ID,
+      predio: OUTRO,
+      cargo: "sem",
+      pagina: "2",
+    });
+    expect(filtrosDePessoas(estado)).toEqual({
+      aba: "brigada",
+      busca: "Ana",
+      situacao: "atencao",
+      unidadeId: ID,
+      edificacaoId: OUTRO,
+      cargoId: "sem",
+      pagina: 1,
+    });
+  });
+});
+
+describe("a janela de adicionar no endereço", () => {
+  it("lê e escreve ?adicionar=uma, junto com os filtros", () => {
+    expect(lerEstadoDePessoas({ adicionar: "uma" }).adicionar).toBe("uma");
+    expect(lerEstadoDePessoas({ adicionar: ["uma", "x"] }).adicionar).toBe(
+      "uma",
+    );
+    for (const torto of ["varias", "UMA", "1", "", "true"]) {
+      expect(lerEstadoDePessoas({ adicionar: torto }).adicionar).toBeNull();
+    }
+    expect(enderecoDePessoas({ adicionar: "uma" })).toBe(
+      "/pessoas?adicionar=uma",
+    );
+    expect(
+      enderecoDePessoas({ aba: "convite", pagina: 1, adicionar: "uma" }),
+    ).toBe("/pessoas?aba=convite&pagina=2&adicionar=uma");
+    const estado = {
+      ...PESSOAS_SEM_FILTRO,
+      aba: "brigada" as const,
+      situacao: "ativas" as const,
+      adicionar: "uma" as const,
+    };
+    const endereco = new URL(enderecoDePessoas(estado), "http://x");
+    expect(
+      lerEstadoDePessoas(Object.fromEntries(endereco.searchParams)),
+    ).toEqual(estado);
+  });
+
+  it("com a pessoa aberta junto, fica só a pessoa", () => {
+    expect(lerEstadoDePessoas({ adicionar: "uma", pessoa: ID })).toMatchObject({
+      pessoa: ID,
+      adicionar: null,
+    });
+    expect(enderecoDePessoas({ adicionar: "uma", pessoa: ID })).toBe(
+      `/pessoas?pessoa=${ID}`,
+    );
+    // Pessoa torta não é pessoa aberta: a janela de adicionar vale.
+    expect(
+      lerEstadoDePessoas({ adicionar: "uma", pessoa: "x" }).adicionar,
+    ).toBe("uma");
   });
 });
 
@@ -137,6 +209,7 @@ describe("enderecoDePessoas", () => {
       cargoId: OUTRO,
       pagina: 4,
       pessoa: ID,
+      adicionar: null,
     };
     const endereco = new URL(enderecoDePessoas(estado), "http://x");
     expect(

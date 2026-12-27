@@ -31,6 +31,11 @@ export type EstadoDePessoas = {
   pagina: number;
   /** O id (de membro) da pessoa aberta na janela. */
   pessoa: string | null;
+  /**
+   * A janela de adicionar uma pessoa está aberta. Não vale junto com `pessoa`:
+   * com as duas no endereço, fica a pessoa aberta.
+   */
+  adicionar: "uma" | null;
 };
 
 export const PESSOAS_SEM_FILTRO: EstadoDePessoas = {
@@ -42,6 +47,7 @@ export const PESSOAS_SEM_FILTRO: EstadoDePessoas = {
   cargoId: null,
   pagina: 0,
   pessoa: null,
+  adicionar: null,
 };
 
 // As abas de `lista-de-pessoas.ts`, que é só do servidor. O tipo obriga esta
@@ -102,6 +108,7 @@ export function lerEstadoDePessoas(parametros: Parametros): EstadoDePessoas {
   const escrita = um(parametros.pagina) ?? "";
   const pagina = /^\d{1,9}$/.test(escrita) ? Number(escrita) : 0;
   const situacao = um(parametros.situacao);
+  const pessoa = id(parametros.pessoa);
   return {
     aba: ehAba(aba) ? aba : "todas",
     situacao: ehSituacao(situacao) ? situacao : null,
@@ -115,11 +122,15 @@ export function lerEstadoDePessoas(parametros: Parametros): EstadoDePessoas {
       Number.isInteger(pagina) && pagina >= 1
         ? Math.min(pagina - 1, 100_000)
         : 0,
-    pessoa: id(parametros.pessoa),
+    pessoa,
+    adicionar: !pessoa && um(parametros.adicionar) === "uma" ? "uma" : null,
   };
 }
 
-/** O que `listarPessoas` recebe. A pessoa aberta não é filtro da lista. */
+/**
+ * O que `listarPessoas` recebe. A pessoa aberta e a janela de adicionar não
+ * são filtro da lista.
+ */
 export const filtrosDePessoas = (e: EstadoDePessoas): FiltrosDePessoas => ({
   aba: e.aba,
   busca: e.busca || undefined,
@@ -147,6 +158,7 @@ export function enderecoDePessoas(
     ["predio", e.edificacaoId],
     ["cargo", e.cargoId],
     ["pagina", e.pagina > 0 ? String(e.pagina + 1) : null],
+    ["adicionar", !e.pessoa && e.adicionar === "uma" ? "uma" : null],
     ["pessoa", e.pessoa],
   ];
   const busca = new URLSearchParams(

@@ -96,7 +96,7 @@ const cadastrar = async (
   ator: Ator,
   localId: string,
   codigo: string,
-  tipo: "extintor" | "sinalizacao" = "extintor",
+  tipo: "extintor" | "sinalizacao" | "alarme" = "extintor",
 ) =>
   (
     await adicionarEquipamentos(
@@ -110,7 +110,9 @@ const cadastrar = async (
         atributos:
           tipo === "extintor"
             ? { agente: "po_abc", carga: "6" }
-            : { categoria: "orientacao" },
+            : tipo === "alarme"
+              ? { tipo: "fumaca" }
+              : { categoria: "orientacao" },
       },
       ip,
     )
@@ -581,13 +583,27 @@ describe("contadoresDoMenu, bordas da conta das rondas", () => {
     await igualATela();
   });
 
-  it("retirado de uso não entra", async () => {
-    // Um extintor novo na Sede, sem inspeção: a ronda deixa de estar concluída.
-    const novo = await cadastrar(ator, aSede.terreo, "EXT-005");
-    expect(await rondas(ator)).toEqual({ concluidas: 1, total: 2 });
+  it("ronda cujo único equipamento foi retirado some do selo", async () => {
+    // Uma família nova, com um equipamento só e ronda própria.
+    const alarme = await cadastrar(ator, aSede.terreo, "ALA-001", "alarme");
+    await planejamento.criarProgramacoes(
+      ator,
+      {
+        tipos: ["alarme"],
+        unidadeId: unidade,
+        edificacaoIds: null,
+        repeticao: 1,
+        dia: null,
+      },
+      ip,
+    );
+    // Abrir Rondas cria a do mês para a programação nova.
+    await consulta.listarRondas(ator);
+    expect(await rondas(ator)).toEqual({ concluidas: 2, total: 3 });
     await igualATela();
-    // Retirado, some da conta e a ronda volta a estar concluída.
-    await retirarDeUso(ator, novo, { versao: 1, motivo: "condenado" }, ip);
+    // Retirado o único equipamento, a ronda não tem mais nada à vista: sai do
+    // selo. Se o retirado entrasse, ela ficaria no total, com zero, para sempre.
+    await retirarDeUso(ator, alarme, { versao: 1, motivo: "condenado" }, ip);
     expect(await rondas(ator)).toEqual({ concluidas: 2, total: 2 });
     await igualATela();
   });

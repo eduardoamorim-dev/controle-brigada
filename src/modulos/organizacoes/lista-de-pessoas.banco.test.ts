@@ -12,7 +12,11 @@ import {
 } from "@/db/teste/dados";
 import { urlDoDono } from "@/db/teste/endereco";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
-import { hojeEmBrasilia, somarDias } from "@/modulos/equipamentos/regras";
+import {
+  diasEntre,
+  hojeEmBrasilia,
+  somarDias,
+} from "@/modulos/equipamentos/regras";
 import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
 import {
   arquivarEdificacao,
@@ -873,5 +877,153 @@ describe("listarPessoas, situações, último Master e opções nas bordas", () 
     expect((await daFilial())?.arquivado).toBe(false);
     await arquivarUnidade(chefe, filial, true, ip);
     expect((await daFilial())?.arquivado).toBe(true);
+  });
+});
+
+// As trocas que a revisão da T-131c achou sem teste na coluna e na aba de
+// treinamento, e na busca. Empresa própria, com um caso por pessoa.
+describe("listarPessoas, treinamento a renovar nas bordas", () => {
+  let chefe: Ator;
+  let cursoA: string;
+  let cursoB: string;
+  let cursoVelho: string;
+  let ana: Ator;
+  let bia: Ator;
+  let caio: Ator;
+  let davi: Ator;
+  let eva: Ator;
+  /** Em quantos dias vence um certificado do curso A. */
+  let validade: number;
+  const venceDe: Record<string, string> = {};
+
+  async function turma(tipoId: string, data: string, de: Ator) {
+    const { id } = await treinos.criarTreinamento(
+      chefe,
+      {
+        chave: randomUUID(),
+        tipoId,
+        data,
+        cargaHoraria: 4,
+        instrutorNome: "Bombeiro de fora",
+        participantes: [de.membroId],
+      },
+      ip,
+    );
+    await treinos.marcarPresenca(
+      chefe,
+      { id, membroIds: [de.membroId], presenca: "presente" },
+      ip,
+    );
+    await treinos.fecharTreinamento(chefe, { id }, ip);
+  }
+  const linha = async (nome: string) =>
+    (await listarPessoas(chefe)).itens.find((p) => p.nome === nome)
+      ?.treinamento;
+  const aRenovar = async () =>
+    (await listarPessoas(chefe, { aba: "treinamento" })).itens
+      .map((p) => p.nome)
+      .sort();
+
+  beforeAll(async () => {
+    ({ ator: chefe } = await novaEmpresa("Pessoas D"));
+    const cursos = await tiposDeTreinamento(chefe);
+    expect(cursos.length).toBeGreaterThanOrEqual(3);
+    [cursoA, cursoB, cursoVelho] = cursos.map((c) => c.id);
+    const brig = await novoCargo(chefe, ["rondas.inspecionar"]);
+    ana = await pessoa(chefe, "Ana Maria Souza", brig);
+    bia = await pessoa(chefe, "Bia Dois Vencidos", brig);
+    caio = await pessoa(chefe, "Caio A Vencer", brig);
+    davi = await pessoa(chefe, "Davi Suspenso", brig);
+    eva = await pessoa(chefe, "Eva Curso Antigo", brig);
+
+    // Ana: um vencido (curso A) e um em dia (curso B). Vale o pior.
+    await turma(cursoA, somarDias(HOJE, -500), ana);
+    await turma(cursoB, somarDias(HOJE, -10), ana);
+    const certificadosDe = async (de: Ator) =>
+      (await situacaoDasPessoas(chefe)).find((p) => p.membroId === de.membroId)
+        ?.certificados ?? [];
+    const daAna = await certificadosDe(ana);
+    const vencido = daAna.find((c) => c.situacao === "vencido");
+    venceDe.ana = vencido?.venceEm ?? "";
+    validade = diasEntre(somarDias(HOJE, -500), venceDe.ana);
+
+    // Bia: dois vencidos, em datas diferentes. Vale a data mais próxima... a
+    // que vem primeiro.
+    await turma(cursoA, somarDias(HOJE, -500), bia);
+    await turma(cursoB, somarDias(HOJE, -700), bia);
+    venceDe.bia = (await certificadosDe(bia))
+      .flatMap((c) => c.venceEm ?? [])
+      .sort()[0];
+
+    // Caio: vence daqui a 15 dias.
+    await turma(cursoA, somarDias(HOJE, 15 - validade), caio);
+    // Davi: vencido, mas suspenso.
+    await turma(cursoA, somarDias(HOJE, -500), davi);
+    // Eva: vencido, de um curso que depois foi arquivado.
+    await turma(cursoVelho, somarDias(HOJE, -500), eva);
+  }, 240_000);
+
+  it("a coluna mostra o pior certificado, com o vencimento dele", async () => {
+    expect(validade).toBeGreaterThan(30);
+    // Vencido e em dia: vencido, com a data do vencido.
+    expect(await linha("Ana Maria Souza")).toEqual({
+      situacao: "vencido",
+      venceEm: venceDe.ana,
+    });
+    // Dois vencidos: a data que vem primeiro.
+    const daBia = await linha("Bia Dois Vencidos");
+    expect(daBia).toEqual({ situacao: "vencido", venceEm: venceDe.bia });
+    expect(venceDe.bia < venceDe.ana).toBe(true);
+    // A vencer em 15 dias.
+    expect(await linha("Caio A Vencer")).toEqual({
+      situacao: "breve",
+      venceEm: somarDias(HOJE, 15),
+    });
+  });
+
+  it("a aba conta vencido e a vencer, e não conta suspenso nem curso arquivado", async () => {
+    // Todos ativos, curso em uso: os cinco estão na aba.
+    expect(await aRenovar()).toEqual([
+      "Ana Maria Souza",
+      "Bia Dois Vencidos",
+      "Caio A Vencer",
+      "Davi Suspenso",
+      "Eva Curso Antigo",
+    ]);
+    const banco = new Client({ connectionString: urlDoDono() });
+    await banco.connect();
+    try {
+      await banco.query(
+        "update membro set situacao = 'suspenso', situacao_anterior = 'ativo' where id = $1",
+        [davi.membroId],
+      );
+      await banco.query(
+        "update tipo_de_treinamento set arquivado_em = now() where id = $1",
+        [cursoVelho],
+      );
+    } finally {
+      await banco.end();
+    }
+    expect(await aRenovar()).toEqual([
+      "Ana Maria Souza",
+      "Bia Dois Vencidos",
+      "Caio A Vencer",
+    ]);
+    expect((await listarPessoas(chefe)).abas.treinamento).toBe(3);
+    // A linha da Eva continua existindo, sem certificado que valha.
+    expect(await linha("Eva Curso Antigo")).toEqual({
+      situacao: null,
+      venceEm: null,
+    });
+    // A do Davi ainda mostra o vencido: só a aba deixa de cobrar.
+    expect((await linha("Davi Suspenso"))?.situacao).toBe("vencido");
+  });
+
+  it("a busca acha pelo meio do nome", async () => {
+    const nomes = async (busca: string) =>
+      (await listarPessoas(chefe, { busca })).itens.map((p) => p.nome);
+    expect(await nomes("maria")).toEqual(["Ana Maria Souza"]);
+    expect(await nomes("SOUZA")).toEqual(["Ana Maria Souza"]);
+    expect(await nomes("ria so")).toEqual(["Ana Maria Souza"]);
   });
 });

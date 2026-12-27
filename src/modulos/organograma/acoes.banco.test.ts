@@ -9,17 +9,24 @@ import { requisicao } from "@/db/teste/requisicao";
 import { listarAuditoria } from "@/modulos/auditoria/consulta";
 import { REGRAS } from "@/modulos/identidade/limite";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
+import { RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import {
   carregarContextoDaEmpresa,
   criarOrganizacao,
 } from "@/modulos/organizacoes/servico";
 import { abrirFicha } from "./acoes";
+import * as ficha from "./ficha";
 
 // A ação como a janela da lista a chama: com o cookie de uma sessão de verdade.
 // As regras da ficha estão em `ficha.banco.test.ts`; aqui, só o que a ação
 // promete: repassa, e a recusa é igual para qualquer id.
 
 vi.mock("server-only", () => ({}));
+// A ficha de verdade, com um espião por cima: um teste a faz falhar.
+vi.mock("./ficha", async (original) => {
+  const real = await original<typeof import("./ficha")>();
+  return { ...real, fichaDoBrigadista: vi.fn(real.fichaDoBrigadista) };
+});
 vi.mock("next/cache", () => ({
   revalidatePath: () => {},
   io: async () => {},
@@ -129,4 +136,21 @@ describe("abrirFicha", () => {
     requisicao.cookie = outra.cookie;
     expect((await abrirFicha(outra.ator.membroId)).ok).toBe(true);
   }, 120_000);
+
+  it("só a recusa do freio vira resposta: outro erro continua sendo erro", async () => {
+    const a = await empresa("Ficha F");
+    requisicao.cookie = a.cookie;
+    const espiao = vi.mocked(ficha.fichaDoBrigadista);
+    // Outra regra de negócio, com outro campo: não é o freio.
+    espiao.mockRejectedValueOnce(new RegraDeNegocio("Outra recusa.", "nome"));
+    await expect(abrirFicha(a.ator.membroId)).rejects.toThrow("Outra recusa.");
+    // Regra sem campo nenhum.
+    espiao.mockRejectedValueOnce(new RegraDeNegocio("Sem campo."));
+    await expect(abrirFicha(a.ator.membroId)).rejects.toThrow("Sem campo.");
+    // Erro qualquer.
+    espiao.mockRejectedValueOnce(new Error("quebrou"));
+    await expect(abrirFicha(a.ator.membroId)).rejects.toThrow("quebrou");
+    // E a ficha de verdade volta a abrir.
+    expect((await abrirFicha(a.ator.membroId)).ok).toBe(true);
+  });
 });
