@@ -105,6 +105,25 @@ export const LISTA_SEM_FILTRO: EstadoDaLista = {
   item: null,
 };
 
+/**
+ * As chaves que este leitor lê e este montador escreve. Quem põe a lista
+ * dentro de outra tela (a aba Equipamentos da ficha do prédio) não pode usar
+ * nenhuma delas para outra coisa no mesmo endereço.
+ */
+export const CHAVES_DA_LISTA = [
+  "tipo",
+  "unidade",
+  "predio",
+  "local",
+  "situacao",
+  "busca",
+  "aba",
+  "ordem",
+  "sentido",
+  "pagina",
+  "item",
+] as const;
+
 type Parametros = Record<string, string | string[] | undefined>;
 
 /** O primeiro valor: o endereço pode repetir a chave. */
@@ -174,5 +193,8 @@ export function enderecoDaLista(
   const busca = new URLSearchParams(
     pares.filter((p): p is [string, string] => p[1] !== null),
   ).toString();
-  return busca ? `${base}?${busca}` : base;
+  if (!busca) return base;
+  // A base pode já ter busca (a ficha do prédio, com `?ver=equipamentos`): aí
+  // os filtros entram depois, sem um segundo "?".
+  return `${base}${base.includes("?") ? "&" : "?"}${busca}`;
 }

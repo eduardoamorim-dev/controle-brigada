@@ -696,6 +696,11 @@ export async function regularizacaoDosPredios(
   ator: Ator,
   onde: SQL | undefined,
   hoje: Data,
+  /**
+   * Com `arquivados`, o prédio e a unidade arquivados também vêm: é a ficha de
+   * um prédio só, que abre arquivada para leitura. As listas não pedem.
+   */
+  { arquivados = false } = {},
 ): Promise<PredioNaRegularizacao[]> {
   if (!temRegularizacao(ator)) return [];
   const lidos = await semLacoAninhado(tx, () =>
@@ -713,8 +718,8 @@ export async function regularizacaoDosPredios(
         and(
           prediosQueVejo(ator),
           onde,
-          isNull(edificacao.arquivadoEm),
-          isNull(unidade.arquivadoEm),
+          arquivados ? undefined : isNull(edificacao.arquivadoEm),
+          arquivados ? undefined : isNull(unidade.arquivadoEm),
         ),
       )
       .orderBy(unidade.nome, unidade.id, edificacao.nome, edificacao.id),

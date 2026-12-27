@@ -19,7 +19,8 @@ export const textos = (formulario: FormData, nome: string) =>
 
 /** Tira a empresa da sessão e traduz a recusa esperada para a tela. */
 export async function agir<Estado extends EstadoDoFormulario>(
-  pagina: string,
+  /** O endereço da tela que mostra o que mudou; mais de um, em lista. */
+  pagina: string | readonly string[],
   operacao: (ator: Ator, ip: string) => Promise<Estado>,
   valores?: Record<string, string>,
 ): Promise<Estado> {
@@ -28,7 +29,9 @@ export async function agir<Estado extends EstadoDoFormulario>(
   const ip = await ipDaRequisicao();
   try {
     const resposta = await operacao(ator, ip);
-    revalidatePath(pagina);
+    for (const p of typeof pagina === "string" ? [pagina] : pagina) {
+      revalidatePath(p);
+    }
     return resposta;
   } catch (erro) {
     if (erro instanceof RegraDeNegocio && erro.campo) {
