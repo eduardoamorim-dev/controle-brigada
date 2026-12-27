@@ -27,7 +27,10 @@ import type { Permissao } from "@/modulos/organizacoes/permissoes";
 import { type Ator, concessoesPara, pode } from "@/modulos/organizacoes/pode";
 import { EMPRESA_OCUPADA, RegraDeNegocio } from "@/modulos/organizacoes/regra";
 import { edificacao, membro, unidade } from "@/modulos/organizacoes/schema";
-import { alcanceDaEdificacao } from "@/modulos/organizacoes/servico";
+import {
+  alcanceDaEdificacao,
+  alcanceDaLinha,
+} from "@/modulos/organizacoes/servico";
 import { itensQueValem } from "./checklists";
 import { atrasado, emDia } from "./ciclo";
 import {
@@ -1047,9 +1050,10 @@ export async function listarNaoConformidades(
     const contem = `%${procurado.replace(/[\\%_]/g, "\\$&")}%`;
     const numero = /^\d{1,9}$/.test(procurado) ? Number(procurado) : null;
     const abertas = ne(naoConformidade.situacao, "concluida");
-    const filtros = and(
+    // Tudo menos a situação: é sobre isto que as abas contam, para o número
+    // de cada aba não depender de qual está aberta.
+    const semSituacao = and(
       noAlcance(ator, NC_VER),
-      qualSituacao ? eq(naoConformidade.situacao, qualSituacao) : abertas,
       qualGravidade ? eq(naoConformidade.gravidade, qualGravidade) : undefined,
       qualTipo ? eq(equipamento.tipo, qualTipo) : undefined,
       ehId(unidadeId) ? eq(edificacao.unidadeId, unidadeId) : undefined,
@@ -1069,6 +1073,10 @@ export async function listarNaoConformidades(
             numero === null ? undefined : eq(naoConformidade.numero, numero),
           )
         : undefined,
+    );
+    const filtros = and(
+      semSituacao,
+      qualSituacao ? eq(naoConformidade.situacao, qualSituacao) : abertas,
     );
     const comJuncoes = () =>
       tx
@@ -1129,6 +1137,10 @@ export async function listarNaoConformidades(
       sql<number>`count(*) filter (where ${abertas} and ${e})::int`;
     const doFiltro = (s: (typeof SITUACOES_DA_NC)[number]) =>
       sql<number>`count(*) filter (where ${filtros} and ${naoConformidade.situacao} = ${s})::int`;
+    // Vê tudo e não filtrou nada: `semSituacao` é vazio, e sem o `true` o SQL
+    // sairia como "where and ...".
+    const daAba = (s: (typeof SITUACOES_DA_NC)[number]) =>
+      sql<number>`count(*) filter (where ${semSituacao ?? sql`true`} and ${naoConformidade.situacao} = ${s})::int`;
     const [contado] = await semLacoAninhado(tx, () =>
       tx
         .select({
@@ -1143,6 +1155,9 @@ export async function listarNaoConformidades(
           filtroAberta: doFiltro("aberta"),
           filtroEmAtendimento: doFiltro("em_atendimento"),
           filtroConcluida: doFiltro("concluida"),
+          abaAberta: daAba("aberta"),
+          abaEmAtendimento: daAba("em_atendimento"),
+          abaConcluida: daAba("concluida"),
         })
         .from(naoConformidade)
         .innerJoin(
@@ -1152,8 +1167,15 @@ export async function listarNaoConformidades(
         .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
         .where(noAlcance(ator, NC_VER)),
     );
-    const { filtroAberta, filtroEmAtendimento, filtroConcluida, ...numeros } =
-      contado;
+    const {
+      filtroAberta,
+      filtroEmAtendimento,
+      filtroConcluida,
+      abaAberta,
+      abaEmAtendimento,
+      abaConcluida,
+      ...numeros
+    } = contado;
     const grupos = {
       aberta: filtroAberta,
       em_atendimento: filtroEmAtendimento,
@@ -1238,6 +1260,25 @@ export async function listarNaoConformidades(
       temMais: linhas.length > POR_PAGINA,
       numeros,
       grupos,
+      /**
+       * O número de cada aba: por situação, com todos os outros filtros (busca,
+       * gravidade, tipo, lugar, responsável e os três atalhos) e SEM o corte de
+       * situação. Não muda quando se troca de aba. A aba padrão (abertas e em
+       * atendimento) é a soma das duas primeiras.
+       */
+      abas: {
+        aberta: abaAberta,
+        em_atendimento: abaEmAtendimento,
+        concluida: abaConcluida,
+      },
+      /**
+       * A pessoa vê nomes em algum prédio em que vê não-conformidades: a coluna
+       * Responsável existe para ela, mesmo que ninguém tenha sido definido. Em
+       * cada linha o nome continua saindo só onde ela vê nomes.
+       */
+      veNomes: predios.some(
+        (p) => vejoNomes.has(p.id) && pode(ator, NC_VER, alcanceDaLinha(p)),
+      ),
       /** Quantas o filtro alcança, e não só as desta página. */
       total: filtroAberta + filtroEmAtendimento + filtroConcluida,
       opcoes: {

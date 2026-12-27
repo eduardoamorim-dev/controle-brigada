@@ -20,14 +20,29 @@ import {
   criarOrganizacao,
 } from "@/modulos/organizacoes/servico";
 import { painel } from "@/modulos/painel/consulta";
-import { listarMaisNaoConformidades } from "./acoes";
-import { esperandoVoce, listarNaoConformidades } from "./consulta";
+import {
+  concluirNaoConformidade,
+  definirResponsavel,
+  listarMaisNaoConformidades,
+  mudarGravidade,
+  mudarPrazo,
+  reabrirNaoConformidade,
+  registrarAndamento,
+} from "./acoes";
+import {
+  esperandoVoce,
+  fichaDaNaoConformidade,
+  listarNaoConformidades,
+} from "./consulta";
 
 vi.mock("server-only", () => ({}));
 // `io` é o que a leitura da sessão espera antes de ir ao banco: fora do
 // Next resolve na hora.
+const revalidadas = vi.hoisted(() => [] as string[]);
 vi.mock("next/cache", () => ({
-  revalidatePath: () => {},
+  revalidatePath: (pagina: string) => {
+    revalidadas.push(pagina);
+  },
   io: async () => {},
 }));
 vi.mock(
@@ -126,16 +141,32 @@ async function semear(
   });
 }
 
+type Cargo = { permissoes: string[]; edificacaoId: string };
+
 async function soDaSede(e: Awaited<ReturnType<typeof empresa>>) {
-  const { id: cargoId } = await criarCargo(
-    e.ator,
-    {
-      nome: "Da sede",
-      descricao: "",
-      permissoes: ["nao_conformidades.ver"],
-    },
-    ip,
-  );
+  return pessoaCom(e, [
+    { permissoes: ["nao_conformidades.ver"], edificacaoId: e.sede.id },
+  ]);
+}
+
+/** Alguém da empresa com um cargo em cada prédio pedido. */
+async function pessoaCom(
+  e: Awaited<ReturnType<typeof empresa>>,
+  cargos: Cargo[],
+) {
+  const criados: { cargoId: string; edificacaoId: string }[] = [];
+  for (const { permissoes, edificacaoId } of cargos) {
+    const { id: cargoId } = await criarCargo(
+      e.ator,
+      {
+        nome: `Cargo ${randomUUID().slice(0, 8)}`,
+        descricao: "",
+        permissoes,
+      },
+      ip,
+    );
+    criados.push({ cargoId, edificacaoId });
+  }
   const conta = await criarContaConfirmada(emailAleatorio(), SENHA);
   usuarios.push(conta.id);
   const { organizacaoId } = e.ator;
@@ -144,13 +175,14 @@ async function soDaSede(e: Awaited<ReturnType<typeof empresa>>) {
       .insert(membro)
       .values({ organizacaoId, usuarioId: conta.id })
       .returning();
-    await tx.insert(atribuicaoCargo).values({
-      organizacaoId,
-      membroId: m.id,
-      cargoId,
-      unidadeId: e.unidadeId,
-      edificacaoId: e.sede.id,
-    });
+    await tx.insert(atribuicaoCargo).values(
+      criados.map((c) => ({
+        organizacaoId,
+        membroId: m.id,
+        unidadeId: e.unidadeId,
+        ...c,
+      })),
+    );
   });
   return { ator: await atorDe(conta.id), cookie: conta.cookie };
 }
@@ -304,6 +336,196 @@ describe("lista de não-conformidades agrupada", () => {
     expect(r.itens.map((i) => i.temResponsavel)).toEqual([true, false]);
     expect(r.itens.some((i) => "responsavelId" in i)).toBe(false);
     expect((await listarMaisNaoConformidades(undefined)).total).toBe(2);
+    requisicao.cookie = "";
+  });
+});
+
+describe("a tela de não-conformidades no molde novo", () => {
+  async function semeada() {
+    const e = await empresa();
+    const eu = e.ator.membroId;
+    await semear(e.ator, e.sede, [
+      {
+        numero: 1,
+        situacao: "em_atendimento",
+        prazo: "2020-01-01",
+        responsavelId: eu,
+      },
+      { numero: 2, prazo: "2099-01-01" },
+      { numero: 3, gravidade: "alta" },
+      { numero: 4, prazo: "2020-01-01", gravidade: "baixa" },
+      {
+        numero: 5,
+        situacao: "concluida",
+        prazo: "2020-01-01",
+        responsavelId: eu,
+      },
+    ]);
+    await semear(e.ator, e.anexo, [
+      { numero: 6 },
+      { numero: 7, situacao: "concluida" },
+    ]);
+    return e;
+  }
+  const abas = (aberta: number, em_atendimento: number, concluida: number) => ({
+    aberta,
+    em_atendimento,
+    concluida,
+  });
+
+  it("cada aba conta com os outros filtros, e não muda ao trocar de aba", async () => {
+    const e = await semeada();
+    for (const [filtros, esperado] of [
+      [{}, abas(4, 1, 2)],
+      [{ gravidade: "alta" }, abas(1, 0, 0)],
+      [{ busca: "ext-002" }, abas(1, 0, 1)],
+      [{ edificacaoId: e.sede.id }, abas(3, 1, 1)],
+      [{ vencidas: true }, abas(1, 1, 1)],
+      [{ semResponsavel: true }, abas(4, 0, 1)],
+      [{ minhas: true }, abas(0, 1, 1)],
+      [{ responsavelId: e.ator.membroId }, abas(0, 1, 1)],
+    ] as const) {
+      const onde = JSON.stringify(filtros);
+      for (const situacao of [
+        undefined,
+        "aberta",
+        "em_atendimento",
+        "concluida",
+      ] as const) {
+        const r = await listarNaoConformidades(e.ator, {
+          ...filtros,
+          situacao,
+        });
+        expect(r.abas, `${onde} ${situacao}`).toEqual(esperado);
+        // O número da aba é o que a lista mostra ao abri-la.
+        expect(r.total, `${onde} ${situacao}`).toBe(
+          situacao
+            ? esperado[situacao]
+            : esperado.aberta + esperado.em_atendimento,
+        );
+        expect(r.itens.length, `${onde} ${situacao}`).toBe(r.total);
+      }
+    }
+    // Quem só alcança a Sede não conta o Anexo, nem perguntando por ele.
+    const { ator: zelador } = await soDaSede(e);
+    expect((await listarNaoConformidades(zelador)).abas).toEqual(abas(3, 1, 1));
+    for (const filtros of [
+      { busca: "ext-002" },
+      { edificacaoId: e.anexo.id },
+    ]) {
+      expect((await listarNaoConformidades(zelador, filtros)).abas).toEqual(
+        abas(0, 0, 0),
+      );
+    }
+  });
+
+  it("veNomes só para quem vê nomes onde vê não-conformidades", async () => {
+    const e = await empresa();
+    // Sem nada aberto nem responsável definido: o sinal não depende disso.
+    expect((await listarNaoConformidades(e.ator)).veNomes).toBe(true);
+    const { ator: semNomes } = await soDaSede(e);
+    expect((await listarNaoConformidades(semNomes)).veNomes).toBe(false);
+    const ver = {
+      permissoes: ["nao_conformidades.ver"],
+      edificacaoId: e.sede.id,
+    };
+    for (const [edificacaoId, esperado] of [
+      [e.sede.id, true],
+      // Vê nomes num prédio em que não vê não-conformidades.
+      [e.anexo.id, false],
+    ] as const) {
+      const { ator } = await pessoaCom(e, [
+        ver,
+        { permissoes: ["brigada.ver"], edificacaoId },
+      ]);
+      expect((await listarNaoConformidades(ator)).veNomes).toBe(esperado);
+    }
+  });
+
+  it("a ficha abre concluída e de equipamento retirado, e só no alcance", async () => {
+    const e = await semeada();
+    const idDe = async (numero: number) => {
+      const r = await listarNaoConformidades(e.ator, {
+        situacao: "concluida",
+      });
+      const achada = r.itens.find((i) => i.numero === numero);
+      if (!achada) throw new Error(`sem a nº ${numero}`);
+      return achada.id;
+    };
+    const daSede = await idDe(5);
+    const doAnexo = await idDe(7);
+    await comContexto(e.ator, (tx) =>
+      tx.execute(sql`update equipamento set situacao = 'retirado'
+        where id = ${e.sede.equipamentoId}`),
+    );
+    expect(await fichaDaNaoConformidade(e.ator, daSede)).toMatchObject({
+      situacao: "concluida",
+      versao: expect.any(Number),
+      equipamento: { retirado: true },
+      podeTratar: true,
+      podeContar: true,
+      podeReabrir: true,
+      responsaveis: expect.any(Array),
+    });
+    const { ator: zelador } = await soDaSede(e);
+    expect(await fichaDaNaoConformidade(zelador, daSede)).not.toBeNull();
+    expect(await fichaDaNaoConformidade(zelador, doAnexo)).toBeNull();
+  });
+
+  it("as seis ações atualizam a lista e a ronda", async () => {
+    const e = await empresa();
+    await semear(e.ator, e.sede, [{ numero: 1 }]);
+    const [{ id }] = (await listarNaoConformidades(e.ator)).itens;
+    const alvo = async () => {
+      const ficha = await fichaDaNaoConformidade(e.ator, id);
+      if (!ficha) throw new Error("sem a ficha");
+      return { id, versao: ficha.versao };
+    };
+    const acoes = {
+      definirResponsavel: async () =>
+        definirResponsavel({
+          ...(await alvo()),
+          responsavelId: e.ator.membroId,
+          prazo: "2099-01-01",
+        }),
+      registrarAndamento: async () =>
+        registrarAndamento({ ...(await alvo()), texto: "Peça pedida" }),
+      mudarGravidade: async () =>
+        mudarGravidade({
+          ...(await alvo()),
+          gravidade: "alta",
+          porque: "Rota de fuga",
+        }),
+      mudarPrazo: async () =>
+        mudarPrazo({
+          ...(await alvo()),
+          prazo: "2099-02-01",
+          porque: "Peça atrasou",
+        }),
+      concluirNaoConformidade: async () =>
+        concluirNaoConformidade({
+          ...(await alvo()),
+          // Aberta por engano: conclui sem foto.
+          conclusao: "engano",
+          texto: "Era outro extintor",
+        }),
+      reabrirNaoConformidade: async () =>
+        reabrirNaoConformidade({
+          ...(await alvo()),
+          porque: "Continua igual",
+          prazo: "2099-03-01",
+        }),
+    };
+    requisicao.cookie = e.cookie;
+    for (const [nome, agirAgora] of Object.entries(acoes)) {
+      revalidadas.length = 0;
+      const resposta = await agirAgora();
+      expect([nome, resposta.erro]).toEqual([nome, undefined]);
+      expect([nome, revalidadas]).toEqual([
+        nome,
+        ["/nao-conformidades", "/rondas"],
+      ]);
+    }
     requisicao.cookie = "";
   });
 });

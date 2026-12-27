@@ -45,14 +45,18 @@ export type EstadoDaRonda<T = unknown> = EstadoDoFormulario & {
 };
 
 const PAGINA = "/rondas";
+// As ações de não-conformidade: a lista e a janela são a mesma página, e a
+// ronda também mostra o que foi aberto e tratado.
+const DAS_NCS = ["/nao-conformidades", PAGINA] as const;
 
 /** `objeto`: o que veio do navegador tem de ser um objeto. */
 function fazer<P extends object, T>(
   pedido: P,
   operacao: (ator: Ator, pedido: P, ip: string) => Promise<T>,
   aviso?: string,
+  pagina: string | readonly string[] = PAGINA,
 ) {
-  return agir<EstadoDaRonda<T>>(PAGINA, async (ator, ip) => {
+  return agir<EstadoDaRonda<T>>(pagina, async (ator, ip) => {
     if (typeof pedido !== "object" || pedido === null) {
       throw new RegraDeNegocio("Recarregue a página e tente de novo.");
     }
@@ -270,29 +274,34 @@ export async function avisarEtiquetaErrada(
 export async function definirResponsavel(
   pedido: De<typeof ncs.definirResponsavel>,
 ) {
-  return fazer(pedido, ncs.definirResponsavel);
+  return fazer(pedido, ncs.definirResponsavel, undefined, DAS_NCS);
 }
 
 export async function registrarAndamento(
   pedido: De<typeof ncs.registrarAndamento>,
 ) {
-  return fazer(pedido, ncs.registrarAndamento, "Andamento registrado.");
+  return fazer(
+    pedido,
+    ncs.registrarAndamento,
+    "Andamento registrado.",
+    DAS_NCS,
+  );
 }
 
 export async function mudarGravidade(pedido: De<typeof ncs.mudarGravidade>) {
-  return fazer(pedido, ncs.mudarGravidade);
+  return fazer(pedido, ncs.mudarGravidade, undefined, DAS_NCS);
 }
 
 export async function mudarPrazo(pedido: De<typeof ncs.mudarPrazo>) {
-  return fazer(pedido, ncs.mudarPrazo);
+  return fazer(pedido, ncs.mudarPrazo, undefined, DAS_NCS);
 }
 
 export async function concluirNaoConformidade(pedido: De<typeof ncs.concluir>) {
-  return fazer(pedido, ncs.concluir);
+  return fazer(pedido, ncs.concluir, undefined, DAS_NCS);
 }
 
 export async function reabrirNaoConformidade(pedido: De<typeof ncs.reabrir>) {
-  return fazer(pedido, ncs.reabrir);
+  return fazer(pedido, ncs.reabrir, undefined, DAS_NCS);
 }
 
 export async function abrirDaInspecao(
