@@ -399,7 +399,7 @@ export async function voltarAoUso(_a: EstadoDeEquipamentos, f: FormData) {
 const tipoPedido = (tipo: string) =>
   tipo === "todos" ? null : TIPOS.find((t) => t === tipo);
 
-/** A busca não vai no endereço, e "Mostrar mais" pede a página seguinte. */
+/** "Mostrar mais" pede a página seguinte, com os filtros e a busca da tela. */
 export async function listarMaisEquipamentos(
   tipo: string,
   filtros: consulta.Filtros,

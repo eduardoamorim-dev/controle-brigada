@@ -38,6 +38,7 @@ import {
   RETIRAR,
   VER,
 } from "./comum";
+import { limparBusca } from "./endereco-da-lista";
 import {
   CADASTRO_POR_VEZ,
   type Data,
@@ -295,14 +296,8 @@ function condicoes(ator: Ator, tipo: Tipo | null, filtros: Filtros) {
   const situacao = SITUACOES.find((s) => s === filtros.situacao);
   const doPrazo = SITUACOES_DE_PRAZO.find((s) => s === filtros.prazo);
   const doGrupo = GRUPOS_DE_PRAZO.find((g) => g === filtros.grupo);
-  // Sem caractere de controle: o Postgres recusa o nulo com erro.
-  const busca =
-    typeof filtros.busca === "string"
-      ? filtros.busca
-          .replace(/\p{Cc}/gu, "")
-          .trim()
-          .slice(0, 100)
-      : "";
+  // A mesma limpeza do endereço da lista: uma função só para os dois.
+  const busca = limparBusca(filtros.busca);
   const padrao = busca ? `%${busca.replace(/[\\%_]/g, "\\$&")}%` : null;
   const doTipo = and(
     tipo ? eq(equipamento.tipo, tipo) : undefined,
