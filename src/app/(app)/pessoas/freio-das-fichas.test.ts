@@ -31,7 +31,18 @@ describe("freio das fichas na tela de Pessoas", () => {
 
   it("a página não lê a ficha no servidor a partir do endereço", () => {
     const pagina = codigo("page.tsx");
-    expect(pagina).not.toMatch(/organograma/);
+    // Do módulo do organograma a página só usa a árvore da brigada por lugar
+    // (contagens, sem nome de gente). A ficha e a ação que a abre, nunca.
+    const doOrganograma = [
+      ...pagina.matchAll(/from "@\/modulos\/organograma\/([\w-]+)"/g),
+    ].map((achado) => achado[1]);
+    expect(doOrganograma).toEqual(["consulta"]);
+    expect(pagina).toMatch(
+      /import \{ brigadaPorLugar \} from "@\/modulos\/organograma\/consulta"/,
+    );
+    // A palavra aparece uma vez só, naquele import: assim não entra mais nada
+    // do módulo por `import()` no meio do código nem por caminho relativo.
+    expect(pagina.match(/organograma/g)).toHaveLength(1);
     expect(pagina).not.toMatch(/ficha/i);
     // A pessoa do endereço não chega à lista pelo servidor: quem a lê é o
     // navegador, depois de montar a tela.

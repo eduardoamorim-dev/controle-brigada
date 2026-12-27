@@ -9,6 +9,7 @@ import {
   KeyRound,
   ListFilter,
   Mail,
+  Network,
   Plus,
   ShieldCheck,
   Trash2,
@@ -63,7 +64,17 @@ import { Selecao } from "@/ui/selecao";
 import { useEstreito } from "@/ui/use-estreito";
 import { useEnvio, useRecusa } from "../use-envio";
 import { JanelaDaPessoa } from "./janela-da-pessoa";
+import {
+  type DadosParaAdicionar,
+  JanelaDeAdicionar,
+} from "./janela-de-adicionar";
 import { MudarCargoDoConvite, MudarCargos } from "./mudar-cargo";
+import {
+  type ArvoreDaBrigada,
+  JanelaPorLugar,
+  nomeDoRecorte,
+  type RecorteDoLugar,
+} from "./por-lugar";
 import { SenhaProvisoria } from "./senha-provisoria";
 import {
   cargosDe,
@@ -147,15 +158,24 @@ function Filtro({
 }
 
 /** O lugar escolhido no filtro: unidade ("u:id") ou prédio ("p:id"). */
-const lugarDe = (e: Pick<EstadoDePessoas, "unidadeId" | "edificacaoId">) =>
-  e.edificacaoId
-    ? `p:${e.edificacaoId}`
-    : e.unidadeId
-      ? `u:${e.unidadeId}`
-      : "";
+// Com o recorte exato (o de "Por lugar"), o filtro comum fica em "Todos": ele
+// diria "a unidade toda", e a lista mostra só quem tem cargo dado na unidade
+// em si. Quem diz o que está filtrado é o aviso ao lado.
+const lugarDe = (
+  e: Pick<EstadoDePessoas, "unidadeId" | "edificacaoId" | "lugar">,
+) =>
+  e.lugar
+    ? ""
+    : e.edificacaoId
+      ? `p:${e.edificacaoId}`
+      : e.unidadeId
+        ? `u:${e.unidadeId}`
+        : "";
+// Escolher no filtro comum desfaz o recorte exato: o montador não adivinha.
 const lerLugar = (valor: string) => ({
   unidadeId: valor.startsWith("u:") ? valor.slice(2) : null,
   edificacaoId: valor.startsWith("p:") ? valor.slice(2) : null,
+  lugar: null,
 });
 
 function OpcoesDeLugar({ unidades }: { unidades: OpcoesDeFiltro["unidades"] }) {
@@ -179,6 +199,10 @@ function OpcoesDeLugar({ unidades }: { unidades: OpcoesDeFiltro["unidades"] }) {
     </>
   );
 }
+
+/** O id da pessoa aberta, como veio do endereço: só passa id de verdade. */
+const lerPessoa = (valor: string | null) =>
+  lerEstadoDePessoas({ pessoa: valor ?? undefined }).pessoa;
 
 // Os grupos da lista antiga viraram este filtro. "Aguardando senha" é o que o
 // Master procura: quem foi cadastrado por CPF e ainda espera a senha (T-128).
@@ -713,6 +737,8 @@ export function ListaDePessoas({
   cargos,
   lugares,
   poderes,
+  adicionar,
+  arvore,
 }: {
   resultado: Resultado;
   /** O que o servidor leu do endereço para montar esta página. */
@@ -722,6 +748,13 @@ export function ListaDePessoas({
   cargos: CargoDaTela[];
   lugares: LugaresParaCargo;
   poderes: Poderes;
+  /**
+   * O que a janela de adicionar precisa. Só vem quando o endereço pede a
+   * janela (`?adicionar=uma`) e quem pede pode adicionar.
+   */
+  adicionar: DadosParaAdicionar | null;
+  /** A brigada por lugar, com as contagens. Só vem na aba Brigada. */
+  arvore: ArvoreDaBrigada | null;
 }) {
   const { itens, total, abas, opcoes } = resultado;
   const router = useRouter();
@@ -753,6 +786,7 @@ export function ListaDePessoas({
           pagina: 0,
           ...muda,
           pessoa: null,
+          porLugar: false,
         }),
         { scroll: false },
       );
@@ -793,10 +827,32 @@ export function ListaDePessoas({
   // A página nunca lê a ficha por esse id; quem pede é a janela, depois de
   // montada (ver janela-da-pessoa.tsx).
   const parametros = useSearchParams();
-  const naJanela = lerEstadoDePessoas({
-    pessoa: parametros.get("pessoa") ?? undefined,
-  }).pessoa;
+  const doEndereco = lerPessoa(parametros.get("pessoa"));
+  // Quem está aberto mora no estado da tela; o endereço acompanha. Só ler o
+  // endereço não basta: depois de a lista ser relida com a janela aberta
+  // (salvar um cargo faz isso), o roteador deixa de avisar o `pushState`
+  // seguinte, e a janela não abriria.
+  const [naJanela, setNaJanela] = useState(doEndereco);
+  // O endereço mudou por fora (link, redirecionamento): a tela segue.
+  useEffect(() => setNaJanela(doEndereco), [doEndereco]);
+  // "Voltar" e "avançar" do navegador: vale o que o endereço diz agora.
+  useEffect(() => {
+    const aoAndar = () =>
+      setNaJanela(
+        lerPessoa(new URL(window.location.href).searchParams.get("pessoa")),
+      );
+    window.addEventListener("popstate", aoAndar);
+    return () => window.removeEventListener("popstate", aoAndar);
+  }, []);
   const origem = useRef<HTMLElement | null>(null);
+  // A pessoa cuja janela ESTA tela abriu, com uma entrada nova no histórico.
+  // Fechar desfaz essa entrada, em vez de deixar para trás um "voltar" que
+  // não muda nada. Quem chegou pelo link não tem entrada a desfazer.
+  const empurrada = useRef<string | null>(null);
+  useEffect(() => {
+    // O "voltar" do navegador fechou a janela: a entrada já se foi.
+    if (!naJanela) empurrada.current = null;
+  }, [naJanela]);
   const abrirPessoa = (pessoa: Pessoa, foco: HTMLElement | null) => {
     origem.current = foco;
     // Convite não é pessoa da empresa e não tem ficha: abre sem endereço.
@@ -804,20 +860,115 @@ export function ListaDePessoas({
       setAberto({ o: "convite", pessoa, foco });
       return;
     }
+    empurrada.current = pessoa.id;
+    setNaJanela(pessoa.id);
     window.history.pushState(
       null,
       "",
       enderecoDePessoas({ ...atual.current, pessoa: pessoa.id }),
     );
   };
-  const fecharJanela = () =>
+  const fecharJanela = () => {
+    setNaJanela(null);
+    if (naJanela && empurrada.current === naJanela) {
+      empurrada.current = null;
+      window.history.back();
+      return;
+    }
     window.history.replaceState(
       null,
       "",
       enderecoDePessoas({ ...atual.current, pessoa: null }),
     );
+  };
+
+  // A JANELA "POR LUGAR" (só na aba Brigada). A árvore já veio com a página:
+  // abrir e fechar não vão ao servidor, só mexem no endereço, como a janela
+  // da pessoa. Escolher um lugar filtra a lista, e aí sim vai.
+  const [porLugar, setPorLugar] = useState(estado.porLugar);
+  useEffect(() => setPorLugar(estado.porLugar), [estado.porLugar]);
+  useEffect(() => {
+    const aoAndar = () =>
+      setPorLugar(
+        new URL(window.location.href).searchParams.get("por-lugar") === "1",
+      );
+    window.addEventListener("popstate", aoAndar);
+    return () => window.removeEventListener("popstate", aoAndar);
+  }, []);
+  const abriuPorLugar = useRef(false);
+  const focoDePorLugar = useRef<HTMLElement | null>(null);
+  const abrirPorLugar = (foco: HTMLElement | null) => {
+    focoDePorLugar.current = foco;
+    abriuPorLugar.current = true;
+    setPorLugar(true);
+    window.history.pushState(
+      null,
+      "",
+      enderecoDePessoas({ ...atual.current, pessoa: null, porLugar: true }),
+    );
+  };
+  const fecharPorLugar = () => {
+    setPorLugar(false);
+    if (abriuPorLugar.current) {
+      abriuPorLugar.current = false;
+      window.history.back();
+      return;
+    }
+    window.history.replaceState(
+      null,
+      "",
+      enderecoDePessoas({ ...atual.current, porLugar: false }),
+    );
+  };
+  /** Tocou num lugar (ou num cargo dele): a lista abre só com aquele recorte. */
+  const escolherLugar = (recorte: RecorteDoLugar) => {
+    abriuPorLugar.current = false;
+    setPorLugar(false);
+    // Busca e situação saem: o número do lugar é o total da lista que abre.
+    enviada.current = "";
+    setTexto("");
+    ir({ ...PESSOAS_SEM_FILTRO, ...recorte });
+  };
+  const recorte = nomeDoRecorte(arvore?.nos ?? [], estado);
+
+  // A JANELA DE ADICIONAR. Abre pelo endereço (`?adicionar=uma`), e essa troca
+  // vai ao servidor: é quando a página busca os lugares do formulário.
+  const abriuAdicionar = useRef(false);
+  const focoDeAdicionar = useRef<HTMLElement | null>(null);
+  const [abrindo, esperarAdicionar] = useTransition();
+  const abrirAdicionar = (foco: HTMLElement | null) => {
+    focoDeAdicionar.current = foco;
+    abriuAdicionar.current = true;
+    esperarAdicionar(() => {
+      router.push(
+        enderecoDePessoas({ ...atual.current, pessoa: null, adicionar: "uma" }),
+        { scroll: false },
+      );
+    });
+  };
+  const fecharAdicionar = (mudou: boolean) => {
+    // Esta tela abriu: desfaz a entrada do histórico. A ação que adicionou já
+    // avisou o servidor; o `refresh` garante a lista nova depois de voltar.
+    if (abriuAdicionar.current) {
+      abriuAdicionar.current = false;
+      if (mudou) {
+        window.addEventListener("popstate", () => router.refresh(), {
+          once: true,
+        });
+      }
+      window.history.back();
+      return;
+    }
+    // Chegou pelo link: troca o endereço no lugar, sem empilhar nada.
+    router.replace(enderecoDePessoas({ ...atual.current, adicionar: null }), {
+      scroll: false,
+    });
+  };
+  // A linha da pessoa aberta: a da página ou, para quem chegou pelo link com
+  // a pessoa em outra página, a que o servidor mandou à parte (`aberta`).
   const daJanela = naJanela
-    ? itens.find((p) => p.tipo === "membro" && p.id === naJanela)
+    ? (itens.find((p) => p.tipo === "membro" && p.id === naJanela) ??
+      (resultado.aberta?.id === naJanela ? resultado.aberta : undefined))
     : undefined;
 
   const titulo = () => {
@@ -872,9 +1023,10 @@ export function ListaDePessoas({
     estado.unidadeId !== null ||
     estado.edificacaoId !== null ||
     estado.cargoId !== null ||
-    estado.situacao !== null;
+    estado.situacao !== null ||
+    estado.lugar !== null;
   const ligados =
-    (estado.unidadeId || estado.edificacaoId ? 1 : 0) +
+    (estado.lugar || estado.unidadeId || estado.edificacaoId ? 1 : 0) +
     (estado.cargoId ? 1 : 0) +
     (estado.situacao ? 1 : 0);
   // Só você na empresa: a conta é a da aba "Todas" sem filtro nenhum.
@@ -944,7 +1096,7 @@ export function ListaDePessoas({
             rotulo: "Adicionar pessoa",
             icone: <Plus aria-hidden="true" />,
             cria: true,
-            href: "/pessoas/adicionar",
+            fazer: abrirAdicionar,
           }
         }
         mais={
@@ -982,10 +1134,13 @@ export function ListaDePessoas({
           >
             {podeAdicionar ? (
               <>
-                <Link href="/pessoas/adicionar" className={classesDoBotao()}>
+                <Botao
+                  carregando={abrindo}
+                  onClick={(e) => abrirAdicionar(e.currentTarget)}
+                >
                   <Plus aria-hidden="true" />
                   Adicionar pessoa
-                </Link>
+                </Botao>
                 <Link
                   href="/pessoas/adicionar-varias"
                   className={classesDoBotao({ variante: "secundario" })}
@@ -1018,6 +1173,15 @@ export function ListaDePessoas({
                 onChange={(e) => buscar(e.target.value)}
                 className={cn(CONTROLE, "w-0 flex-1 md:w-64 md:flex-none")}
               />
+              {arvore && (
+                <Botao
+                  variante="secundario"
+                  onClick={(e) => abrirPorLugar(e.currentTarget)}
+                >
+                  <Network aria-hidden="true" />
+                  Por lugar
+                </Botao>
+              )}
               {estreito ? (
                 // No celular os filtros vão para uma folha, atrás deste botão.
                 <Botao variante="secundario" onClick={() => setFiltrando(true)}>
@@ -1060,6 +1224,28 @@ export function ListaDePessoas({
                 </>
               )}
             </div>
+
+            {/* O recorte de "Por lugar": só quem tem cargo dado no lugar em
+                si. Fica à vista porque o filtro comum de lugar não o mostra. */}
+            {recorte && (
+              <p
+                data-recorte
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 text-apoio"
+              >
+                <span>
+                  Só quem tem cargo dado em{" "}
+                  <strong className="font-medium text-tinta">{recorte}</strong>.
+                </span>
+                <Botao
+                  variante="discreto"
+                  onClick={() =>
+                    ir({ lugar: null, unidadeId: null, edificacaoId: null })
+                  }
+                >
+                  Ver a brigada toda
+                </Botao>
+              </p>
+            )}
 
             <AvisoDeErro mensagem={falha} />
 
@@ -1234,6 +1420,23 @@ export function ListaDePessoas({
               </Botao>
             )
           }
+        />
+      )}
+      {arvore && (
+        <JanelaPorLugar
+          aberta={porLugar}
+          aoFechar={fecharPorLugar}
+          arvore={arvore}
+          aoEscolher={escolherLugar}
+          devolverFocoA={focoDePorLugar.current}
+        />
+      )}
+      {adicionar && (
+        <JanelaDeAdicionar
+          {...adicionar}
+          aberta={estado.adicionar === "uma"}
+          aoFechar={fecharAdicionar}
+          devolverFocoA={focoDeAdicionar.current}
         />
       )}
       {aberto?.o === "convite" && (

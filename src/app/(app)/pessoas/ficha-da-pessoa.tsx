@@ -129,7 +129,14 @@ function Bloco<T>({
 
 const linha = "min-w-0 flex-1 basis-64";
 
-export function BlocosDaFicha({ ficha }: { ficha: FichaAberta }) {
+export function BlocosDaFicha({
+  ficha,
+  cargosSemLink = false,
+}: {
+  ficha: FichaAberta;
+  /** No Perfil: quem não abre a lista de Pessoas não ganha link para ela. */
+  cargosSemLink?: boolean;
+}) {
   return (
     <>
       <Bloco<ItemDe<FichaAberta["cargos"]>>
@@ -142,17 +149,21 @@ export function BlocosDaFicha({ ficha }: { ficha: FichaAberta }) {
             <div className={linha}>
               {/* Leva a quem mais tem este cargo no mesmo lugar. Só ids no
                   endereço. */}
-              <Link
-                href={enderecoDePessoas({
-                  aba: "brigada",
-                  cargoId: c.id,
-                  unidadeId: c.edificacaoId ? null : c.unidadeId,
-                  edificacaoId: c.edificacaoId,
-                })}
-                className={ELO}
-              >
-                {c.nome}
-              </Link>
+              {cargosSemLink ? (
+                <p className="font-medium">{c.nome}</p>
+              ) : (
+                <Link
+                  href={enderecoDePessoas({
+                    aba: "brigada",
+                    cargoId: c.id,
+                    unidadeId: c.edificacaoId ? null : c.unidadeId,
+                    edificacaoId: c.edificacaoId,
+                  })}
+                  className={ELO}
+                >
+                  {c.nome}
+                </Link>
+              )}
               <p className="text-apoio">{c.lugar ?? "Empresa inteira"}</p>
             </div>
             {c.lugarArquivado && (

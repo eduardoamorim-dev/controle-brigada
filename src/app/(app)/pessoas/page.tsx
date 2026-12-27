@@ -11,12 +11,16 @@ import {
   listarPessoas,
   PESSOAS_POR_PAGINA,
 } from "@/modulos/organizacoes/lista-de-pessoas";
-import { lugaresOndeAtribuo } from "@/modulos/organizacoes/lugares";
+import {
+  lugaresOndeAtribuo,
+  lugaresParaAdicionar,
+} from "@/modulos/organizacoes/lugares";
 import {
   listarCargosParaDar,
   podeAbrirPessoas,
 } from "@/modulos/organizacoes/pessoas";
 import { exigir, pode } from "@/modulos/organizacoes/pode";
+import { brigadaPorLugar } from "@/modulos/organograma/consulta";
 import { CabecalhoEsperando } from "@/ui/cabecalho-da-pagina";
 import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import { protegido } from "../protegido";
@@ -31,7 +35,7 @@ async function Conteudo({
 }) {
   // A sessão vem antes de qualquer leitura (CLAUDE.md): a empresa e quem pede
   // saem dela, nunca do endereço.
-  const { ator } = await exigirContexto();
+  const { ator, ehMaster } = await exigirContexto();
   const poderes = {
     cadastrar: pode(ator, "brigada.cadastrar", {}),
     convidar: pode(ator, "empresa.convidar", {}),
@@ -45,7 +49,12 @@ async function Conteudo({
   // lido no navegador: aqui a ficha nunca é buscada, senão a busca antecipada
   // do Next abriria fichas sozinha (ver janela-da-pessoa.tsx).
   const estado = lerEstadoDePessoas(await searchParams);
-  const resultado = await listarPessoas(ator, filtrosDePessoas(estado));
+  // `pessoa` vai junto só para a LINHA dela vir mesmo estando em outra página
+  // (`resultado.aberta`): é dado de lista, sem auditoria, e dá à janela aberta
+  // pelo link as mesmas ações de quem clicou na linha.
+  const resultado = await listarPessoas(ator, filtrosDePessoas(estado), {
+    pessoa: estado.pessoa,
+  });
 
   // Página além do fim (a lista encolheu, ou o endereço é velho): vai para a
   // última que existe, com os mesmos filtros.
@@ -70,15 +79,42 @@ async function Conteudo({
     ? await lugaresOndeAtribuo(ator)
     : { empresaInteira: false, unidades: [] };
 
+  // A janela de adicionar (`?adicionar=uma`): os lugares do formulário só são
+  // lidos quando o endereço pede a janela, e só para quem pode adicionar. Sem
+  // o poder, a chave é ignorada e a lista abre normal.
+  const adicionar =
+    estado.adicionar === "uma" && (poderes.cadastrar || poderes.convidar)
+      ? {
+          email: poderes.convidar,
+          cpf: poderes.cadastrar,
+          master: ehMaster,
+          cargos,
+          lugares: await lugaresParaAdicionar(ator),
+        }
+      : null;
+
+  // A brigada por lugar (a antiga tela /brigada): só na aba Brigada, para o
+  // botão "Por lugar". O servidor conta só o que quem pede pode ver.
+  const arvore =
+    resultado.aba === "brigada" ? await brigadaPorLugar(ator) : null;
+
   return (
     <LimparAoSair>
       <ListaDePessoas
         resultado={resultado}
-        estado={{ ...estado, pessoa: null }}
+        // Sem poder de adicionar, a chave do endereço não segue adiante: senão
+        // ficaria colada em cada troca de aba ou de filtro.
+        estado={{
+          ...estado,
+          pessoa: null,
+          adicionar: adicionar ? estado.adicionar : null,
+        }}
         porPagina={PESSOAS_POR_PAGINA}
         cargos={cargos}
         lugares={lugares}
         poderes={poderes}
+        adicionar={adicionar}
+        arvore={arvore}
       />
     </LimparAoSair>
   );

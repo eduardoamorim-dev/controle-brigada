@@ -2,7 +2,6 @@ import { temAlertas } from "@/modulos/alertas/consulta";
 import { podeVerAuditoria } from "@/modulos/auditoria/catalogo";
 import { podeAbrirPessoas } from "@/modulos/organizacoes/pessoas";
 import { type Ator, pode } from "@/modulos/organizacoes/pode";
-import { veOutrasPessoas } from "@/modulos/organograma/regras";
 import { tipoDePainel } from "@/modulos/painel/comece";
 import { temRegularizacao } from "@/modulos/regularizacao/comum";
 import { podeExportarRelatorio } from "@/modulos/relatorios/consulta";
@@ -91,6 +90,18 @@ export function gruposDoMenu(
       ],
     },
     {
+      // A brigada é a lista de Pessoas, na aba "Brigada". "Brigada por lugar"
+      // saiu do menu: o filtro de lugar da lista faz o mesmo recorte.
+      titulo: "Brigada",
+      itens: [
+        ...se(podeAbrirPessoas(ator), {
+          href: "/pessoas",
+          rotulo: "Pessoas",
+          icone: "pessoas",
+        }),
+      ],
+    },
+    {
       titulo: "Empresa",
       itens: [
         // Só na empresa inteira, como a página e a gravação.
@@ -98,18 +109,6 @@ export function gruposDoMenu(
           href: "/empresa/dados",
           rotulo: "Dados da empresa",
           icone: "empresa",
-        }),
-        ...se(podeAbrirPessoas(ator), {
-          href: "/pessoas",
-          rotulo: "Pessoas",
-          icone: "pessoas",
-        }),
-        // Só para quem vê os cargos de outras pessoas: para os outros a
-        // página abre pelo endereço e mostra os próprios cargos.
-        ...se(veOutrasPessoas(ator), {
-          href: "/brigada",
-          rotulo: "Brigada por lugar",
-          icone: "brigada",
         }),
         ...se(pode(ator, "empresa.estrutura"), {
           href: "/empresa/estrutura",

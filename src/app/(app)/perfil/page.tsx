@@ -6,6 +6,7 @@ import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { EntradaSuave } from "@/ui/entrada-suave";
 import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import Carregando from "../loading";
+import { MinhaFicha } from "./minha-ficha";
 import { TrocarSenha } from "./senha";
 
 export const metadata: Metadata = { title: "Meu perfil" };
@@ -76,6 +77,11 @@ async function Conteudo({ busca }: { busca: Busca }) {
                 ))}
               </ul>
             )}
+            {/* A ficha inteira (treinamentos, certificados, atas, inspeções)
+                abre em janela, pedida só neste toque. */}
+            <LimparAoSair>
+              <MinhaFicha />
+            </LimparAoSair>
           </section>
         )}
         <section aria-labelledby="senha" className="grid grid-cols-1 gap-4">

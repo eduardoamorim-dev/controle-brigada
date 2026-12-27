@@ -128,6 +128,8 @@ export function JanelaDaPessoa({
   aoFechar,
   devolverFocoA,
   acoes,
+  pedir,
+  cargosSemLink,
 }: {
   /** O id do membro: vem do endereço ou do clique na linha. */
   id: string;
@@ -140,6 +142,13 @@ export function JanelaDaPessoa({
   devolverFocoA?: HTMLElement | null;
   /** Os botões do rodapé além de "Fechar" (mudar cargo, por exemplo). */
   acoes?: ReactNode;
+  /**
+   * Outro jeito de pedir a ficha, no lugar de `abrirFicha(id)`: o Perfil pede
+   * a da própria pessoa por uma ação que não recebe id nenhum.
+   */
+  pedir?: () => Promise<RespostaDaFicha>;
+  /** Os cargos sem link para a lista: para quem não abre Pessoas. */
+  cargosSemLink?: boolean;
 }) {
   // A lista diz quando a ficha não abre para quem olha (convite, ou pessoa que
   // quem pede não vê na brigada): aí não se pede, para não gastar o limite com
@@ -159,11 +168,13 @@ export function JanelaDaPessoa({
     setPedido({ estado: "esperando" });
     // A resposta só vale se a janela ainda está nesta pessoa.
     const vale = () => pedida.current === chave;
-    pedirFicha(id).then(
+    (pedir ? pedir() : pedirFicha(id)).then(
       (resposta) => vale() && setPedido({ estado: "chegou", resposta }),
       () => vale() && setPedido({ estado: "falhou" }),
     );
-  }, [id, temFicha, tentativa]);
+    // `pedir` pode ser função nova a cada desenho: a trava acima (`pedida`)
+    // é que impede um segundo pedido.
+  }, [id, temFicha, tentativa, pedir]);
 
   const resposta = pedido.estado === "chegou" ? pedido.resposta : null;
   const ficha = resposta?.ok ? resposta.ficha : null;
@@ -219,7 +230,7 @@ export function JanelaDaPessoa({
         {resposta?.ok && !resposta.ficha && (
           <p className="text-apoio">{NAO_ENCONTRADA}</p>
         )}
-        {ficha && <BlocosDaFicha ficha={ficha} />}
+        {ficha && <BlocosDaFicha ficha={ficha} cargosSemLink={cargosSemLink} />}
       </div>
     </Dialogo>
   );

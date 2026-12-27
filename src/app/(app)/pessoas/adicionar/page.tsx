@@ -1,38 +1,24 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { exigirContexto } from "@/modulos/identidade/sessao";
-import { lugaresParaAdicionar } from "@/modulos/organizacoes/lugares";
-import { listarCargosParaDar } from "@/modulos/organizacoes/pessoas";
+import { enderecoDePessoas } from "@/modulos/organizacoes/endereco-de-pessoas";
 import { exigir, pode } from "@/modulos/organizacoes/pode";
-import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import Carregando from "../../loading";
 import { protegido } from "../../protegido";
-import { FormularioDePessoa } from "./formulario";
 
 export const metadata: Metadata = { title: "Adicionar pessoa" };
 
+// Adicionar pessoa virou janela por cima da lista. O endereço antigo continua
+// valendo: leva à lista com a janela aberta. A recusa é a mesma de antes:
+// basta poder convidar ou cadastrar; sem nenhuma das duas, a de cadastrar.
 async function Conteudo() {
-  const { ator, ehMaster } = await exigirContexto();
-  const email = pode(ator, "empresa.convidar", {});
-  const cpf = pode(ator, "brigada.cadastrar", {});
-  // Basta uma das duas. Sem nenhuma, a recusa é a de cadastrar.
-  if (!email) exigir(ator, "brigada.cadastrar", {});
-  const [cargos, lugares] = await Promise.all([
-    listarCargosParaDar(ator),
-    lugaresParaAdicionar(ator),
-  ]);
-
-  return (
-    <LimparAoSair>
-      <FormularioDePessoa
-        email={email}
-        cpf={cpf}
-        master={ehMaster}
-        cargos={cargos}
-        lugares={lugares}
-      />
-    </LimparAoSair>
-  );
+  const { ator } = await exigirContexto();
+  if (!pode(ator, "empresa.convidar", {})) {
+    exigir(ator, "brigada.cadastrar", {});
+  }
+  redirect(enderecoDePessoas({ adicionar: "uma" }));
+  return null;
 }
 
 const ConteudoProtegido = protegido(Conteudo);
