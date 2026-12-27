@@ -31,11 +31,29 @@ import {
 import { porPredio } from "@/modulos/painel/inicio";
 import { gereEm, veEm } from "@/modulos/regularizacao/comum";
 import {
+  documentoPeloId,
   listarDocumentos,
   listarProcessos,
+  processoPeloId,
   regularizacaoDosPredios,
 } from "@/modulos/regularizacao/consulta";
+import {
+  exigenciasDoPredio,
+  vistoriasDoPredio,
+} from "@/modulos/regularizacao/do-predio";
+import {
+  listarExigencias,
+  registrarExigencia,
+} from "@/modulos/regularizacao/exigencias";
 import * as regularizacao from "@/modulos/regularizacao/operacoes";
+import {
+  abrirProcesso,
+  arquivarProcesso,
+} from "@/modulos/regularizacao/processos";
+import {
+  listarVistorias,
+  marcarVistoria,
+} from "@/modulos/regularizacao/vistorias";
 import { abasDePredios, podeAbrirPredios, vePrediosNoMenu } from "./abas";
 import { ABAS_DA_FICHA } from "./endereco";
 import { fichaDoPredio } from "./ficha";
@@ -616,6 +634,130 @@ describe("fichaDoPredio", () => {
         nome,
         null,
       ]);
+    }
+  });
+});
+
+describe("o que as abas de regularização da tela leem", () => {
+  // Na Sede: um processo com exigências e vistoria, um sem nada e um
+  // arquivado. No Galpão, um com uma exigência.
+  const processos: Record<string, string> = {};
+
+  beforeAll(async () => {
+    const abrir = async (edificacaoId: string, tipo: string) =>
+      (
+        await abrirProcesso(
+          dono,
+          { chave: randomUUID(), edificacaoId, tipo },
+          ip,
+        )
+      ).id;
+    processos.cheio = await abrir(predios.Sede, "avcb");
+    processos.vazio = await abrir(predios.Sede, "pscip");
+    processos.guardado = await abrir(predios.Sede, "clcb");
+    await arquivarProcesso(dono, processos.guardado, { versao: 1 }, ip);
+    processos.doGalpao = await abrir(predios.Galpão, "avcb");
+    for (const [processoId, texto, prazo] of [
+      [processos.cheio, "Sinalizar a saída", "2099-05-01"],
+      [processos.cheio, "Trocar a mangueira", "2099-01-01"],
+      [processos.doGalpao, "Do galpão", ""],
+    ]) {
+      await registrarExigencia(
+        dono,
+        { chave: randomUUID(), processoId, texto, prazo },
+        ip,
+      );
+    }
+    await marcarVistoria(
+      dono,
+      {
+        chave: randomUUID(),
+        processoId: processos.cheio,
+        data: "2099-02-01",
+        tipo: "bombeiros",
+      },
+      ip,
+    );
+  }, 60_000);
+
+  it("um documento ou processo pelo id é a linha da lista, para quem a vê", async () => {
+    const todos = await listarDocumentos(dono, { situacao: "todos" });
+    const doProcessos = await listarProcessos(dono, { situacao: "todos" });
+    expect(todos.total).toBe(2);
+    expect(doProcessos.total).toBe(4);
+    for (const [nome, ator] of Object.entries({ ...perfis, semCargo, outra })) {
+      const ve = abasDePredios(ator).abas.includes("documentos");
+      const documentos = ve
+        ? (await listarDocumentos(ator, { situacao: "todos" })).itens
+        : [];
+      for (const d of todos.itens) {
+        expect([nome, await documentoPeloId(ator, d.id)]).toEqual([
+          nome,
+          documentos.find((x) => x.id === d.id) ?? null,
+        ]);
+      }
+      const dela = ve
+        ? (await listarProcessos(ator, { situacao: "todos" })).itens
+        : [];
+      for (const p of doProcessos.itens) {
+        expect([nome, await processoPeloId(ator, p.id)]).toEqual([
+          nome,
+          dela.find((x) => x.id === p.id) ?? null,
+        ]);
+      }
+    }
+    for (const torto of [randomUUID(), "torto", ""]) {
+      expect(await documentoPeloId(dono, torto)).toBeNull();
+      expect(await processoPeloId(dono, torto)).toBeNull();
+    }
+  });
+
+  it("exigências e vistorias do prédio são as dos processos, juntas", async () => {
+    const exigencias = await exigenciasDoPredio(dono, predios.Sede);
+    const vistorias = await vistoriasDoPredio(dono, predios.Sede);
+    // Em aberto primeiro, o mais novo na frente; o arquivado vem por último e
+    // o sem item também vem.
+    const ordem = [processos.vazio, processos.cheio, processos.guardado];
+    expect(exigencias?.grupos.map((g) => g.processo.id)).toEqual(ordem);
+    expect(vistorias?.grupos.map((g) => g.processo.id)).toEqual(ordem);
+    expect(exigencias?.grupos.map((g) => g.processo.arquivado)).toEqual([
+      false,
+      false,
+      true,
+    ]);
+    expect(exigencias?.grupos[1].itens.map((i) => i.texto)).toEqual([
+      "Trocar a mangueira",
+      "Sinalizar a saída",
+    ]);
+    expect(vistorias?.grupos[1].itens).toHaveLength(1);
+    for (const g of exigencias?.grupos ?? []) {
+      const um = await listarExigencias(dono, g.processo.id);
+      expect([g.itens, exigencias?.gerir]).toEqual([um.itens, um.gerir]);
+    }
+    for (const g of vistorias?.grupos ?? []) {
+      const um = await listarVistorias(dono, g.processo.id);
+      expect([g.itens, vistorias?.gerir]).toEqual([um.itens, um.gerir]);
+    }
+
+    // Abre para quem vê a regularização do prédio, e só.
+    for (const [nome, ator] of Object.entries({ ...perfis, semCargo, outra })) {
+      for (const [predio, id] of Object.entries(predios)) {
+        const onde = `${nome} / ${predio}`;
+        const ficha = await fichaDoPredio(ator, id);
+        const ve = ficha?.pode.verRegularizacao;
+        for (const ler of [exigenciasDoPredio, vistoriasDoPredio]) {
+          const lido = await ler(ator, id);
+          // Quem não alcança a ficha pela estrutura também não é quem vê a
+          // regularização aqui.
+          expect([onde, lido !== null]).toEqual([onde, ve === true]);
+          if (lido) {
+            expect(lido.gerir, onde).toBe(ficha?.pode.gerirRegularizacao);
+          }
+        }
+      }
+    }
+    for (const torto of [randomUUID(), "torto", ""]) {
+      expect(await exigenciasDoPredio(dono, torto)).toBeNull();
     }
   });
 });

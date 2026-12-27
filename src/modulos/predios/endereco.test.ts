@@ -15,6 +15,7 @@ import {
   enderecoDaFicha,
   enderecoDePredios,
   enderecoNovoDePredios,
+  estadoDaAbaEquipamentos,
   FICHA_SEM_FILTRO,
   lerEstadoDaFicha,
   lerEstadoDePredios,
@@ -580,5 +581,32 @@ describe("os endereços antigos", () => {
       { arquivados: "1", documento: ID, adicionar: "unidade", volta: "//x" },
     );
     expect(levado).toBe("/predios?arquivados=1");
+  });
+});
+
+describe("a aba Equipamentos da ficha", () => {
+  const predio = "3f2c1a4e-5b6d-4c7e-8f90-a1b2c3d4e5f6";
+  const alheio = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
+
+  it("trava o prédio da ficha, venha o que vier no endereço", () => {
+    const estado = estadoDaAbaEquipamentos(predio.toUpperCase(), {
+      ver: "equipamentos",
+      predio: alheio,
+      unidade: alheio,
+      tipo: "extintor",
+      busca: "EXT",
+    });
+    expect(estado).toMatchObject({
+      edificacaoId: predio,
+      unidadeId: null,
+      tipo: "extintor",
+      busca: "EXT",
+    });
+  });
+
+  it("com id torto não há estado, para a lista não vir inteira", () => {
+    for (const torto of ["", "torto", "../..", `${predio}x`]) {
+      expect(estadoDaAbaEquipamentos(torto, {}), torto).toBeNull();
+    }
   });
 });

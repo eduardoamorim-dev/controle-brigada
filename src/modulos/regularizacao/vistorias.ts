@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { comContexto, type Transacao } from "@/db/cliente";
 import type { Acao } from "@/modulos/auditoria/catalogo";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
@@ -214,6 +214,47 @@ export const arquivarVistoria = (
     acao: "vistoria.arquivada",
   }));
 
+/**
+ * As vistorias de cada um destes processos, na ordem da tela. Não confere quem
+ * vê: quem chama já conferiu o prédio dos processos.
+ */
+export async function vistoriasDosProcessos(
+  tx: Transacao,
+  processoIds: string[],
+): Promise<Map<string, VistoriaNaLista[]>> {
+  const porProcesso = new Map<string, VistoriaNaLista[]>();
+  if (processoIds.length === 0) return porProcesso;
+  const linhas = await tx
+    .select({
+      processoId: vistoria.processoId,
+      id: vistoria.id,
+      versao: vistoria.versao,
+      data: vistoria.data,
+      tipo: vistoria.tipo,
+      resultado: vistoria.resultado,
+      observacao: vistoria.observacao,
+    })
+    .from(vistoria)
+    .where(
+      and(
+        inArray(vistoria.processoId, processoIds),
+        isNull(vistoria.arquivadoEm),
+      ),
+    )
+    .orderBy(
+      sql`${vistoria.resultado} is not null`,
+      sql`case when ${vistoria.resultado} is null then ${vistoria.data} end asc`,
+      desc(vistoria.data),
+      asc(vistoria.id),
+    );
+  for (const { processoId, ...item } of linhas) {
+    const itens = porProcesso.get(processoId);
+    if (itens) itens.push(item);
+    else porProcesso.set(processoId, [item]);
+  }
+  return porProcesso;
+}
+
 export type VistoriaNaLista = {
   id: string;
   versao: number;
@@ -242,25 +283,8 @@ export async function listarVistorias(
     if (!achado || !veEm(ator, achado.lugar)) {
       throw new RegraDeNegocio(SEM_ESTE_PROCESSO);
     }
-    const itens = await tx
-      .select({
-        id: vistoria.id,
-        versao: vistoria.versao,
-        data: vistoria.data,
-        tipo: vistoria.tipo,
-        resultado: vistoria.resultado,
-        observacao: vistoria.observacao,
-      })
-      .from(vistoria)
-      .where(
-        and(eq(vistoria.processoId, achado.p.id), isNull(vistoria.arquivadoEm)),
-      )
-      .orderBy(
-        sql`${vistoria.resultado} is not null`,
-        sql`case when ${vistoria.resultado} is null then ${vistoria.data} end asc`,
-        desc(vistoria.data),
-        asc(vistoria.id),
-      );
+    const porProcesso = await vistoriasDosProcessos(tx, [achado.p.id]);
+    const itens = porProcesso.get(achado.p.id) ?? [];
     return { itens, gerir: gereEm(ator, achado.lugar) };
   });
 }

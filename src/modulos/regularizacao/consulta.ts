@@ -191,122 +191,149 @@ export async function listarProcessos(
       .from(processo)
       .innerJoin(edificacao, eq(edificacao.id, processo.edificacaoId))
       .where(onde);
-    const linhas = await tx
-      .select({
-        p: processo,
-        edificacao: edificacao.nome,
-        unidadeId: unidade.id,
-        unidade: unidade.nome,
-        // Perguntas dentro da mesma consulta: uma por marca, não por linha.
-        comExigencia: sql<boolean>`${exists(
-          tx
-            .select({ um: sql`1` })
-            .from(exigencia)
-            .where(
-              and(
-                eq(exigencia.processoId, processo.id),
-                isNull(exigencia.cumpridaEm),
-                isNull(exigencia.arquivadoEm),
-              ),
-            ),
-        )}`,
-        aguardandoVistoria: sql<boolean>`${exists(
-          tx
-            .select({ um: sql`1` })
-            .from(vistoria)
-            .where(
-              and(
-                eq(vistoria.processoId, processo.id),
-                isNull(vistoria.resultado),
-                isNull(vistoria.arquivadoEm),
-              ),
-            ),
-        )}`,
-        documentoId: documento.id,
-        documentoNumero: documento.numero,
-        documentoVersao: documento.versao,
-        predioArquivado: sql<boolean>`${edificacao.arquivadoEm} is not null or ${unidade.arquivadoEm} is not null`,
-      })
-      .from(processo)
-      .innerJoin(edificacao, eq(edificacao.id, processo.edificacaoId))
-      .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
-      // Um só por processo: o índice do banco garante.
-      .leftJoin(
-        documento,
-        and(
-          eq(documento.processoId, processo.id),
-          isNull(documento.arquivadoEm),
-        ),
-      )
-      .where(onde)
-      .orderBy(
-        sql`(${processo.arquivadoEm} is null and ${emAberto}) desc`,
-        desc(processo.criadoEm),
-        asc(processo.id),
-      )
-      .limit(PROCESSOS_POR_PAGINA)
-      .offset(pagina * PROCESSOS_POR_PAGINA);
-    const itens = linhas.map(
-      ({ p, ...l }): ProcessoNaLista => ({
-        id: p.id,
-        versao: p.versao,
-        tipo: p.tipo as TipoDeProcesso,
-        situacao: p.situacao as SituacaoDoProcesso,
-        protocolo: p.protocolo,
-        orgao: p.orgao,
-        protocoladoEm: p.protocoladoEm,
-        edificacaoId: p.edificacaoId,
-        edificacao: l.edificacao,
-        unidadeId: l.unidadeId,
-        unidade: l.unidade,
-        gerir: gereEm(ator, {
-          unidadeId: l.unidadeId,
-          edificacaoId: p.edificacaoId,
-        }),
-        arquivado: Boolean(p.arquivadoEm),
-        // Processo fechado ou guardado não espera mais nada.
-        comExigencia: anda(p) && l.comExigencia,
-        aguardandoVistoria: anda(p) && l.aguardandoVistoria,
-        documento: l.documentoId
-          ? {
-              id: l.documentoId,
-              versao: l.documentoVersao as number,
-              nome: nomeDoDocumento({
-                tipo: p.tipo as TipoDeDocumento,
-                numero: l.documentoNumero,
-              }),
-            }
-          : null,
-        podeDesligarDocumento:
-          Boolean(l.documentoId) &&
-          gereEm(ator, {
-            unidadeId: l.unidadeId,
-            edificacaoId: p.edificacaoId,
-          }),
-        podeLigarDocumento:
-          !l.documentoId &&
-          !p.arquivadoEm &&
-          p.situacao === "concluido" &&
-          gereEm(ator, {
-            unidadeId: l.unidadeId,
-            edificacaoId: p.edificacaoId,
-          }),
-        podeRegistrarDocumento:
-          !l.documentoId &&
-          !p.arquivadoEm &&
-          !l.predioArquivado &&
-          p.situacao === "concluido" &&
-          gereEm(ator, {
-            unidadeId: l.unidadeId,
-            edificacaoId: p.edificacaoId,
-          }),
-      }),
-    );
+    const itens = await lerProcessos(tx, ator, onde, pagina);
     return {
       itens,
       total,
       temMais: (pagina + 1) * PROCESSOS_POR_PAGINA < total,
     };
+  });
+}
+
+/** As linhas como a lista as mostra. `onde` já traz o corte de quem vê. */
+async function lerProcessos(
+  tx: Transacao,
+  ator: Ator,
+  onde: SQL | undefined,
+  pagina = 0,
+): Promise<ProcessoNaLista[]> {
+  const linhas = await tx
+    .select({
+      p: processo,
+      edificacao: edificacao.nome,
+      unidadeId: unidade.id,
+      unidade: unidade.nome,
+      // Perguntas dentro da mesma consulta: uma por marca, não por linha.
+      comExigencia: sql<boolean>`${exists(
+        tx
+          .select({ um: sql`1` })
+          .from(exigencia)
+          .where(
+            and(
+              eq(exigencia.processoId, processo.id),
+              isNull(exigencia.cumpridaEm),
+              isNull(exigencia.arquivadoEm),
+            ),
+          ),
+      )}`,
+      aguardandoVistoria: sql<boolean>`${exists(
+        tx
+          .select({ um: sql`1` })
+          .from(vistoria)
+          .where(
+            and(
+              eq(vistoria.processoId, processo.id),
+              isNull(vistoria.resultado),
+              isNull(vistoria.arquivadoEm),
+            ),
+          ),
+      )}`,
+      documentoId: documento.id,
+      documentoNumero: documento.numero,
+      documentoVersao: documento.versao,
+      predioArquivado: sql<boolean>`${edificacao.arquivadoEm} is not null or ${unidade.arquivadoEm} is not null`,
+    })
+    .from(processo)
+    .innerJoin(edificacao, eq(edificacao.id, processo.edificacaoId))
+    .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
+    // Um só por processo: o índice do banco garante.
+    .leftJoin(
+      documento,
+      and(eq(documento.processoId, processo.id), isNull(documento.arquivadoEm)),
+    )
+    .where(onde)
+    .orderBy(
+      sql`(${processo.arquivadoEm} is null and ${emAberto}) desc`,
+      desc(processo.criadoEm),
+      asc(processo.id),
+    )
+    .limit(PROCESSOS_POR_PAGINA)
+    .offset(pagina * PROCESSOS_POR_PAGINA);
+  const itens = linhas.map(
+    ({ p, ...l }): ProcessoNaLista => ({
+      id: p.id,
+      versao: p.versao,
+      tipo: p.tipo as TipoDeProcesso,
+      situacao: p.situacao as SituacaoDoProcesso,
+      protocolo: p.protocolo,
+      orgao: p.orgao,
+      protocoladoEm: p.protocoladoEm,
+      edificacaoId: p.edificacaoId,
+      edificacao: l.edificacao,
+      unidadeId: l.unidadeId,
+      unidade: l.unidade,
+      gerir: gereEm(ator, {
+        unidadeId: l.unidadeId,
+        edificacaoId: p.edificacaoId,
+      }),
+      arquivado: Boolean(p.arquivadoEm),
+      // Processo fechado ou guardado não espera mais nada.
+      comExigencia: anda(p) && l.comExigencia,
+      aguardandoVistoria: anda(p) && l.aguardandoVistoria,
+      documento: l.documentoId
+        ? {
+            id: l.documentoId,
+            versao: l.documentoVersao as number,
+            nome: nomeDoDocumento({
+              tipo: p.tipo as TipoDeDocumento,
+              numero: l.documentoNumero,
+            }),
+          }
+        : null,
+      podeDesligarDocumento:
+        Boolean(l.documentoId) &&
+        gereEm(ator, {
+          unidadeId: l.unidadeId,
+          edificacaoId: p.edificacaoId,
+        }),
+      podeLigarDocumento:
+        !l.documentoId &&
+        !p.arquivadoEm &&
+        p.situacao === "concluido" &&
+        gereEm(ator, {
+          unidadeId: l.unidadeId,
+          edificacaoId: p.edificacaoId,
+        }),
+      podeRegistrarDocumento:
+        !l.documentoId &&
+        !p.arquivadoEm &&
+        !l.predioArquivado &&
+        p.situacao === "concluido" &&
+        gereEm(ator, {
+          unidadeId: l.unidadeId,
+          edificacaoId: p.edificacaoId,
+        }),
+    }),
+  );
+  return itens;
+}
+
+/**
+ * Um processo pelo id, arquivado ou não, para a janela aberta por um link.
+ * Null nos mesmos casos de `documentoPeloId`.
+ */
+export async function processoPeloId(
+  ator: Ator,
+  processoId: string,
+): Promise<ProcessoNaLista | null> {
+  if (!temRegularizacao(ator) || !ehId(processoId)) return null;
+  return comContexto(contextoDe(ator), async (tx) => {
+    const [achado] = await lerProcessos(
+      tx,
+      ator,
+      and(prediosQueVejo(ator), eq(processo.id, processoId)),
+    );
+    return achado ?? null;
   });
 }
 
@@ -479,7 +506,6 @@ export async function listarDocumentos(
   );
 
   return comContexto(contextoDe(ator), async (tx) => {
-    const novo = alias(documento, "novo");
     const onde = and(
       prediosQueVejo(ator),
       unidadeId ? eq(edificacao.unidadeId, unidadeId) : undefined,
@@ -496,76 +522,7 @@ export async function listarDocumentos(
       .from(documento)
       .innerJoin(edificacao, eq(edificacao.id, documento.edificacaoId))
       .where(onde);
-    const linhas = await tx
-      .select({
-        doc: documento,
-        edificacao: edificacao.nome,
-        unidadeId: unidade.id,
-        unidade: unidade.nome,
-        novoTipo: novo.tipo,
-        novoNumero: novo.numero,
-        protocolo: processo.protocolo,
-      })
-      .from(documento)
-      .innerJoin(edificacao, eq(edificacao.id, documento.edificacaoId))
-      .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
-      .leftJoin(novo, eq(novo.id, documento.substituidoPor))
-      .leftJoin(processo, eq(processo.id, documento.processoId))
-      .where(onde)
-      // Primeiro o que vence antes; sem vencimento, por último. O id desempata:
-      // sem ele a página mudaria conforme o caminho do banco.
-      .orderBy(
-        sql`${documento.venceEm} asc nulls last`,
-        desc(documento.criadoEm),
-        asc(documento.id),
-      )
-      .limit(DOCUMENTOS_POR_PAGINA)
-      .offset(pagina * DOCUMENTOS_POR_PAGINA);
-
-    const itens = linhas.map(({ doc, ...l }): DocumentoNaLista => {
-      const tipo = doc.tipo as TipoDeDocumento;
-      return {
-        id: doc.id,
-        versao: doc.versao,
-        tipo,
-        numero: doc.numero,
-        orgao: doc.orgao,
-        emitidoEm: doc.emitidoEm,
-        venceEm: doc.venceEm,
-        observacao: doc.observacao,
-        situacao: situacaoDoDocumento(
-          {
-            tipo,
-            venceEm: doc.venceEm,
-            substituido: Boolean(doc.substituidoPor),
-            arquivado: Boolean(doc.arquivadoEm),
-          },
-          hoje,
-        ),
-        edificacaoId: doc.edificacaoId,
-        edificacao: l.edificacao,
-        unidadeId: l.unidadeId,
-        unidade: l.unidade,
-        gerir: gereEm(ator, {
-          unidadeId: l.unidadeId,
-          edificacaoId: doc.edificacaoId,
-        }),
-        processo: doc.processoId
-          ? { id: doc.processoId, protocolo: l.protocolo }
-          : null,
-        // O novo é do mesmo prédio: quem vê este vê aquele.
-        substituidoPor:
-          doc.substituidoPor && l.novoTipo
-            ? {
-                id: doc.substituidoPor,
-                nome: nomeDoDocumento({
-                  tipo: l.novoTipo as TipoDeDocumento,
-                  numero: l.novoNumero,
-                }),
-              }
-            : null,
-      };
-    });
+    const itens = await lerDocumentos(tx, ator, onde, hoje, pagina);
 
     return {
       itens,
@@ -573,6 +530,110 @@ export async function listarDocumentos(
       temMais: (pagina + 1) * DOCUMENTOS_POR_PAGINA < total,
       edificacoes: await prediosDaPessoa(tx, ator),
     };
+  });
+}
+
+/** As linhas como a lista as mostra. `onde` já traz o corte de quem vê. */
+async function lerDocumentos(
+  tx: Transacao,
+  ator: Ator,
+  onde: SQL | undefined,
+  hoje: Data,
+  pagina = 0,
+): Promise<DocumentoNaLista[]> {
+  const novo = alias(documento, "novo");
+  const linhas = await tx
+    .select({
+      doc: documento,
+      edificacao: edificacao.nome,
+      unidadeId: unidade.id,
+      unidade: unidade.nome,
+      novoTipo: novo.tipo,
+      novoNumero: novo.numero,
+      protocolo: processo.protocolo,
+    })
+    .from(documento)
+    .innerJoin(edificacao, eq(edificacao.id, documento.edificacaoId))
+    .innerJoin(unidade, eq(unidade.id, edificacao.unidadeId))
+    .leftJoin(novo, eq(novo.id, documento.substituidoPor))
+    .leftJoin(processo, eq(processo.id, documento.processoId))
+    .where(onde)
+    // Primeiro o que vence antes; sem vencimento, por último. O id desempata:
+    // sem ele a página mudaria conforme o caminho do banco.
+    .orderBy(
+      sql`${documento.venceEm} asc nulls last`,
+      desc(documento.criadoEm),
+      asc(documento.id),
+    )
+    .limit(DOCUMENTOS_POR_PAGINA)
+    .offset(pagina * DOCUMENTOS_POR_PAGINA);
+
+  const itens = linhas.map(({ doc, ...l }): DocumentoNaLista => {
+    const tipo = doc.tipo as TipoDeDocumento;
+    return {
+      id: doc.id,
+      versao: doc.versao,
+      tipo,
+      numero: doc.numero,
+      orgao: doc.orgao,
+      emitidoEm: doc.emitidoEm,
+      venceEm: doc.venceEm,
+      observacao: doc.observacao,
+      situacao: situacaoDoDocumento(
+        {
+          tipo,
+          venceEm: doc.venceEm,
+          substituido: Boolean(doc.substituidoPor),
+          arquivado: Boolean(doc.arquivadoEm),
+        },
+        hoje,
+      ),
+      edificacaoId: doc.edificacaoId,
+      edificacao: l.edificacao,
+      unidadeId: l.unidadeId,
+      unidade: l.unidade,
+      gerir: gereEm(ator, {
+        unidadeId: l.unidadeId,
+        edificacaoId: doc.edificacaoId,
+      }),
+      processo: doc.processoId
+        ? { id: doc.processoId, protocolo: l.protocolo }
+        : null,
+      // O novo é do mesmo prédio: quem vê este vê aquele.
+      substituidoPor:
+        doc.substituidoPor && l.novoTipo
+          ? {
+              id: doc.substituidoPor,
+              nome: nomeDoDocumento({
+                tipo: l.novoTipo as TipoDeDocumento,
+                numero: l.novoNumero,
+              }),
+            }
+          : null,
+    };
+  });
+  return itens;
+}
+
+/**
+ * Um documento pelo id, para a janela aberta por um link, esteja ele na página
+ * da lista ou não, em vigor ou não. Null: id torto, inexistente, de outra
+ * empresa ou de prédio que a pessoa não vê, tudo igual.
+ */
+export async function documentoPeloId(
+  ator: Ator,
+  documentoId: string,
+  hoje: Data = hojeEmBrasilia(),
+): Promise<DocumentoNaLista | null> {
+  if (!temRegularizacao(ator) || !ehId(documentoId)) return null;
+  return comContexto(contextoDe(ator), async (tx) => {
+    const [achado] = await lerDocumentos(
+      tx,
+      ator,
+      and(prediosQueVejo(ator), eq(documento.id, documentoId)),
+      hoje,
+    );
+    return achado ?? null;
   });
 }
 

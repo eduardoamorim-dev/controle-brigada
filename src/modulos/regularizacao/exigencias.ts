@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { comContexto, type Transacao } from "@/db/cliente";
 import type { Acao } from "@/modulos/auditoria/catalogo";
 import { registrarAuditoria } from "@/modulos/auditoria/registrar";
@@ -229,6 +229,46 @@ export const arquivarExigencia = (
     acao: "exigencia.arquivada",
   }));
 
+/**
+ * As exigências de cada um destes processos, na ordem da tela. Não confere quem
+ * vê: quem chama já conferiu o prédio dos processos.
+ */
+export async function exigenciasDosProcessos(
+  tx: Transacao,
+  processoIds: string[],
+): Promise<Map<string, ExigenciaNaLista[]>> {
+  const porProcesso = new Map<string, ExigenciaNaLista[]>();
+  if (processoIds.length === 0) return porProcesso;
+  const linhas = await tx
+    .select({
+      processoId: exigencia.processoId,
+      id: exigencia.id,
+      versao: exigencia.versao,
+      texto: exigencia.texto,
+      prazo: exigencia.prazo,
+      cumpridaEm: exigencia.cumpridaEm,
+    })
+    .from(exigencia)
+    .where(
+      and(
+        inArray(exigencia.processoId, processoIds),
+        isNull(exigencia.arquivadoEm),
+      ),
+    )
+    .orderBy(
+      sql`${exigencia.cumpridaEm} is not null`,
+      sql`${exigencia.prazo} asc nulls last`,
+      asc(exigencia.criadoEm),
+      asc(exigencia.id),
+    );
+  for (const { processoId, ...item } of linhas) {
+    const itens = porProcesso.get(processoId);
+    if (itens) itens.push(item);
+    else porProcesso.set(processoId, [item]);
+  }
+  return porProcesso;
+}
+
 export type ExigenciaNaLista = {
   id: string;
   versao: number;
@@ -256,27 +296,8 @@ export async function listarExigencias(
     if (!achado || !veEm(ator, achado.lugar)) {
       throw new RegraDeNegocio(SEM_ESTE_PROCESSO);
     }
-    const itens = await tx
-      .select({
-        id: exigencia.id,
-        versao: exigencia.versao,
-        texto: exigencia.texto,
-        prazo: exigencia.prazo,
-        cumpridaEm: exigencia.cumpridaEm,
-      })
-      .from(exigencia)
-      .where(
-        and(
-          eq(exigencia.processoId, achado.p.id),
-          isNull(exigencia.arquivadoEm),
-        ),
-      )
-      .orderBy(
-        sql`${exigencia.cumpridaEm} is not null`,
-        sql`${exigencia.prazo} asc nulls last`,
-        asc(exigencia.criadoEm),
-        asc(exigencia.id),
-      );
+    const porProcesso = await exigenciasDosProcessos(tx, [achado.p.id]);
+    const itens = porProcesso.get(achado.p.id) ?? [];
     return { itens, gerir: gereEm(ator, achado.lugar) };
   });
 }

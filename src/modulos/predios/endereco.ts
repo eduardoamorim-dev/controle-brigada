@@ -1,5 +1,9 @@
 import { ehId } from "@/modulos/comum/id";
 import {
+  type EstadoDaLista,
+  lerEstadoDaLista,
+} from "@/modulos/equipamentos/endereco-da-lista";
+import {
   CHAVES_DOS_TIPOS,
   SITUACOES,
   type SituacaoDoDocumento,
@@ -362,4 +366,23 @@ export function enderecoNovoDePredios(
         situacao: um(parametros.situacao) as SituacaoNoFiltro,
       });
   }
+}
+
+/**
+ * O estado da aba Equipamentos da ficha: o do endereço, com o prédio TRAVADO no
+ * da ficha. O `predio` e o `unidade` que vierem no endereço são ignorados.
+ *
+ * Null: id torto. Não dá para seguir: a consulta ignora id torto no filtro e
+ * traria os equipamentos de todos os prédios.
+ */
+export function estadoDaAbaEquipamentos(
+  edificacaoId: string,
+  parametros: Parametros,
+): EstadoDaLista | null {
+  if (!ehId(edificacaoId)) return null;
+  return {
+    ...lerEstadoDaLista(parametros),
+    unidadeId: null,
+    edificacaoId: edificacaoId.toLowerCase(),
+  };
 }
