@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { DO_TIPO, TIPOS, type Tipo } from "@/modulos/equipamentos/regras";
@@ -17,15 +16,15 @@ import {
   somarAoMes,
 } from "@/modulos/rondas/regras";
 import { AvisoDeErro } from "@/ui/aviso";
-import { BarraDeAcoes } from "@/ui/barra-de-acoes";
 import { Botao } from "@/ui/botao";
 import { Caixa } from "@/ui/caixa";
-import { classesDoBotao } from "@/ui/classes-botao";
+import { Dialogo } from "@/ui/dialogo";
 import { Escolha } from "@/ui/escolha";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
 import { useUmPorVez } from "@/ui/um-por-vez";
 import { semCair } from "../../../(acesso)/sem-rede";
+import { useJanelaNoEndereco } from "../janela-no-endereco";
 import { mesPorExtenso, nomeDoMes, repeticaoNaTela } from "../textos";
 import type { UnidadeParaPlanejar } from "./lugares";
 
@@ -43,11 +42,19 @@ export type Programada = {
 const aviso =
   "rounded-controle bg-atencao-suave px-3 py-3 text-leitura text-atencao wrap-anywhere";
 
+/**
+ * A janela "Planejar rondas" e, com `mudando`, a janela "Mudar programação".
+ * Era uma página; os campos, as recusas e o que acontece depois de gravar são
+ * os mesmos. Quem decide abrir é o endereço (`planejar=1`, `mudar=<id>`) e
+ * quem lê os lugares é o servidor (`planejar/janela.tsx`).
+ */
 export function FormularioDeRonda({
   unidades,
   programados,
   hoje,
   mudando,
+  de,
+  fechado,
 }: {
   unidades: UnidadeParaPlanejar[];
   /** "unidadeId:tipo" do que já se repete. */
@@ -55,9 +62,20 @@ export function FormularioDeRonda({
   hoje: string;
   /** Ao mudar uma programação: o formulário é o mesmo, para um tipo. */
   mudando?: Programada;
+  /** Ao mudar: "Extintores · Matriz", só como texto. */
+  de?: string;
+  /** O endereço da mesma tela sem a janela. */
+  fechado: string;
 }) {
   const router = useRouter();
   const recado = useRecado();
+  const janela = useJanelaNoEndereco();
+  // A janela sai da tela na hora; o endereço acompanha logo depois.
+  const [aberta, setAberta] = useState(true);
+  const fechar = () => {
+    setAberta(false);
+    janela.fechar(fechado);
+  };
   const jaTem = new Set(programados);
   const marcaveis = (u: UnidadeParaPlanejar | undefined) =>
     TIPOS.filter((t) => u && u.total[t] > 0 && !jaTem.has(`${u.id}:${t}`));
@@ -153,7 +171,8 @@ export function FormularioDeRonda({
     if (texto) return recusar(campo, texto);
     if (mudando) {
       recado("Programação salva.");
-      router.push(enderecoDeRondas({ aba: "programacao" }));
+      setAberta(false);
+      janela.fechar(enderecoDeRondas({ aba: "programacao" }), { gravou: true });
       return;
     }
     const feito = r.feito as { rondas: number } | undefined;
@@ -165,207 +184,231 @@ export function FormularioDeRonda({
           ? "1 ronda criada."
           : `${n} rondas criadas.`,
     );
-    router.push(
+    setAberta(false);
+    // Troca a entrada da janela: voltar não reabre o formulário já enviado.
+    router.replace(
       quem === "definir" && n > 0
-        ? `/rondas?distribuir=${unidadeId}&tipos=${escolhidos.join()}`
+        ? enderecoDeRondas({
+            distribuir: { unidadeId, tipos: escolhidos },
+          })
         : "/rondas",
     );
   });
 
-  return (
-    <div className="mt-secao grid grid-cols-1 gap-secao corpo-de-formulario">
-      {!mudando && (
-        <fieldset ref={tiposNaTela} tabIndex={-1}>
-          <legend className="text-leitura font-medium">
-            O que inspecionar?
-          </legend>
-          {TIPOS.map((t) => {
-            const n = unidade?.total[t] ?? 0;
-            const preso = jaTem.has(`${unidadeId}:${t}`);
-            return (
-              <Caixa
-                key={t}
-                rotulo={DO_TIPO[t].nome}
-                ajuda={
-                  <p className="text-apoio">
-                    {n > 0 ? `${n} em uso` : "Nenhum cadastrado"}
-                  </p>
-                }
-                motivo={preso ? "Já está na programação" : undefined}
-                travada={preso}
-                marcada={preso || tipos.includes(t)}
-                aoMudar={(sim) =>
-                  setTipos((l) => (sim ? [...l, t] : l.filter((x) => x !== t)))
-                }
-              />
-            );
-          })}
-          <AvisoDeErro mensagem={erro("tipos")} resposta={recusa?.vez} />
-        </fieldset>
-      )}
-
-      {!mudando && unidades.length > 1 && (
-        <Selecao
-          rotulo="Unidade"
-          value={unidadeId}
-          erro={erro("unidadeId")}
-          onChange={(e) => {
-            const nova = unidades.find((u) => u.id === e.target.value);
-            setUnidadeId(e.target.value);
-            setTipos(marcaveis(nova));
-            setPredios([]);
-            setTodas(true);
-          }}
-        >
-          {unidades.map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.nome}
-            </option>
-          ))}
-        </Selecao>
-      )}
-
-      <fieldset ref={lugarNaTela}>
-        <legend className="text-leitura font-medium">Onde?</legend>
-        <Caixa
-          rotulo="Todas as edificações"
-          ajuda={<p className="text-apoio">Prédio novo entra sozinho.</p>}
-          marcada={todas}
-          aoMudar={(sim) => {
-            setTodas(sim);
-            if (!sim) {
-              setPredios(unidade?.edificacoes.map((e) => e.id) ?? []);
-            }
-          }}
-        />
-        {!todas && (
-          <div className="pl-9">
-            {unidade?.edificacoes.map((e) => (
-              <Caixa
-                key={e.id}
-                rotulo={e.nome}
-                marcada={predios.includes(e.id)}
-                aoMudar={(sim) =>
-                  setPredios((l) =>
-                    sim ? [...l, e.id] : l.filter((x) => x !== e.id),
-                  )
-                }
-              />
-            ))}
-          </div>
-        )}
-        <AvisoDeErro mensagem={erro("edificacaoIds")} resposta={recusa?.vez} />
-        {fora.map((e) => {
-          const n = escolhidos.reduce((s, t) => s + (e.total[t] ?? 0), 0);
-          return (
-            <output key={e.id} className={`mt-2 block ${aviso}`}>
-              {e.nome} fica fora
-              {n > 0
-                ? `: ${n} ${n === 1 ? "equipamento não será inspecionado" : "equipamentos não serão inspecionados"}.`
-                : "."}
-            </output>
-          );
-        })}
-      </fieldset>
-
-      <div className="grid grid-cols-1 gap-3">
-        <Selecao
-          rotulo="Repetir"
-          value={repeticao}
-          erro={erro("repeticao")}
-          onChange={(e) => setRepeticao(Number(e.target.value))}
-        >
-          {REPETICOES.map((r) => (
-            <option key={r} value={r}>
-              {repeticaoNaTela(r)}
-            </option>
-          ))}
-        </Selecao>
-        {repeticao > 1 && (
-          <output className={aviso}>
-            Entre uma ronda e outra, ninguém confere estes equipamentos pelo
-            sistema.
-          </output>
-        )}
-      </div>
-
-      <Selecao
-        rotulo="Fazer até"
-        value={dia ?? ""}
-        erro={erro("dia")}
-        onChange={(e) => setDia(e.target.value ? Number(e.target.value) : null)}
-      >
-        {DIAS_PARA_FAZER.map((d) => (
-          <option key={d ?? ""} value={d ?? ""}>
-            {d ? `Dia ${d}` : "Último dia do mês"}
-          </option>
-        ))}
-      </Selecao>
-
-      {mudando ? (
-        <output className={aviso}>
-          Vale a partir da próxima ronda. A de {nomeDoMes(mesAtual)} não muda.
-        </output>
-      ) : (
-        <Selecao
-          rotulo="Primeira ronda"
-          value={comeco}
-          erro={erro("comecaEm")}
-          onChange={(e) => setComecaEm(Number(e.target.value))}
-        >
-          {Array.from({ length: 6 - primeiro }, (_, i) => i + primeiro).map(
-            (i) => (
-              <option key={i} value={i}>
-                {i === 0 ? "Este mês" : mesPorExtenso(somarAoMes(mesAtual, i))}
-              </option>
-            ),
-          )}
-        </Selecao>
-      )}
-
-      <Escolha
-        rotulo="Quem faz?"
-        valor={quem}
-        aoMudar={setQuem}
-        opcoes={[
-          {
-            valor: "livre",
-            titulo: "Quem estiver na ronda",
-            texto: "Cada um escolhe o pavimento na hora.",
-          },
-          {
-            valor: "definir",
-            titulo: "Definir por pavimento",
-            texto: "Você escolhe as pessoas logo depois de criar.",
-          },
-        ]}
+  // "Onde?" fica à esquerda ao mudar (não há tipos nem unidade ali) e à
+  // direita ao planejar, para as duas colunas fecharem perto uma da outra.
+  const onde = (
+    <fieldset ref={lugarNaTela}>
+      <legend className="text-leitura font-medium">Onde?</legend>
+      <Caixa
+        rotulo="Todas as edificações"
+        ajuda={<p className="text-apoio">Prédio novo entra sozinho.</p>}
+        marcada={todas}
+        aoMudar={(sim) => {
+          setTodas(sim);
+          if (!sim) {
+            setPredios(unidade?.edificacoes.map((e) => e.id) ?? []);
+          }
+        }}
       />
+      {!todas && (
+        <div className="pl-9">
+          {unidade?.edificacoes.map((e) => (
+            <Caixa
+              key={e.id}
+              rotulo={e.nome}
+              marcada={predios.includes(e.id)}
+              aoMudar={(sim) =>
+                setPredios((l) =>
+                  sim ? [...l, e.id] : l.filter((x) => x !== e.id),
+                )
+              }
+            />
+          ))}
+        </div>
+      )}
+      <AvisoDeErro mensagem={erro("edificacaoIds")} resposta={recusa?.vez} />
+      {fora.map((e) => {
+        const n = escolhidos.reduce((s, t) => s + (e.total[t] ?? 0), 0);
+        return (
+          <output key={e.id} className={`mt-2 block ${aviso}`}>
+            {e.nome} fica fora
+            {n > 0
+              ? `: ${n} ${n === 1 ? "equipamento não será inspecionado" : "equipamentos não serão inspecionados"}.`
+              : "."}
+          </output>
+        );
+      })}
+    </fieldset>
+  );
+  return (
+    <Dialogo
+      aberto={aberta}
+      aoFechar={fechar}
+      largura="detalhe"
+      titulo={mudando ? "Mudar programação" : "Planejar rondas"}
+      texto={de}
+      rodape={
+        <>
+          <Botao variante="secundario" onClick={fechar}>
+            Cancelar
+          </Botao>
+          <Botao carregando={enviando} onClick={enviar}>
+            {mudando
+              ? "Salvar"
+              : escolhidos.length > 1
+                ? `Criar ${escolhidos.length} rondas`
+                : "Criar ronda"}
+          </Botao>
+        </>
+      }
+    >
+      {/* Duas colunas na janela (uma só na folha do celular): o que e onde
+          de um lado, quando e quem do outro. */}
+      <div className="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2">
+        <div className="grid grid-cols-1 content-start gap-6">
+          {!mudando && (
+            <fieldset ref={tiposNaTela} tabIndex={-1}>
+              <legend className="text-leitura font-medium">
+                O que inspecionar?
+              </legend>
+              {TIPOS.map((t) => {
+                const n = unidade?.total[t] ?? 0;
+                const preso = jaTem.has(`${unidadeId}:${t}`);
+                return (
+                  <Caixa
+                    key={t}
+                    rotulo={DO_TIPO[t].nome}
+                    ajuda={
+                      <p className="text-apoio">
+                        {n > 0 ? `${n} em uso` : "Nenhum cadastrado"}
+                      </p>
+                    }
+                    motivo={preso ? "Já está na programação" : undefined}
+                    travada={preso}
+                    marcada={preso || tipos.includes(t)}
+                    aoMudar={(sim) =>
+                      setTipos((l) =>
+                        sim ? [...l, t] : l.filter((x) => x !== t),
+                      )
+                    }
+                  />
+                );
+              })}
+              <AvisoDeErro mensagem={erro("tipos")} resposta={recusa?.vez} />
+            </fieldset>
+          )}
 
-      <BarraDeAcoes
-        aviso={
-          <AvisoDeErro
-            mensagem={recusa && !recusa.campo ? recusa.texto : undefined}
-            resposta={recusa?.vez}
+          {!mudando && unidades.length > 1 && (
+            <Selecao
+              rotulo="Unidade"
+              value={unidadeId}
+              erro={erro("unidadeId")}
+              onChange={(e) => {
+                const nova = unidades.find((u) => u.id === e.target.value);
+                setUnidadeId(e.target.value);
+                setTipos(marcaveis(nova));
+                setPredios([]);
+                setTodas(true);
+              }}
+            >
+              {unidades.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.nome}
+                </option>
+              ))}
+            </Selecao>
+          )}
+
+          {mudando && onde}
+        </div>
+        <div className="grid grid-cols-1 content-start gap-6">
+          {!mudando && onde}
+          <div className="grid grid-cols-1 gap-3">
+            <Selecao
+              rotulo="Repetir"
+              value={repeticao}
+              erro={erro("repeticao")}
+              onChange={(e) => setRepeticao(Number(e.target.value))}
+            >
+              {REPETICOES.map((r) => (
+                <option key={r} value={r}>
+                  {repeticaoNaTela(r)}
+                </option>
+              ))}
+            </Selecao>
+            {repeticao > 1 && (
+              <output className={aviso}>
+                Entre uma ronda e outra, ninguém confere estes equipamentos pelo
+                sistema.
+              </output>
+            )}
+          </div>
+
+          <Selecao
+            rotulo="Fazer até"
+            value={dia ?? ""}
+            erro={erro("dia")}
+            onChange={(e) =>
+              setDia(e.target.value ? Number(e.target.value) : null)
+            }
+          >
+            {DIAS_PARA_FAZER.map((d) => (
+              <option key={d ?? ""} value={d ?? ""}>
+                {d ? `Dia ${d}` : "Último dia do mês"}
+              </option>
+            ))}
+          </Selecao>
+
+          {mudando ? (
+            <output className={aviso}>
+              Vale a partir da próxima ronda. A de {nomeDoMes(mesAtual)} não
+              muda.
+            </output>
+          ) : (
+            <Selecao
+              rotulo="Primeira ronda"
+              value={comeco}
+              erro={erro("comecaEm")}
+              onChange={(e) => setComecaEm(Number(e.target.value))}
+            >
+              {Array.from({ length: 6 - primeiro }, (_, i) => i + primeiro).map(
+                (i) => (
+                  <option key={i} value={i}>
+                    {i === 0
+                      ? "Este mês"
+                      : mesPorExtenso(somarAoMes(mesAtual, i))}
+                  </option>
+                ),
+              )}
+            </Selecao>
+          )}
+        </div>
+        {/* As duas opções lado a lado pedem a largura toda da janela. */}
+        <div className="sm:col-span-2">
+          <Escolha
+            rotulo="Quem faz?"
+            valor={quem}
+            aoMudar={setQuem}
+            opcoes={[
+              {
+                valor: "livre",
+                titulo: "Quem estiver na ronda",
+                texto: "Cada um escolhe o pavimento na hora.",
+              },
+              {
+                valor: "definir",
+                titulo: "Definir por pavimento",
+                texto: "Você escolhe as pessoas logo depois de criar.",
+              },
+            ]}
           />
-        }
-      >
-        <Link
-          href={mudando ? enderecoDeRondas({ aba: "programacao" }) : "/rondas"}
-          className={classesDoBotao({
-            variante: "secundario",
-            tamanho: "grande",
-          })}
-        >
-          Cancelar
-        </Link>
-        <Botao tamanho="grande" carregando={enviando} onClick={enviar}>
-          {mudando
-            ? "Salvar"
-            : escolhidos.length > 1
-              ? `Criar ${escolhidos.length} rondas`
-              : "Criar ronda"}
-        </Botao>
-      </BarraDeAcoes>
-    </div>
+        </div>
+      </div>
+      <AvisoDeErro
+        mensagem={recusa && !recusa.campo ? recusa.texto : undefined}
+        resposta={recusa?.vez}
+      />
+    </Dialogo>
   );
 }

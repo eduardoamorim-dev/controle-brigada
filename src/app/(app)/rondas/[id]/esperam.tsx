@@ -52,7 +52,8 @@ export function EsperamVoce({ justificativas, falhas }: Espera) {
       <h2 id="esperam" className="text-subtitulo">
         Esperam você ({total})
       </h2>
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-grade">
+      {/* No computador, duas colunas iguais; no celular, uma. */}
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-grade md:grid-cols-2">
         {justificativas.map((j) => (
           <Justificada key={j.id} j={j} />
         ))}

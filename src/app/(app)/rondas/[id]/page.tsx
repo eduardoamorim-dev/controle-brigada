@@ -6,9 +6,11 @@ import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
 import {
   esperandoVoce,
-  FILTROS_DA_RONDA,
+  inspecaoSalva,
   telaDaRonda,
+  telaDeDistribuicao,
 } from "@/modulos/rondas/consulta";
+import { enderecoDaRonda, lerEstadoDaRonda } from "@/modulos/rondas/endereco";
 import { chaveLocalDe } from "@/modulos/rondas/pacote";
 import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import Carregando from "../../loading";
@@ -18,9 +20,6 @@ import { Ronda } from "./ronda";
 export const metadata: Metadata = { title: "Ronda" };
 
 type Props = PageProps<"/rondas/[id]">;
-
-const um = (v: string | string[] | undefined) =>
-  typeof v === "string" ? v : undefined;
 
 async function Conteudo({
   parametros,
@@ -32,11 +31,10 @@ async function Conteudo({
   const { ator } = await exigirContexto();
   const { id } = await parametros;
   if (!pode(ator, "rondas.ver")) return <SemAcesso />;
-  const pedido = await busca;
-  const mostrar =
-    FILTROS_DA_RONDA.find((f) => f === um(pedido.mostrar)) ?? "falta";
-  const escolhido = um(pedido.pavimento);
-  const pagina = Number(um(pedido.pagina)) || 0;
+  // O filtro, o pavimento, a página e as duas janelas moram no endereço; o
+  // leitor do módulo ignora o que vier torto.
+  const estado = lerEstadoDaRonda(await busca);
+  const { mostrar, pagina } = estado;
   const ver = (pavimento: string) =>
     telaDaRonda(ator, id, {
       filtro: mostrar,
@@ -47,14 +45,14 @@ async function Conteudo({
         : pavimento,
     });
   // Sem pavimento escolhido, começa nos da pessoa; sem nenhum, vêm todos.
-  let pavimento = escolhido ?? "meus";
+  let pavimento = estado.pavimento ?? "meus";
   const tela = await ver(pavimento);
   if (tela && "grupos" in tela && tela.meusVazio) pavimento = "todos";
   if (!tela) notFound();
   // "Ir para o próximo", vindo da inspeção. O `ir` sempre sai do endereço, para
   // uma atualização sozinha não levar ninguém a uma inspeção depois.
-  if (um(pedido.ir) === "proximo") {
-    let destino = `/rondas/${id}`;
+  if (estado.ir === "proximo") {
+    let destino = enderecoDaRonda(id);
     if ("grupos" in tela && tela.proximo) {
       const proximo = tela.proximo.id;
       const item = tela.itens.find((i) => i.id === proximo);
@@ -68,10 +66,18 @@ async function Conteudo({
     }
     redirect(destino);
   }
-  const [esperam, temEtiqueta] = await Promise.all([
+  const podeDistribuir = pode(ator, "rondas.distribuir");
+  const [esperam, temEtiqueta, inspecao, distribuicao] = await Promise.all([
     esperandoVoce(ator, id),
     // Com etiqueta colada, ler passa a ser o botão principal.
     temEtiquetaNaRonda(ator, id),
+    // AS DUAS JANELAS, quando o endereço pede. As guardas são as das páginas
+    // de antes: a inspeção tem de ser desta ronda, e distribuir pede a
+    // permissão e a ronda aberta. Sem isso a ronda abre sem a janela.
+    estado.inspecao ? inspecaoSalva(ator, estado.inspecao) : null,
+    estado.distribuir && podeDistribuir && tela.aberta
+      ? telaDeDistribuicao(ator, id)
+      : null,
   ]);
 
   return (
@@ -82,7 +88,10 @@ async function Conteudo({
         temEtiqueta={temEtiqueta}
         usuarioId={ator.usuarioId}
         chaveLocal={chaveLocalDe(ator)}
-        podeDistribuir={pode(ator, "rondas.distribuir")}
+        podeDistribuir={podeDistribuir}
+        inspecao={inspecao?.rondaId === id ? inspecao : null}
+        distribuicao={distribuicao ?? null}
+        estado={{ ...estado, ir: null }}
         mostrar={mostrar}
         pavimento={pavimento}
         pagina={pagina}

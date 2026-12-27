@@ -1,48 +1,20 @@
-import type { Metadata } from "next";
 import { Suspense } from "react";
-import { exigirContexto } from "@/modulos/identidade/sessao";
-import { pode } from "@/modulos/organizacoes/pode";
-import { programacoes } from "@/modulos/rondas/consulta";
-import { hojeDasRondas } from "@/modulos/rondas/regras";
-import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
-import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import Carregando from "../../loading";
-import { SemAcesso } from "../../sem-acesso";
-import { FormularioDeRonda } from "./formulario";
-import { lugaresParaPlanejar } from "./lugares";
+import { irParaAJanela } from "../desvio-da-aba";
 
-export const metadata: Metadata = { title: "Planejar rondas" };
+// O ENDEREÇO ANTIGO DE PLANEJAR. Hoje é uma janela sobre `/rondas`: este
+// endereço só desvia para ela, para os links guardados continuarem abrindo.
+// A conta está em `desvio-da-aba.ts`: a sessão vem primeiro e nada vai ao
+// banco. Quem não planeja vê a lista, sem a janela.
 
-async function Conteudo() {
-  const { ator } = await exigirContexto();
-  if (!pode(ator, "rondas.planejar")) return <SemAcesso />;
-  const [unidades, programadas] = await Promise.all([
-    lugaresParaPlanejar(ator),
-    programacoes(ator),
-  ]);
-  if (unidades.length === 0) return <SemAcesso />;
-
-  return (
-    <>
-      <CabecalhoDaPagina
-        titulo="Planejar rondas"
-        caminho={[{ href: "/rondas", rotulo: "Rondas" }]}
-      />
-      <LimparAoSair>
-        <FormularioDeRonda
-          unidades={unidades}
-          programados={programadas.map((p) => `${p.unidadeId}:${p.tipo}`)}
-          hoje={hojeDasRondas()}
-        />
-      </LimparAoSair>
-    </>
-  );
+async function Desvio(): Promise<never> {
+  return irParaAJanela({ de: "planejar" });
 }
 
 export default function Pagina() {
   return (
     <Suspense fallback={<Carregando />}>
-      <Conteudo />
+      <Desvio />
     </Suspense>
   );
 }

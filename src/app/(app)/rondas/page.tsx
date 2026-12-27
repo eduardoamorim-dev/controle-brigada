@@ -29,9 +29,13 @@ async function Conteudo({ busca }: { busca: Busca }) {
   const aba = mostrar(estado.aba);
   if (aba === null) return <SemAcesso />;
 
-  if (aba === "programacao") return <AbaProgramacao abas={abas} />;
+  // A aba mostrada pode não ser a pedida (quem não vê a pedida cai na
+  // primeira que pode): os links e as janelas partem da que está na tela.
+  if (aba === "programacao") {
+    return <AbaProgramacao estado={{ ...estado, aba }} abas={abas} />;
+  }
   if (aba === "checklists") return <AbaChecklists abas={abas} />;
-  return <AbaRondas estado={estado} abas={abas} />;
+  return <AbaRondas estado={{ ...estado, aba }} abas={abas} />;
 }
 
 export default function Pagina({ searchParams }: PageProps<"/rondas">) {

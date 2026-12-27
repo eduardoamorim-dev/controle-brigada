@@ -4,7 +4,13 @@ import { ChevronRight, CircleCheck, UsersRound } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type MouseEvent, useEffect, useRef, useState } from "react";
+import {
+  type MouseEvent,
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import {
   DO_PRAZO,
   DO_TIPO,
@@ -17,21 +23,30 @@ import {
   progressoDaRonda,
   telaDeInspecao,
 } from "@/modulos/rondas/acoes";
-import type { esperandoVoce, telaDaRonda } from "@/modulos/rondas/consulta";
+import type {
+  esperandoVoce,
+  telaDaRonda,
+  telaDeDistribuicao,
+} from "@/modulos/rondas/consulta";
+import { type EstadoDaRonda, enderecoDaRonda } from "@/modulos/rondas/endereco";
+import { Aba, Abas, ListaDeAbas } from "@/ui/abas";
 import { AvisoDeErro } from "@/ui/aviso";
 import { BarraDeAcoes } from "@/ui/barra-de-acoes";
 import { BarraDeProgresso } from "@/ui/barra-de-progresso";
+import { TABELA, TH, TR } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { EstadoVazio } from "@/ui/estado-vazio";
+import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import { MarcaDesenhada } from "@/ui/marca-desenhada";
 import { useRecado } from "@/ui/recado";
 import { BotaoLerQr } from "../../../_ler-qr/botao-ler-qr";
 import { semCair } from "../../../(acesso)/sem-rede";
 import { FiltrosNoEndereco } from "../filtros";
 import { quandoFoiFeita } from "../hora-da-inspecao";
+import { useJanelaNoEndereco } from "../janela-no-endereco";
 import {
   apagarRascunho,
   chaveDoRascunho,
@@ -42,13 +57,42 @@ import { SemSinalNoPavimento, usePacotes } from "../sem-sinal/no-pavimento";
 import { RegistrarSemSinal } from "../sem-sinal/registrar";
 import { useFila } from "../sem-sinal/use-guardado";
 import { diaEMes, mesPorExtenso, nomeDoMes } from "../textos";
+import { Distribuir } from "./distribuir/distribuir";
 import { EsperamVoce } from "./esperam";
+import { JanelaDaInspecao, type Salva } from "./janela-da-inspecao";
 
 type Tela = NonNullable<Awaited<ReturnType<typeof telaDaRonda>>>;
 type Aberta = Extract<Tela, { grupos: unknown }>;
 type Grupo = Aberta["grupos"][number];
 type Item = Aberta["itens"][number];
 type Espera = Awaited<ReturnType<typeof esperandoVoce>>;
+type Distribuicao = NonNullable<Awaited<ReturnType<typeof telaDeDistribuicao>>>;
+
+// NO COMPUTADOR (de 768 de tela para cima) a ronda é uma tabela agrupada por
+// pavimento, com o filtro "Mostrar" em abas. NO CELULAR é a tela de sempre:
+// linhas, os dois filtros em seleção e a barra do pé. As duas formas estão
+// na página e o CSS mostra uma só (`md:hidden`, `max-md:hidden`): nada pula
+// quando a página acorda no aparelho.
+
+// As células quebram a linha em vez de cortar: local e descrição são o que a
+// pessoa escreveu. Não partem do `TD` do molde, que fixa a altura e proíbe a
+// quebra.
+const CELULA =
+  "border-b border-borda px-4 py-2 align-middle wrap-anywhere group-last:border-b-0";
+
+// Local e Avisos só são colunas com espaço (lista de 1024 para cima; o menu
+// lateral toma um pedaço da tela). Sem as colunas, o local desce para baixo
+// da descrição e os avisos para baixo da situação: a tabela nunca rola de
+// lado.
+const DE_1024 = "hidden @5xl/pavimento:table-cell";
+const ATE_1024 = "@5xl/pavimento:hidden";
+
+const RESULTADO_DO_MES_FECHADO = {
+  conforme: "Conforme",
+  nao_conforme: "Com problema",
+  sem_acesso: "Sem acesso",
+  pendente: "Sem inspeção",
+};
 
 const MOSTRAR = {
   falta: "O que falta",
@@ -96,6 +140,9 @@ export function Ronda({
   usuarioId,
   chaveLocal,
   podeDistribuir,
+  inspecao,
+  distribuicao,
+  estado,
   mostrar,
   pavimento,
   pagina,
@@ -107,11 +154,24 @@ export function Ronda({
   /** Separa, neste aparelho, o que é desta conta (ronda sem sinal). */
   chaveLocal: string;
   podeDistribuir: boolean;
+  /** A inspeção da janela, quando o endereço traz `inspecao=<id>`. */
+  inspecao: Salva | null;
+  /** A janela "Distribuir a ronda", quando o endereço traz `distribuir=1`. */
+  distribuicao: Distribuicao | null;
+  /** O que está no endereço, para os links guardarem filtro e página. */
+  estado: EstadoDaRonda;
   mostrar: keyof typeof MOSTRAR;
+  /** O pavimento mostrado: sem escolha no endereço, a página decide. */
   pavimento: string;
   pagina: number;
 }) {
   const nome = DO_TIPO[tela.tipo as Tipo].nome;
+  // A ronda como está, sem janela por cima.
+  const semJanela = enderecoDaRonda(tela.id, {
+    ...estado,
+    inspecao: null,
+    distribuir: false,
+  });
   const faltam = tela.total - tela.resolvidos;
 
   return (
@@ -127,7 +187,11 @@ export function Ronda({
           tela.aberta && {
             rotulo: "Distribuir",
             icone: <UsersRound aria-hidden="true" />,
-            href: `/rondas/${tela.id}/distribuir`,
+            href: enderecoDaRonda(tela.id, {
+              ...estado,
+              inspecao: null,
+              distribuir: true,
+            }),
           }
         }
       />
@@ -164,6 +228,7 @@ export function Ronda({
             temEtiqueta={temEtiqueta}
             usuarioId={usuarioId}
             chaveLocal={chaveLocal}
+            estado={estado}
             mostrar={mostrar}
             pavimento={pavimento}
             pagina={pagina}
@@ -175,7 +240,43 @@ export function Ronda({
                 O mês fechou com {faltam} sem inspeção.
               </p>
             )}
-            <ul className="border-t border-borda">
+            {/* Mês fechado: tabela simples, sem grupos e sem link. */}
+            <div className="overflow-hidden rounded-cartao border border-borda bg-tela max-md:hidden">
+              <table className={TABELA}>
+                <thead>
+                  <tr>
+                    <th scope="col" className={`${TH} w-36`}>
+                      Código
+                    </th>
+                    <th scope="col" className={TH}>
+                      Local
+                    </th>
+                    <th scope="col" className={`${TH} w-[32%]`}>
+                      Descrição
+                    </th>
+                    <th scope="col" className={`${TH} w-40`}>
+                      Resultado
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tela.fechada.map((l) => (
+                    <tr key={l.equipamentoId} className="group">
+                      <td className={`${CELULA} font-semibold`}>{l.codigo}</td>
+                      <td className={CELULA}>
+                        {l.caminho.join(" › ")}
+                        {l.lugarIncerto ? " (lugar aproximado)" : ""}
+                      </td>
+                      <td className={CELULA}>{l.descricao}</td>
+                      <td className={CELULA}>
+                        {RESULTADO_DO_MES_FECHADO[l.resultado]}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <ul className="border-t border-borda md:hidden">
               {tela.fechada.map((l) => (
                 <li
                   key={l.equipamentoId}
@@ -188,47 +289,59 @@ export function Ronda({
                     {l.descricao}
                   </p>
                   <p className="text-leitura">
-                    {
-                      {
-                        conforme: "Conforme",
-                        nao_conforme: "Com problema",
-                        sem_acesso: "Sem acesso",
-                        pendente: "Sem inspeção",
-                      }[l.resultado]
-                    }
+                    {RESULTADO_DO_MES_FECHADO[l.resultado]}
                   </p>
                 </li>
               ))}
             </ul>
             <Paginas
+              rondaId={tela.id}
+              estado={estado}
               pagina={pagina}
               temMais={tela.temMais}
-              mostrar={mostrar}
-              pavimento={pavimento}
             />
           </>
         )}
       </div>
+      {/* AS DUAS JANELAS. Só existem quando o servidor as leu (o endereço
+          pediu e a pessoa pode): fechadas, saem da página. */}
+      {inspecao && (
+        <JanelaDaInspecao
+          key={inspecao.id}
+          salva={inspecao}
+          fechado={semJanela}
+        />
+      )}
+      {distribuicao && !inspecao && (
+        <LimparAoSair>
+          <Distribuir tela={distribuicao} fechado={semJanela} />
+        </LimparAoSair>
+      )}
     </>
   );
 }
 
 function Paginas({
+  rondaId,
+  estado,
   pagina,
   temMais,
-  mostrar,
-  pavimento,
 }: {
+  rondaId: string;
+  estado: EstadoDaRonda;
   pagina: number;
   temMais: boolean;
-  mostrar: string;
-  pavimento: string;
 }) {
   if (pagina === 0 && !temMais) return null;
   const ir = (n: number, rotulo: string) => (
     <Link
       // Os filtros continuam valendo na página seguinte.
-      href={{ query: { mostrar, pavimento, pagina: String(n) } }}
+      href={enderecoDaRonda(rondaId, {
+        ...estado,
+        pagina: n,
+        inspecao: null,
+        distribuir: false,
+      })}
       className={classesDoBotao({ variante: "secundario", tamanho: "grande" })}
     >
       {rotulo}
@@ -248,6 +361,7 @@ function RondaAberta({
   temEtiqueta,
   usuarioId,
   chaveLocal,
+  estado,
   mostrar,
   pavimento,
   pagina,
@@ -257,12 +371,15 @@ function RondaAberta({
   temEtiqueta: boolean;
   usuarioId: string;
   chaveLocal: string;
+  estado: EstadoDaRonda;
   mostrar: keyof typeof MOSTRAR;
   pavimento: string;
   pagina: number;
 }) {
   const router = useRouter();
   const recado = useRecado();
+  const janela = useJanelaNoEndereco();
+  const [mudandoDeAba, iniciar] = useTransition();
   const [metade, setMetade] = useState(() => new Map<string, Metade>());
   // Ronda sem sinal: o que este aparelho guarda desta conta.
   const pacotes = usePacotes(chaveLocal, tela.id);
@@ -365,6 +482,29 @@ function RondaAberta({
 
   const enderecoDe = (equipamentoId: string) =>
     `/rondas/${tela.id}/inspecionar/${equipamentoId}`;
+  /** A inspeção feita abre em janela, sobre a ronda como está. */
+  const enderecoDaFeita = (inspecaoId: string) =>
+    enderecoDaRonda(tela.id, {
+      ...estado,
+      distribuir: false,
+      inspecao: inspecaoId,
+    });
+  /** O link de cada item: o que já foi feito se lê; o resto se inspeciona. */
+  const linkDe = (i: Item, g: Grupo) =>
+    i.inspecao
+      ? enderecoDaFeita(i.inspecao.id)
+      : // Já feita sem sinal e ainda na fila: não se abre outra, que nasceria
+        // com outro id.
+        naFila.has(i.id)
+        ? undefined
+        : g.possoInspecionar
+          ? enderecoDe(i.id)
+          : undefined;
+  const aoAbrirDe = (i: Item) => (e: MouseEvent) => {
+    // A janela anota o endereço que abre, para fechar voltando a esta tela.
+    if (i.inspecao) janela.anotar(enderecoDaFeita(i.inspecao.id));
+    else abrir(e, i);
+  };
   const grupoDe = new Map(tela.grupos.map((g) => [g.pavimentoId, g]));
 
   const abrir = (e: MouseEvent, item: Item) => {
@@ -429,6 +569,33 @@ function RondaAberta({
   const itemProximo = tela.itens.find((i) => i.id === proximo?.id);
   const posso = tela.possoInspecionar;
 
+  const filtroDeMostrar = {
+    nome: "mostrar",
+    rotulo: "Mostrar",
+    valor: mostrar,
+    opcoes: Object.entries(MOSTRAR).map(([valor, rotulo]) => ({
+      valor,
+      rotulo,
+    })),
+  };
+  const filtroDePavimento = {
+    nome: "pavimento",
+    rotulo: "Pavimento",
+    valor: pavimento,
+    opcoes: [
+      ...(tela.grupos.some((g) => g.meu)
+        ? [{ valor: "meus", rotulo: "Meus pavimentos" }]
+        : []),
+      { valor: "todos", rotulo: "Todos" },
+      ...tela.grupos.map((g) => ({
+        valor: g.pavimentoId,
+        rotulo: variosPredios
+          ? `${g.edificacao} · ${g.pavimento}`
+          : g.pavimento,
+      })),
+    ],
+  };
+
   const faltam = tela.total - tela.resolvidos;
   const concluida = tela.total > 0 && faltam === 0;
 
@@ -461,36 +628,46 @@ function RondaAberta({
 
       <EsperamVoce {...esperam} />
 
-      <FiltrosNoEndereco
-        filtros={[
-          {
-            nome: "mostrar",
-            rotulo: "Mostrar",
-            valor: mostrar,
-            opcoes: Object.entries(MOSTRAR).map(([valor, rotulo]) => ({
-              valor,
-              rotulo,
-            })),
-          },
-          {
-            nome: "pavimento",
-            rotulo: "Pavimento",
-            valor: pavimento,
-            opcoes: [
-              ...(tela.grupos.some((g) => g.meu)
-                ? [{ valor: "meus", rotulo: "Meus pavimentos" }]
-                : []),
-              { valor: "todos", rotulo: "Todos" },
-              ...tela.grupos.map((g) => ({
-                valor: g.pavimentoId,
-                rotulo: variosPredios
-                  ? `${g.edificacao} · ${g.pavimento}`
-                  : g.pavimento,
-              })),
-            ],
-          },
-        ]}
-      />
+      {/* Celular: os dois filtros em seleção, como sempre. */}
+      <div className="md:hidden">
+        <FiltrosNoEndereco filtros={[filtroDeMostrar, filtroDePavimento]} />
+      </div>
+      {/* Computador: "Mostrar" em abas (sem contagem: a consulta não conta
+          por aba) e o pavimento ao lado. A aba continua no endereço com o
+          nome de sempre (`mostrar=`), que os links guardados usam. */}
+      <div
+        aria-busy={mudandoDeAba || undefined}
+        className="flex flex-wrap items-end justify-between gap-3 max-md:hidden"
+      >
+        <Abas
+          valor={mostrar}
+          aoMudar={(valor) => {
+            // Sem conexão, trocar de endereço derruba a página.
+            if (!navigator.onLine) {
+              recado("Sem conexão: a aba muda quando o sinal voltar.");
+              return;
+            }
+            iniciar(() =>
+              router.replace(
+                enderecoDaRonda(tela.id, {
+                  mostrar: valor as keyof typeof MOSTRAR,
+                  pavimento: estado.pavimento,
+                }),
+                { scroll: false },
+              ),
+            );
+          }}
+        >
+          <ListaDeAbas rotulo="O que mostrar">
+            {Object.entries(MOSTRAR).map(([valor, rotulo]) => (
+              <Aba key={valor} valor={valor}>
+                {rotulo}
+              </Aba>
+            ))}
+          </ListaDeAbas>
+        </Abas>
+        <FiltrosNoEndereco largura="w-64" filtros={[filtroDePavimento]} />
+      </div>
 
       <AvisoDeErro mensagem={falha?.texto} resposta={falha?.vez} />
 
@@ -507,41 +684,48 @@ function RondaAberta({
         <section
           key={g.pavimentoId}
           aria-labelledby={`p-${g.pavimentoId}`}
-          className="grid grid-cols-1 gap-2"
+          // No computador o pavimento é uma moldura: cabeçalho do grupo em
+          // cima, a tabela dos equipamentos dele embaixo.
+          className="@container/pavimento grid grid-cols-1 gap-2 md:gap-0 md:overflow-hidden md:rounded-cartao md:border md:border-borda md:bg-tela"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0 wrap-anywhere">
-              <h2 id={`p-${g.pavimentoId}`} className="text-subtitulo">
-                {variosPredios ? `${g.edificacao} · ` : ""}
-                {g.pavimento}
-              </h2>
-              <p className="text-leitura text-apoio">
-                {deQuem(g)} · {g.resolvidos} de {g.total}
-              </p>
+          <div className="grid grid-cols-1 gap-2 md:px-4 md:py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0 wrap-anywhere">
+                <h2
+                  id={`p-${g.pavimentoId}`}
+                  className="text-subtitulo md:text-base md:font-semibold"
+                >
+                  {variosPredios ? `${g.edificacao} · ` : ""}
+                  {g.pavimento}
+                </h2>
+                <p className="text-leitura text-apoio">
+                  {deQuem(g)} · {g.resolvidos} de {g.total}
+                </p>
+              </div>
+              {g.possoInspecionar && (g.livre || g.meu) && (
+                <Botao
+                  variante={g.meu ? "discreto" : "secundario"}
+                  tamanho="grande"
+                  carregando={indo === g.pavimentoId}
+                  onClick={() => trocar(g)}
+                >
+                  {g.meu ? "Deixar livre" : "Vou fazer este"}
+                </Botao>
+              )}
             </div>
             {g.possoInspecionar && (g.livre || g.meu) && (
-              <Botao
-                variante={g.meu ? "discreto" : "secundario"}
-                tamanho="grande"
-                carregando={indo === g.pavimentoId}
-                onClick={() => trocar(g)}
-              >
-                {g.meu ? "Deixar livre" : "Vou fazer este"}
-              </Botao>
+              <SemSinalNoPavimento
+                rondaId={tela.id}
+                pavimentoId={g.pavimentoId}
+                pavimento={g.pavimento}
+                pacote={pacotes.get(g.pavimentoId)}
+                fila={fila}
+                usuarioId={usuarioId}
+              />
             )}
           </div>
-          {g.possoInspecionar && (g.livre || g.meu) && (
-            <SemSinalNoPavimento
-              rondaId={tela.id}
-              pavimentoId={g.pavimentoId}
-              pavimento={g.pavimento}
-              pacote={pacotes.get(g.pavimentoId)}
-              fila={fila}
-              usuarioId={usuarioId}
-            />
-          )}
           {itensDe(g).length > 0 && (
-            <ul className="border-t border-borda">
+            <ul className="border-t border-borda md:hidden">
               {itensDe(g).map((i) => (
                 <motion.li
                   key={i.id}
@@ -550,27 +734,54 @@ function RondaAberta({
                 >
                   <Linha
                     item={i}
-                    href={
-                      // O que já foi feito se lê; o resto se inspeciona.
-                      i.inspecao
-                        ? `/rondas/${tela.id}/inspecoes/${i.inspecao.id}`
-                        : // Já feita sem sinal e ainda na fila: não se abre
-                          // outra, que nasceria com outro id.
-                          naFila.has(i.id)
-                          ? undefined
-                          : g.possoInspecionar
-                            ? enderecoDe(i.id)
-                            : undefined
-                    }
+                    href={linkDe(i, g)}
+                    naJanela={Boolean(i.inspecao)}
                     metade={metade.get(i.id)}
                     guardada={i.inspecao ? undefined : naFila.get(i.id)}
-                    aoAbrir={(e) => {
-                      if (!i.inspecao) abrir(e, i);
-                    }}
+                    aoAbrir={aoAbrirDe(i)}
                   />
                 </motion.li>
               ))}
             </ul>
+          )}
+          {itensDe(g).length > 0 && (
+            <table className={`${TABELA} border-t border-borda max-md:hidden`}>
+              <thead>
+                <tr>
+                  <th scope="col" className={`${TH} w-36`}>
+                    Código
+                  </th>
+                  <th scope="col" className={`${TH} ${DE_1024} w-48`}>
+                    Local
+                  </th>
+                  <th scope="col" className={TH}>
+                    Descrição
+                  </th>
+                  <th scope="col" className={`${TH} w-52`}>
+                    Situação
+                  </th>
+                  <th scope="col" className={`${TH} ${DE_1024} w-56`}>
+                    Avisos
+                  </th>
+                  <th scope="col" className={`${TH} w-12`}>
+                    <span className="sr-only">Abrir</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {itensDe(g).map((i) => (
+                  <LinhaDaTabela
+                    key={i.id}
+                    item={i}
+                    href={linkDe(i, g)}
+                    naJanela={Boolean(i.inspecao)}
+                    metade={metade.get(i.id)}
+                    guardada={i.inspecao ? undefined : naFila.get(i.id)}
+                    aoAbrir={aoAbrirDe(i)}
+                  />
+                ))}
+              </tbody>
+            </table>
           )}
         </section>
       ))}
@@ -591,7 +802,7 @@ function RondaAberta({
         >
           {(pavimento !== "todos" || mostrar !== "falta") && (
             <Link
-              href={{ query: { pavimento: "todos" } }}
+              href={enderecoDaRonda(tela.id, { pavimento: "todos" })}
               className={classesDoBotao({
                 variante: "secundario",
                 tamanho: "grande",
@@ -604,10 +815,10 @@ function RondaAberta({
       )}
 
       <Paginas
+        rondaId={tela.id}
+        estado={estado}
         pagina={pagina}
         temMais={tela.temMais}
-        mostrar={mostrar}
-        pavimento={pavimento}
       />
 
       {posso && proximo && (
@@ -705,20 +916,19 @@ function RondaAberta({
   );
 }
 
-function Linha({
-  item,
-  href,
-  metade,
-  guardada,
-  aoAbrir,
-}: {
+type DaLinha = {
   item: Item;
   href?: string;
+  /** O link abre a janela da inspeção: a página não rola para o alto. */
+  naJanela: boolean;
   metade?: { item: number; de: number };
   /** Feita sem sinal, neste aparelho: ainda na fila, ou parada nela. */
   guardada?: "pendente" | "recusada" | "vencida";
   aoAbrir: (e: MouseEvent) => void;
-}) {
+};
+
+/** O que a linha diz, igual na lista do celular e na tabela. */
+function textosDaLinha({ item, metade, guardada }: DaLinha) {
   const feita = item.inspecao;
   const situacao =
     item.estado === "esperando"
@@ -730,6 +940,16 @@ function Linha({
           : item.estado === "nao_conforme"
             ? `${feita?.naoConformes ?? 1} não ${feita?.naoConformes === 1 ? "conforme" : "conformes"}`
             : undefined;
+  // Feita sem sinal: a hora em que foi feita e a em que chegou.
+  const quem = [
+    feita?.autor,
+    feita?.daFila &&
+      quandoFoiFeita({
+        recebidaEm: feita.em,
+        daFila: true,
+        feitaEm: feita.feitaEm,
+      }),
+  ].filter((t): t is string => Boolean(t));
   const marcas = [
     guardada &&
       (guardada === "pendente"
@@ -746,6 +966,12 @@ function Linha({
         ? "1 não-conformidade aberta"
         : `${item.naoConformidades} não-conformidades abertas`),
   ].filter((m): m is string => Boolean(m));
+  return { situacao, quem, marcas };
+}
+
+function Linha(props: DaLinha) {
+  const { item, href, naJanela, aoAbrir } = props;
+  const { situacao, quem, marcas } = textosDaLinha(props);
   const conteudo = (
     <>
       <span className="min-w-0 flex-1 wrap-anywhere">
@@ -759,12 +985,7 @@ function Linha({
           <span
             className={`block text-leitura ${item.estado === "nao_conforme" ? "text-critico" : ""}`}
           >
-            {situacao}
-            {feita?.autor ? ` · ${feita.autor}` : ""}
-            {/* Feita sem sinal: a hora em que foi feita e a em que chegou. */}
-            {feita?.daFila
-              ? ` · ${quandoFoiFeita({ recebidaEm: feita.em, daFila: true, feitaEm: feita.feitaEm })}`
-              : ""}
+            {[situacao, ...quem].join(" · ")}
           </span>
         )}
         {item.recado && (
@@ -788,11 +1009,105 @@ function Linha({
   );
   const classes = "flex min-h-14 items-center gap-3 py-3";
   return href ? (
-    <Link href={href} onClick={aoAbrir} className={classes}>
+    <Link
+      href={href}
+      scroll={naJanela ? false : undefined}
+      onClick={aoAbrir}
+      className={classes}
+    >
       {conteudo}
     </Link>
   ) : (
     <div className={classes}>{conteudo}</div>
+  );
+}
+
+/**
+ * A linha do equipamento na tabela do computador. A linha inteira abre o que
+ * o código abre (a janela da inspeção, ou a página de inspecionar): o clique
+ * fora do link é repassado a ele, para valer a mesma pergunta do pavimento
+ * de outra pessoa.
+ */
+function LinhaDaTabela(props: DaLinha) {
+  const { item, href, naJanela, aoAbrir } = props;
+  const { situacao, quem, marcas } = textosDaLinha(props);
+  const local = [item.caminho.at(-1), item.referencia]
+    .filter(Boolean)
+    .join(" · ");
+  const avisos = (
+    <>
+      {item.recado && (
+        <span className="block">
+          O chefe pediu outra tentativa: {item.recado}
+        </span>
+      )}
+      {marcas.map((m) => (
+        <span key={m} className="block">
+          {m}
+        </span>
+      ))}
+    </>
+  );
+  return (
+    <tr
+      className={href ? `${TR} cursor-pointer` : "group"}
+      onClick={
+        href
+          ? (e) => {
+              if ((e.target as HTMLElement).closest("a")) return;
+              e.currentTarget.querySelector("a")?.click();
+            }
+          : undefined
+      }
+    >
+      <td className={`${CELULA} font-semibold`}>
+        {href ? (
+          <Link
+            href={href}
+            scroll={naJanela ? false : undefined}
+            onClick={aoAbrir}
+            aria-label={
+              naJanela
+                ? `Ver a inspeção de ${item.codigo}`
+                : `Inspecionar ${item.codigo}`
+            }
+          >
+            {item.codigo}
+          </Link>
+        ) : (
+          item.codigo
+        )}
+      </td>
+      <td className={`${CELULA} ${DE_1024}`}>{local}</td>
+      <td className={CELULA}>
+        <span className="block">{item.descricao}</span>
+        {local && (
+          <span className={`block text-apoio ${ATE_1024}`}>{local}</span>
+        )}
+      </td>
+      <td className={CELULA}>
+        {situacao && (
+          <span
+            className={`block ${item.estado === "nao_conforme" ? "text-critico" : ""}`}
+          >
+            {situacao}
+          </span>
+        )}
+        {quem.length > 0 && (
+          <span className="block text-apoio">{quem.join(" · ")}</span>
+        )}
+        <span className={`block text-atencao ${ATE_1024}`}>{avisos}</span>
+      </td>
+      <td className={`${CELULA} ${DE_1024} text-atencao`}>{avisos}</td>
+      <td className={`${CELULA} px-2`}>
+        {href && (
+          <ChevronRight
+            className="mx-auto size-5 text-apoio"
+            aria-hidden="true"
+          />
+        )}
+      </td>
+    </tr>
   );
 }
 

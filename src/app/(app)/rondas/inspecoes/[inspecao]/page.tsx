@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { inspecaoSalva } from "@/modulos/rondas/consulta";
+import { enderecoDaRonda } from "@/modulos/rondas/endereco";
 import Carregando from "../../../loading";
 
 type Parametros = PageProps<"/rondas/inspecoes/[inspecao]">["params"];
@@ -12,7 +13,8 @@ async function Ir({ parametros }: { parametros: Parametros }) {
   const { inspecao } = await parametros;
   const salva = await inspecaoSalva(ator, inspecao);
   if (!salva) notFound();
-  redirect(`/rondas/${salva.rondaId}/inspecoes/${salva.id}`);
+  // A inspeção abre em janela, sobre a ronda dela.
+  redirect(enderecoDaRonda(salva.rondaId, { inspecao: salva.id }));
   return null;
 }
 

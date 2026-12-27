@@ -1,11 +1,16 @@
 import { ClipboardCheck, Plus } from "lucide-react";
 import Link from "next/link";
+import { Suspense } from "react";
 import { DO_TIPO, type Tipo } from "@/modulos/equipamentos/regras";
 import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
 import { programacoes } from "@/modulos/rondas/consulta";
-import type { AbaDeRondas } from "@/modulos/rondas/endereco";
+import {
+  type AbaDeRondas,
+  type EstadoDeRondas,
+  enderecoDeRondas,
+} from "@/modulos/rondas/endereco";
 import {
   hojeDasRondas,
   mesDe,
@@ -18,14 +23,23 @@ import { EstadoVazio } from "@/ui/estado-vazio";
 import { SemAcesso } from "../sem-acesso";
 import { FaixaDeAbas } from "./faixa-de-abas";
 import { tituloDeRondas } from "./nomes-das-abas";
+import { JanelaDePlanejar } from "./planejar/janela";
 import { ondePlanejo } from "./planejar/lugares";
 import { ListaDaProgramacao } from "./programacao/lista";
 import { mesPorExtenso, nomeDoMes, repeticaoNaTela } from "./textos";
 
 // A ABA PROGRAMAÇÃO: o que se repete todo mês. É o que a página
-// `/rondas/programacao` mostrava; esse endereço agora desvia para cá.
+// `/rondas/programacao` mostrava; esse endereço agora desvia para cá. No
+// computador é uma tabela; "Planejar rondas" e "Mudar" abrem em janela, pelo
+// endereço (`planejar=1`, `mudar=<id>`).
 
-export async function AbaProgramacao({ abas }: { abas: AbaDeRondas[] }) {
+export async function AbaProgramacao({
+  estado,
+  abas,
+}: {
+  estado: EstadoDeRondas;
+  abas: AbaDeRondas[];
+}) {
   // A sessão antes de qualquer leitura (regra do CLAUDE.md).
   const { ator } = await exigirContexto();
   if (!pode(ator, "rondas.ver") && !pode(ator, "rondas.planejar")) {
@@ -47,19 +61,31 @@ export async function AbaProgramacao({ abas }: { abas: AbaDeRondas[] }) {
       somarAoMes(atual, i + 1),
     ).find((m) => temRondaNoMes(p, m));
     const ate = p.dia ? `até o dia ${p.dia}` : "até o último dia";
+    const edificacoes = p.edificacaoIds
+      ? p.edificacaoIds.map((id) => predios.get(id) ?? "").join(", ")
+      : "Todas as edificações";
+    const proxima = proximo
+      ? mesPorExtenso(proximo).toLocaleLowerCase("pt-BR")
+      : "";
     return {
       id: p.id,
       titulo: `${nome.nome} · ${p.unidade}`,
+      // A linha do celular, numa frase só, como sempre foi.
       texto: [
         `${repeticaoNaTela(p.repeticao)}, ${ate}`,
-        p.edificacaoIds
-          ? p.edificacaoIds.map((id) => predios.get(id) ?? "").join(", ")
-          : "Todas as edificações",
-        proximo &&
-          `Próxima: ${mesPorExtenso(proximo).toLocaleLowerCase("pt-BR")}`,
+        edificacoes,
+        proxima && `Próxima: ${proxima}`,
       ]
         .filter(Boolean)
         .join(" · "),
+      // Os mesmos pedaços, separados, para as colunas da tabela.
+      tipo: nome.nome,
+      unidade: p.unidade ?? "",
+      repete: repeticaoNaTela(p.repeticao),
+      ate,
+      edificacoes,
+      proxima,
+      mudar: enderecoDeRondas({ aba: "programacao", mudar: p.id }),
       possoMudar: p.possoMudar,
       parar: {
         titulo: `Parar as rondas de ${nome.nome.toLocaleLowerCase("pt-BR")} de ${p.unidade}?`,
@@ -68,6 +94,7 @@ export async function AbaProgramacao({ abas }: { abas: AbaDeRondas[] }) {
     };
   });
 
+  const planejar = enderecoDeRondas({ aba: "programacao", planejar: true });
   return (
     <>
       <CabecalhoDaPagina
@@ -79,7 +106,7 @@ export async function AbaProgramacao({ abas }: { abas: AbaDeRondas[] }) {
             rotulo: "Planejar rondas",
             icone: <Plus aria-hidden="true" />,
             cria: true,
-            href: "/rondas/planejar",
+            href: planejar,
           }
         }
       />
@@ -92,7 +119,11 @@ export async function AbaProgramacao({ abas }: { abas: AbaDeRondas[] }) {
             texto="Escolha o que inspecionar e o sistema cria a lista todo mês."
           >
             {planeja && (
-              <Link href="/rondas/planejar" className={classesDoBotao({})}>
+              <Link
+                href={planejar}
+                scroll={false}
+                className={classesDoBotao({})}
+              >
                 Planejar rondas
               </Link>
             )}
@@ -101,6 +132,10 @@ export async function AbaProgramacao({ abas }: { abas: AbaDeRondas[] }) {
           <ListaDaProgramacao linhas={linhas} />
         )}
       </div>
+      {/* A janela lê o banco por conta própria: a lista não espera por ela. */}
+      <Suspense fallback={null}>
+        <JanelaDePlanejar estado={estado} />
+      </Suspense>
     </>
   );
 }
