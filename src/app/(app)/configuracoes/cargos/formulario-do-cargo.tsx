@@ -193,7 +193,7 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
         ))}
 
         {(estado.erro || estado.campos?.permissoes) && (
-          <div data-aviso tabIndex={-1} className="mb-6 max-w-formulario">
+          <div data-aviso tabIndex={-1} className="mb-6">
             <AvisoDeErro
               mensagem={estado.erro ?? estado.campos?.permissoes}
               resposta={estado}
@@ -212,32 +212,38 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
           </div>
         )}
 
-        <fieldset
-          disabled={travado || enviando}
-          className="grid min-w-0 grid-cols-1 gap-5 max-w-formulario md:grid-cols-2"
-        >
-          <Campo
-            rotulo="Nome do cargo"
-            name="nome"
-            value={nome}
-            onChange={(e) => setNome(e.target.value)}
-            maxLength={60}
-            erro={erroDeNome ?? estado.campos?.nome}
-            autoComplete="off"
-            className="scroll-mb-24"
-          />
-          <Campo
-            rotulo="Descrição (opcional)"
-            name="descricao"
-            value={descricao}
-            onChange={(e) => setDescricao(e.target.value)}
-            maxLength={200}
-            ajuda="Aparece na lista de cargos."
-            erro={estado.campos?.descricao}
-            autoComplete="off"
-            className="scroll-mb-24"
-          />
-        </fieldset>
+        {/* Largura toda: o nome, de até 60 letras, com 24rem; a descrição, de
+            até 200, com o resto da linha. Lado a lado pela largura do
+            CONTEÚDO (42rem), e não da tela: com o menu aberto ou a letra
+            grande, um embaixo do outro. */}
+        <div className="@container">
+          <fieldset
+            disabled={travado || enviando}
+            className="grid min-w-0 grid-cols-1 gap-5 @2xl:grid-cols-[24rem_minmax(0,1fr)]"
+          >
+            <Campo
+              rotulo="Nome do cargo"
+              name="nome"
+              value={nome}
+              onChange={(e) => setNome(e.target.value)}
+              maxLength={60}
+              erro={erroDeNome ?? estado.campos?.nome}
+              autoComplete="off"
+              className="scroll-mb-24"
+            />
+            <Campo
+              rotulo="Descrição (opcional)"
+              name="descricao"
+              value={descricao}
+              onChange={(e) => setDescricao(e.target.value)}
+              maxLength={200}
+              ajuda="Aparece na lista de cargos."
+              erro={estado.campos?.descricao}
+              autoComplete="off"
+              className="scroll-mb-24"
+            />
+          </fieldset>
+        </div>
 
         <h2 className="mt-secao text-secao">O que este cargo pode fazer</h2>
         <div className="mt-4 gap-grade md:columns-[21rem]">

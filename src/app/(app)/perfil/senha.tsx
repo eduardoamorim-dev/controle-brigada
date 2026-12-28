@@ -56,7 +56,7 @@ export function TrocarSenha({ voltouComAviso }: { voltouComAviso: boolean }) {
   }, [trocou, vez]);
 
   return (
-    <div className="grid max-w-[28rem] grid-cols-1 gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <AvisoDeSucesso
         ref={aviso}
         mensagem={
@@ -116,29 +116,34 @@ function Formulario({
       }}
     >
       <AvisoDeErro mensagem={enviando ? undefined : estado.erro} />
-      <Campo
-        rotulo="Senha atual"
-        name="atual"
-        type="password"
-        autoComplete="current-password"
-        erro={estado.campos?.atual}
-        required
-      />
-      <Campo
-        rotulo="Nova senha"
-        name="nova"
-        type="password"
-        autoComplete="new-password"
-        ajuda="Pelo menos 10 caracteres. Uma frase curta funciona bem."
-        erro={estado.campos?.nova}
-        required
-      />
+      {/* As duas senhas lado a lado quando o BLOCO tem largura (32rem);
+          cada uma com no máximo 24rem: senha não precisa de campo comprido. */}
+      <div className="grid grid-cols-1 gap-4 @lg/bloco:grid-cols-[repeat(2,minmax(0,24rem))]">
+        <Campo
+          rotulo="Senha atual"
+          name="atual"
+          type="password"
+          autoComplete="current-password"
+          erro={estado.campos?.atual}
+          required
+        />
+        <Campo
+          rotulo="Nova senha"
+          name="nova"
+          type="password"
+          autoComplete="new-password"
+          ajuda="Pelo menos 10 caracteres. Uma frase curta funciona bem."
+          erro={estado.campos?.nova}
+          required
+        />
+      </div>
       {/* Antes do botão: a pessoa sabe o que acontece ao confirmar. */}
       <p className="text-corpo">
         Ao trocar, a sua conta sai de todos os outros aparelhos e navegadores.
         Só este continua aberto.
       </p>
-      <div>
+      {/* No fim, à direita; no celular, na largura toda. */}
+      <div className="flex justify-end max-md:*:w-full">
         <BotaoEnviar tamanho="grande">Trocar senha</BotaoEnviar>
       </div>
     </form>
