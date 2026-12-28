@@ -25,12 +25,15 @@ import { FOTOS_POR_ITEM, type Resposta } from "@/modulos/rondas/regras";
 import { AreaDeTexto } from "@/ui/area-de-texto";
 import { AvisoDeErro } from "@/ui/aviso";
 import { BarraDeProgresso } from "@/ui/barra-de-progresso";
+import { Bloco } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
+import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { Caixa } from "@/ui/caixa";
 import { classesDoBotao } from "@/ui/classes-botao";
+import { Dialogo } from "@/ui/dialogo";
 import { EscolherFoto, ImagemDaFoto, ListaDeFotos } from "@/ui/foto";
 import { MaisAcoes } from "@/ui/mais-acoes";
-import { useRecado } from "@/ui/recado";
+import { useFecharRecado, useRecado } from "@/ui/recado";
 import { useUmPorVez } from "@/ui/um-por-vez";
 import { semCair } from "../../../../../(acesso)/sem-rede";
 import { dataPorExtenso } from "../../../../equipamentos/textos";
@@ -49,6 +52,13 @@ import { urlDaFoto, useFotos } from "../../../use-fotos";
 import { EtiquetaErrada } from "./etiqueta-errada";
 import { Moldura } from "./moldura";
 import { NA_TELA } from "./na-tela";
+import {
+  Checklist,
+  DuasColunas,
+  idDoItem,
+  oQueFalta,
+  useNoComputador,
+} from "./no-computador";
 import { Respostas } from "./respostas";
 import { SemAcessoNaRonda } from "./sem-acesso-na-ronda";
 
@@ -168,6 +178,17 @@ export function Inspecionar({
   // O mês virou no meio e o equipamento está na ronda nova.
   const [mesNovo, setMesNovo] = useState<{ id: string; mes: string }>();
   const fotos = useFotos(equipamento.id);
+  // No computador a tela é outra, sobre o mesmo estado.
+  const largo = useNoComputador();
+  const [tentou, setTentou] = useState(false);
+  const [trocar, setTrocar] = useState<{
+    item: ItemDaTela;
+    resposta: Resposta;
+  }>();
+  const fecharRecado = useFecharRecado();
+  useLayoutEffect(() => {
+    if (largo) fecharRecado();
+  }, [largo, fecharRecado]);
   const conferindo = useRef(false);
   const entrouEm = useRef(0);
   const salvo = useRef(false);
@@ -257,6 +278,12 @@ export function Inspecionar({
     entrouEm.current = Date.now();
     titulo.current?.focus({ preventScroll: true });
     window.scrollTo(0, 0);
+    // No computador não há título do passo: o foco vai ao item que falta, e
+    // as teclas 1, 2 e 3 já valem.
+    if (largo && atual && passo.o === "item") {
+      const falta = atual.itens[primeiroPendente(atual)];
+      if (falta) irAte(falta);
+    }
   }, [onde]);
 
   // Com o botão desabilitado durante o envio, o foco se perde.
@@ -299,6 +326,8 @@ export function Inspecionar({
     );
 
   const responder = (i: number, resposta: Resposta) => {
+    // Com o pedido a caminho, a resposta mostrada não seria a gravada.
+    if (salvando) return;
     // Dois toques seguidos não respondem o item que ninguém leu.
     if (!atual || Date.now() - entrouEm.current < 300) return;
     navigator.vibrate?.(20);
@@ -318,9 +347,9 @@ export function Inspecionar({
     } else avancar(i, novo);
   };
 
-  // No computador, 1, 2 e 3 respondem.
+  // Uma pergunta por vez, com teclado: 1, 2 e 3 respondem.
   useEffect(() => {
-    if (passo.o !== "item") return;
+    if (largo || passo.o !== "item") return;
     const tecla = (e: KeyboardEvent) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       const alvo = e.target as HTMLElement;
@@ -330,6 +359,47 @@ export function Inspecionar({
     };
     window.addEventListener("keydown", tecla);
     return () => window.removeEventListener("keydown", tecla);
+  });
+
+  const aplicar = (item: ItemDaTela, resposta: Resposta) => {
+    if (resposta !== "nao_conforme") {
+      for (const f of fotos.fotos) {
+        if (f.grupo === item.id) fotos.remover(f.chave);
+      }
+    }
+    setRascunho(comResposta(item.id, { resposta }));
+  };
+
+  /** Resposta dada na lista: não avança, e não apaga foto sem perguntar. */
+  const responderNaLista = (item: ItemDaTela, resposta: Resposta) => {
+    const antes = atual?.respostas[item.id];
+    if (salvando || !atual) return false;
+    if (antes?.resposta === resposta) return true;
+    if (
+      antes?.resposta === "nao_conforme" &&
+      fotos.fotos.some((f) => f.grupo === item.id)
+    ) {
+      setTrocar({ item, resposta });
+      return false;
+    }
+    aplicar(item, resposta);
+    return true;
+  };
+
+  const irAte = (item: ItemDaTela) => {
+    const linha = document.getElementById(idDoItem(item.id));
+    linha?.scrollIntoView({ block: "center" });
+    linha?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+  };
+
+  // A janela estreitou no meio: abre no primeiro item que falta.
+  const eraLargo = useRef(largo);
+  useEffect(() => {
+    const antes = eraLargo.current;
+    eraLargo.current = largo;
+    if (antes && largo === false && atual && passo.o !== "comeco") {
+      if (passo.o !== "outro") irConferir(atual);
+    }
   });
 
   const comecar = () => {
@@ -439,8 +509,9 @@ export function Inspecionar({
           .map((i) => i.id),
       }),
     );
-    setSalvando(false);
     const feito = "feito" in resposta ? resposta.feito : undefined;
+    // Salvou: continua travado até a tela sair.
+    if (!feito) setSalvando(false);
     if (feito) {
       const n = feito.naoConformidades.length;
       terminar(
@@ -524,6 +595,8 @@ export function Inspecionar({
     <Botao
       variante="discreto"
       tamanho="grande"
+      // Com o pedido a caminho, voltar deixaria mudar o que já foi enviado.
+      disabled={salvando}
       onClick={() => setPasso({ o: "item", i })}
     >
       <ArrowLeft className="size-5 shrink-0" aria-hidden="true" />
@@ -531,33 +604,462 @@ export function Inspecionar({
     </Botao>
   );
 
-  if (passo.o === "comeco") {
-    const { endereco } = equipamento;
-    const temRascunho = Boolean(
-      atual && Object.keys(atual.respostas).length > 0,
+  const { endereco } = equipamento;
+  const temRascunho = Boolean(atual && Object.keys(atual.respostas).length > 0);
+  const ja = aoAbrir.jaInspecionado;
+  const pergunta = ["extintor", "hidrante"].includes(umTipo)
+    ? `Você está neste ${umTipo}?`
+    : "É este aqui?";
+  const linhas = [
+    ["Código", equipamento.codigo],
+    ["O que é", equipamento.descricao || umTipo],
+    [
+      "Onde fica",
+      endereco ? [endereco.edificacao, ...endereco.caminho].join(" › ") : "",
+    ],
+    ["Referência", equipamento.referencia],
+  ].filter(([, v]) => v);
+  const avisos = avisosDePrazo(itens, hoje);
+  if (aoAbrir.naoFoiInspecionadoEm) {
+    avisos.push(
+      `Não foi inspecionado em ${nomeDoMes(aoAbrir.naoFoiInspecionadoEm)}`,
     );
-    const ja = aoAbrir.jaInspecionado;
-    const pergunta = ["extintor", "hidrante"].includes(umTipo)
-      ? `Você está neste ${umTipo}?`
-      : "É este aqui?";
-    const linhas = [
-      ["Código", equipamento.codigo],
-      ["O que é", equipamento.descricao || umTipo],
-      [
-        "Onde fica",
-        endereco ? [endereco.edificacao, ...endereco.caminho].join(" › ") : "",
-      ],
-      ["Referência", equipamento.referencia],
-    ].filter(([, v]) => v);
-    const avisos = avisosDePrazo(itens, hoje);
-    if (aoAbrir.naoFoiInspecionadoEm) {
-      avisos.push(
-        `Não foi inspecionado em ${nomeDoMes(aoAbrir.naoFoiInspecionadoEm)}`,
-      );
-    }
-    const fora = !aoAbrir.naRonda || !aoAbrir.rondaAberta;
+  }
+  const fora = !aoAbrir.naRonda || !aoAbrir.rondaAberta;
+
+  const janelas = (
+    <>
+      <SemAcessoNaRonda
+        aberto={semAcesso}
+        aoFechar={() => setSemAcesso(false)}
+        aoEnviar={() => {
+          setSemAcesso(false);
+          terminar(`${equipamento.codigo} marcado como sem acesso.`);
+        }}
+        rondaId={rondaId}
+        equipamentoId={equipamento.id}
+        codigo={equipamento.codigo}
+      />
+      {errada && (
+        <EtiquetaErrada
+          foco={errada}
+          aoFechar={() => setErrada(undefined)}
+          equipamentoId={equipamento.id}
+          codigo={equipamento.codigo}
+          podeAbrirNc={aoAbrir.podeAbrirNc}
+          lista={daRonda}
+          aoComecar={() => {
+            setErrada(undefined);
+            if (temRascunho && atual) irConferir(atual);
+            else comecar();
+          }}
+          aoLerOutro={(foco) => {
+            setErrada(undefined);
+            setLendo(foco);
+          }}
+        />
+      )}
+      {lendo !== null && (
+        <JanelaDeLeitura
+          rondaId={rondaId}
+          tipoDaRonda={equipamento.tipo}
+          voltarFocoA={lendo}
+          aoFechar={() => setLendo(null)}
+        />
+      )}
+    </>
+  );
+
+  const avisosDoEquipamento = (avisos.length > 0 ||
+    aoAbrir.abertas.length > 0) && (
+    <ul className="grid grid-cols-1 gap-2 rounded-controle bg-atencao-suave px-3 py-3 text-leitura text-atencao">
+      {avisos.map((a) => (
+        <li key={a}>{a}</li>
+      ))}
+      {aoAbrir.abertas.map((n) => (
+        <li key={n.numero}>
+          <Link
+            href={enderecoDeNc({ item: n.id })}
+            className="inline-flex min-h-campo items-center font-medium text-texto link-sublinhado"
+          >
+            Não-conformidade nº {n.numero} aberta
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+
+  const situacao = (
+    <>
+      {!aoAbrir.rondaAberta && (
+        <AvisoDeErro
+          mensagem={
+            temRascunho && rondaDoMes
+              ? "Esta ronda já fechou. As suas respostas podem ir para a ronda deste mês."
+              : "Esta ronda já fechou."
+          }
+        />
+      )}
+      {doMesPassado && (
+        <output className="block text-leitura font-medium">
+          Você começou antes de o mês virar. As respostas vão para a ronda deste
+          mês.
+        </output>
+      )}
+      {!aoAbrir.naRonda && (
+        <AvisoDeErro mensagem="Este equipamento saiu da ronda." />
+      )}
+    </>
+  );
+
+  const campoDoMotivo = ja && !temRascunho && (
+    <AreaDeTexto
+      rotulo="O que houve com a inspeção anterior?"
+      rows={3}
+      maxLength={200}
+      value={motivo}
+      onChange={(e) => setMotivo(e.target.value)}
+      erro={
+        faltaMotivo && motivo.trim().length < 3
+          ? "Diga por que inspecionar de novo."
+          : undefined
+      }
+    />
+  );
+
+  if (largo) {
+    const respondendo = passo.o !== "comeco" && atual !== null;
+    const respondidos = atual ? Object.keys(atual.respostas).length : 0;
+    const falhas = itens.filter(
+      (i) => atual?.respostas[i.id]?.resposta === "nao_conforme",
+    );
+    const conformes = itens.filter(
+      (i) => atual?.respostas[i.id]?.resposta === "conforme",
+    ).length;
+    const indo = fotos.fotos.filter((f) => f.situacao === "enviando").length;
+    const perdidas = fotos.fotos.filter((f) => f.situacao === "falhou");
+    const falta = tentou && atual ? oQueFalta(atual) : undefined;
+
+    const esquerda = (
+      <>
+        {!respondendo && qr && !ja && (
+          <p className="text-leitura font-medium wrap-anywhere">
+            Etiqueta lida: {equipamento.codigo}
+          </p>
+        )}
+        {respondendo ? (
+          <div className="grid grid-cols-1 gap-2">
+            <p className="text-leitura font-semibold">
+              {respondidos} de {total} respondidos
+            </p>
+            <BarraDeProgresso
+              feito={respondidos}
+              total={total}
+              rotulo="Itens respondidos"
+            />
+          </div>
+        ) : (
+          <h2 className="text-secao text-balance wrap-anywhere">
+            {ja ? "Este já foi inspecionado" : pergunta}
+          </h2>
+        )}
+        <dl className="grid grid-cols-2 gap-4 @min-[54rem]/insp:grid-cols-1">
+          {linhas.slice(1).map(([nome, valor]) => (
+            <div key={nome} className="min-w-0">
+              <dt className="text-leitura text-apoio">{nome}</dt>
+              <dd className="text-leitura font-medium wrap-anywhere">
+                {valor}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        {situacao}
+        {avisosDoEquipamento}
+        {!respondendo && campoDoMotivo}
+        {!respondendo && fora && temRascunho && rondaDoMes && (
+          <Link
+            href={`/rondas/${rondaDoMes.id}/inspecionar/${equipamento.id}`}
+            className={classesDoBotao({ tamanho: "grande" })}
+          >
+            Salvar em {nomeDoMes(rondaDoMes.mes)}
+          </Link>
+        )}
+        {!respondendo && fora && (
+          <Link
+            href={aoAbrir.rondaAberta ? proximo : daRonda}
+            className={classesDoBotao({
+              tamanho: "grande",
+              variante: temRascunho && rondaDoMes ? "secundario" : "primario",
+            })}
+          >
+            {aoAbrir.rondaAberta ? "Ir para o próximo" : "Voltar à ronda"}
+          </Link>
+        )}
+        {!respondendo && !fora && temRascunho && atual && (
+          <>
+            <Botao tamanho="grande" onClick={() => irConferir(atual)}>
+              {primeiroPendente(atual) < total
+                ? `Continuar do item ${primeiroPendente(atual) + 1}`
+                : "Conferir e salvar"}
+            </Botao>
+            <Botao variante="secundario" tamanho="grande" onClick={comecar}>
+              Começar de novo
+            </Botao>
+          </>
+        )}
+        {!respondendo && !fora && !temRascunho && (
+          <Botao
+            tamanho="grande"
+            variante={ja ? "secundario" : "primario"}
+            disabled={rascunho === undefined}
+            onClick={comecar}
+          >
+            {ja
+              ? "Inspecionar de novo"
+              : `Começar, ${conta(total, "item", "itens")}`}
+          </Botao>
+        )}
+        {!respondendo && !fora && !ja && qr && (
+          <Botao
+            variante="secundario"
+            tamanho="grande"
+            onClick={(e) => setErrada(e.currentTarget)}
+          >
+            Não é este equipamento
+          </Botao>
+        )}
+        {!respondendo && ja && (
+          <>
+            <Link
+              href={enderecoDaRonda(rondaId, { inspecao: ja.id })}
+              className={classesDoBotao({
+                variante: "secundario",
+                tamanho: "grande",
+              })}
+            >
+              Ver a inspeção
+            </Link>
+            <Link
+              href={daRonda}
+              className={classesDoBotao({
+                variante: "secundario",
+                tamanho: "grande",
+              })}
+            >
+              Voltar à ronda
+            </Link>
+          </>
+        )}
+      </>
+    );
+
+    const lista = (
+      <>
+        {!online && (
+          <output className="flex items-start gap-2 rounded-controle bg-atencao-suave px-3 py-3 text-leitura text-atencao">
+            <WifiOff className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+            Sem internet. Pode responder; para salvar, é preciso conexão.
+          </output>
+        )}
+        <AvisoDeErro
+          mensagem={
+            mudou
+              ? "As perguntas mudaram. Responda o que falta e salve de novo."
+              : undefined
+          }
+        />
+        <Bloco
+          titulo={respondendo ? "Checklist" : "O que vai ser conferido"}
+          acao={
+            <span className="shrink-0 text-leitura text-apoio">
+              {conta(total, "item", "itens")}
+            </span>
+          }
+        >
+          {/* Enquanto salva, nada muda: o pedido já foi montado. */}
+          <fieldset disabled={salvando} className="min-w-0">
+            <Checklist
+              itens={itens}
+              atual={atual}
+              respondendo={respondendo}
+              prazoDe={(item) => doCadastro(item, hoje)}
+              codigo={equipamento.codigo}
+              hoje={hoje}
+              podeAbrirNc={aoAbrir.podeAbrirNc}
+              abertas={aoAbrir.abertas}
+              fotos={fotos}
+              tentou={tentou}
+              aoResponder={responderNaLista}
+              aoMudar={mudarDada}
+            />
+            {respondendo && atual && (
+              <div className="border-t border-borda px-4 py-3">
+                <AreaDeTexto
+                  rotulo="Observação geral (opcional)"
+                  rows={3}
+                  maxLength={500}
+                  value={atual.observacao}
+                  onChange={(e) =>
+                    setRascunho((r) =>
+                      r ? { ...r, observacao: e.target.value } : r,
+                    )
+                  }
+                />
+              </div>
+            )}
+          </fieldset>
+        </Bloco>
+        {respondendo && atual && (
+          <div className="mt-2 grid grid-cols-1 justify-items-end gap-3">
+            <div ref={aviso} tabIndex={-1} className="empty:hidden">
+              <AvisoDeErro mensagem={falha?.mensagem} resposta={falha?.vez} />
+              {mesNovo && (
+                <output className="block text-leitura font-medium">
+                  A ronda deste mês fechou. Salvar na de{" "}
+                  {nomeDoMes(mesNovo.mes)}?
+                </output>
+              )}
+            </div>
+            <AvisoDeErro mensagem={falta?.mensagem} />
+            {perdidas.length > 0 && (
+              <AvisoDeErro
+                mensagem={`${conta(perdidas.length, "foto não foi enviada", "fotos não foram enviadas")}.`}
+              />
+            )}
+            <div className="flex flex-wrap items-center justify-end gap-4">
+              <p className="text-leitura text-apoio">
+                {[
+                  conta(conformes, "conforme", "conformes"),
+                  conta(falhas.length, "não conforme", "não conformes"),
+                ].join(", ")}
+              </p>
+              {perdidas.length > 0 ? (
+                <Botao
+                  tamanho="grande"
+                  onClick={() => {
+                    for (const f of perdidas) fotos.tentar(f.chave);
+                  }}
+                >
+                  Tentar de novo
+                </Botao>
+              ) : (
+                <Botao
+                  tamanho="grande"
+                  carregando={salvando}
+                  disabled={indo > 0 || fotos.preparandoAlguma}
+                  onClick={() => {
+                    const pendente = oQueFalta(atual);
+                    if (pendente) {
+                      setTentou(true);
+                      irAte(pendente.item);
+                      return;
+                    }
+                    salvar(mesNovo?.id);
+                  }}
+                >
+                  {indo > 0
+                    ? `Enviando ${conta(indo, "foto", "fotos")}…`
+                    : mesNovo
+                      ? `Salvar em ${nomeDoMes(mesNovo.mes)}`
+                      : "Salvar inspeção"}
+                </Botao>
+              )}
+            </div>
+          </div>
+        )}
+      </>
+    );
 
     return (
+      <>
+        <CabecalhoDaPagina
+          titulo={equipamento.codigo}
+          caminho={[
+            { href: "/rondas", rotulo: "Rondas" },
+            { href: daRonda, rotulo: "Ronda" },
+          ]}
+          secundario={
+            !fora &&
+            !ja &&
+            passo.o !== "outro" && (
+              <Botao
+                variante="secundario"
+                className="shrink-0 whitespace-nowrap"
+                disabled={salvando}
+                onClick={() => setSemAcesso(true)}
+              >
+                Não consigo inspecionar
+              </Botao>
+            )
+          }
+        />
+        <DuasColunas
+          esquerda={esquerda}
+          direita={
+            passo.o === "outro" && atual ? (
+              <Outro
+                moldura={({ pe, children }) => (
+                  <>
+                    {children}
+                    <div className="flex flex-wrap justify-end gap-3">{pe}</div>
+                  </>
+                )}
+                titulo={h1(passo.recado)}
+                falhas={passo.porOutro && aoAbrir.podeAbrirNc ? falhas : []}
+                fotos={atual.fotos}
+                observacoes={atual.respostas}
+                equipamentoId={equipamento.id}
+                aoSeguir={() =>
+                  terminar(undefined, `/rondas/${passo.ronda}?ir=proximo`)
+                }
+                verInspecao={
+                  passo.feita ? `/rondas/inspecoes/${passo.feita}` : undefined
+                }
+              />
+            ) : (
+              lista
+            )
+          }
+        />
+        <Dialogo
+          aberto={trocar !== undefined}
+          aoFechar={() => setTrocar(undefined)}
+          titulo="Trocar a resposta?"
+          texto="As fotos deste item serão apagadas."
+          alerta
+          rodape={
+            <>
+              <Botao variante="secundario" onClick={() => setTrocar(undefined)}>
+                Voltar
+              </Botao>
+              <Botao
+                onClick={() => {
+                  if (trocar) aplicar(trocar.item, trocar.resposta);
+                  setTrocar(undefined);
+                }}
+              >
+                Trocar
+              </Botao>
+            </>
+          }
+        >
+          {null}
+        </Dialogo>
+        {janelas}
+      </>
+    );
+  }
+
+  // Enquanto a largura não é conhecida (vinda do servidor), o computador não
+  // pinta a tela do celular.
+  const celular = (conteudo: ReactNode) => (
+    <div className={largo === undefined ? "lg:invisible" : "contents"}>
+      {conteudo}
+    </div>
+  );
+
+  if (passo.o === "comeco") {
+    return celular(
       <>
         {moldura({
           pe: fora ? (
@@ -736,45 +1238,8 @@ export function Inspecionar({
             </div>
           ),
         })}
-        <SemAcessoNaRonda
-          aberto={semAcesso}
-          aoFechar={() => setSemAcesso(false)}
-          aoEnviar={() => {
-            setSemAcesso(false);
-            terminar(`${equipamento.codigo} marcado como sem acesso.`);
-          }}
-          rondaId={rondaId}
-          equipamentoId={equipamento.id}
-          codigo={equipamento.codigo}
-        />
-        {errada && (
-          <EtiquetaErrada
-            foco={errada}
-            aoFechar={() => setErrada(undefined)}
-            equipamentoId={equipamento.id}
-            codigo={equipamento.codigo}
-            podeAbrirNc={aoAbrir.podeAbrirNc}
-            lista={daRonda}
-            aoComecar={() => {
-              setErrada(undefined);
-              if (temRascunho && atual) irConferir(atual);
-              else comecar();
-            }}
-            aoLerOutro={(foco) => {
-              setErrada(undefined);
-              setLendo(foco);
-            }}
-          />
-        )}
-        {lendo !== null && (
-          <JanelaDeLeitura
-            rondaId={rondaId}
-            tipoDaRonda={equipamento.tipo}
-            voltarFocoA={lendo}
-            aoFechar={() => setLendo(null)}
-          />
-        )}
-      </>
+        {janelas}
+      </>,
     );
   }
 
@@ -898,7 +1363,11 @@ export function Inspecionar({
             />
           </>
         ) : (
-          <Botao tamanho="grande" onClick={() => avancar(passo.i, atual)}>
+          <Botao
+            tamanho="grande"
+            disabled={fotos.preparandoAlguma}
+            onClick={() => avancar(passo.i, atual)}
+          >
             Continuar
           </Botao>
         ),
@@ -1071,7 +1540,7 @@ export function Inspecionar({
           <Botao
             tamanho="ronda"
             carregando={salvando}
-            disabled={indo > 0}
+            disabled={indo > 0 || fotos.preparandoAlguma}
             onClick={() => salvar(mesNovo?.id)}
           >
             {indo > 0
@@ -1085,7 +1554,7 @@ export function Inspecionar({
       </>
     ),
     children: (
-      <div className="grid grid-cols-1 gap-4">
+      <fieldset disabled={salvando} className="grid min-w-0 grid-cols-1 gap-4">
         {h1("Confira e salve")}
         <p className="text-leitura">
           {[
@@ -1107,7 +1576,7 @@ export function Inspecionar({
             setRascunho((r) => (r ? { ...r, observacao: e.target.value } : r))
           }
         />
-      </div>
+      </fieldset>
     ),
   });
 }

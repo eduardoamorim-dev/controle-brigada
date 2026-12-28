@@ -27,6 +27,9 @@ export function useFotos(equipamentoId: string) {
   const [recusa, setRecusa] = useState<{ grupo: string; mensagem: string }>();
   const [preparando, setPreparando] = useState<string>();
   const vez = useRef(0);
+  // Quantas estão sendo reduzidas no aparelho: ainda não estão na lista, e
+  // quem salva precisa esperar por todas.
+  const [emPreparo, setEmPreparo] = useState(0);
 
   const mudar = (chave: string, mais: Partial<Foto>) =>
     setFotos((todas) =>
@@ -54,10 +57,12 @@ export function useFotos(equipamentoId: string) {
     fotos,
     recusa,
     preparando,
+    preparandoAlguma: emPreparo > 0,
     limparRecusa: () => setRecusa(undefined),
     async adicionar(grupo: string, arquivo: File, daGaleria: boolean) {
       setRecusa(undefined);
       setPreparando(grupo);
+      setEmPreparo((n) => n + 1);
       try {
         const blob = await reduzirFoto(arquivo, BYTES_DA_FOTO);
         vez.current += 1;
@@ -78,6 +83,7 @@ export function useFotos(equipamentoId: string) {
         if (!(erro instanceof FotoRecusada)) throw erro;
         setRecusa({ grupo, mensagem: erro.message });
       } finally {
+        setEmPreparo((n) => n - 1);
         setPreparando(undefined);
       }
     },

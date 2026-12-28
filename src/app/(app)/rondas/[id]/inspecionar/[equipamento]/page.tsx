@@ -8,8 +8,8 @@ import { pode } from "@/modulos/organizacoes/pode";
 import { rondaAbertaDe, telaDeInspecao } from "@/modulos/rondas/consulta";
 import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import { DA_TELA } from "../../../../equipamentos/tipos";
-import Carregando from "../../../../loading";
 import { SemAcesso } from "../../../../sem-acesso";
+import Carregando from "./carregando";
 import { Inspecionar } from "./inspecionar";
 
 export const metadata: Metadata = { title: "Inspecionar" };
