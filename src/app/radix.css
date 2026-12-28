@@ -164,6 +164,27 @@
     max-width: 100%;
     min-width: 0;
   }
+  /* O texto do seletor começa onde começa o do campo de texto: a 12 da
+     borda (o Themes dá 16 ao seletor e 12 ao campo). */
+  .rt-SelectTrigger:where(.rt-r-size-3):where(:not(.rt-variant-ghost)) {
+    padding-left: var(--space-3);
+    padding-right: var(--space-3);
+  }
+
+  /* Campo de data e de hora: o ícone do calendário encostado na borda
+     direita. O campo do Themes é `flex`, e com isso o navegador deixa a
+     parte digitável do tamanho do texto: o ícone parava logo depois de
+     "dd/mm/aaaa", num lugar diferente em cada campo. Como bloco, o navegador
+     volta a esticar a parte digitável e leva o ícone até o fim. */
+  .rt-TextFieldInput:where(
+      [type="date"],
+      [type="datetime-local"],
+      [type="month"],
+      [type="week"],
+      [type="time"]
+    ) {
+    display: block;
+  }
   .rt-SelectTrigger > :where(.rt-SelectTriggerInner) {
     min-width: 0;
   }

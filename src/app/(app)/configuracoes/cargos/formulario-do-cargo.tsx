@@ -360,7 +360,8 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
                         <Botao
                           type="button"
                           variante="discreto"
-                          className="-ml-4 self-start"
+                          // O recuo do botão é 12: puxado 12, o texto começa junto das caixas.
+                          className="-ml-3 self-start"
                           onClick={() => mudar(possiveis, !tudo)}
                         >
                           {tudo ? "Desmarcar tudo" : "Marcar tudo"}
