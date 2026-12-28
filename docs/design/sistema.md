@@ -299,7 +299,7 @@ Só ícone: `BotaoIcone`, sempre com `aria-label`.
 | `--medida-letra` (`text-leitura`, `text-corpo`, `text-lista`) | 16 | 14 | 16 abaixo de 640 |
 
 - Cantos: 8 no controle (`rounded-controle`), 12 no cartão (`rounded-cartao`).
-- Margem lateral da página: 16, e 24 a partir de 1024 (`px-pagina`).
+- Margem lateral da página: 16, 24 a partir de 1024 e 32 a partir de 1280 (`px-pagina`).
 - Vãos: 20 entre blocos de formulário (`gap="5"`), 16 entre campos (`gap="4"`), 8 entre rótulo, campo e ajuda.
 - **Não use `space="7"` nem `gap="7"` do Themes:** esse passo virou a altura do controle.
 - **Os cortes do Themes e do Tailwind têm o mesmo nome e medida diferente.** Em `direction={{ sm: … }}`, `sm` é 768 e `md` é 1024. Em `sm:` e `md:` do Tailwind, 640 e 768.

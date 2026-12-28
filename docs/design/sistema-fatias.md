@@ -68,7 +68,7 @@ As fatias 5 a 8 estão detalhadas em [sistema-listas.md](sistema-listas.md).
 
 ### 0. Consertos
 
-Os cinco da seção 2.1. O do `Botao` já foi corrigido, com o terceiro caso, `Tentar de novo` na janela Mover.
+Cinco: `Botao` que enviava o formulário sem querer, botão que saía da caixa em Equipamentos, botão que saía da tela na ronda, descrição do cargo que saía da janela e descrição cortada ao editar cargo. O do `Botao` já foi corrigido, com o terceiro caso, `Tentar de novo` na janela Mover.
 **Pronta quando:** as três larguras do botão de Portas, a ronda em 390 com código longo e a janela `Mudar cargo` com descrição sem espaço passam sem vazar; a descrição do cargo é área de texto.
 
 ### 1. Medidas
