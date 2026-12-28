@@ -11,6 +11,7 @@ import {
   isNull,
   lt,
   ne,
+  notExists,
   or,
   type SQL,
   sql,
@@ -248,6 +249,87 @@ function fechada(tx: Transacao, rondaId: string, vejo: Set<string>) {
     .from(rondaItemFechado)
     .where(eq(rondaItemFechado.rondaId, rondaId))
     .then((linhas) => linhas.filter((l) => vejo.has(l.edificacaoId)));
+}
+
+/**
+ * Quantas destas rondas, abertas, têm algo faltando no que a pessoa vê: a
+ * conta `total > resolvidos` da tela, numa consulta só, para o custo não
+ * crescer com o número de rondas (é o sino, em toda página).
+ *
+ * Falta é equipamento EM USO (o em manutenção ou está resolvido ou não conta)
+ * sem inspeção válida e cuja última justificativa não foi aceita: a regra de
+ * `estadosNaRonda` e `contar`. Há um teste que compara as duas.
+ */
+export async function contarRondasComFalta(
+  tx: Transacao,
+  ator: Ator,
+  rondas: Ronda[],
+): Promise<number> {
+  if (rondas.length === 0) return 0;
+  const ids = rondas.map((r) => r.id);
+  // Com a estatística velha, o cruzamento virava um laço aninhado de segundos.
+  // Pelo mesmo motivo a última justificativa é uma junção, e não uma
+  // subconsulta repetida a cada equipamento.
+  const [{ n }] = await semLacoAninhado(tx, () => {
+    const ultima = tx
+      .selectDistinctOn([justificativa.rondaId, justificativa.equipamentoId], {
+        rondaId: justificativa.rondaId,
+        equipamentoId: justificativa.equipamentoId,
+        situacao: justificativa.situacao,
+      })
+      .from(justificativa)
+      .where(inArray(justificativa.rondaId, ids))
+      .orderBy(
+        justificativa.rondaId,
+        justificativa.equipamentoId,
+        desc(justificativa.criadoEm),
+      )
+      .as("ultima");
+    return tx
+      .select({ n: sql<number>`count(distinct ${ronda.id})::int` })
+      .from(ronda)
+      .innerJoin(edificacao, eq(edificacao.unidadeId, ronda.unidadeId))
+      .innerJoin(
+        equipamento,
+        and(
+          eq(equipamento.edificacaoId, edificacao.id),
+          sql`${equipamento.tipo} = ${ronda.tipo}`,
+        ),
+      )
+      .leftJoin(
+        ultima,
+        and(
+          eq(ultima.rondaId, ronda.id),
+          eq(ultima.equipamentoId, equipamento.id),
+        ),
+      )
+      .where(
+        and(
+          inArray(ronda.id, ids),
+          eq(equipamento.situacao, "em_uso"),
+          sql`(${ronda.edificacaoIds} is null
+            or ${ronda.edificacaoIds} ? ${equipamento.edificacaoId}::text)`,
+          noAlcance(ator, VER),
+          // Só as inspeções destas rondas: sem o corte, a junção lia o
+          // histórico inteiro da empresa, que cresce a cada mês.
+          notExists(
+            tx
+              .select({ um: sql`1` })
+              .from(inspecao)
+              .where(
+                and(
+                  inArray(inspecao.rondaId, ids),
+                  eq(inspecao.rondaId, ronda.id),
+                  eq(inspecao.equipamentoId, equipamento.id),
+                  isNull(inspecao.substituidaPor),
+                ),
+              ),
+          ),
+          sql`${ultima.situacao} is distinct from 'aceita'`,
+        ),
+      );
+  });
+  return n;
 }
 
 /**

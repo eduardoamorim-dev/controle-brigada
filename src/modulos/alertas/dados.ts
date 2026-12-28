@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { semLacoAninhado, type Transacao } from "@/db/cliente";
 import { ehId } from "@/modulos/comum/id";
 import { descrever } from "@/modulos/equipamentos/atributos";
@@ -109,6 +109,58 @@ export async function prazosEmAlerta(
     else item.breve ??= { prazo: dele, venceEm };
   }
   return [...itens.values()];
+}
+
+/** Quantos itens `prazosEmAlerta` traria, sem trazer as linhas. */
+export async function contarPrazosEmAlerta(
+  tx: Transacao,
+  ator: Ator,
+  hoje: Data,
+): Promise<number> {
+  if (!pode(ator, "equipamentos.ver")) return 0;
+  const [{ n }] = await semLacoAninhado(tx, () =>
+    tx
+      .select({ n: sql<number>`count(distinct ${equipamento.id})::int` })
+      .from(prazo)
+      .innerJoin(equipamento, eq(equipamento.id, prazo.equipamentoId))
+      .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
+      .where(
+        and(
+          eq(prazo.ativo, true),
+          or(isNull(prazo.venceEm), lte(prazo.venceEm, limiteDoAviso(hoje))),
+          ne(equipamento.situacao, "retirado"),
+          noAlcanceDeEquipamentos(ator, "equipamentos.ver"),
+        ),
+      ),
+  );
+  return n;
+}
+
+/** As abertas que viram alerta: fora do prazo ou graves. */
+export async function contarNcsEmAlerta(
+  tx: Transacao,
+  ator: Ator,
+  hoje: Data,
+): Promise<number> {
+  if (!pode(ator, "nao_conformidades.ver")) return 0;
+  const [{ n }] = await semLacoAninhado(tx, () =>
+    tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(naoConformidade)
+      .innerJoin(equipamento, eq(equipamento.id, naoConformidade.equipamentoId))
+      .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
+      .where(
+        and(
+          ne(naoConformidade.situacao, "concluida"),
+          noAlcance(ator, "nao_conformidades.ver"),
+          or(
+            lt(naoConformidade.prazo, hoje),
+            eq(naoConformidade.gravidade, "alta"),
+          ),
+        ),
+      ),
+  );
+  return n;
 }
 
 /** Todas as abertas no alcance, com o mesmo corte da lista de não-conformidades. */

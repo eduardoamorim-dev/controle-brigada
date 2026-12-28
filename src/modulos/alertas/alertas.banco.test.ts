@@ -7,7 +7,11 @@ import { comContexto, semLacoAninhado, type Transacao } from "@/db/cliente";
 import { emailAleatorio, ipAleatorio } from "@/db/teste/dados";
 import { urlDoDono } from "@/db/teste/endereco";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
-import { levantar, listarAlertas } from "@/modulos/alertas/consulta";
+import {
+  contarAlertas,
+  levantar,
+  listarAlertas,
+} from "@/modulos/alertas/consulta";
 import {
   equipamentosParaMarcar,
   listarEquipamentos,
@@ -29,6 +33,7 @@ import {
 import { painel } from "@/modulos/painel/consulta";
 import { porPredio } from "@/modulos/painel/inicio";
 import {
+  contarRondasComFalta,
   esperandoVoce,
   listarNaoConformidades,
   listarRondas,
@@ -70,21 +75,26 @@ async function comoDono(comando: string) {
 }
 
 /** Alguém que só alcança um prédio. */
-async function soDe(dono: Ator, edificacaoId: string) {
+function soDe(dono: Ator, edificacaoId: string) {
+  return comCargo(dono, edificacaoId, [
+    "equipamentos.ver",
+    "rondas.ver",
+    "rondas.inspecionar",
+    "rondas.aceitar_justificativa",
+    "nao_conformidades.ver",
+    "nao_conformidades.abrir",
+  ]);
+}
+
+/** Alguém com um cargo num prédio. */
+async function comCargo(
+  dono: Ator,
+  edificacaoId: string,
+  permissoes: string[],
+) {
   const { id: cargoId } = await criarCargo(
     dono,
-    {
-      nome: "De um prédio",
-      descricao: "",
-      permissoes: [
-        "equipamentos.ver",
-        "rondas.ver",
-        "rondas.inspecionar",
-        "rondas.aceitar_justificativa",
-        "nao_conformidades.ver",
-        "nao_conformidades.abrir",
-      ],
-    },
+    { nome: `Cargo ${randomUUID().slice(0, 8)}`, descricao: "", permissoes },
     ip,
   );
   const conta = await criarContaConfirmada(emailAleatorio(), "x".repeat(20));
@@ -268,6 +278,7 @@ describe("alertas, painel e listas com a estatística velha", () => {
         const r = await esperandoVoce(ator, aberta);
         return [...r.justificativas, ...r.falhas];
       },
+      sino: async () => [await contarAlertas(ator)],
     };
     const ordenado = (l: unknown[]) => l.map((x) => JSON.stringify(x)).sort();
     const lerTudo = async (limite?: number) => {
@@ -310,6 +321,10 @@ describe("alertas, painel e listas com a estatística velha", () => {
       return saidas;
     };
 
+    // A ronda atrasada entra na contagem do sino em qualquer dia do mês.
+    await comContexto(contextoDe(ator), (tx) =>
+      tx.execute(sql`update ronda set fazer_ate = current_date - 2`),
+    );
     const velha = await lerTudo(2_000);
     expect(velha.ncs).toHaveLength(3_000);
     expect(velha.justificativas).toHaveLength(2_000);
@@ -371,6 +386,7 @@ describe("alertas, painel e listas com a estatística velha", () => {
       marcar: () => equipamentosParaMarcar(ator, null),
       locais: () => procurarLocais(ator, "p 5 terreo"),
       porPredio: () => porPredio(ator),
+      sino: () => contarAlertas(ator),
     };
     const lerTudo = async (limite?: number) => {
       const saidas: unknown[] = [];
@@ -380,15 +396,321 @@ describe("alertas, painel e listas com a estatística velha", () => {
         const ms = Math.round(performance.now() - antes);
         console.log(`[prédios] ${nome}: ${ms} ms`);
         // Sem o conserto em qualquer uma das consultas, passa de 1,4 s.
-        if (limite) expect(ms, nome).toBeLessThan(limite);
+        // O sino lê os equipamentos da ronda: sem a proteção dele, mais de 2 s.
+        if (limite)
+          expect(ms, nome).toBeLessThan(nome === "sino" ? 1_500 : limite);
       }
       return saidas;
     };
+    // A ronda atrasada entra na contagem do sino em qualquer dia do mês.
+    await comContexto(contextoDe(ator), (tx) =>
+      tx.execute(sql`update ronda set fazer_ate = current_date - 2`),
+    );
     const velha = await lerTudo(900);
     await soltar();
     await comoDono(`analyze ${tabelas.join(", ")}`);
     expect(await lerTudo()).toEqual(velha);
   }, 240_000);
+
+  it("o número do sino é o total da lista, e contar não abre o mês", async () => {
+    const ator = await empresa(10);
+    const [matriz] = await estruturaDaEmpresa(ator);
+    const sede = matriz.edificacoes[0].id;
+    const outra = await empresa(10);
+    const soNoPredio = await soDe(ator, sede);
+    const semAlertas = await comCargo(ator, sede, ["rondas.inspecionar"]);
+    const soVe = await comCargo(ator, sede, ["equipamentos.ver"]);
+    // Tem o que alertar, mas o painel dele é o de quem faz: sem "Alertas".
+    const soFaz = await comCargo(ator, sede, [
+      "rondas.ver",
+      "rondas.inspecionar",
+    ]);
+    const daOutra = await listarAlertas(outra);
+    await comContexto(contextoDe(ator), (tx) =>
+      tx.execute(sql`update ronda set fazer_ate = current_date - 2`),
+    );
+    await comContexto(contextoDe(ator), (tx) =>
+      tx.execute(sql`insert into prazo (organizacao_id, equipamento_id, tipo,
+          vence_em)
+        select organizacao_id, id, t, case t when 'recarga'
+            then current_date - 3 end
+          from equipamento, (values ('recarga'), ('teste_hidrostatico')) x(t)`),
+    );
+    // O que NÃO é alerta: prazo longe, prazo desligado, equipamento retirado.
+    const org = `organizacao_id = '${ator.organizacaoId}'`;
+    const de = (codigos: string) =>
+      `(select id from equipamento where ${org} and codigo in (${codigos}))`;
+    await comoDono(`delete from prazo where tipo = 'teste_hidrostatico'
+        and equipamento_id in ${de("'E-1', 'E-2'")};
+      update prazo set vence_em = current_date + 400
+        where equipamento_id in ${de("'E-1'")};
+      update prazo set ativo = false where equipamento_id in ${de("'E-2'")};
+      update equipamento set situacao = 'retirado', retirado_em = current_date,
+        retirado_motivo = 'condenado' where ${org} and codigo = 'E-3'`);
+    await comContexto(contextoDe(ator), async (tx) => {
+      // Média sem prazo, média no futuro e concluída não contam; vencida, sim.
+      await tx.execute(sql`insert into nao_conformidade (organizacao_id,
+          numero, equipamento_id, edificacao_id, titulo, gravidade, prazo,
+          situacao, concluida_em, aberta_por)
+        select organizacao_id, n, id, edificacao_id, 'x', g,
+          current_date + d, s, case s when 'concluida' then now() end,
+          ${ator.usuarioId}
+          from equipamento, (values (101, 'media', null::int, 'aberta'),
+            (102, 'media', 30, 'aberta'), (103, 'media', -3, 'aberta'),
+            (104, 'alta', -3, 'concluida')) x(n, g, d, s)
+         where codigo = 'E-4'`);
+    });
+    const tudo = await listarAlertas(ator);
+    const das = async (assunto: string) =>
+      (await listarAlertas(ator, { assunto })).total;
+    // Sete dos dez equipamentos; três das semeadas e a média vencida.
+    expect([await das("prazos"), await das("nao_conformidades")]).toEqual([
+      7, 4,
+    ]);
+    expect(await contarAlertas(ator)).toBe(tudo.total);
+    expect((await listarAlertas(soFaz)).total).toBeGreaterThan(0);
+    expect(await contarAlertas(soFaz)).toBeNull();
+    const totais: number[] = [];
+    for (const quem of [ator, soNoPredio, soVe, outra]) {
+      const { total } = await listarAlertas(quem);
+      expect(await contarAlertas(quem), quem.membroId).toBe(total);
+      totais.push(total);
+    }
+    // Cada um conta o seu: o que entrou numa empresa não chega à outra.
+    expect(totais[0]).toBeGreaterThan(totais[2]);
+    expect(totais[3]).toBe(daOutra.total);
+    // Quem não tem "Alertas" no menu não recebe número, nem zero.
+    expect(await contarAlertas(semAlertas)).toBeNull();
+
+    // O custo, com a data parada: dia 10 (fora da última semana) e dia 28.
+    await comContexto(contextoDe(ator), async (tx) => {
+      await tx.execute(sql`update ronda set fazer_ate =
+        (date_trunc('month', current_date) + interval '1 month - 1 day')::date`);
+      await tx.execute(sql`insert into equipamento (organizacao_id,
+          edificacao_id, local_id, tipo, codigo, codigo_chave, codigo_ordem,
+          atributos, qr)
+        select organizacao_id, edificacao_id, local_id, 'hidrante', 'H-1',
+          'H-1', 'H1', '{}', gen_random_uuid()::text
+          from equipamento where codigo = 'E-4'`);
+    });
+    const mes = hojeDasRondas().slice(0, 7);
+    const comandos = async (dia: string) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(`${mes}-${dia}T12:00:00-03:00`));
+      const consultas = vi.spyOn(Client.prototype, "query");
+      try {
+        expect(await contarAlertas(ator)).not.toBeNull();
+        return consultas.mock.calls.length;
+      } finally {
+        consultas.mockRestore();
+        vi.useRealTimers();
+      }
+    };
+    const umaRonda = [await comandos("10"), await comandos("28")];
+    await criarProgramacoes(
+      ator,
+      {
+        tipos: ["hidrante"],
+        unidadeId: matriz.id,
+        edificacaoIds: null,
+        repeticao: 1,
+        dia: null,
+      },
+      ip,
+    );
+    const duasRondas = [await comandos("10"), await comandos("28")];
+    console.log(`[sino] comandos (dia 10, dia 28): uma ronda ${umaRonda};`);
+    console.log(`[sino] duas rondas ${duasRondas}`);
+    // Fora da última semana, ronda em dia não custa leitura; dentro, o custo é
+    // o mesmo com uma ou com muitas.
+    expect(duasRondas).toEqual(umaRonda);
+    expect(duasRondas[1]).toBeLessThan(35);
+
+    // Mês que ninguém abriu: contar não cria a ronda; abrir a lista, sim.
+    await comoDono(`delete from inspecao where organizacao_id = '${ator.organizacaoId}';
+      delete from justificativa where organizacao_id = '${ator.organizacaoId}';
+      delete from ronda where organizacao_id = '${ator.organizacaoId}'`);
+    const rondas = () =>
+      comContexto(contextoDe(ator), async (tx) => {
+        const { rows } = await tx.execute(
+          sql`select count(*)::int n from ronda`,
+        );
+        return rows[0].n;
+      });
+    expect(await contarAlertas(ator)).toBeGreaterThan(0);
+    expect(await rondas()).toBe(0);
+    const { total } = await listarAlertas(ator);
+    expect(await rondas()).toBe(2);
+    expect(await contarAlertas(ator)).toBe(total);
+
+    // Falhou: sem número, e a página segue.
+    const erros = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await contarAlertas({ ...ator, organizacaoId: "torta" })).toBeNull();
+    expect(erros).toHaveBeenCalledTimes(1);
+    erros.mockRestore();
+  });
+
+  it("o sino não conta o prédio que a pessoa não vê", async () => {
+    const ator = await empresa(10);
+    const [matriz] = await estruturaDaEmpresa(ator);
+    const sede = matriz.edificacoes[0].id;
+    const { id: anexo } = await criarEdificacao(
+      ator,
+      { unidadeId: matriz.id, nome: "Anexo", pavimentos: ["Térreo"] },
+      ip,
+    );
+    // No Anexo, o que entra em cada corte: um extintor vencido, com NC grave, e
+    // o único hidrante, que deixa a ronda de hidrantes com falta só lá.
+    await comContexto(contextoDe(ator), async (tx) => {
+      await tx.execute(sql`insert into equipamento (organizacao_id,
+          edificacao_id, local_id, tipo, codigo, codigo_chave, codigo_ordem,
+          atributos, qr)
+        select ${ator.organizacaoId}, ${anexo}::uuid, l.id, t,
+          c, c, c, '{}', gen_random_uuid()::text
+          from local l, (values ('extintor', 'A-1'), ('hidrante', 'H-1'))
+            x(t, c)
+         where l.edificacao_id = ${anexo}`);
+      await tx.execute(sql`insert into prazo (organizacao_id, equipamento_id,
+          tipo, vence_em)
+        select organizacao_id, id, 'recarga', current_date - 3
+          from equipamento where codigo = 'A-1'`);
+      await tx.execute(sql`insert into nao_conformidade (organizacao_id,
+          numero, equipamento_id, edificacao_id, titulo, gravidade, aberta_por)
+        select organizacao_id, 201, id, edificacao_id, 'x', 'alta',
+          ${ator.usuarioId} from equipamento where codigo = 'A-1'`);
+    });
+    await criarProgramacoes(
+      ator,
+      {
+        tipos: ["hidrante"],
+        unidadeId: matriz.id,
+        edificacaoIds: null,
+        repeticao: 1,
+        dia: null,
+      },
+      ip,
+    );
+    await comContexto(contextoDe(ator), (tx) =>
+      tx.execute(sql`update ronda set fazer_ate = current_date - 2`),
+    );
+    const ve = (permissao: string, predio: string) =>
+      comCargo(ator, predio, [permissao]);
+    // Uma permissão por vez: cada corte falha sozinho no teste dele.
+    for (const [permissao, assunto] of [
+      ["equipamentos.ver", "prazos"],
+      ["nao_conformidades.ver", "nao_conformidades"],
+      ["rondas.ver", "rondas"],
+    ]) {
+      const daDona = (await listarAlertas(ator, { assunto })).total;
+      const contados: number[] = [];
+      for (const predio of [sede, anexo]) {
+        const quem = await ve(permissao, predio);
+        const { total } = await listarAlertas(quem);
+        expect(await contarAlertas(quem), `${permissao} ${predio}`).toBe(total);
+        contados.push(total);
+      }
+      // Na sede não há prazo nenhum, e a ronda de hidrantes é só do Anexo.
+      if (permissao === "equipamentos.ver") expect(contados).toEqual([0, 1]);
+      if (permissao === "nao_conformidades.ver") {
+        expect(contados).toEqual([daDona - 1, 1]);
+      }
+      if (permissao === "rondas.ver") expect(contados).toEqual([1, 2]);
+    }
+  });
+
+  it("as rondas com falta, contadas de uma vez, são as da tela", async () => {
+    const ator = await empresa(10);
+    const [matriz] = await estruturaDaEmpresa(ator);
+    const sede = matriz.edificacoes[0].id;
+    const { id: anexo } = await criarEdificacao(
+      ator,
+      { unidadeId: matriz.id, nome: "Anexo", pavimentos: ["Térreo"] },
+      ip,
+    );
+    // Uma ronda com um equipamento só: cada estado dele muda a contagem.
+    await comContexto(contextoDe(ator), (tx) =>
+      tx.execute(sql`insert into equipamento (organizacao_id, edificacao_id,
+          local_id, tipo, codigo, codigo_chave, codigo_ordem, atributos, qr)
+        select ${ator.organizacaoId}, ${anexo}::uuid, id, 'hidrante', 'H-1',
+          'H-1', 'H1', '{}', gen_random_uuid()::text
+          from local where edificacao_id = ${anexo}`),
+    );
+    await criarProgramacoes(
+      ator,
+      {
+        tipos: ["hidrante"],
+        unidadeId: matriz.id,
+        edificacaoIds: null,
+        repeticao: 1,
+        dia: null,
+      },
+      ip,
+    );
+    const daSede = await comCargo(ator, sede, ["rondas.ver"]);
+    const org = `organizacao_id = '${ator.organizacaoId}'`;
+    const h1 = `(select id from equipamento where ${org} and codigo = 'H-1')`;
+    const hidrantes = `(select id from ronda where ${org} and tipo = 'hidrante')`;
+    /** A contagem, conferida com a lista de Rondas da mesma pessoa. */
+    const conta = async (quem: Ator) => {
+      const n = await comContexto(contextoDe(quem), async (tx) =>
+        contarRondasComFalta(
+          tx,
+          quem,
+          await rondasAbertas(tx, hojeDasRondas()),
+        ),
+      );
+      const { rondas } = await listarRondas(quem);
+      expect(n).toBe(
+        rondas.filter((r) => r.aberta && r.total > r.resolvidos).length,
+      );
+      return n;
+    };
+    const justificar = (situacao: string, ha: string) =>
+      comoDono(`insert into justificativa (id, organizacao_id, ronda_id,
+          equipamento_id, edificacao_id, motivo, por_usuario_id, resumo,
+          situacao, criado_em)
+        select gen_random_uuid(), organizacao_id, ${hidrantes}, id,
+          edificacao_id, 'outro', '${ator.usuarioId}', 'x', '${situacao}',
+          now() - interval '${ha}'
+          from equipamento where id = ${h1}`);
+
+    // Extintores (na sede) e hidrante (no Anexo), os dois por fazer.
+    expect([await conta(ator), await conta(daSede)]).toEqual([2, 1]);
+    await justificar("pendente", "3 hours");
+    expect(await conta(ator)).toBe(2);
+    await comoDono(
+      `update justificativa set situacao = 'aceita' where equipamento_id = ${h1}`,
+    );
+    expect(await conta(ator)).toBe(1);
+    // Uma recusa mais nova vale mais que a aceita de antes.
+    await justificar("recusada", "1 hour");
+    expect(await conta(ator)).toBe(2);
+    await comoDono(`insert into inspecao (id, organizacao_id, ronda_id,
+        equipamento_id, edificacao_id, pavimento_id, checklist_versao,
+        respostas, nao_conformes, ator_usuario_id, comecou_em, aberta, resumo)
+      select gen_random_uuid(), organizacao_id, ${hidrantes}, id,
+        edificacao_id, local_id, 1, '[]', 0, '${ator.usuarioId}', now(),
+        'lista', 'x' from equipamento where id = ${h1}`);
+    expect(await conta(ator)).toBe(1);
+    await comoDono(`delete from inspecao where equipamento_id = ${h1};
+      delete from justificativa where equipamento_id = ${h1}`);
+    for (const situacao of ["manutencao", "em_uso"]) {
+      await comoDono(
+        `update equipamento set situacao = '${situacao}' where id = ${h1}`,
+      );
+      expect(await conta(ator), situacao).toBe(situacao === "em_uso" ? 2 : 1);
+    }
+    // A programação que cobre só a sede deixa o hidrante de fora.
+    await comoDono(`update ronda set edificacao_ids = '["${sede}"]'
+      where ${org}`);
+    expect(await conta(ator)).toBe(1);
+    await comoDono(`update ronda set edificacao_ids = '["${anexo}"]'
+      where ${org}`);
+    expect(await conta(ator)).toBe(1);
+    await comoDono(`update ronda set edificacao_ids = '["${anexo}", "${sede}"]'
+      where ${org}`);
+    expect(await conta(ator)).toBe(2);
+  });
 
   it("cada aba conta o que o filtro dela traz, e não muda com a barra", async () => {
     const ator = await empresa(20);

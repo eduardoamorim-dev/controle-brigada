@@ -27,7 +27,12 @@ import {
 import { painel } from "@/modulos/painel/consulta";
 import { oQueVence, tiposDeTreinamento } from "@/modulos/treinamentos/consulta";
 import * as op from "@/modulos/treinamentos/operacoes";
-import { type FiltrosDeAlertas, listarAlertas, temAlertas } from "./consulta";
+import {
+  contarAlertas,
+  type FiltrosDeAlertas,
+  listarAlertas,
+  temAlertas,
+} from "./consulta";
 
 vi.mock("server-only", () => ({}));
 
@@ -201,12 +206,16 @@ describe("treinamento nos alertas", () => {
   it("sem permissão nenhuma dessas, não entra", async () => {
     expect(temAlertas(ana)).toBe(false);
     await expect(listarAlertas(ana)).rejects.toThrow("permissão");
+    expect(await contarAlertas(ana)).toBeNull();
   });
 
   it("o nome é só de quem a pessoa vê: a mesma lista do Painel", async () => {
     // Sem `brigada.ver`, quem cuida não vê o nome de ninguém: lista vazia.
     expect(await linhas(soCuida)).toEqual([]);
     for (const quem of [dono, instrutora, chefeDaSede, soCuida]) {
+      expect(await contarAlertas(quem), quem.membroId).toBe(
+        (await listarAlertas(quem)).total,
+      );
       const doPainel = (await oQueVence(quem)).map(
         (v) => `${v.nome}:${v.tipo}:${v.situacao}`,
       );

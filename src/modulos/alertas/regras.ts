@@ -195,6 +195,13 @@ export type Fontes = {
   problemas: Problema[];
 };
 
+/**
+ * A ronda aberta com item faltando só vira alerta atrasada ou no fim do mês.
+ * A contagem do sino usa a mesma, para nem ler as outras.
+ */
+export const rondaPedeAtencao = (atrasada: boolean, diasParaFechar: number) =>
+  atrasada || diasParaFechar <= DIAS_DO_FIM_DO_MES;
+
 /** Cada coisa uma vez, já no primeiro grupo em que cabe. */
 export function alertas(f: Fontes, hoje: Data): Alerta[] {
   const lista: Alerta[] = [];
@@ -232,7 +239,7 @@ export function alertas(f: Fontes, hoje: Data): Alerta[] {
   }
   for (const r of f.rondas) {
     const falta = r.total > r.resolvidos;
-    if (!falta || (!r.atrasada && r.diasParaFechar > DIAS_DO_FIM_DO_MES)) {
+    if (!falta || !rondaPedeAtencao(r.atrasada, r.diasParaFechar)) {
       continue;
     }
     lista.push({

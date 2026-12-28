@@ -356,9 +356,10 @@ export async function exigenciasQueVencem(
   ator: Ator,
   lugar: { unidadeId?: string; edificacaoId?: string } = {},
   hoje: Data = hojeEmBrasilia(),
+  executor?: Transacao,
 ): Promise<ExigenciaQueVence[]> {
   if (!temRegularizacao(ator)) return [];
-  return comContexto(contextoDe(ator), async (tx) => {
+  const ler = async (tx: Transacao) => {
     const linhas = await tx
       .select({
         id: exigencia.id,
@@ -393,7 +394,8 @@ export async function exigenciasQueVencem(
     return linhas.flatMap((l) =>
       l.prazo ? [{ ...l, prazo: l.prazo, vencida: l.prazo < hoje }] : [],
     );
-  });
+  };
+  return executor ? ler(executor) : comContexto(contextoDe(ator), ler);
 }
 
 export type VistoriaPorVir = {
@@ -416,9 +418,10 @@ export async function vistoriasSemResultado(
   ator: Ator,
   lugar: { unidadeId?: string; edificacaoId?: string } = {},
   hoje: Data = hojeEmBrasilia(),
+  executor?: Transacao,
 ): Promise<VistoriaPorVir[]> {
   if (!temRegularizacao(ator)) return [];
-  return comContexto(contextoDe(ator), async (tx) => {
+  const ler = async (tx: Transacao) => {
     const linhas = await tx
       .select({
         id: vistoria.id,
@@ -451,7 +454,8 @@ export async function vistoriasSemResultado(
       )
       .orderBy(vistoria.data, vistoria.id);
     return linhas.map((l) => ({ ...l, atrasada: l.data < hoje }));
-  });
+  };
+  return executor ? ler(executor) : comContexto(contextoDe(ator), ler);
 }
 
 export type FiltrosDeDocumentos = {

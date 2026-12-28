@@ -493,8 +493,9 @@ export async function oQueVence(
   ator: Ator,
   lugar: { unidadeId?: string; edificacaoId?: string } = {},
   hoje: Data = hojeEmBrasilia(),
+  executor?: Transacao,
 ) {
-  return comContexto(contextoDe(ator), async (tx) => {
+  const ler = async (tx: Transacao) => {
     const pessoas = await pessoasDaEmpresa(tx, ator);
     const unidadeId = ehId(lugar.unidadeId) ? lugar.unidadeId : undefined;
     const predio = ehId(lugar.edificacaoId) ? lugar.edificacaoId : undefined;
@@ -534,7 +535,8 @@ export async function oQueVence(
           porNome(a, b) ||
           a.tipo.localeCompare(b.tipo, "pt-BR"),
       );
-  });
+  };
+  return executor ? ler(executor) : comContexto(contextoDe(ator), ler);
 }
 
 /** Os lugares abertos em que a pessoa cuida dos treinamentos. */

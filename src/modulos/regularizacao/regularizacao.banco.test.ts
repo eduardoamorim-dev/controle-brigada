@@ -8,6 +8,7 @@ import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
 import { urlDoDono } from "@/db/teste/endereco";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
 import {
+  contarAlertas,
   levantar,
   listarAlertas,
   temAlertas,
@@ -1134,6 +1135,9 @@ describe("documentos de regularização", () => {
         ),
       ).toBe(false);
       expect((await listarAlertas(a.ator, { busca: "avcb" })).total).toBe(1);
+      expect(await contarAlertas(a.ator)).toBe(
+        (await listarAlertas(a.ator)).total,
+      );
     });
 
     it("quem não vê o prédio não recebe o alerta dele; quem só tem a área abre Alertas", async () => {
@@ -1147,11 +1151,13 @@ describe("documentos de regularização", () => {
       });
       expect(temAlertas(soCuida)).toBe(true);
       expect((await listarAlertas(soCuida)).total).toBe(1);
+      expect(await contarAlertas(soCuida)).toBe(1);
       expect((await documentos(doAnexo)).map((d) => d.documentoId)).toEqual([
         noLimite,
       ]);
       const tela = await listarAlertas(doAnexo);
       expect(tela.total).toBe(1);
+      expect(await contarAlertas(doAnexo)).toBe(1);
       expect(tela.opcoes.edificacoes.map((p) => p.id)).toEqual([a.anexo]);
       // Pedir o prédio alheio não traz nada.
       expect(

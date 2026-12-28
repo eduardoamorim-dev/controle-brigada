@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { comContexto } from "@/db/cliente";
 import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
-import { listarAlertas } from "@/modulos/alertas/consulta";
+import { contarAlertas, listarAlertas } from "@/modulos/alertas/consulta";
 import { listarAuditoria } from "@/modulos/auditoria/consulta";
 import { auditoria } from "@/modulos/auditoria/schema";
 import { hojeEmBrasilia, somarDias } from "@/modulos/equipamentos/regras";
@@ -150,10 +150,14 @@ const registros = (ator: Ator, id: string) =>
       .orderBy(auditoria.criadoEm, auditoria.id),
   );
 
-const nosAlertas = async (ator: Ator) =>
-  (await listarAlertas(ator)).itens.flatMap((i) =>
+/** As linhas na lista; de passagem, o sino conta o mesmo que ela. */
+const nosAlertas = async (ator: Ator) => {
+  const { itens, total } = await listarAlertas(ator);
+  expect(await contarAlertas(ator)).toBe(total);
+  return itens.flatMap((i) =>
     i.linha === "vistoria" ? [[i.data, i.grupo]] : [],
   );
+};
 
 describe("vistorias do processo", () => {
   it("marca, diz o resultado e arquiva; a observação fica fora da auditoria", async () => {

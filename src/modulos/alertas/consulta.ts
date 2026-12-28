@@ -1,5 +1,5 @@
 import "server-only";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { comContexto, type Transacao } from "@/db/cliente";
 import { ehId } from "@/modulos/comum/id";
 import { enderecos } from "@/modulos/equipamentos/comum";
@@ -16,6 +16,7 @@ import type { Permissao } from "@/modulos/organizacoes/permissoes";
 import { AcessoNegado, type Ator, pode } from "@/modulos/organizacoes/pode";
 import { edificacao, membro, unidade } from "@/modulos/organizacoes/schema";
 import { alcancesDasEdificacoes } from "@/modulos/organizacoes/servico";
+import { tipoDePainel } from "@/modulos/painel/comece";
 import {
   documentosQueVencem,
   exigenciasQueVencem,
@@ -24,11 +25,13 @@ import {
 } from "@/modulos/regularizacao/consulta";
 import { nomeDoDocumento } from "@/modulos/regularizacao/regras";
 import { nomesDosUsuarios } from "@/modulos/rondas/comum";
-import { listarRondas } from "@/modulos/rondas/consulta";
+import { contarRondasComFalta, listarRondas } from "@/modulos/rondas/consulta";
 import { hojeDasRondas, mesDe, somarAoMes } from "@/modulos/rondas/regras";
 import { oQueVence } from "@/modulos/treinamentos/consulta";
 import { treinamento } from "@/modulos/treinamentos/schema";
 import {
+  contarNcsEmAlerta,
+  contarPrazosEmAlerta,
   justificativasEsperando,
   type Lugar,
   ncsAbertas,
@@ -54,6 +57,7 @@ import {
   QUANDOS,
   type Quando,
   type RondaEmAlerta,
+  rondaPedeAtencao,
 } from "./regras";
 
 export const ALERTAS_POR_PAGINA = 50;
@@ -221,6 +225,62 @@ export function temAlertas(ator: Ator) {
       "regularizacao.gerir",
     ] as const
   ).some((p) => pode(ator, p));
+}
+
+/**
+ * O número do sino: o `total` de `listarAlertas` sem filtro, para o layout de
+ * toda página. Só lê: não passa pela virada do mês, e por isso a ronda de um
+ * mês que ninguém abriu ainda não entra na conta. Null para quem não tem
+ * "Alertas" no menu e para qualquer falha: o sino fica sem número, e a página
+ * abre.
+ */
+export async function contarAlertas(
+  ator: Ator,
+  hoje: Data = hojeEmBrasilia(),
+): Promise<number | null> {
+  if (tipoDePainel(ator) !== "cuida" || !temAlertas(ator)) return null;
+  try {
+    return await comContexto(contextoDe(ator), async (tx) => {
+      // Roda em toda página: o banco recusa se alguma leitura daqui gravar.
+      await tx.execute(sql`set transaction read only`);
+      const hojeDaRonda = hojeDasRondas();
+      const abertas = await rondasAbertas(tx, hojeDaRonda);
+      const ids = abertas.map((r) => r.id);
+      const diasParaFechar = diasEntre(
+        hojeDaRonda,
+        ultimoDia(mesDe(hojeDaRonda)),
+      );
+      const rondas = pode(ator, "rondas.ver")
+        ? await contarRondasComFalta(
+            tx,
+            ator,
+            abertas.filter((r) =>
+              rondaPedeAtencao(r.fazerAte < hojeDaRonda, diasParaFechar),
+            ),
+          )
+        : 0;
+      // Uma depois da outra: é uma conexão só, a desta transação. As listas
+      // que sobram curtas vêm inteiras, pela mesma leitura da tela.
+      const contagens = [
+        rondas,
+        await contarPrazosEmAlerta(tx, ator, hoje),
+        await contarNcsEmAlerta(tx, ator, hoje),
+        (await justificativasEsperando(tx, ator, {}, ids)).length,
+        (await problemasSemDecisao(tx, ator, {}, ids)).length,
+        (await documentosQueVencem(ator, {}, hoje, tx)).length,
+        (await prediosSemAvcb(ator, {}, tx)).length,
+        (await exigenciasQueVencem(ator, {}, hoje, tx)).length,
+        (await vistoriasSemResultado(ator, {}, hoje, tx)).length,
+        // Sem data de validade o certificado não vence, e não é alerta.
+        (await oQueVence(ator, {}, hoje, tx)).filter((c) => c.venceEm).length,
+      ];
+      return contagens.reduce((a, b) => a + b, 0);
+    });
+  } catch (erro) {
+    const tipo = erro instanceof Error ? erro.name : "desconhecido";
+    console.error(`[alertas] a contagem do sino falhou (${tipo})`);
+    return null;
+  }
 }
 
 /**
