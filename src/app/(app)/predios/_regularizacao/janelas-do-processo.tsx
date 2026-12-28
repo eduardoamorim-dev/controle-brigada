@@ -149,6 +149,7 @@ export function JanelaDoProcesso({
       }
       texto={inicial?.edificacao}
       devolverFocoA={foco}
+      largura="detalhe"
     >
       <form
         ref={formulario}
@@ -198,95 +199,102 @@ export function JanelaDoProcesso({
             {`Outra pessoa salvou antes de você. Ficou gravado: ${mudouPorFora.join("; ")}. Salvar grava o que está nos campos abaixo por cima.`}
           </output>
         )}
-        {inicial ? (
-          <Selecao
-            rotulo="Situação"
-            value={situacao}
-            disabled={enviando}
-            onChange={(e) =>
-              setSituacao(
-                SITUACOES.find((s) => s === e.target.value) ?? situacao,
-              )
-            }
-            erro={erros.situacao}
-          >
-            {SITUACOES.map((s) => (
-              <option key={s} value={s}>
-                {SITUACOES_DO_PROCESSO[s]}
-              </option>
-            ))}
-          </Selecao>
-        ) : (
-          <>
+        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+          {inicial ? (
             <Selecao
-              rotulo="Prédio"
-              value={edificacaoId}
-              disabled={enviando}
-              onChange={(e) => setEdificacaoId(e.target.value)}
-              erro={erros.edificacaoId ?? (tentou ? faltaPredio : undefined)}
-            >
-              <option value="" disabled>
-                Escolha o prédio
-              </option>
-              {ondeGerir.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.nome}
-                </option>
-              ))}
-            </Selecao>
-            <Selecao
-              rotulo="Tipo de processo"
-              value={tipo}
+              rotulo="Situação"
+              value={situacao}
               disabled={enviando}
               onChange={(e) =>
-                setTipo(
-                  CHAVES_DOS_PROCESSOS.find((t) => t === e.target.value) ?? "",
+                setSituacao(
+                  SITUACOES.find((s) => s === e.target.value) ?? situacao,
                 )
               }
-              erro={erros.tipo ?? (tentou ? faltaTipo : undefined)}
+              erro={erros.situacao}
             >
-              <option value="" disabled>
-                Escolha o tipo
-              </option>
-              {CHAVES_DOS_PROCESSOS.map((t) => (
-                <option key={t} value={t}>
-                  {TIPOS_DE_PROCESSO[t]}
+              {SITUACOES.map((s) => (
+                <option key={s} value={s}>
+                  {SITUACOES_DO_PROCESSO[s]}
                 </option>
               ))}
             </Selecao>
-          </>
-        )}
-        <Campo
-          rotulo="Protocolo (opcional)"
-          name="protocolo"
-          autoComplete="off"
-          maxLength={MAXIMOS_DO_PROCESSO.protocolo}
-          value={protocolo}
-          disabled={enviando}
-          onChange={(e) => setProtocolo(e.target.value)}
-          erro={erros.protocolo}
-        />
-        <Campo
-          rotulo="Órgão (opcional)"
-          name="orgao"
-          autoComplete="off"
-          maxLength={MAXIMOS_DO_PROCESSO.orgao}
-          value={orgao}
-          disabled={enviando}
-          onChange={(e) => setOrgao(e.target.value)}
-          erro={erros.orgao}
-        />
-        <Campo
-          rotulo="Protocolado em (opcional)"
-          name="protocoladoEm"
-          type="date"
-          max={hoje}
-          value={protocoladoEm}
-          disabled={enviando}
-          onChange={(e) => setProtocoladoEm(e.target.value)}
-          erro={erros.protocoladoEm}
-        />
-        <BotoesDoDialogo>
+          ) : (
+            <>
+              <Selecao
+                rotulo="Prédio"
+                value={edificacaoId}
+                disabled={enviando}
+                onChange={(e) => setEdificacaoId(e.target.value)}
+                erro={erros.edificacaoId ?? (tentou ? faltaPredio : undefined)}
+              >
+                <option value="" disabled>
+                  Escolha o prédio
+                </option>
+                {ondeGerir.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.nome}
+                  </option>
+                ))}
+              </Selecao>
+              <Selecao
+                rotulo="Tipo de processo"
+                value={tipo}
+                disabled={enviando}
+                onChange={(e) =>
+                  setTipo(
+                    CHAVES_DOS_PROCESSOS.find((t) => t === e.target.value) ??
+                      "",
+                  )
+                }
+                erro={erros.tipo ?? (tentou ? faltaTipo : undefined)}
+              >
+                <option value="" disabled>
+                  Escolha o tipo
+                </option>
+                {CHAVES_DOS_PROCESSOS.map((t) => (
+                  <option key={t} value={t}>
+                    {TIPOS_DE_PROCESSO[t]}
+                  </option>
+                ))}
+              </Selecao>
+            </>
+          )}
+          <Campo
+            rotulo="Protocolo (opcional)"
+            name="protocolo"
+            autoComplete="off"
+            maxLength={MAXIMOS_DO_PROCESSO.protocolo}
+            value={protocolo}
+            disabled={enviando}
+            onChange={(e) => setProtocolo(e.target.value)}
+            erro={erros.protocolo}
+          />
+          <Campo
+            rotulo="Órgão (opcional)"
+            name="orgao"
+            autoComplete="off"
+            maxLength={MAXIMOS_DO_PROCESSO.orgao}
+            value={orgao}
+            disabled={enviando}
+            onChange={(e) => setOrgao(e.target.value)}
+            erro={erros.orgao}
+          />
+          {/* Ao abrir são cinco campos: o último leva a linha inteira. */}
+          <div className={inicial ? undefined : "sm:col-span-2"}>
+            <Campo
+              rotulo="Protocolado em (opcional)"
+              name="protocoladoEm"
+              type="date"
+              max={hoje}
+              value={protocoladoEm}
+              disabled={enviando}
+              onChange={(e) => setProtocoladoEm(e.target.value)}
+              erro={erros.protocoladoEm}
+            />
+          </div>
+        </div>
+        {/* No computador, no fim à direita com o principal na ponta. */}
+        <div className="flex flex-col gap-2 sm:flex-row-reverse">
           <Botao
             type="submit"
             tamanho="grande"
@@ -303,7 +311,7 @@ export function JanelaDoProcesso({
           >
             Cancelar
           </Botao>
-        </BotoesDoDialogo>
+        </div>
       </form>
     </Dialogo>
   );

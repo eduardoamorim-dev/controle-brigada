@@ -20,7 +20,7 @@ import { AreaDeTexto } from "@/ui/area-de-texto";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
-import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
 import { dataPorExtenso } from "../../equipamentos/textos";
@@ -207,6 +207,7 @@ export function JanelaDoDocumento({
       }}
       titulo={titulo}
       devolverFocoA={aberta.foco}
+      largura="detalhe"
     >
       <form
         ref={formulario}
@@ -273,104 +274,106 @@ export function JanelaDoDocumento({
             {origemNoProcesso(documento.processo)}
           </p>
         )}
-        {doProcesso ? (
-          <p className="text-corpo wrap-anywhere">
-            {[
-              TIPOS_DE_DOCUMENTO[doProcesso.tipo],
-              ondeGerir.find((p) => p.id === edificacaoId)?.nome,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-        ) : editando || renovando ? (
-          <p className="text-corpo wrap-anywhere">
-            {de ? TIPOS_DE_DOCUMENTO[de.tipo] : ""}
-            {de ? ` · ${de.edificacao}` : ""}
-          </p>
-        ) : (
-          <>
-            <Selecao
-              rotulo="Prédio"
-              value={edificacaoId}
-              disabled={enviando}
-              onChange={(e) => {
-                setEdificacaoId(e.target.value);
-                setAnterior(undefined);
-              }}
-              erro={erros.edificacaoId ?? (tentou ? faltaPredio : undefined)}
-            >
-              <option value="" disabled>
-                Escolha o prédio
-              </option>
-              {ondeGerir.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.nome}
+        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
+          {doProcesso ? (
+            <p className="text-corpo wrap-anywhere sm:col-span-2">
+              {[
+                TIPOS_DE_DOCUMENTO[doProcesso.tipo],
+                ondeGerir.find((p) => p.id === edificacaoId)?.nome,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          ) : editando || renovando ? (
+            <p className="text-corpo wrap-anywhere sm:col-span-2">
+              {de ? TIPOS_DE_DOCUMENTO[de.tipo] : ""}
+              {de ? ` · ${de.edificacao}` : ""}
+            </p>
+          ) : (
+            <>
+              <Selecao
+                rotulo="Prédio"
+                value={edificacaoId}
+                disabled={enviando}
+                onChange={(e) => {
+                  setEdificacaoId(e.target.value);
+                  setAnterior(undefined);
+                }}
+                erro={erros.edificacaoId ?? (tentou ? faltaPredio : undefined)}
+              >
+                <option value="" disabled>
+                  Escolha o prédio
                 </option>
-              ))}
-            </Selecao>
-            <Selecao
-              rotulo="Tipo de documento"
-              value={tipo}
-              disabled={enviando}
-              onChange={(e) => {
-                setTipo(
-                  CHAVES_DOS_TIPOS.find((t) => t === e.target.value) ?? "",
-                );
-                setAnterior(undefined);
-              }}
-              erro={erros.tipo ?? (tentou ? faltaTipo : undefined)}
-            >
-              <option value="" disabled>
-                Escolha o tipo
-              </option>
-              {CHAVES_DOS_TIPOS.map((t) => (
-                <option key={t} value={t}>
-                  {TIPOS_DE_DOCUMENTO[t]}
+                {ondeGerir.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.nome}
+                  </option>
+                ))}
+              </Selecao>
+              <Selecao
+                rotulo="Tipo de documento"
+                value={tipo}
+                disabled={enviando}
+                onChange={(e) => {
+                  setTipo(
+                    CHAVES_DOS_TIPOS.find((t) => t === e.target.value) ?? "",
+                  );
+                  setAnterior(undefined);
+                }}
+                erro={erros.tipo ?? (tentou ? faltaTipo : undefined)}
+              >
+                <option value="" disabled>
+                  Escolha o tipo
                 </option>
-              ))}
-            </Selecao>
-          </>
-        )}
-        <Campo
-          rotulo="Número (opcional)"
-          name="numero"
-          autoComplete="off"
-          maxLength={MAXIMOS.numero}
-          value={numero}
-          disabled={enviando}
-          onChange={(e) => setNumero(e.target.value)}
-          erro={erros.numero}
-        />
-        <Campo
-          rotulo="Órgão emissor (opcional)"
-          name="orgao"
-          autoComplete="off"
-          maxLength={MAXIMOS.orgao}
-          value={orgao}
-          disabled={enviando}
-          onChange={(e) => setOrgao(e.target.value)}
-          erro={erros.orgao}
-        />
-        <Campo
-          rotulo="Emitido em (opcional)"
-          name="emitidoEm"
-          type="date"
-          max={hoje}
-          value={emitidoEm}
-          disabled={enviando}
-          onChange={(e) => setEmitidoEm(e.target.value)}
-          erro={erros.emitidoEm}
-        />
-        <Campo
-          rotulo="Vence em (opcional)"
-          name="venceEm"
-          type="date"
-          ajuda="Sem vencimento, o documento não gera alerta."
-          value={venceEm}
-          disabled={enviando}
-          onChange={(e) => setVenceEm(e.target.value)}
-          erro={erros.venceEm}
-        />
+                {CHAVES_DOS_TIPOS.map((t) => (
+                  <option key={t} value={t}>
+                    {TIPOS_DE_DOCUMENTO[t]}
+                  </option>
+                ))}
+              </Selecao>
+            </>
+          )}
+          <Campo
+            rotulo="Número (opcional)"
+            name="numero"
+            autoComplete="off"
+            maxLength={MAXIMOS.numero}
+            value={numero}
+            disabled={enviando}
+            onChange={(e) => setNumero(e.target.value)}
+            erro={erros.numero}
+          />
+          <Campo
+            rotulo="Órgão emissor (opcional)"
+            name="orgao"
+            autoComplete="off"
+            maxLength={MAXIMOS.orgao}
+            value={orgao}
+            disabled={enviando}
+            onChange={(e) => setOrgao(e.target.value)}
+            erro={erros.orgao}
+          />
+          <Campo
+            rotulo="Emitido em (opcional)"
+            name="emitidoEm"
+            type="date"
+            max={hoje}
+            value={emitidoEm}
+            disabled={enviando}
+            onChange={(e) => setEmitidoEm(e.target.value)}
+            erro={erros.emitidoEm}
+          />
+          <Campo
+            rotulo="Vence em (opcional)"
+            name="venceEm"
+            type="date"
+            ajuda="Sem vencimento, o documento não gera alerta."
+            value={venceEm}
+            disabled={enviando}
+            onChange={(e) => setVenceEm(e.target.value)}
+            erro={erros.venceEm}
+          />
+        </div>
         <AreaDeTexto
           rotulo="Observação (opcional)"
           name="observacao"
@@ -391,7 +394,8 @@ export function JanelaDoDocumento({
             }. O anterior fica marcado como substituído: sai dos alertas e continua no histórico.`}
           </output>
         )}
-        <BotoesDoDialogo>
+        {/* No computador, no fim à direita com o principal na ponta. */}
+        <div className="flex flex-col gap-2 sm:flex-row-reverse">
           <Botao
             type="submit"
             tamanho="grande"
@@ -412,7 +416,7 @@ export function JanelaDoDocumento({
           >
             Cancelar
           </Botao>
-        </BotoesDoDialogo>
+        </div>
       </form>
     </Dialogo>
   );
