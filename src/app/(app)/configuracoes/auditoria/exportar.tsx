@@ -9,7 +9,7 @@ import { montarCsv } from "@/modulos/auditoria/csv";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { NO_CABECALHO, SO_ICONE_NO_CELULAR } from "@/ui/classes-botao";
-import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
 import { linhasDoCsv, porExtenso } from "./textos";
 
@@ -99,6 +99,8 @@ export function Exportar({
         <span className="max-md:sr-only">Exportar</span>
       </Botao>
       <Dialogo
+        travaNoEnvio
+        avisoDeDemora="Ainda estamos preparando o arquivo. Se fechar, ele não chega: peça de novo."
         aberto={aberto}
         aoFechar={() => setAberto(false)}
         titulo="Exportar a auditoria"
@@ -120,13 +122,14 @@ export function Exportar({
           <Botao tamanho="grande" carregando={gerando} onClick={gerar}>
             Baixar arquivo CSV
           </Botao>
-          <Botao
+          <BotaoQueFecha
             variante="secundario"
             tamanho="grande"
+            disabled={gerando}
             onClick={() => setAberto(false)}
           >
             Cancelar
-          </Botao>
+          </BotaoQueFecha>
         </BotoesDoDialogo>
       </Dialogo>
     </>

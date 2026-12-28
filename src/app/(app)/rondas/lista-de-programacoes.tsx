@@ -6,7 +6,7 @@ import { pararProgramacao } from "@/modulos/rondas/acoes";
 import { AvisoDeErro } from "@/ui/aviso";
 import { TABELA, TH, TR } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
-import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { MaisAcoes } from "@/ui/mais-acoes";
 import { useRecado } from "@/ui/recado";
 import { semCair } from "../../(acesso)/sem-rede";
@@ -213,6 +213,7 @@ export function ListaDaProgramacao({ linhas }: { linhas: Linha[] }) {
         ))}
       </ul>
       <Dialogo
+        travaNoEnvio
         alerta
         aberto={Boolean(parando)}
         aoFechar={fechar}
@@ -232,9 +233,14 @@ export function ListaDaProgramacao({ linhas }: { linhas: Linha[] }) {
           >
             Parar de repetir
           </Botao>
-          <Botao variante="secundario" tamanho="grande" onClick={fechar}>
+          <BotaoQueFecha
+            variante="secundario"
+            tamanho="grande"
+            disabled={enviando !== undefined && enviando === parando?.id}
+            onClick={fechar}
+          >
             Voltar
-          </Botao>
+          </BotaoQueFecha>
         </BotoesDoDialogo>
       </Dialogo>
     </>

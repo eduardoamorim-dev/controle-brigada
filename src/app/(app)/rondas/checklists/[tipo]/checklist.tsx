@@ -29,7 +29,7 @@ import { TABELA, TH, TR } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { cn } from "@/ui/cn";
-import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { MaisAcoes } from "@/ui/mais-acoes";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
@@ -551,6 +551,7 @@ export function Checklist({
       )}
       {janela && janela.qual !== "item" && (
         <Dialogo
+          travaNoEnvio
           alerta={janela.qual !== "versoes"}
           aberto
           aoFechar={fechar}
@@ -675,9 +676,14 @@ export function Checklist({
                 Voltar ao padrão
               </Botao>
             )}
-            <Botao variante="secundario" tamanho="grande" onClick={fechar}>
+            <BotaoQueFecha
+              variante="secundario"
+              tamanho="grande"
+              disabled={enviando && janelaNoAr === janela}
+              onClick={fechar}
+            >
               {janela.qual === "versoes" ? "Fechar" : "Cancelar"}
-            </Botao>
+            </BotaoQueFecha>
           </BotoesDoDialogo>
         </Dialogo>
       )}

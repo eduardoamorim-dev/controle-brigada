@@ -6,7 +6,7 @@ import { excluirCargo } from "@/modulos/organizacoes/acoes";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { classesDoBotao } from "@/ui/classes-botao";
-import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
 import { useEnvio } from "../../use-envio";
 
@@ -50,6 +50,7 @@ export function ExcluirCargo({
 
   return (
     <Dialogo
+      travaNoEnvio
       alerta
       aberto={aberto}
       aoFechar={fechar}
@@ -89,9 +90,14 @@ export function ExcluirCargo({
             Excluir cargo
           </Botao>
         )}
-        <Botao variante="secundario" tamanho="grande" onClick={fechar}>
+        <BotaoQueFecha
+          variante="secundario"
+          tamanho="grande"
+          disabled={enviando}
+          onClick={fechar}
+        >
           {emUso ? "Fechar" : "Cancelar"}
-        </Botao>
+        </BotaoQueFecha>
       </BotoesDoDialogo>
     </Dialogo>
   );
