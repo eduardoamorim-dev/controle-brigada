@@ -28,8 +28,8 @@ import { AvisoDeErro } from "@/ui/aviso";
 import { TABELA, TH, TR } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
-import { Campo } from "@/ui/campo";
 import { classesDoBotao } from "@/ui/classes-botao";
+import { cn } from "@/ui/cn";
 import { EstadoVazio } from "@/ui/estado-vazio";
 import { type Abre, Detalhes } from "./detalhes";
 import { Exportar } from "./exportar";
@@ -58,10 +58,29 @@ type Daqui = {
 
 const CPF = /^\d{11}$/;
 
-// A frase do registro e o nome de quem fez quebram a linha em vez de cortar.
-// Não partem do `TD` do molde, que fixa a altura e proíbe a quebra.
+// A frase do registro quebra a linha em vez de cortar: é o que a pessoa veio
+// ler. Não parte do `TD` do molde, que proíbe a quebra. A altura mínima é a
+// da fileira, como nas outras tabelas.
 const CELULA =
-  "border-b border-borda px-4 py-2 align-middle wrap-anywhere group-last:border-b-0";
+  "h-fileira border-b border-borda px-4 py-2 align-middle wrap-anywhere group-last:border-b-0";
+
+// O campo da busca tem a aparência do `Campo` de src/ui. Não usa a peça
+// porque ela não aceita um botão ao lado: aqui o campo e o Buscar são filhos
+// da MESMA linha, e por isso têm sempre o mesmo topo e a mesma altura, em
+// qualquer densidade e com qualquer tamanho de letra.
+const CAMPO_DA_BUSCA =
+  "min-h-comando w-0 min-w-0 flex-1 rounded-controle border border-borda-controle bg-tela px-3 text-leitura text-tinta transition-colors duration-150 hover:border-apoio";
+
+// Quanto os filtros pedem para ficar na linha da busca: três seletores de
+// 10rem e o "Limpar filtros". Se não couber ao lado da busca, o grupo inteiro
+// desce para a linha de baixo. Com quatro seletores a medida é a mesma dos
+// três (o quarto, Ação, vai para a segunda linha do grupo): a barra não pula
+// quando a pessoa escolhe uma área. As medidas são as da grade em filtros.tsx.
+const LARGURA_DOS_FILTROS: Record<number, string> = {
+  2: "md:basis-[30rem]",
+  3: "md:basis-[41rem]",
+  4: "md:basis-[41rem]",
+};
 
 export function Auditoria({
   titulo,
@@ -113,6 +132,7 @@ export function Auditoria({
   const [datasEm, setDatasEm] = useState<string>();
   const fecharDatas = () => setDatasEm(undefined);
   const painel = useId();
+  const idDaBusca = useId();
   const lista = useRef<HTMLDivElement>(null);
   const formulario = useRef<HTMLFormElement>(null);
   const router = useRouter();
@@ -271,38 +291,98 @@ export function Auditoria({
               registros dessas áreas não aparecem aqui.
             </p>
           )}
-          <search>
-            <form
-              ref={formulario}
-              key={chave}
-              onSubmit={enviar}
-              className="flex flex-wrap items-start gap-3 md:max-w-[35rem]"
-            >
-              <div className="min-w-0 flex-1">
-                <Campo
-                  rotulo="Código, número ou nome"
-                  name="busca"
-                  type="search"
-                  enterKeyHint="search"
-                  maxLength={80}
-                  ajuda="Exemplos: EXT-014, 12, Carlos, 2º andar"
-                />
-              </div>
-              <Botao
-                type="submit"
-                variante="secundario"
-                tamanho="campo"
-                carregando={buscando}
-                className="mt-8"
+          {/* UMA barra: a busca e os filtros lado a lado quando cabem. Cada
+              grupo tem o rótulo em cima e o controle embaixo, com a mesma
+              letra e o mesmo vão, então os rótulos ficam numa linha e os
+              controles em outra. */}
+          <div className="flex flex-wrap items-start gap-x-3 gap-y-4">
+            <search className="min-w-0 max-md:w-full md:w-80 md:shrink-0">
+              <form
+                ref={formulario}
+                key={chave}
+                onSubmit={enviar}
+                className="grid grid-cols-1 gap-2"
               >
-                Buscar
+                <label
+                  htmlFor={idDaBusca}
+                  className="text-sm font-medium text-tinta"
+                >
+                  Código, número ou nome
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id={idDaBusca}
+                    name="busca"
+                    type="search"
+                    enterKeyHint="search"
+                    maxLength={80}
+                    aria-describedby={`${idDaBusca}-ajuda`}
+                    className={CAMPO_DA_BUSCA}
+                  />
+                  <Botao
+                    type="submit"
+                    variante="secundario"
+                    tamanho="campo"
+                    carregando={buscando}
+                    className="shrink-0"
+                  >
+                    Buscar
+                  </Botao>
+                </div>
+                <p
+                  id={`${idDaBusca}-ajuda`}
+                  className="text-leitura text-apoio"
+                >
+                  Exemplos: EXT-014, 12, Carlos, 2º andar
+                </p>
+                <AvisoDeErro
+                  mensagem={erroDaBusca?.texto}
+                  resposta={erroDaBusca?.vez}
+                />
+              </form>
+            </search>
+            <div className="w-full md:hidden">
+              <Botao
+                variante="secundario"
+                tamanho="grande"
+                aria-expanded={filtrar}
+                aria-controls={painel}
+                onClick={() => setFiltrar((f) => !f)}
+                className="w-full"
+              >
+                <SlidersHorizontal
+                  className="size-5 shrink-0"
+                  aria-hidden="true"
+                />
+                Filtrar{ativos > 0 ? ` (${ativos})` : ""}
               </Botao>
-            </form>
-          </search>
-          <AvisoDeErro
-            mensagem={erroDaBusca?.texto}
-            resposta={erroDaBusca?.vez}
-          />
+            </div>
+            {/* É um contêiner: os filtros se arrumam pela largura que
+                receberam aqui, e não pela da tela. */}
+            <div
+              id={painel}
+              className={cn(
+                "@container min-w-0 grow-[3] max-md:w-full",
+                LARGURA_DOS_FILTROS[
+                  2 + (inicial.pessoas ? 1 : 0) + (filtros.area ? 1 : 0)
+                ],
+                !filtrar && "max-md:hidden",
+              )}
+            >
+              <Filtros
+                filtros={filtros}
+                areas={inicial.areas}
+                acoes={acoes}
+                pessoas={inicial.pessoas}
+                desdeOComeco={tudo}
+                escolhendo={datasEm === chave}
+                aoEscolherDatas={(abrir) =>
+                  setDatasEm(abrir ? chave : undefined)
+                }
+                aoMudar={limparBusca}
+              />
+            </div>
+          </div>
           {busca && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <p className="text-corpo">Buscando {periodoEmTexto(periodo)}.</p>
@@ -320,34 +400,6 @@ export function Auditoria({
               </Botao>
             </div>
           )}
-          <div className="md:hidden">
-            <Botao
-              variante="secundario"
-              tamanho="grande"
-              aria-expanded={filtrar}
-              aria-controls={painel}
-              onClick={() => setFiltrar((f) => !f)}
-              className="w-full"
-            >
-              <SlidersHorizontal
-                className="size-5 shrink-0"
-                aria-hidden="true"
-              />
-              Filtrar{ativos > 0 ? ` (${ativos})` : ""}
-            </Botao>
-          </div>
-          <div id={painel} className={filtrar ? "" : "max-md:hidden"}>
-            <Filtros
-              filtros={filtros}
-              areas={inicial.areas}
-              acoes={acoes}
-              pessoas={inicial.pessoas}
-              desdeOComeco={tudo}
-              escolhendo={datasEm === chave}
-              aoEscolherDatas={(abrir) => setDatasEm(abrir ? chave : undefined)}
-              aoMudar={limparBusca}
-            />
-          </div>
         </div>
 
         <output className="sr-only">{anuncio}</output>
@@ -408,24 +460,26 @@ export function Auditoria({
         ) : (
           <div
             ref={lista}
-            className="overflow-hidden rounded-cartao border border-borda bg-tela text-leitura"
+            className="@container overflow-hidden rounded-cartao border border-borda bg-tela text-leitura"
           >
-            {/* Computador e tablet: uma tabela só, com uma linha de grupo por
-                dia. As cinco colunas cabem na lista mais estreita, e nenhuma
-                some. */}
-            <table className={`${TABELA} max-md:hidden`}>
+            {/* Com 42rem ou mais de LISTA (e não de tela: o menu toma um
+                pedaço, e a letra grande encolhe o que cabe): uma tabela só,
+                com uma linha de grupo por dia. Hora tem largura fixa; Quem e
+                Área alargam com a lista, em três degraus; a frase fica com
+                o resto. */}
+            <table className={`${TABELA} hidden @2xl:table`}>
               <thead>
                 <tr>
                   <th scope="col" className={`${TH} w-20`}>
                     Hora
                   </th>
-                  <th scope="col" className={`${TH} w-44`}>
+                  <th scope="col" className={`${TH} w-40 @4xl:w-52 @6xl:w-64`}>
                     Quem
                   </th>
                   <th scope="col" className={TH}>
                     O que aconteceu
                   </th>
-                  <th scope="col" className={`${TH} w-40`}>
+                  <th scope="col" className={`${TH} w-36 @4xl:w-44 @6xl:w-52`}>
                     Área
                   </th>
                   <th scope="col" className={`${TH} w-12`}>
@@ -454,10 +508,21 @@ export function Auditoria({
                         setAberto(i);
                       }}
                     >
-                      <td className={`${CELULA} tabular-nums`}>
+                      <td
+                        className={`${CELULA} whitespace-nowrap tabular-nums`}
+                      >
                         {horaDe(i.quando)}
                       </td>
-                      <td className={CELULA}>{quemFez(i.autor)}</td>
+                      {/* Nome comprido: uma linha, com reticências; inteiro
+                          na dica e nos detalhes. */}
+                      <td className={CELULA}>
+                        <span
+                          className="block truncate"
+                          title={quemFez(i.autor)}
+                        >
+                          {quemFez(i.autor)}
+                        </span>
+                      </td>
                       <td className={CELULA}>
                         <button
                           type="button"
@@ -469,7 +534,9 @@ export function Auditoria({
                           <span className="sr-only">. Ver detalhes</span>
                         </button>
                       </td>
-                      <td className={`${CELULA} text-apoio`}>{area(i.area)}</td>
+                      <td className={`${CELULA} wrap-normal text-apoio`}>
+                        {area(i.area)}
+                      </td>
                       <td className={`${CELULA} px-2`}>
                         <ChevronRight
                           className="mx-auto size-4 text-apoio"
@@ -481,9 +548,9 @@ export function Auditoria({
                 </tbody>
               ))}
             </table>
-            {/* Celular: duas linhas por registro (a frase; hora, quem e
-                área), sob o título do dia. */}
-            <div className="md:hidden">
+            {/* Lista estreita (celular, ou letra grande): duas linhas por
+                registro (a frase; hora, quem e área), sob o título do dia. */}
+            <div className="@2xl:hidden">
               {[...dias].map(([dia, doDia]) => (
                 <section key={dia} aria-labelledby={`dia-${dia}`}>
                   <h2
