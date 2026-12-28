@@ -1,6 +1,6 @@
 # Sistema da interface
 
-Para quem vai construir a próxima tela. Descreve o que existe na main `1478498` (28/12/2026): a regra, a receita e o nome da peça. Se este documento e outro de `docs/design` divergirem no desenho, vale este. Se ele e o código divergirem, avise a coordenação.
+Para quem vai construir a próxima tela. Descreve o que existe na main `5f9b434` (28/12/2026): a regra, a receita e o nome da peça. Se este documento e outro de `docs/design` divergirem no desenho, vale este. Se ele e o código divergirem, avise a coordenação.
 
 O que está marcado **A DECIDIR** (seção 14) é incoerência de hoje. Não invente regra ali: siga a peça como está ou pergunte.
 
@@ -26,7 +26,7 @@ O que está marcado **A DECIDIR** (seção 14) é incoerência de hoje. Não inv
 - **A ordem das camadas está em `src/app/camadas.css`** e `radix.css` entra antes de `globals.css` no `layout.tsx`. Não mude a ordem: é ela que faz a classe do Tailwind ganhar do Themes.
 - **Cor do Themes:** só `gray`, `slate`, `red`, `amber`, `green` e `blue` estão carregadas. Outra cor sai sem estilo.
 - **Uma ação principal por tela.** O resto é secundário, discreto ou vai no "⋯".
-- **Letra de 16 para cima.** 14 só em rótulo de campo, cabeçalho de coluna, etiqueta, aba, contador e dica. A compacta (seção 10) é escolha da pessoa e é a única exceção.
+- **Letra de 16 para cima.** O rótulo de campo também é 16. 14 só em cabeçalho de coluna, etiqueta, aba, contador e dica. A compacta (seção 10) é escolha da pessoa e é a única exceção.
 - **Nada vem marcado de antemão** em lista de pessoas ou de equipamentos.
 - **Nada preso no pé da página.** As exceções são duas, ambas no celular: a barra de navegação e os botões da inspeção.
 - **Tela inteira, sem teto de largura.** Só texto corrido tem limite (`max-w-leitura`, 36rem).
@@ -178,7 +178,7 @@ const CAMPOS = "repeat(auto-fit, minmax(min(100%, 13rem), 1fr))";
 **Cada campo.**
 
 - `Campo` para uma linha, `AreaDeTexto` para várias, `Selecao` para uma lista, `Caixa` para sim ou não, `Escolha` para duas ou três opções que precisam de explicação.
-- Rótulo em cima. **O erro fica embaixo do campo** e, no `Campo`, toma o lugar da ajuda. O erro diz o que fazer: `Escolha onde vale.`
+- Rótulo em cima, em 16 (14 na compacta, igual ao corpo). Rótulo que quebra em duas linhas entorta a fileira: passe o excesso para a ajuda. **O erro fica embaixo do campo** e, no `Campo`, toma o lugar da ajuda. O erro diz o que fazer: `Escolha onde vale.`
 - Erro que não é de um campo vai no `AvisoDeErro`, no alto do formulário.
 - Um campo que depende de outro só aparece quando faz sentido.
 
@@ -246,7 +246,7 @@ Peça: `Dialogo`. Não monte janela com o Radix direto.
 
 - **Só o miolo rola.** Título e `rodape` ficam sempre à vista.
 - **Abaixo de 640 é uma folha que sobe do pé,** com até 80% da altura. A peça cuida disso.
-- **Botões de formulário** vão em `rodape`: à direita, Cancelar antes do principal. No celular se empilham com o principal em cima.
+- **Botões de formulário vão sempre em `rodape`,** nunca no miolo, que rola: à direita, Cancelar antes do principal. No celular se empilham com o principal em cima. O `<form>` fica no miolo, com `id`, e o botão de enviar aponta para ele com `form`. Modelo: `predios/_regularizacao/vistorias.tsx`. Ainda há janelas antigas com os botões no miolo: não copie de lá.
 - **Botões de confirmação** vão em `BotoesDoDialogo`: largura toda, o principal em cima.
 - **`alerta`** é para confirmar: sem X, e o toque fora não fecha. Esc fecha.
 - **Janela com campo leva `perguntaAoFechar`,** `"novo"` ou `"edicao"`. Marque o Cancelar com `data-fechar`, senão ele sai sem perguntar. Se comparar campos não basta (escolha em passos, foto, lista marcada), diga em `mudou`.
@@ -279,11 +279,22 @@ Só ícone: `BotaoIcone`, sempre com `aria-label`.
 - Em janela: `perguntaAoFechar` do `Dialogo`.
 - Saída que não é link (um botão que navega) passa por `aoSairDaTela(ir)`.
 - Sem mudança, sai direto. Depois de salvar, também.
-- **Numa página, a peça só segura links e `aoSairDaTela`.** O voltar do navegador e fechar a aba saem sem perguntar ([A DECIDIR](#14-a-decidir)).
+- **Em página, o voltar e o avançar do navegador abrem a mesma pergunta,** e fechar ou recarregar a aba abre o aviso do próprio navegador, com o texto dele. As duas coisas já vêm em `usePerguntaAoSair` e `useSegurarSaida`.
+- O voltar só pergunta em navegador com a API de navegação. Nos outros, sai sem perguntar. Um segundo voltar seguido, sem tocar na página, também sai.
+- O voltar do navegador com uma **janela** aberta está em obra: ainda não há regra.
 
-**Trava de envio.** Um envio por vez: `carregando` no botão e, fora do `useEnvio`, `useUmPorVez`. Com `perguntaAoFechar`, a janela não fecha enquanto envia: X, Esc, toque fora e Cancelar não fazem nada.
+**Trava de envio.** Um envio por vez: `carregando` no botão e, fora do `useEnvio`, `useUmPorVez`. Enquanto envia, a janela não fecha: X, Esc, toque fora e Cancelar não fazem nada, e o X e o Cancelar ficam apagados.
 
-**Saída depois de 15 s (EM REVISÃO, ainda fora da main).** Passados 15 segundos enviando, a janela mostra `Ainda estamos salvando. Se fechar, confira depois se gravou.` e deixa sair sem pergunta; ao sair, a página recarrega. A confirmação sem campo que grava passa a usar `travaNoEnvio`, e o Cancelar que desabilita no envio vira `BotaoQueFecha`. Não conte com isso até entrar.
+- Janela com `perguntaAoFechar` já trava. **Confirmação sem campo que grava ou gera arquivo leva `travaNoEnvio`,** e o Cancelar dela é `BotaoQueFecha`, com `disabled` durante o envio.
+- Quem diz à janela que está enviando é o `carregando` do botão. Sem ele, nada trava.
+- Ainda sem a trava: `Excluir cargo`, as confirmações do checklist (publicar, retirar, descartar), `Parar de repetir` e `Exportar a auditoria`. Não copie de lá.
+
+**Saída depois de 15 s.** Passados 15 segundos enviando, a janela avisa e deixa sair: X e Cancelar voltam a valer, sem pergunta. Ao sair, a página recarrega e mostra o que foi gravado. A peça faz tudo isso em toda janela que trava.
+
+- O aviso fica **sempre acima dos botões:** `Ainda estamos salvando. Se fechar, confira depois se gravou.`
+- Quando conferir depois não faz sentido (senha, relatório), escreva outro em `avisoDeDemora`, com o que se perde e o que fazer: `Ainda estamos preparando o relatório. Se fechar, ele não chega: peça de novo.`
+
+**Senha na tela.** Janela que mostra, ou está gerando, algo que só aparece uma vez leva `seguraAba`: recarregar ou fechar a aba abre o aviso do navegador.
 
 **Recados.** `useRecado` só para o que deu certo: `Participantes salvos.` Some sozinho em 6 segundos, 12 com ação. Erro nunca vai em recado que some: fica na tela, em `AvisoDeErro`.
 
@@ -296,7 +307,7 @@ Só ícone: `BotaoIcone`, sempre com `aria-label`.
 | `--medida-controle` (botão, campo, aba) | 40 | 36 | 48 |
 | `--medida-pequeno` (botão pequeno) | 32 | 32 | 44 |
 | `--medida-fileira` (linha de tabela) | 40 | 36 | 40, em lista |
-| `--medida-letra` (`text-leitura`, `text-corpo`, `text-lista`) | 16 | 14 | 16 abaixo de 640 |
+| `--medida-letra` (`text-leitura`, `text-corpo`, `text-lista`, rótulo de campo) | 16 | 14 | 16 abaixo de 640 |
 
 - Cantos: 8 no controle (`rounded-controle`), 12 no cartão (`rounded-cartao`).
 - Margem lateral da página: 16, 24 a partir de 1024 e 32 a partir de 1280 (`px-pagina`).
@@ -339,7 +350,7 @@ Só ícone: `BotaoIcone`, sempre com `aria-label`.
 | `Travavel`, `useUmPorVez`, `LimparAoSair` | Trava de envio; esvaziar a tela ao sair |
 | `BarraDeAcoes` | Botões no fim do formulário |
 | `Botao`, `BotaoEnviar`, `BotaoIcone`, `classesDoBotao` | Botões (seção 9). `BotaoEnviar` só dentro de `<form action>` |
-| `Dialogo`, `BotoesDoDialogo` | Janelas (seção 8) |
+| `Dialogo`, `BotoesDoDialogo`, `BotaoQueFecha` | Janelas (seção 8) e o Cancelar que espera o envio (seção 9) |
 | `usePerguntaAoSair`, `useSegurarSaida`, `aoSairDaTela` | Sair com algo por salvar |
 | `AvisoDeErro`, `AvisoDeSucesso`, `useRecado` | Avisos que ficam e recado que some |
 | `Dica` | Nome de um ícone. Nunca informação que só exista ali |
@@ -372,18 +383,16 @@ Os caminhos partem de `src/app/(app)/`. Inspecionar é a única tela com um dese
 4. Dado comprido: nome de pessoa e de prédio sem espaços, cargo longo, lista com centenas de itens.
 5. Estados: vazio, vazio pelo filtro, carregando, erro, envio demorado.
 6. Teclado: tudo se alcança, o foco aparece, a janela prende e devolve o foco.
-7. Sair com algo por salvar: em página, pelo menu, pelo sino e por Cancelar; em janela, por X, Esc, toque fora e Cancelar.
+7. Sair com algo por salvar: em página, pelo menu, pelo sino, por Cancelar, pelo voltar do navegador e ao fechar a aba; em janela, por X, Esc, toque fora e Cancelar.
 
 **Ainda não provado em aparelho:** toque num celular de verdade, Firefox, Safari e leitor de tela.
 
 ## 14. A DECIDIR
 
-Até alguém decidir, siga o que a peça faz hoje.
+Até alguém decidir, siga o que a peça faz hoje. Ponto resolvido sai da lista, e os outros guardam o número.
 
 **Letra e texto**
 
-1. **Rótulo de campo em 14.** `Campo`, `AreaDeTexto` e `Selecao` usam 14, mas `Escolha` usa 16. A regra do dono é 16 para cima: o rótulo é exceção de vez, ou sobe?
-2. **Segunda linha do item, no celular, em 14.** Em `turmas.tsx`, data, lugar e presença vão em 14, e não estão entre as exceções.
 3. **Título do bloco.** No formulário (`Heading size="4"`) tem 18; no `Bloco` de lista, 16.
 4. **`Bloco` corta o título** com reticências, sem outro lugar para ler inteiro.
 5. **"Estes filtros" ou "esses filtros".** As listas usam os dois. Também convivem `Não foi possível` e `Não deu para`.
@@ -394,7 +403,7 @@ Até alguém decidir, siga o que a peça faz hoje.
 7. **Ajuda do campo.** Embaixo no `Campo`, em cima na `AreaDeTexto`. Com erro, o `Campo` troca a ajuda e a `AreaDeTexto` mostra os dois.
 8. **`Escolha` tem teto de 45rem** (`max-w-formulario`). Num bloco mais largo, acaba antes da borda e fere a régua 3. O mesmo teto está em `equipamentos/lugar.tsx`.
 9. **Botões do fim escritos de dois jeitos.** `BarraDeAcoes` (vão de 12) em etiquetas, importar, adicionar várias e checklist; um `Flex` repetido (vão de 8) em treinamento, ata, equipamento e cargo.
-10. **Botões da janela.** À direita no `rodape`, largura toda no `BotoesDoDialogo`. A divisão "formulário ou confirmação" da seção 8 não é seguida em toda parte: `Cargos de …` e o aviso do mural são formulários com botões na largura toda.
+10. **Botões da confirmação em dois lugares.** Nas da regularização, o `BotoesDoDialogo` vai dentro do `rodape` e fica sempre à vista; nas outras, vai no miolo e rola com o texto.
 11. **`BLOCOS` e `CAMPOS` estão copiados** em cada formulário. Viram peça de `src/ui`?
 
 **Listas**
@@ -407,9 +416,6 @@ Até alguém decidir, siga o que a peça faz hoje.
 
 **Saída, janelas e envio**
 
-17. **Voltar do navegador e fechar a aba** perdem o digitado sem perguntar nos formulários em página. Só Adicionar várias pessoas cuida disso, com código próprio.
-18. **Confirmação sem campo pode ser fechada enquanto grava.** O pacote em revisão resolve em Prédios. Ficam de fora atas, treinamentos, arquivar aviso e `Aceitar` da ronda.
-19. **Relatórios tem trava própria.** Um envio preso ali continua prendendo, também depois do pacote.
 20. **Esc nos tipos de treinamento** fecha a janela inteira, mesmo no segundo passo. O Cancelar, ali, volta um passo.
 21. **Arquivar documento da regularização** grava na hora, sem pergunta. Dá para reativar. Outras telas perguntam ao arquivar.
 
