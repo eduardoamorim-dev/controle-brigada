@@ -119,6 +119,9 @@ export function DialogoDeFormulario({
           <Botao
             variante="secundario"
             data-fechar={!pede || undefined}
+            // "Voltar" no meio do envio mostraria a escolha antiga de algo
+            // que já está sendo gravado.
+            disabled={enviando}
             onClick={() => {
               if (!pede) return aoFechar();
               pede.aoVoltar();
