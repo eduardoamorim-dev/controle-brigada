@@ -409,7 +409,15 @@ const vence = (a: Alerta) =>
   a.linha === "exigencia" ||
   a.linha === "vistoria";
 
-/** "3 vencidos, 2 atrasados, 5 nos próximos 30 dias." */
+/**
+ * "3 vencidos, 2 atrasados, 5 nos próximos 30 dias."
+ *
+ * É a regra única do que pede ação: o resumo no alto da aba Vencimentos
+ * mostra estes números, e o sino mostra a soma deles (`totalDoResumo`). Fica
+ * de fora o que não passou nem vence em 30 dias (sem data, resposta esperando,
+ * não-conformidade grave ainda no prazo). O equipamento com um prazo vencido e
+ * outro a vencer conta nos dois.
+ */
 export function numerosDosAlertas(lista: Alerta[]) {
   const conta = (quais: (a: Alerta) => boolean) => lista.filter(quais).length;
   return {
@@ -419,3 +427,7 @@ export function numerosDosAlertas(lista: Alerta[]) {
     proximos: conta((a) => a.quando.includes("proximos")),
   };
 }
+
+/** O número do sino: tudo o que o resumo conta, somado. */
+export const totalDoResumo = (numeros: ReturnType<typeof numerosDosAlertas>) =>
+  Object.values(numeros).reduce((a, b) => a + b, 0);

@@ -213,8 +213,9 @@ describe("treinamento nos alertas", () => {
     // Sem `brigada.ver`, quem cuida não vê o nome de ninguém: lista vazia.
     expect(await linhas(soCuida)).toEqual([]);
     for (const quem of [dono, instrutora, chefeDaSede, soCuida]) {
+      const { numeros: n } = await listarAlertas(quem);
       expect(await contarAlertas(quem), quem.membroId).toBe(
-        (await listarAlertas(quem)).total,
+        n.vencidos + n.atrasados + n.proximos,
       );
       const doPainel = (await oQueVence(quem)).map(
         (v) => `${v.nome}:${v.tipo}:${v.situacao}`,

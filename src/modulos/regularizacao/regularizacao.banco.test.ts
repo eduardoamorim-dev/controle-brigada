@@ -1135,8 +1135,9 @@ describe("documentos de regularização", () => {
         ),
       ).toBe(false);
       expect((await listarAlertas(a.ator, { busca: "avcb" })).total).toBe(1);
+      const { numeros: n } = await listarAlertas(a.ator);
       expect(await contarAlertas(a.ator)).toBe(
-        (await listarAlertas(a.ator)).total,
+        n.vencidos + n.atrasados + n.proximos,
       );
     });
 

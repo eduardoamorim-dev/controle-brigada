@@ -30,7 +30,7 @@ import { hojeDasRondas, mesDe, somarAoMes } from "@/modulos/rondas/regras";
 import { oQueVence } from "@/modulos/treinamentos/consulta";
 import { treinamento } from "@/modulos/treinamentos/schema";
 import {
-  contarNcsEmAlerta,
+  contarNcsForaDoPrazo,
   contarPrazosEmAlerta,
   justificativasEsperando,
   type Lugar,
@@ -58,6 +58,7 @@ import {
   type Quando,
   type RondaEmAlerta,
   rondaPedeAtencao,
+  totalDoResumo,
 } from "./regras";
 
 export const ALERTAS_POR_PAGINA = 50;
@@ -138,6 +139,18 @@ export async function levantar(
     : await vistoriasSemResultado(ator, lugar, hoje);
   return [
     ...alertas({ ...fontes, rondas }, hoje),
+    ...alertasDosPredios(documentos, exigencias, vistorias, semAvcb),
+  ];
+}
+
+/** O que a regularização dos prédios vira alerta, já lido no alcance. */
+function alertasDosPredios(
+  documentos: Awaited<ReturnType<typeof documentosQueVencem>>,
+  exigencias: Awaited<ReturnType<typeof exigenciasQueVencem>>,
+  vistorias: Awaited<ReturnType<typeof vistoriasSemResultado>>,
+  semAvcb: Awaited<ReturnType<typeof prediosSemAvcb>>,
+): Alerta[] {
+  return [
     ...alertasDeDocumento(
       documentos.map(({ id, tipo, ...d }) => ({
         ...d,
@@ -228,11 +241,11 @@ export function temAlertas(ator: Ator) {
 }
 
 /**
- * O número do sino: o `total` de `listarAlertas` sem filtro, para o layout de
- * toda página. Só lê: não passa pela virada do mês, e por isso a ronda de um
- * mês que ninguém abriu ainda não entra na conta. Null para quem não tem
- * "Alertas" no menu e para qualquer falha: o sino fica sem número, e a página
- * abre.
+ * O número do sino: a soma do resumo no alto da aba Vencimentos, sem filtro
+ * (`totalDoResumo` de `listarAlertas(ator).numeros`), para o layout de toda
+ * página. Só lê: não passa pela virada do mês, e por isso a ronda de um mês que
+ * ninguém abriu ainda não entra na conta. Null para quem não tem "Alertas" no
+ * menu e para qualquer falha: o sino fica sem número, e a página abre.
  */
 export async function contarAlertas(
   ator: Ator,
@@ -243,9 +256,8 @@ export async function contarAlertas(
     return await comContexto(contextoDe(ator), async (tx) => {
       // Roda em toda página: o banco recusa se alguma leitura daqui gravar.
       await tx.execute(sql`set transaction read only`);
+      // Cada ronda que pede atenção passou ou vence em breve: conta uma vez.
       const hojeDaRonda = hojeDasRondas();
-      const abertas = await rondasAbertas(tx, hojeDaRonda);
-      const ids = abertas.map((r) => r.id);
       const diasParaFechar = diasEntre(
         hojeDaRonda,
         ultimoDia(mesDe(hojeDaRonda)),
@@ -254,27 +266,27 @@ export async function contarAlertas(
         ? await contarRondasComFalta(
             tx,
             ator,
-            abertas.filter((r) =>
+            (await rondasAbertas(tx, hojeDaRonda)).filter((r) =>
               rondaPedeAtencao(r.fazerAte < hojeDaRonda, diasParaFechar),
             ),
           )
         : 0;
-      // Uma depois da outra: é uma conexão só, a desta transação. As listas
-      // que sobram curtas vêm inteiras, pela mesma leitura da tela.
-      const contagens = [
-        rondas,
-        await contarPrazosEmAlerta(tx, ator, hoje),
-        await contarNcsEmAlerta(tx, ator, hoje),
-        (await justificativasEsperando(tx, ator, {}, ids)).length,
-        (await problemasSemDecisao(tx, ator, {}, ids)).length,
-        (await documentosQueVencem(ator, {}, hoje, tx)).length,
-        (await prediosSemAvcb(ator, {}, tx)).length,
-        (await exigenciasQueVencem(ator, {}, hoje, tx)).length,
-        (await vistoriasSemResultado(ator, {}, hoje, tx)).length,
-        // Sem data de validade o certificado não vence, e não é alerta.
-        (await oQueVence(ator, {}, hoje, tx)).filter((c) => c.venceEm).length,
+      // Uma depois da outra: é uma conexão só, a desta transação.
+      const prazos = await contarPrazosEmAlerta(tx, ator, hoje);
+      const ncs = await contarNcsForaDoPrazo(tx, ator, hoje);
+      // As listas que sobram são curtas: vêm inteiras, pela mesma leitura da
+      // tela, e passam pela mesma regra do resumo. Justificativa e problema
+      // sem decisão não têm data: o resumo não os conta, e nem são lidos.
+      const curtas = [
+        ...alertasDosPredios(
+          await documentosQueVencem(ator, {}, hoje, tx),
+          await exigenciasQueVencem(ator, {}, hoje, tx),
+          await vistoriasSemResultado(ator, {}, hoje, tx),
+          await prediosSemAvcb(ator, {}, tx),
+        ),
+        ...dosCertificados(await oQueVence(ator, {}, hoje, tx)),
       ];
-      return contagens.reduce((a, b) => a + b, 0);
+      return rondas + prazos + ncs + totalDoResumo(numerosDosAlertas(curtas));
     });
   } catch (erro) {
     const tipo = erro instanceof Error ? erro.name : "desconhecido";
@@ -331,7 +343,13 @@ async function treinamentosQueVencem(
   lugar: { unidadeId?: string; edificacaoId?: string },
   hoje: Data,
 ): Promise<Alerta[]> {
-  const lista = await oQueVence(ator, lugar, hoje);
+  return dosCertificados(await oQueVence(ator, lugar, hoje));
+}
+
+/** Sem data de validade o certificado não vence, e não é alerta. */
+function dosCertificados(
+  lista: Awaited<ReturnType<typeof oQueVence>>,
+): Alerta[] {
   return alertasDeTreinamento(
     lista.flatMap((c) =>
       c.venceEm

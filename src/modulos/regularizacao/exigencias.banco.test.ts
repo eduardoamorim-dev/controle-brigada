@@ -149,10 +149,16 @@ const registros = (ator: Ator, id: string) =>
       .orderBy(auditoria.criadoEm, auditoria.id),
   );
 
-/** As linhas na lista; de passagem, o sino conta o mesmo que ela. */
+/** O que o resumo da aba Vencimentos conta, somado à mão: o número do sino. */
+const resumo = async (ator: Ator) => {
+  const { numeros: n } = await listarAlertas(ator);
+  return n.vencidos + n.atrasados + n.proximos;
+};
+
+/** As linhas na lista; de passagem, o sino conta o que o resumo dela conta. */
 const nosAlertas = async (ator: Ator) => {
-  const { itens, total } = await listarAlertas(ator);
-  expect(await contarAlertas(ator)).toBe(total);
+  const { itens } = await listarAlertas(ator);
+  expect(await contarAlertas(ator)).toBe(await resumo(ator));
   return itens.flatMap((i) =>
     i.linha === "exigencia" ? [[i.texto, i.grupo]] : [],
   );

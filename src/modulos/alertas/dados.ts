@@ -111,7 +111,10 @@ export async function prazosEmAlerta(
   return [...itens.values()];
 }
 
-/** Quantos itens `prazosEmAlerta` traria, sem trazer as linhas. */
+/**
+ * O que os prazos somam ao resumo, sem trazer as linhas: cada equipamento uma
+ * vez se tem prazo vencido, e outra se tem prazo a vencer. Sem data não entra.
+ */
 export async function contarPrazosEmAlerta(
   tx: Transacao,
   ator: Ator,
@@ -120,14 +123,20 @@ export async function contarPrazosEmAlerta(
   if (!pode(ator, "equipamentos.ver")) return 0;
   const [{ n }] = await semLacoAninhado(tx, () =>
     tx
-      .select({ n: sql<number>`count(distinct ${equipamento.id})::int` })
+      .select({
+        n: sql<number>`(count(distinct ${equipamento.id})
+            filter (where ${prazo.venceEm} < ${hoje})
+          + count(distinct ${equipamento.id})
+            filter (where ${prazo.venceEm} >= ${hoje}))::int`,
+      })
       .from(prazo)
       .innerJoin(equipamento, eq(equipamento.id, prazo.equipamentoId))
       .innerJoin(edificacao, eq(edificacao.id, equipamento.edificacaoId))
       .where(
         and(
           eq(prazo.ativo, true),
-          or(isNull(prazo.venceEm), lte(prazo.venceEm, limiteDoAviso(hoje))),
+          // Prazo sem data fica fora: a comparação com nulo não é verdadeira.
+          lte(prazo.venceEm, limiteDoAviso(hoje)),
           ne(equipamento.situacao, "retirado"),
           noAlcanceDeEquipamentos(ator, "equipamentos.ver"),
         ),
@@ -136,8 +145,8 @@ export async function contarPrazosEmAlerta(
   return n;
 }
 
-/** As abertas que viram alerta: fora do prazo ou graves. */
-export async function contarNcsEmAlerta(
+/** As abertas fora do prazo: a grave ainda no prazo não entra no resumo. */
+export async function contarNcsForaDoPrazo(
   tx: Transacao,
   ator: Ator,
   hoje: Data,
@@ -153,10 +162,7 @@ export async function contarNcsEmAlerta(
         and(
           ne(naoConformidade.situacao, "concluida"),
           noAlcance(ator, "nao_conformidades.ver"),
-          or(
-            lt(naoConformidade.prazo, hoje),
-            eq(naoConformidade.gravidade, "alta"),
-          ),
+          lt(naoConformidade.prazo, hoje),
         ),
       ),
   );

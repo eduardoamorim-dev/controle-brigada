@@ -74,6 +74,13 @@ async function comoDono(comando: string) {
   }
 }
 
+/** A conta do resumo da aba Vencimentos, somada à mão. */
+const soma = ({
+  numeros: n,
+}: {
+  numeros: { vencidos: number; atrasados: number; proximos: number };
+}) => n.vencidos + n.atrasados + n.proximos;
+
 /** Alguém que só alcança um prédio. */
 function soDe(dono: Ator, edificacaoId: string) {
   return comCargo(dono, edificacaoId, [
@@ -412,7 +419,7 @@ describe("alertas, painel e listas com a estatística velha", () => {
     expect(await lerTudo()).toEqual(velha);
   }, 240_000);
 
-  it("o número do sino é o total da lista, e contar não abre o mês", async () => {
+  it("o número do sino é a soma do resumo da aba, e contar não abre o mês", async () => {
     const ator = await empresa(10);
     const [matriz] = await estruturaDaEmpresa(ator);
     const sede = matriz.edificacoes[0].id;
@@ -467,20 +474,70 @@ describe("alertas, painel e listas com a estatística velha", () => {
     expect([await das("prazos"), await das("nao_conformidades")]).toEqual([
       7, 4,
     ]);
-    expect(await contarAlertas(ator)).toBe(tudo.total);
+    expect(await contarAlertas(ator)).toBe(soma(tudo));
+    // O que o resumo não conta não entra: a soma é menor que a lista.
+    expect(soma(tudo)).toBeLessThan(tudo.total);
     expect((await listarAlertas(soFaz)).total).toBeGreaterThan(0);
     expect(await contarAlertas(soFaz)).toBeNull();
     const totais: number[] = [];
     for (const quem of [ator, soNoPredio, soVe, outra]) {
-      const { total } = await listarAlertas(quem);
-      expect(await contarAlertas(quem), quem.membroId).toBe(total);
-      totais.push(total);
+      const lida = await listarAlertas(quem);
+      expect(await contarAlertas(quem), quem.membroId).toBe(soma(lida));
+      totais.push(soma(lida));
     }
     // Cada um conta o seu: o que entrou numa empresa não chega à outra.
     expect(totais[0]).toBeGreaterThan(totais[2]);
-    expect(totais[3]).toBe(daOutra.total);
+    expect(totais[3]).toBe(soma(daOutra));
     // Quem não tem "Alertas" no menu não recebe número, nem zero.
     expect(await contarAlertas(semAlertas)).toBeNull();
+
+    // Um de cada vez, num equipamento que não tinha nada (o E-1 ficou só com a
+    // recarga, longe): quanto a lista e o sino sobem.
+    const medir = async () => {
+      const lida = await listarAlertas(ator);
+      expect(await contarAlertas(ator)).toBe(soma(lida));
+      return [soma(lida), lida.total, lida.abas.sem_data] as const;
+    };
+    const prazoDoE1 = (tipo: string, venceEm: string) =>
+      comoDono(`insert into prazo (organizacao_id, equipamento_id, tipo,
+          vence_em)
+        select organizacao_id, id, '${tipo}', ${venceEm} from equipamento
+         where ${org} and codigo = 'E-1'`);
+    const subiu = async (mudar: () => Promise<unknown>) => {
+      const antes = await medir();
+      await mudar();
+      const depois = await medir();
+      return depois.map((n, i) => n - antes[i]);
+    };
+    // Sem data: entra na lista e na aba "Sem data", e não no sino.
+    expect(await subiu(() => prazoDoE1("teste_hidrostatico", "null"))).toEqual([
+      0, 1, 1,
+    ]);
+    // O mesmo prazo vencendo em breve: o sino passa a contá-lo.
+    const doTeste = `update prazo set vence_em = @ where tipo =
+        'teste_hidrostatico' and equipamento_id in ${de("'E-1'")}`;
+    expect(
+      await subiu(() => comoDono(doTeste.replace("@", "current_date + 10"))),
+    ).toEqual([1, 0, -1]);
+    // Outro prazo vencido no mesmo: conta de novo, como o resumo, numa linha.
+    expect(
+      await subiu(() =>
+        comoDono(`update prazo set vence_em = current_date - 1 where tipo =
+            'recarga' and equipamento_id in ${de("'E-1'")}`),
+      ),
+    ).toEqual([1, 0, 0]);
+    // Grave ainda no prazo e sem prazo: estão na lista, e não no sino.
+    expect(
+      await subiu(() =>
+        comoDono(`insert into nao_conformidade (organizacao_id, numero,
+            equipamento_id, edificacao_id, titulo, gravidade, prazo,
+            aberta_por)
+          select organizacao_id, n, id, edificacao_id, 'x', 'alta', p,
+            '${ator.usuarioId}' from equipamento, (values
+              (105, current_date + 20), (106, null::date)) x(n, p)
+           where ${org} and codigo = 'E-4'`),
+      ),
+    ).toEqual([0, 2, 0]);
 
     // O custo, com a data parada: dia 10 (fora da última semana) e dia 28.
     await comContexto(contextoDe(ator), async (tx) => {
@@ -525,6 +582,17 @@ describe("alertas, painel e listas com a estatística velha", () => {
     // o mesmo com uma ou com muitas.
     expect(duasRondas).toEqual(umaRonda);
     expect(duasRondas[1]).toBeLessThan(35);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(`${mes}-28T12:00:00-03:00`));
+    try {
+      const noFim = await listarAlertas(ator);
+      expect(
+        noFim.itens.filter((i) => i.linha === "ronda").map((i) => i.grupo),
+      ).toEqual(["proximos", "proximos"]);
+      expect(await contarAlertas(ator)).toBe(soma(noFim));
+    } finally {
+      vi.useRealTimers();
+    }
 
     // Mês que ninguém abriu: contar não cria a ronda; abrir a lista, sim.
     await comoDono(`delete from inspecao where organizacao_id = '${ator.organizacaoId}';
@@ -539,9 +607,9 @@ describe("alertas, painel e listas com a estatística velha", () => {
       });
     expect(await contarAlertas(ator)).toBeGreaterThan(0);
     expect(await rondas()).toBe(0);
-    const { total } = await listarAlertas(ator);
+    const aberta = await listarAlertas(ator);
     expect(await rondas()).toBe(2);
-    expect(await contarAlertas(ator)).toBe(total);
+    expect(await contarAlertas(ator)).toBe(soma(aberta));
 
     // Falhou: sem número, e a página segue.
     const erros = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -575,9 +643,18 @@ describe("alertas, painel e listas com a estatística velha", () => {
         select organizacao_id, id, 'recarga', current_date - 3
           from equipamento where codigo = 'A-1'`);
       await tx.execute(sql`insert into nao_conformidade (organizacao_id,
-          numero, equipamento_id, edificacao_id, titulo, gravidade, aberta_por)
+          numero, equipamento_id, edificacao_id, titulo, gravidade, prazo,
+          aberta_por)
         select organizacao_id, 201, id, edificacao_id, 'x', 'alta',
-          ${ator.usuarioId} from equipamento where codigo = 'A-1'`);
+          current_date - 1, ${ator.usuarioId}
+          from equipamento where codigo = 'A-1'`);
+      // E uma vencida na Sede, para cada prédio ter a sua a contar.
+      await tx.execute(sql`insert into nao_conformidade (organizacao_id,
+          numero, equipamento_id, edificacao_id, titulo, gravidade, prazo,
+          aberta_por)
+        select organizacao_id, 202, id, edificacao_id, 'x', 'media',
+          current_date - 1, ${ator.usuarioId}
+          from equipamento where codigo = 'E-4'`);
     });
     await criarProgramacoes(
       ator,
@@ -601,18 +678,22 @@ describe("alertas, painel e listas com a estatística velha", () => {
       ["nao_conformidades.ver", "nao_conformidades"],
       ["rondas.ver", "rondas"],
     ]) {
-      const daDona = (await listarAlertas(ator, { assunto })).total;
+      const daDona = (await listarAlertas(ator, { assunto, quando: "passou" }))
+        .total;
       const contados: number[] = [];
       for (const predio of [sede, anexo]) {
         const quem = await ve(permissao, predio);
-        const { total } = await listarAlertas(quem);
-        expect(await contarAlertas(quem), `${permissao} ${predio}`).toBe(total);
-        contados.push(total);
+        const lida = await listarAlertas(quem);
+        expect(await contarAlertas(quem), `${permissao} ${predio}`).toBe(
+          soma(lida),
+        );
+        contados.push(soma(lida));
       }
       // Na sede não há prazo nenhum, e a ronda de hidrantes é só do Anexo.
       if (permissao === "equipamentos.ver") expect(contados).toEqual([0, 1]);
       if (permissao === "nao_conformidades.ver") {
-        expect(contados).toEqual([daDona - 1, 1]);
+        expect(daDona).toBe(2);
+        expect(contados).toEqual([1, 1]);
       }
       if (permissao === "rondas.ver") expect(contados).toEqual([1, 2]);
     }
