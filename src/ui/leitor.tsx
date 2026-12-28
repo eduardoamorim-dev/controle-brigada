@@ -54,7 +54,9 @@ export function Leitor({
         const [{ default: jsQR }, aberto] = await Promise.all([
           import("jsqr"),
           navigator.mediaDevices.getUserMedia({
-            video: { facingMode: "environment" },
+            // Sem pedir, o navegador costuma entregar 640x480, e a etiqueta só
+            // se lê de muito perto. `ideal`: a câmera que não tiver dá o que tem.
+            video: { facingMode: "environment", width: { ideal: 1280 } },
           }),
         ]);
         fluxo = aberto;
@@ -76,7 +78,8 @@ export function Leitor({
           if (!vale || !pincel) return;
           const { videoWidth: l, videoHeight: a } = e;
           if (l && a) {
-            const escala = Math.min(1, 720 / Math.max(l, a));
+            // O teto poupa o aparelho; mais baixo, desfaz o que se pediu à câmera.
+            const escala = Math.min(1, 1080 / Math.max(l, a));
             tela.width = Math.round(l * escala);
             tela.height = Math.round(a * escala);
             pincel.drawImage(e, 0, 0, tela.width, tela.height);
