@@ -1389,7 +1389,11 @@ export function ListaDeEquipamentos({
           data-moldura-da-lista
           aria-busy={ocupado || undefined}
           className={cn(
-            "overflow-hidden rounded-cartao border border-borda bg-tela transition-opacity",
+            // `relative`: a moldura corta também o texto só para leitor de
+            // tela, que é absoluto. Sem isto ele escapava do corte e, no
+            // instante em que a tabela aparece no celular, alargava a
+            // página; a janela aberta pelo endereço travava a rolagem aí.
+            "relative overflow-hidden rounded-cartao border border-borda bg-tela transition-opacity",
             ocupado && "opacity-60",
           )}
         >
