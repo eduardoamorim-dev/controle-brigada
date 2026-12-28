@@ -10,7 +10,7 @@ import {
 } from "@/modulos/organizacoes/lugar-do-cargo";
 import type { Permissao } from "@/modulos/organizacoes/permissoes";
 import { type Ator, concessoesPara, pode } from "@/modulos/organizacoes/pode";
-import { atribuicaoCargo, membro } from "@/modulos/organizacoes/schema";
+import { atribuicaoCargo, cargo, membro } from "@/modulos/organizacoes/schema";
 
 // Quem alcança o quê nos treinamentos.
 
@@ -96,6 +96,51 @@ export async function pessoasDaEmpresa(
       ];
     }),
   );
+}
+
+export type PessoaParaEscolher = {
+  id: string;
+  nome: string;
+  /** Os cargos que quem pede vê, pelo nome; null se nenhum. */
+  cargo: string | null;
+};
+
+/**
+ * Quem pode ser marcado numa turma ou numa ata: as pessoas que quem pede vê,
+ * fora as suspensas. O cargo segue a regra da lista de Pessoas, cargo por
+ * cargo (`vejoCargoEm`): os próprios, ou o que vale num lugar que quem pede
+ * alcança. Ver a pessoa por um cargo não mostra o que ela tem em outro lugar.
+ */
+export async function pessoasParaEscolher(
+  tx: Transacao,
+  ator: Ator,
+): Promise<PessoaParaEscolher[]> {
+  const pessoas = await pessoasDaEmpresa(tx, ator);
+  const cargos = new Map<string, Set<string>>();
+  for (const a of await tx
+    .select({
+      membroId: atribuicaoCargo.membroId,
+      unidadeId: atribuicaoCargo.unidadeId,
+      edificacaoId: atribuicaoCargo.edificacaoId,
+      nome: cargo.nome,
+    })
+    .from(atribuicaoCargo)
+    .innerJoin(cargo, eq(cargo.id, atribuicaoCargo.cargoId))) {
+    const ve = a.membroId === ator.membroId || vejoCargoEm(ator, a);
+    if (!ve) continue;
+    const dela = cargos.get(a.membroId);
+    if (dela) dela.add(a.nome);
+    else cargos.set(a.membroId, new Set([a.nome]));
+  }
+  const emOrdem = (a: string, b: string) => a.localeCompare(b, "pt-BR");
+  return [...pessoas.values()]
+    .filter((p) => p.vejo && !p.suspensa)
+    .map((p) => ({
+      id: p.id,
+      nome: p.nome,
+      cargo: [...(cargos.get(p.id) ?? [])].sort(emOrdem).join(", ") || null,
+    }))
+    .sort((a, b) => emOrdem(a.nome, b.nome));
 }
 
 /**

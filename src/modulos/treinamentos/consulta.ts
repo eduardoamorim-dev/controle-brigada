@@ -12,7 +12,7 @@ import {
 } from "@/modulos/organizacoes/lugar-do-cargo";
 import { type Ator, concessoesPara, pode } from "@/modulos/organizacoes/pode";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
-import { cuidaEm, leEm, pessoasDaEmpresa } from "./comum";
+import { cuidaEm, leEm, pessoasDaEmpresa, pessoasParaEscolher } from "./comum";
 import {
   PAGINA_MAXIMA_DE_TREINAMENTOS,
   SITUACOES_DO_TREINAMENTO,
@@ -579,7 +579,6 @@ export async function opcoesDoTreinamento(ator: Ator) {
   if (!pode(ator, "brigada.treinamentos")) return null;
   return comContexto(contextoDe(ator), async (tx) => {
     const lugares = await lugaresQueCuido(tx, ator);
-    const pessoas = await pessoasDaEmpresa(tx, ator);
     return {
       tipos: await tx
         .select({ id: tipoDeTreinamento.id, nome: tipoDeTreinamento.nome })
@@ -589,10 +588,7 @@ export async function opcoesDoTreinamento(ator: Ator) {
       empresaInteira: cuidaEm(ator, { unidadeId: null, edificacaoId: null }),
       editarTipos: pode(ator, "brigada.treinamentos", {}),
       ...lugares,
-      pessoas: [...pessoas.values()]
-        .filter((p) => p.vejo && !p.suspensa)
-        .map((p) => ({ id: p.id, nome: p.nome }))
-        .sort(porNome),
+      pessoas: await pessoasParaEscolher(tx, ator),
     };
   });
 }

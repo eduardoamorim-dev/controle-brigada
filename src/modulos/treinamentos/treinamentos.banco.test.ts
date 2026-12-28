@@ -15,6 +15,7 @@ import { comContexto } from "@/db/cliente";
 import { apagarUsuarios, emailAleatorio, ipAleatorio } from "@/db/teste/dados";
 import { urlDoDono } from "@/db/teste/endereco";
 import { criarContaConfirmada } from "@/db/teste/pessoa";
+import { opcoesDaAta } from "@/modulos/atas/consulta";
 import { auditoria } from "@/modulos/auditoria/schema";
 import {
   hojeEmBrasilia,
@@ -28,6 +29,7 @@ import {
 import { criarUnidade } from "@/modulos/estrutura/unidades";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
 import { criarCargo } from "@/modulos/organizacoes/cargos";
+import { listarEquipe } from "@/modulos/organizacoes/pessoas";
 import type { Ator } from "@/modulos/organizacoes/pode";
 import {
   atribuicaoCargo,
@@ -1386,4 +1388,89 @@ describe("o que a tela nova lê junto", () => {
       });
     }
   });
+});
+
+describe("o cargo na lista de quem pode ser marcado", () => {
+  it("só os cargos que quem pede vê, na turma e na ata", async () => {
+    const e = await empresa();
+    const cargoNovo = async (nome: string, permissoes: string[]) =>
+      (await criarCargo(e.ator, { nome, descricao: "", permissoes }, ip)).id;
+    const da = async (quem: Ator, cargoId: string, predio?: string) =>
+      comContexto(e.ator, (tx) =>
+        tx.insert(atribuicaoCargo).values({
+          organizacaoId: e.ator.organizacaoId,
+          membroId: quem.membroId,
+          cargoId,
+          unidadeId: predio ? e.unidadeId : null,
+          edificacaoId: predio ?? null,
+        }),
+      );
+    const socorrista = await cargoNovo("Socorrista", ["rondas.ver"]);
+    const lider = await cargoNovo("Líder de andar", ["rondas.ver"]);
+    const geral = await cargoNovo("Apoio geral", ["rondas.ver"]);
+    const atribui = await cargoNovo("Escala", ["empresa.atribuir"]);
+    const ana = await pessoa(e, "Ana", [], e.sede);
+    await da(ana, socorrista, e.sede);
+    await da(ana, lider, e.anexo);
+    const caio = await pessoa(e, "Caio", [], e.anexo);
+    await da(caio, geral);
+    const chefe = await pessoa(e, "Chefe", [...CHEFE, "brigada.atas"], e.sede);
+    // Como o chefe, e ainda dá cargo no Anexo: em Pessoas vê os cargos de lá.
+    const nova = await pessoa(e, "Escala", [...CHEFE, "brigada.atas"], e.sede);
+    await da(nova, atribui, e.anexo);
+    // As permissões são lidas quando o ator é montado: monta de novo.
+    const escala = await atorDe(nova.usuarioId);
+    const semVer = await pessoa(
+      e,
+      "Sem ver",
+      ["brigada.treinamentos", "brigada.atas"],
+      e.sede,
+    );
+
+    const cargosDe = (lista: { nome: string; cargo: string | null }[]) =>
+      new Map(lista.map((p) => [p.nome, p.cargo]));
+    const gerado = expect.stringMatching(/^Cargo [0-9a-f]{8}$/);
+
+    for (const opcoes of [
+      (q: Ator) => consulta.opcoesDoTreinamento(q),
+      (q: Ator) => opcoesDaAta(q),
+    ]) {
+      const doMaster = cargosDe((await opcoes(e.ator))?.pessoas ?? []);
+      const daAna = doMaster.get("Ana")?.split(", ") ?? [];
+      // O cargo do `pessoa()` e os dois dados à mão, em ordem alfabética.
+      expect(daAna).toEqual([gerado, "Líder de andar", "Socorrista"]);
+
+      const doChefe = cargosDe((await opcoes(chefe))?.pessoas ?? []);
+      expect(doChefe.get("Ana")?.split(", ")).toEqual([gerado, "Socorrista"]);
+      // Caio aparece pelo cargo da empresa inteira; o do Anexo não sai.
+      expect(doChefe.get("Caio")).toBe("Apoio geral");
+      expect([...doChefe.values()].join()).not.toContain("Líder de andar");
+      // Quem pode dar cargo no Anexo vê o de lá, como em Pessoas.
+      const daEscala = cargosDe((await opcoes(escala))?.pessoas ?? []);
+      expect(daEscala.get("Ana")?.split(", ")).toEqual(daAna);
+      // Os próprios, todos, mesmo o que vale só onde ela não vê.
+      expect(daEscala.get("Escala")?.split(", ")).toEqual([gerado, "Escala"]);
+
+      // Ninguém recebe aqui um cargo que a lista de Pessoas não mostre.
+      for (const quem of [e.ator, chefe, escala]) {
+        const emPessoas = new Map(
+          (await listarEquipe(quem)).map((p) => [
+            p.id,
+            [...new Set(p.cargos.map((c) => c.nome))]
+              .sort((a, b) => a.localeCompare(b, "pt-BR"))
+              .join(", ") || null,
+          ]),
+        );
+        for (const p of (await opcoes(quem))?.pessoas ?? []) {
+          expect(p.cargo).toBe(emPessoas.get(p.id));
+        }
+      }
+
+      // Sem brigada.ver: só a própria pessoa, com o cargo dela.
+      const deQuemNaoVe = (await opcoes(semVer))?.pessoas ?? [];
+      expect(deQuemNaoVe).toEqual([
+        { id: semVer.membroId, nome: "Sem ver", cargo: gerado },
+      ]);
+    }
+  }, 60_000);
 });

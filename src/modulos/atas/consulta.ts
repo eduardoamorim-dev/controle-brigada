@@ -7,7 +7,10 @@ import { contextoDe } from "@/modulos/organizacoes/equipe";
 import type { Lugar, PessoaVista } from "@/modulos/organizacoes/lugar-do-cargo";
 import { type Ator, pode } from "@/modulos/organizacoes/pode";
 import { edificacao, unidade } from "@/modulos/organizacoes/schema";
-import { pessoasDaEmpresa } from "@/modulos/treinamentos/comum";
+import {
+  pessoasDaEmpresa,
+  pessoasParaEscolher,
+} from "@/modulos/treinamentos/comum";
 import { alcancaNoBanco, papelNaAta } from "./comum";
 import { PAGINA_MAXIMA_DE_ATAS } from "./endereco";
 import {
@@ -398,7 +401,6 @@ export async function opcoesDaAta(ator: Ator) {
       .from(edificacao)
       .where(isNull(edificacao.arquivadoEm))
       .orderBy(edificacao.nome, edificacao.id);
-    const pessoas = await pessoasDaEmpresa(tx, ator);
     return {
       empresaInteira: cuidaDasAtas(ator, {
         unidadeId: null,
@@ -414,10 +416,7 @@ export async function opcoesDaAta(ator: Ator) {
           cuidaDasAtas(ator, { unidadeId: p.unidadeId, edificacaoId: p.id }),
         )
         .map((p) => ({ id: p.id, nome: p.nome, unidadeId: p.unidadeId })),
-      pessoas: [...pessoas.values()]
-        .filter((p) => p.vejo && !p.suspensa)
-        .map((p) => ({ id: p.id, nome: p.nome }))
-        .sort(porNome),
+      pessoas: await pessoasParaEscolher(tx, ator),
     };
   });
 }
