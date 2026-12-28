@@ -212,14 +212,14 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
           </div>
         )}
 
-        {/* Largura toda: o nome, de até 60 letras, com 24rem; a descrição, de
-            até 200, com o resto da linha. Lado a lado pela largura do
-            CONTEÚDO (42rem), e não da tela: com o menu aberto ou a letra
-            grande, um embaixo do outro. */}
+        {/* Largura toda: o nome (até 60 letras) com um terço da linha e a
+            descrição (até 200) com dois: ela nunca fica mais estreita. Lado a
+            lado pela largura do CONTEÚDO (42rem), e não da tela: com o menu
+            aberto ou a letra grande, um embaixo do outro. */}
         <div className="@container">
           <fieldset
             disabled={travado || enviando}
-            className="grid min-w-0 grid-cols-1 gap-5 @2xl:grid-cols-[24rem_minmax(0,1fr)]"
+            className="grid min-w-0 grid-cols-1 gap-5 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
           >
             <Campo
               rotulo="Nome do cargo"
