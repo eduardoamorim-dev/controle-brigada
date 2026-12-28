@@ -464,7 +464,16 @@ export function BotaoQueFecha({
   ...resto
 }: ComponentProps<typeof Botao>) {
   const demorou = useContext(EnvioDemorado);
-  return <Botao data-sai disabled={disabled && !demorou} {...resto} />;
+  return (
+    <Botao
+      data-sai
+      disabled={disabled && !demorou}
+      // Sem este atributo o Themes não o pinta de parado: fica no mesmo tom do
+      // X e dos outros botões que esperam (só a opacidade).
+      data-disabled={undefined}
+      {...resto}
+    />
+  );
 }
 
 /** Botões do diálogo: largura toda, o primário em cima. Entre eles: 8. */
