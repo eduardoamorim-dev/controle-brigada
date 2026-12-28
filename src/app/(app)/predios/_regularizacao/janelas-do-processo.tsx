@@ -150,6 +150,7 @@ export function JanelaDoProcesso({
       texto={inicial?.edificacao}
       devolverFocoA={foco}
       largura="detalhe"
+      perguntaAoFechar={inicial ? "edicao" : "novo"}
     >
       <form
         ref={formulario}
@@ -304,6 +305,7 @@ export function JanelaDoProcesso({
             variante="secundario"
             tamanho="grande"
             disabled={enviando}
+            data-fechar
             onClick={aoFechar}
           >
             Cancelar

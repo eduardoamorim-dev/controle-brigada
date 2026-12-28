@@ -215,6 +215,7 @@ export function DialogoDeEquipamento({
       aoFechar={aoFechar}
       devolverFocoA={foco}
       titulo={titulo}
+      perguntaAoFechar="edicao"
       texto={texto}
     >
       <form
@@ -253,6 +254,7 @@ export function DialogoDeEquipamento({
             type="button"
             variante="secundario"
             tamanho="grande"
+            data-fechar
             onClick={aoFechar}
           >
             Cancelar

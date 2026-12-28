@@ -246,6 +246,10 @@ export function MudarCargos({
       aoFechar={aoFechar}
       devolverFocoA={devolverFocoA}
       titulo={`Cargos de ${pessoa.nome}`}
+      perguntaAoFechar="edicao"
+      // Voltando do aviso de acesso, a janela é outra: os campos já chegam
+      // mudados e não servem de comparação.
+      mudou={entram.length > 0 || saem.length > 0}
       texto={
         nada
           ? `Você não tem nenhum cargo para dar em ${juntar(alcanceDe(lugares))}.`
@@ -413,7 +417,12 @@ export function MudarCargos({
             Salvar cargos
           </Botao>
         )}
-        <Botao variante="secundario" tamanho="grande" onClick={aoFechar}>
+        <Botao
+          variante="secundario"
+          tamanho="grande"
+          data-fechar
+          onClick={aoFechar}
+        >
           {nada ? "Fechar" : "Cancelar"}
         </Botao>
       </BotoesDoDialogo>
@@ -458,6 +467,7 @@ export function MudarCargoDoConvite({
       aoFechar={aoFechar}
       devolverFocoA={devolverFocoA}
       titulo={`Cargo de ${pessoa.nome}`}
+      perguntaAoFechar="edicao"
       texto="É com este cargo que a pessoa entra quando aceitar o convite."
     >
       <AvisoDeErro mensagem={recusa} resposta={estado} />
@@ -510,7 +520,12 @@ export function MudarCargoDoConvite({
             Salvar cargo
           </Botao>
         )}
-        <Botao variante="secundario" tamanho="grande" onClick={aoFechar}>
+        <Botao
+          variante="secundario"
+          tamanho="grande"
+          data-fechar
+          onClick={aoFechar}
+        >
           Cancelar
         </Botao>
       </BotoesDoDialogo>

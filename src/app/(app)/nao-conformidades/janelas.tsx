@@ -67,6 +67,10 @@ export function Janela({
       aberto
       aoFechar={aoFechar}
       titulo={titulo}
+      perguntaAoFechar="edicao"
+      // Foto não é campo: com alguma na janela há o que perder. Sem foto,
+      // valem os campos.
+      mudou={fotos.fotos.length > 0 || Boolean(fotos.preparando) || undefined}
       texto={texto}
       devolverFocoA={devolverFocoA}
     >
@@ -138,7 +142,12 @@ export function Janela({
             {subindo ? "Enviando a foto…" : botao}
           </Botao>
         )}
-        <Botao variante="secundario" tamanho="grande" onClick={aoFechar}>
+        <Botao
+          variante="secundario"
+          tamanho="grande"
+          data-fechar
+          onClick={aoFechar}
+        >
           Cancelar
         </Botao>
       </BotoesDoDialogo>

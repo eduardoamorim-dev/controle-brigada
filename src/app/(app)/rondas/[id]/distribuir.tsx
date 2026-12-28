@@ -156,6 +156,9 @@ export function Distribuir({
       // mudado intacto: fechar a janela toda dali perderia o que não foi
       // salvo. Só do primeiro passo a janela fecha.
       aoFechar={escolhendo ? voltar : fechar}
+      // No segundo passo, fechar só volta: não há o que perguntar.
+      perguntaAoFechar={escolhendo ? undefined : "edicao"}
+      mudou={mexidos.size > 0}
       largura="detalhe"
       titulo={escolhendo?.titulo ?? "Distribuir a ronda"}
       texto={escolhendo ? undefined : mesPorExtenso(tela.mes)}
@@ -169,7 +172,7 @@ export function Distribuir({
           </>
         ) : (
           <>
-            <Botao variante="secundario" onClick={fechar}>
+            <Botao variante="secundario" data-fechar onClick={fechar}>
               Cancelar
             </Botao>
             <Botao carregando={enviando} onClick={salvar}>

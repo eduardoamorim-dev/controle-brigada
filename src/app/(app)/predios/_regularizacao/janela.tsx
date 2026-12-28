@@ -206,6 +206,7 @@ export function JanelaDoDocumento({
         if (!enviando) aoFechar();
       }}
       titulo={titulo}
+      perguntaAoFechar={editando ? "edicao" : "novo"}
       devolverFocoA={aberta.foco}
       largura="detalhe"
     >
@@ -412,6 +413,7 @@ export function JanelaDoDocumento({
             variante="secundario"
             tamanho="grande"
             disabled={enviando}
+            data-fechar
             onClick={aoFechar}
           >
             Cancelar

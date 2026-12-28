@@ -634,6 +634,7 @@ export function ListaDoMural({
           aoFechar={fecharNovo}
           largura="formulario"
           titulo="Novo aviso"
+          perguntaAoFechar="novo"
           devolverFocoA={origemDoNovo.current}
         >
           {opcoes ? (

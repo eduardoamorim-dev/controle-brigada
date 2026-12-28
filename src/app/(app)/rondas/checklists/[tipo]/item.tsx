@@ -77,6 +77,7 @@ export function DialogoDoItem({
       aberto
       aoFechar={aoFechar}
       titulo={novo ? "Adicionar item" : "Editar item"}
+      perguntaAoFechar={novo ? "novo" : "edicao"}
       devolverFocoA={devolverFocoA}
     >
       <AreaDeTexto
@@ -146,7 +147,12 @@ export function DialogoDoItem({
         <Botao tamanho="grande" carregando={enviando} onClick={salvar}>
           {novo ? "Adicionar item" : "Salvar item"}
         </Botao>
-        <Botao variante="secundario" tamanho="grande" onClick={aoFechar}>
+        <Botao
+          variante="secundario"
+          tamanho="grande"
+          data-fechar
+          onClick={aoFechar}
+        >
           Cancelar
         </Botao>
       </BotoesDoDialogo>

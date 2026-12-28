@@ -4,12 +4,16 @@ import { useRef, useState } from "react";
 import { Botao } from "./botao";
 import { BotoesDoDialogo, Dialogo } from "./dialogo";
 import { useSegurarSaida } from "./segurar-saida";
+import { TEXTOS_DE_SAIDA } from "./textos-de-saida";
 
 /**
  * Sair de um formulário de criação com algo preenchido pergunta antes, por
  * qualquer link. Ponha `pergunta` em algum lugar da tela.
  */
-export function usePerguntaAoSair(preenchido: boolean) {
+export function usePerguntaAoSair(
+  preenchido: boolean,
+  tipo: keyof typeof TEXTOS_DE_SAIDA = "novo",
+) {
   const [saindo, setSaindo] = useState(false);
   const ir = useRef(() => {});
   useSegurarSaida(preenchido, (destino) => {
@@ -21,8 +25,8 @@ export function usePerguntaAoSair(preenchido: boolean) {
       alerta
       aberto={saindo}
       aoFechar={() => setSaindo(false)}
-      titulo="Sair sem adicionar?"
-      texto="O que você preencheu será perdido."
+      titulo={TEXTOS_DE_SAIDA[tipo].titulo}
+      texto={TEXTOS_DE_SAIDA[tipo].texto}
     >
       <BotoesDoDialogo>
         <Botao
@@ -33,7 +37,7 @@ export function usePerguntaAoSair(preenchido: boolean) {
             ir.current();
           }}
         >
-          Sair sem adicionar
+          {TEXTOS_DE_SAIDA[tipo].sair}
         </Botao>
         <Botao
           variante="secundario"

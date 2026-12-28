@@ -7,6 +7,7 @@ import {
   enderecoDeConfiguracoes,
 } from "@/modulos/organizacoes/endereco-de-configuracoes";
 import { Aba, Abas, ListaDeAbas } from "@/ui/abas";
+import { aoSairDaTela } from "@/ui/segurar-saida";
 import { NOME_DA_ABA } from "./nomes-das-abas";
 
 /**
@@ -30,11 +31,16 @@ export function FaixaDeAbas({
     <div aria-busy={mudando || undefined}>
       <Abas
         valor={atual}
+        // Com "Continuar aqui", o foco volta à aba tocada: se o foco bastasse
+        // para trocar, a pergunta voltaria sozinha.
+        soAoEscolher
         aoMudar={(valor) =>
           // Cada aba começa sem filtro: os filtros são só da Auditoria.
-          iniciar(() =>
-            router.push(
-              enderecoDeConfiguracoes({ aba: valor as AbaDeConfiguracoes }),
+          aoSairDaTela(() =>
+            iniciar(() =>
+              router.push(
+                enderecoDeConfiguracoes({ aba: valor as AbaDeConfiguracoes }),
+              ),
             ),
           )
         }

@@ -132,6 +132,11 @@ function JanelaDeParticipantes({
       devolverFocoA={foco}
       largura="detalhe"
       titulo="Participantes"
+      perguntaAoFechar="edicao"
+      mudou={
+        marcadas.size !== antes.size ||
+        [...marcadas].some((id) => !antes.has(id))
+      }
       texto={
         ficha.situacao === "fechado"
           ? "O treinamento está fechado: quem sair perde a validade que ele deu."
@@ -165,7 +170,12 @@ function JanelaDeParticipantes({
         >
           Salvar lista
         </Botao>
-        <Botao variante="secundario" tamanho="grande" onClick={aoFechar}>
+        <Botao
+          variante="secundario"
+          tamanho="grande"
+          data-fechar
+          onClick={aoFechar}
+        >
           Cancelar
         </Botao>
       </BotoesDoDialogo>

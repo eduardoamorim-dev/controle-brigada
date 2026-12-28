@@ -247,10 +247,11 @@ export function FormularioDeRonda({
       aoFechar={fechar}
       largura="detalhe"
       titulo={mudando ? "Mudar programação" : "Planejar rondas"}
+      perguntaAoFechar={mudando ? "edicao" : "novo"}
       texto={de}
       rodape={
         <>
-          <Botao variante="secundario" onClick={fechar}>
+          <Botao variante="secundario" data-fechar onClick={fechar}>
             Cancelar
           </Botao>
           <Botao carregando={enviando} onClick={enviar}>

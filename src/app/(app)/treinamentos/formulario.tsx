@@ -13,6 +13,7 @@ import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { EscolherPessoas, type PessoaDaLista } from "@/ui/escolher-pessoas";
+import { usePerguntaAoSair } from "@/ui/pergunta-ao-sair";
 import { Selecao } from "@/ui/selecao";
 import { Travavel } from "@/ui/travavel";
 import { useChave } from "../equipamentos/dialogo";
@@ -110,6 +111,22 @@ export function FormularioDeTreinamento({
   const [lugar, setLugar] = useState(lugarAtual);
   const [marcadas, setMarcadas] = useState(() => new Set<string>());
   const [faltaLugar, setFaltaLugar] = useState(false);
+
+  // Algo diferente de como a tela abriu: sair pergunta antes.
+  const digitado = JSON.stringify([
+    tipoId,
+    data,
+    carga,
+    instrutor,
+    nomeDeFora,
+    lugar,
+    [...marcadas].sort(),
+  ]);
+  const [aoAbrir] = useState(digitado);
+  const sair = usePerguntaAoSair(
+    digitado !== aoAbrir,
+    editado ? "edicao" : "novo",
+  );
 
   const irParaFicha = (id: string) => {
     pedirFoco("titulo");
@@ -300,6 +317,7 @@ export function FormularioDeTreinamento({
             {editado ? "Salvar" : "Criar treinamento"}
           </Botao>
         </Flex>
+        {sair.pergunta}
       </form>
     </Flex>
   );

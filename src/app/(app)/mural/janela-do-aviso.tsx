@@ -307,6 +307,7 @@ function Aberto({
         aoFechar={aoFechar}
         largura="detalhe"
         titulo="Editar aviso"
+        perguntaAoFechar="edicao"
         devolverFocoA={devolverFocoA}
       >
         <FormularioDeAviso

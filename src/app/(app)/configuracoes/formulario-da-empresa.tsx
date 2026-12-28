@@ -11,6 +11,7 @@ import { Bloco } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
 import { Simbolo } from "@/ui/marca";
+import { usePerguntaAoSair } from "@/ui/pergunta-ao-sair";
 import { useRecado } from "@/ui/recado";
 import { PAPEIS, Rotulo } from "../equipamentos/etiquetas/folha";
 import { useEnvio } from "../use-envio";
@@ -65,6 +66,7 @@ export function FormularioDaEmpresa({
       setConflito(undefined);
     }
   }
+  const sair = usePerguntaAoSair(nome.trim() !== dados.nome, "edicao");
   const formulario = useRef<HTMLFormElement>(null);
   const { estado, recusa, enviando, enviar } = useEnvio<EstadoDaEquipe>(
     salvarDadosDaEmpresa,
@@ -103,6 +105,7 @@ export function FormularioDaEmpresa({
     // precisa de 10 cm); senão, um embaixo do outro. Na mesma linha têm a
     // mesma altura, e o Salvar fica no pé do bloco.
     <div className="@container">
+      {sair.pergunta}
       <div className="grid grid-cols-1 gap-4 md:gap-6 @4xl:grid-cols-2">
         <Bloco titulo="Dados da empresa">
           <form

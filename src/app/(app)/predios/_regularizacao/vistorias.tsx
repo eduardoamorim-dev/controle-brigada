@@ -140,6 +140,7 @@ export function JanelaDaVistoria({
         if (!enviando) aoFechar();
       }}
       titulo={inicial ? "Editar vistoria" : "Marcar vistoria"}
+      perguntaAoFechar={inicial ? "edicao" : "novo"}
       texto={processo}
       devolverFocoA={foco}
       largura="detalhe"
@@ -261,6 +262,7 @@ export function JanelaDaVistoria({
             variante="secundario"
             tamanho="grande"
             disabled={enviando}
+            data-fechar
             onClick={aoFechar}
           >
             Cancelar

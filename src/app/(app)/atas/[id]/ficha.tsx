@@ -149,6 +149,7 @@ function JanelaDeRetificacao({
       // Janela larga: o texto de uma ata é longo.
       largura="detalhe"
       titulo="Retificar a ata"
+      perguntaAoFechar="edicao"
       texto="O texto assinado não é reescrito: nasce uma versão nova, as assinaturas de agora ficam marcadas como da versão anterior e todos assinam de novo."
     >
       <form
@@ -186,7 +187,12 @@ function JanelaDeRetificacao({
           <Botao type="submit" tamanho="grande" carregando={enviando}>
             Publicar retificação
           </Botao>
-          <Botao variante="secundario" tamanho="grande" onClick={aoFechar}>
+          <Botao
+            variante="secundario"
+            tamanho="grande"
+            data-fechar
+            onClick={aoFechar}
+          >
             Cancelar
           </Botao>
         </BotoesDoDialogo>
@@ -231,6 +237,11 @@ function JanelaDeParticipantes({
       devolverFocoA={foco}
       largura="detalhe"
       titulo="Participantes"
+      perguntaAoFechar="edicao"
+      mudou={
+        marcadas.size !== antes.size ||
+        [...marcadas].some((id) => !antes.has(id))
+      }
       texto="Quem já assinou não sai da ata."
     >
       <AvisoDeErro mensagem={recusa} resposta={estado} />
@@ -259,7 +270,12 @@ function JanelaDeParticipantes({
         >
           Salvar lista
         </Botao>
-        <Botao variante="secundario" tamanho="grande" onClick={aoFechar}>
+        <Botao
+          variante="secundario"
+          tamanho="grande"
+          data-fechar
+          onClick={aoFechar}
+        >
           Cancelar
         </Botao>
       </BotoesDoDialogo>

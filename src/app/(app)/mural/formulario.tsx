@@ -228,6 +228,7 @@ export function FormularioDeAviso({
           type="button"
           variante="secundario"
           tamanho="grande"
+          data-fechar
           onClick={aoCancelar}
         >
           Cancelar

@@ -179,6 +179,7 @@ function Justificada({ j }: { j: Justificativa }) {
       <Dialogo
         aberto={janela === "recusar"}
         aoFechar={fechar}
+        perguntaAoFechar="edicao"
         titulo={`Recusar a justificativa de ${j.codigo}?`}
         texto="O equipamento volta a faltar, com o seu recado."
       >
@@ -198,7 +199,12 @@ function Justificada({ j }: { j: Justificativa }) {
           >
             Recusar
           </Botao>
-          <Botao variante="secundario" tamanho="grande" onClick={fechar}>
+          <Botao
+            variante="secundario"
+            tamanho="grande"
+            data-fechar
+            onClick={fechar}
+          >
             Voltar
           </Botao>
         </BotoesDoDialogo>

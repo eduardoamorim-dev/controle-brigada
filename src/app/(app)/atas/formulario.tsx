@@ -18,6 +18,7 @@ import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { EscolherPessoas, type PessoaDaLista } from "@/ui/escolher-pessoas";
+import { usePerguntaAoSair } from "@/ui/pergunta-ao-sair";
 import { Selecao } from "@/ui/selecao";
 import { Travavel } from "@/ui/travavel";
 import { useChave } from "../equipamentos/dialogo";
@@ -131,6 +132,21 @@ export function FormularioDeAta({
     })),
   );
   const [faltaLugar, setFaltaLugar] = useState(false);
+
+  // Algo diferente de como a tela abriu: sair pergunta antes.
+  const digitado = JSON.stringify([
+    titulo,
+    data,
+    lugar,
+    texto,
+    [...marcadas].sort(),
+    deliberacoes,
+  ]);
+  const [aoAbrir] = useState(digitado);
+  const sair = usePerguntaAoSair(
+    digitado !== aoAbrir,
+    editada ? "edicao" : "novo",
+  );
 
   const irParaAta = (id: string) => router.push(`/atas/${id}`);
   const criar = useAcao(criarAta, (r) => {
@@ -430,6 +446,7 @@ export function FormularioDeAta({
             {editada ? "Salvar rascunho" : "Criar rascunho"}
           </Botao>
         </Flex>
+        {sair.pergunta}
       </form>
     </Flex>
   );

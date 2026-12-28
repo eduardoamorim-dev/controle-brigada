@@ -8,12 +8,18 @@ export function Abas({
   inicial,
   valor,
   aoMudar,
+  soAoEscolher = false,
   children,
 }: {
   inicial?: string;
   /** Com `valor` e `aoMudar`, a aba é um filtro que a tela guarda. */
   valor?: string;
   aoMudar?: (valor: string) => void;
+  /**
+   * A aba só troca com toque, Enter ou espaço, e não por receber o foco: para
+   * quando a troca pode ser recusada e o foco volta à aba tocada.
+   */
+  soAoEscolher?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -21,6 +27,7 @@ export function Abas({
       defaultValue={inicial}
       value={valor}
       onValueChange={aoMudar}
+      activationMode={soAoEscolher ? "manual" : "automatic"}
       className="flex flex-col gap-4"
     >
       {children}

@@ -28,6 +28,7 @@ import { BarraDeAcoes } from "@/ui/barra-de-acoes";
 import { Bloco, TABELA, TH } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
 import { classesDoBotao } from "@/ui/classes-botao";
+import { usePerguntaAoSair } from "@/ui/pergunta-ao-sair";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
 import { useEstreito } from "@/ui/use-estreito";
@@ -144,6 +145,7 @@ export function Importacao({
     },
   );
   const ocupado = conferir.enviando || importar.enviando;
+  const sair = usePerguntaAoSair(arquivo !== null);
 
   // O botão desabilita no envio e o foco se perde: vai para o que o servidor
   // respondeu, que é também o que a pessoa precisa ler.
@@ -252,6 +254,7 @@ export function Importacao({
           });
       }}
     >
+      {sair.pergunta}
       {/* O vão entre os blocos (16, e 24 a partir de 672 de conteúdo) segue a
           largura do recipiente, e não a da janela: com a barra de rolagem, a
           janela de 768 vale 753 e o degrau `md:` não chegava. Um recipiente

@@ -112,6 +112,8 @@ export function LigarDocumento({
         if (!enviando) aoFechar();
       }}
       titulo="Ligar documento que já existe"
+      perguntaAoFechar="novo"
+      mudou={!!escolhido}
       texto={processo}
       devolverFocoA={foco}
     >
@@ -181,6 +183,7 @@ export function LigarDocumento({
             variante="secundario"
             tamanho="grande"
             disabled={enviando}
+            data-fechar
             onClick={aoFechar}
           >
             Cancelar

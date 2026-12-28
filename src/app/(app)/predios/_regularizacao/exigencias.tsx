@@ -114,6 +114,7 @@ export function JanelaDaExigencia({
         if (!enviando) aoFechar();
       }}
       titulo={inicial ? "Editar exigência" : "Registrar exigência"}
+      perguntaAoFechar={inicial ? "edicao" : "novo"}
       texto={processo}
       devolverFocoA={foco}
     >
@@ -185,6 +186,7 @@ export function JanelaDaExigencia({
             variante="secundario"
             tamanho="grande"
             disabled={enviando}
+            data-fechar
             onClick={aoFechar}
           >
             Cancelar

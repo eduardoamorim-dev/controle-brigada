@@ -107,11 +107,15 @@ export function DialogoDeFormulario({
       devolverFocoA={foco}
       largura="formulario"
       titulo={pede?.titulo ?? titulo}
+      perguntaAoFechar="edicao"
+      // No pedido de um sim há sempre uma escolha feita.
+      mudou={estado.confirmar ? true : undefined}
       texto={pede ? undefined : texto}
       rodape={
         <>
           <Botao
             variante="secundario"
+            data-fechar={!pede || undefined}
             onClick={() => {
               if (!pede) return aoFechar();
               pede.aoVoltar();
@@ -287,10 +291,12 @@ export function DialogoDeOrdem({
       devolverFocoA={foco}
       largura="formulario"
       titulo="Mudar a ordem"
+      perguntaAoFechar="edicao"
+      mudou={ordem.some((item, i) => item.id !== itens[i]?.id)}
       texto="Escolha um item e use Subir ou Descer."
       rodape={
         <>
-          <Botao variante="secundario" onClick={aoFechar}>
+          <Botao variante="secundario" data-fechar onClick={aoFechar}>
             Cancelar
           </Botao>
           <Botao
