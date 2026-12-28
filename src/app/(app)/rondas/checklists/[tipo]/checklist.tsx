@@ -413,7 +413,10 @@ export function Checklist({
                     aceso === item.id && "animate-acender",
                   )}
                 >
-                  <span className="text-apoio tabular-nums">{i + 1}.</span>
+                  {/* O número não quebra nem encolhe: "10." fica inteiro. */}
+                  <span className="shrink-0 whitespace-nowrap text-apoio tabular-nums">
+                    {i + 1}.
+                  </span>
                   <div className="grid min-w-0 flex-1 grid-cols-1 gap-1 wrap-anywhere">
                     <p className="font-semibold">{item.pergunta}</p>
                     {item.comoVerificar && <p>{item.comoVerificar}</p>}
@@ -436,7 +439,7 @@ export function Checklist({
               <caption className="sr-only">Itens do checklist</caption>
               <thead>
                 <tr>
-                  <th scope="col" className={`${TH} w-12 text-right`}>
+                  <th scope="col" className={`${TH} w-16 text-right`}>
                     Nº
                   </th>
                   <th scope="col" className={TH}>
@@ -464,7 +467,9 @@ export function Checklist({
                     className={cn(TR, aceso === item.id && "animate-acender")}
                   >
                     <td
-                      className={`${CELULA} text-right text-apoio tabular-nums`}
+                      // A célula quebra em qualquer letra (`wrap-anywhere`); o número,
+                      // não: "10" partia em duas linhas.
+                      className={`${CELULA} text-right whitespace-nowrap text-apoio tabular-nums [overflow-wrap:normal]`}
                     >
                       {i + 1}
                     </td>

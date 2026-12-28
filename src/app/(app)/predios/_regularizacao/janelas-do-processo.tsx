@@ -279,19 +279,16 @@ export function JanelaDoProcesso({
             onChange={(e) => setOrgao(e.target.value)}
             erro={erros.orgao}
           />
-          {/* Ao abrir são cinco campos: o último leva a linha inteira. */}
-          <div className={inicial ? undefined : "sm:col-span-2"}>
-            <Campo
-              rotulo="Protocolado em (opcional)"
-              name="protocoladoEm"
-              type="date"
-              max={hoje}
-              value={protocoladoEm}
-              disabled={enviando}
-              onChange={(e) => setProtocoladoEm(e.target.value)}
-              erro={erros.protocoladoEm}
-            />
-          </div>
+          <Campo
+            rotulo="Protocolado em (opcional)"
+            name="protocoladoEm"
+            type="date"
+            max={hoje}
+            value={protocoladoEm}
+            disabled={enviando}
+            onChange={(e) => setProtocoladoEm(e.target.value)}
+            erro={erros.protocoladoEm}
+          />
         </div>
         {/* No computador, no fim à direita com o principal na ponta. */}
         <div className="flex flex-col gap-2 sm:flex-row-reverse">

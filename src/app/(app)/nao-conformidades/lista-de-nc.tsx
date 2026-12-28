@@ -534,7 +534,11 @@ export function ListaDeNc({
         {estreito && atalhos.length > 0 && (
           <ul data-atalhos className="flex flex-wrap gap-2">
             {atalhos.map((a) => (
-              <li key={a.chave}>{atalho(a)}</li>
+              // Cada atalho cresce até fechar a linha: dois lado a lado
+              // quando cabem, senão um por linha na largura toda.
+              <li key={a.chave} className="flex-auto">
+                {atalho(a, "w-full")}
+              </li>
             ))}
           </ul>
         )}

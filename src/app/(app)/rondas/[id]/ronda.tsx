@@ -235,12 +235,15 @@ export function Ronda({
           .join(" · ")}
       </p>
       <div className="mt-3 grid grid-cols-1 gap-secao">
-        <div className="grid grid-cols-1 gap-2 md:max-w-[35rem]">
-          <BarraDeProgresso
-            feito={tela.resolvidos}
-            total={tela.total}
-            rotulo="Progresso da ronda"
-          />
+        {/* No computador, numa linha: o texto e a barra até a borda. */}
+        <div className="grid grid-cols-1 gap-2 md:flex md:flex-wrap md:items-center md:gap-x-4">
+          <div className="md:order-last md:min-w-48 md:flex-1">
+            <BarraDeProgresso
+              feito={tela.resolvidos}
+              total={tela.total}
+              rotulo="Progresso da ronda"
+            />
+          </div>
           <p className="text-leitura">
             {[
               `${tela.resolvidos} de ${tela.total} resolvidos`,

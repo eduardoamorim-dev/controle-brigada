@@ -142,6 +142,7 @@ export function JanelaDaVistoria({
       titulo={inicial ? "Editar vistoria" : "Marcar vistoria"}
       texto={processo}
       devolverFocoA={foco}
+      largura="detalhe"
     >
       <form
         ref={formulario}
@@ -180,57 +181,60 @@ export function JanelaDaVistoria({
             {`Outra pessoa salvou antes de você. Ficou gravado: ${mudouPorFora.join("; ")}. Salvar grava o que está nos campos abaixo por cima.`}
           </output>
         )}
-        <Selecao
-          rotulo="Tipo de vistoria"
-          value={tipo}
-          disabled={enviando}
-          onChange={(e) =>
-            setTipo(TIPOS_DE_VISTORIA.find((x) => x === e.target.value) ?? "")
-          }
-          erro={erros.tipo}
-        >
-          <option value="" disabled>
-            Escolha o tipo
-          </option>
-          {TIPOS_DE_VISTORIA.map((x) => (
-            <option key={x} value={x}>
-              {CHAVES_DAS_VISTORIAS[x]}
-            </option>
-          ))}
-        </Selecao>
-        <Campo
-          rotulo="Data"
-          name="data"
-          type="date"
-          value={data}
-          disabled={enviando}
-          onChange={(e) => setData(e.target.value)}
-          erro={erros.data}
-        />
-        <div className="grid grid-cols-1 gap-2">
+        <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
           <Selecao
-            rotulo="Resultado"
-            value={futura ? "" : resultado}
-            disabled={enviando || futura}
+            rotulo="Tipo de vistoria"
+            value={tipo}
+            disabled={enviando}
             onChange={(e) =>
-              setResultado(
-                RESULTADOS_DA_VISTORIA.find((x) => x === e.target.value) ?? "",
-              )
+              setTipo(TIPOS_DE_VISTORIA.find((x) => x === e.target.value) ?? "")
             }
-            erro={erros.resultado}
+            erro={erros.tipo}
           >
-            <option value="">Ainda sem resultado</option>
-            {RESULTADOS_DA_VISTORIA.map((x) => (
+            <option value="" disabled>
+              Escolha o tipo
+            </option>
+            {TIPOS_DE_VISTORIA.map((x) => (
               <option key={x} value={x}>
-                {CHAVES_DOS_RESULTADOS[x]}
+                {CHAVES_DAS_VISTORIAS[x]}
               </option>
             ))}
           </Selecao>
-          {futura && (
-            <p className="text-corpo text-texto-suave">
-              A data ainda não chegou: a vistoria fica sem resultado.
-            </p>
-          )}
+          <Campo
+            rotulo="Data"
+            name="data"
+            type="date"
+            value={data}
+            disabled={enviando}
+            onChange={(e) => setData(e.target.value)}
+            erro={erros.data}
+          />
+          <div className="grid grid-cols-1 gap-2">
+            <Selecao
+              rotulo="Resultado"
+              value={futura ? "" : resultado}
+              disabled={enviando || futura}
+              onChange={(e) =>
+                setResultado(
+                  RESULTADOS_DA_VISTORIA.find((x) => x === e.target.value) ??
+                    "",
+                )
+              }
+              erro={erros.resultado}
+            >
+              <option value="">Ainda sem resultado</option>
+              {RESULTADOS_DA_VISTORIA.map((x) => (
+                <option key={x} value={x}>
+                  {CHAVES_DOS_RESULTADOS[x]}
+                </option>
+              ))}
+            </Selecao>
+            {futura && (
+              <p className="text-corpo text-texto-suave">
+                A data ainda não chegou: a vistoria fica sem resultado.
+              </p>
+            )}
+          </div>
         </div>
         <AreaDeTexto
           rotulo="Observação (opcional)"
@@ -243,7 +247,8 @@ export function JanelaDaVistoria({
           onChange={(e) => setObservacao(e.target.value)}
           erro={erros.observacao}
         />
-        <BotoesDoDialogo>
+        {/* No computador, no fim à direita com o principal na ponta. */}
+        <div className="flex flex-col gap-2 sm:flex-row-reverse">
           <Botao
             type="submit"
             tamanho="grande"
@@ -260,7 +265,7 @@ export function JanelaDaVistoria({
           >
             Cancelar
           </Botao>
-        </BotoesDoDialogo>
+        </div>
       </form>
     </Dialogo>
   );

@@ -534,7 +534,10 @@ function Linha({
             <Botao
               variante="secundario"
               tamanho="pequeno"
-              className="w-full whitespace-nowrap"
+              // Com menos folga em cima e embaixo a letra de leitura cabe nos
+              // 32 do botão pequeno: fica da altura do "⋯" ao lado (era 34).
+              // O "!" é porque a folga do tamanho vem depois na folha.
+              className="w-full py-0.5! whitespace-nowrap"
               noLugar
               carregando={pendencia === "reenviar" && reenvio.enviando}
               aria-label={
