@@ -138,8 +138,19 @@ const CONTROLE =
   "min-h-comando min-w-0 rounded-controle border border-borda-controle bg-tela px-3 text-leitura text-tinta transition-colors duration-150 placeholder:text-discreto hover:border-apoio";
 
 // A casa de cada seletor na linha de ferramentas: encolhe e estica junto com
-// a busca, até 13rem, para caberem numa linha ao lado do "Marcar os N".
-const CASA = "flex max-w-52 min-w-0 flex-1 basis-28 flex-col";
+// a busca, sem teto, para a fileira fechar na borda (a regra de toda barra de
+// filtros: nada de buraco à direita dos controles).
+const CASA = "flex min-w-0 flex-1 basis-28 flex-col";
+
+// Em painel estreito (até 64rem, do tablet para cima) a linha de ferramentas
+// vira uma grade de duas fileiras cheias: busca e "Marcar os N" em cima, os
+// seletores embaixo, de borda a borda. Para isso as duas caixas de dentro
+// somem como caixa (`contents`) e os filhos delas entram direto na grade. Só
+// fora da seleção em lote: lá a contagem toma o lugar dos filtros na mesma
+// célula, e a caixa precisa existir.
+const GRADE_ESTREITA =
+  "md:@max-5xl/equipamentos:grid md:@max-5xl/equipamentos:grid-cols-[minmax(0,1fr)_auto]";
+const SEM_CAIXA = "md:@max-5xl/equipamentos:contents";
 
 /** "Extintor", "Luminária": o tipo de UM equipamento, na coluna. */
 const nomeDoTipo = (tipo: Tipo) => {
@@ -1120,16 +1131,22 @@ export function ListaDeEquipamentos({
           data-ferramentas
           className={cn(
             "flex flex-wrap items-center gap-2",
+            !emLote && GRADE_ESTREITA,
             emLote &&
               "self-start bg-tela [@media(height>=34rem)_and_(width>=20rem)]:sticky [@media(height>=34rem)_and_(width>=20rem)]:top-[calc(var(--altura-barra)+1px+env(safe-area-inset-top))] [@media(height>=34rem)_and_(width>=20rem)]:z-10 [@media(height>=34rem)_and_(width>=20rem)]:py-2 [@media(height>=34rem)_and_(width>=20rem)]:-my-2",
           )}
         >
-          <div className="grid min-w-0 flex-1 basis-full *:[grid-area:1/1] md:basis-96">
+          <div
+            className={cn(
+              "grid min-w-0 flex-1 basis-full *:[grid-area:1/1] md:basis-96",
+              !emLote && SEM_CAIXA,
+            )}
+          >
             <div
               data-filtros
               className={cn(
                 "flex flex-wrap content-center items-center gap-2",
-                emLote && "invisible",
+                emLote ? "invisible" : SEM_CAIXA,
               )}
             >
               <input
@@ -1152,23 +1169,36 @@ export function ListaDeEquipamentos({
                   limparSelecao();
                 }}
                 // No celular a busca leva a linha inteira; os botões vão abaixo.
-                // No computador ela e os filtros encolhem juntos, para caberem
-                // numa linha ao lado do "Marcar os N".
-                // Em painel estreito não cabem sem cortar o texto: a busca leva a primeira
-                // linha e o "Marcar os N" fica no alto, na mesma linha dela.
+                // No computador ela e os filtros repartem a linha, ao lado do
+                // "Marcar os N" (a busca parte de um pouco mais que um seletor).
+                // Em painel estreito não cabem sem cortar o texto: a busca
+                // fica em cima, com o "Marcar os N", e os seletores embaixo.
+                // Sem o "Marcar os N" (lista vazia), ela leva as duas colunas
+                // da grade estreita, até a borda.
                 className={cn(
                   CONTROLE,
-                  "w-full md:max-w-64 md:flex-1 md:basis-40 md:@max-5xl/equipamentos:max-w-none md:@max-5xl/equipamentos:basis-full",
+                  "w-full md:flex-1 md:basis-40",
+                  !temMarcavel && "md:@max-5xl/equipamentos:col-span-2",
                 )}
               />
               {estreito ? (
                 // No celular os filtros vão para uma folha, atrás deste botão.
-                <Botao variante="secundario" onClick={() => setFiltrando(true)}>
+                // Ele e o vizinho crescem a partir do próprio texto até fechar
+                // a linha, sem quebrar o texto: se os dois não cabem lado a
+                // lado (tela de 360, letra grande), cada um leva uma linha.
+                <Botao
+                  variante="secundario"
+                  className="whitespace-nowrap max-md:grow"
+                  onClick={() => setFiltrando(true)}
+                >
                   <ListFilter aria-hidden="true" />
                   Filtros{ligados > 0 ? ` (${ligados})` : ""}
                 </Botao>
               ) : (
-                <>
+                // No computador esta caixa não existe (`contents`): os
+                // seletores são vizinhos da busca. Em painel estreito ela é a
+                // fileira de baixo, de borda a borda.
+                <div className="contents items-center gap-2 md:@max-5xl/equipamentos:order-2 md:@max-5xl/equipamentos:col-span-2 md:@max-5xl/equipamentos:flex md:@max-5xl/equipamentos:w-full">
                   <span className={CASA}>
                     <Selecao
                       semRotulo
@@ -1220,12 +1250,13 @@ export function ListaDeEquipamentos({
                       Limpar
                     </Botao>
                   )}
-                </>
+                </div>
               )}
               {temMarcavel && estreito && !selecionando && (
                 <Botao
                   variante="secundario"
                   data-seleciona
+                  className="whitespace-nowrap max-md:grow"
                   onClick={() => setSelecionando(true)}
                 >
                   Selecionar vários
@@ -1238,7 +1269,8 @@ export function ListaDeEquipamentos({
                 animate={{ opacity: 1 }}
                 transition={{ duration: 0.22 }}
                 data-lote
-                className="flex flex-wrap content-center items-center gap-2 bg-tela"
+                // No celular os botões repartem cada linha, de borda a borda.
+                className="flex flex-wrap content-center items-center gap-2 bg-tela max-md:[&>button]:grow"
               >
                 <output className="mr-2 text-leitura max-md:w-full md:@max-5xl/equipamentos:flex md:@max-5xl/equipamentos:min-h-comando md:@max-5xl/equipamentos:w-full md:@max-5xl/equipamentos:flex-col md:@max-5xl/equipamentos:justify-center">
                   <span className="block font-medium">
@@ -1335,7 +1367,7 @@ export function ListaDeEquipamentos({
             <Botao
               variante="secundario"
               data-seleciona
-              className="md:ml-auto md:@max-5xl/equipamentos:self-start"
+              className="whitespace-nowrap max-md:grow md:ml-auto md:@max-5xl/equipamentos:order-1 md:@max-5xl/equipamentos:self-start"
               carregando={marcando}
               disabled={ocupado}
               onClick={marcarTodos}
