@@ -175,6 +175,14 @@ export function Selecao({
   );
   const atual = value === undefined ? interno : String(value);
   const escolhida = todas.find((o) => o.valor === atual);
+  // O valor veio de fora (do endereço, de um registro antigo) e não está
+  // entre as opções: um cargo excluído, um prédio que a pessoa não alcança.
+  // Em branco pareceria defeito, e "Todos" seria mentira (o filtro está
+  // valendo). Dizemos só que a opção não está disponível, sem o nome do que a
+  // pessoa não pode ver. Enquanto as opções de um componente ainda não foram
+  // lidas não dá para saber, e não se diz nada.
+  const lendo = lidas.comComponente && desenhadas === null;
+  const indisponivel = atual !== "" && !escolhida && !lendo;
 
   return (
     <Flex direction="column" gap="2" minWidth="0">
@@ -185,7 +193,8 @@ export function Selecao({
       )}
       <Select.Root
         size="3"
-        value={paraDentro(atual)}
+        // Com o vazio o Radix mostra o texto de `placeholder`.
+        value={indisponivel ? "" : paraDentro(atual)}
         disabled={disabled}
         required={required}
         onValueChange={(v) => {
@@ -208,6 +217,7 @@ export function Selecao({
           // O valor que não cabe termina em reticências; o nome inteiro fica
           // na dica.
           title={escolhida?.rotulo}
+          placeholder={indisponivel ? "Opção indisponível" : undefined}
           className={cn("w-full", className)}
           {...(resto as ComponentProps<typeof Select.Trigger>)}
         />
