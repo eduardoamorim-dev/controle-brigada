@@ -270,6 +270,13 @@ function Formulario({
       aoResponder={() => setSaindo(false)}
       largura="formulario"
       titulo="Adicionar pessoa"
+      // A senha do acesso por CPF só aparece na resposta: não há o que
+      // conferir depois.
+      avisoDeDemora={
+        caminho === "cpf" && master
+          ? "Ainda estamos criando o acesso. Se fechar, a senha não aparece: se o acesso foi criado, gere a senha na lista de pessoas."
+          : undefined
+      }
       devolverFocoA={devolverFocoA}
       rodape={
         caminho && (

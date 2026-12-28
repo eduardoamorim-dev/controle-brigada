@@ -31,6 +31,11 @@ const ANTES_DE_RECARREGAR = 300;
 // Verdadeiro dentro de uma janela cujo envio passou do tempo.
 const EnvioDemorado = createContext(false);
 
+// Onde o miolo tem os botões, o aviso de demora mora junto, acima deles.
+const AvisoNoMiolo = createContext<
+  { texto: string; assumir: () => () => void } | undefined
+>(undefined);
+
 const JANELA_ABERTA =
   "[role=dialog][data-state=open], [role=alertdialog][data-state=open]";
 
@@ -135,6 +140,11 @@ export function Dialogo({
   const [no, setNo] = useState<HTMLDivElement | null>(null);
   const [ocupada, setOcupada] = useState(false);
   const [demorou, setDemorou] = useState(false);
+  const [botoesNoMiolo, setBotoesNoMiolo] = useState(0);
+  const assumir = useCallback(() => {
+    setBotoesNoMiolo((n) => n + 1);
+    return () => setBotoesNoMiolo((n) => n - 1);
+  }, []);
   useEffect(() => {
     if (!no || !vigia) return;
     const olhar = () =>
@@ -323,10 +333,16 @@ export function Dialogo({
             contorno de foco de um campo não ser cortado. */}
         <div className="-mx-4 -my-1 flex min-h-0 flex-col gap-4 overflow-y-auto px-4 py-1 sm:-mx-6 sm:px-6">
           <EnvioDemorado.Provider value={demorou}>
-            {children}
+            <AvisoNoMiolo.Provider
+              value={vigia ? { texto: avisoDeDemora, assumir } : undefined}
+            >
+              {children}
+            </AvisoNoMiolo.Provider>
           </EnvioDemorado.Provider>
         </div>
-        <AvisoDeDemora demorou={demorou} texto={avisoDeDemora} />
+        {botoesNoMiolo === 0 && (
+          <AvisoDeDemora demorou={demorou} texto={avisoDeDemora} />
+        )}
         {rodape && (
           <Flex
             direction={{ initial: "column-reverse", sm: "row" }}
@@ -346,7 +362,9 @@ export function Dialogo({
             <BotaoIcone
               aria-label="Fechar"
               title="Fechar"
-              className="absolute top-3 right-2 sm:top-4 sm:right-4"
+              // Enquanto o envio prende a janela, o X mostra que espera.
+              aria-disabled={(ocupada && !demorou) || undefined}
+              className="absolute top-3 right-2 aria-disabled:cursor-wait aria-disabled:opacity-50 sm:top-4 sm:right-4"
             >
               <X aria-hidden="true" />
             </BotaoIcone>
@@ -386,7 +404,7 @@ export function Dialogo({
 }
 
 // Sempre na janela, vazio, para o leitor de tela anunciar quando o texto
-// chegar. Fica entre o miolo e o rodapé, fora do que rola.
+// chegar. Fica acima dos botões: antes do rodapé ou em `BotoesDoDialogo`.
 function AvisoDeDemora({
   demorou,
   texto,
@@ -397,7 +415,7 @@ function AvisoDeDemora({
   const aviso = useRef<HTMLOutputElement>(null);
   useEffect(() => {
     if (!demorou) return;
-    // O aviso encolhe o miolo: os botões que estão nele continuam à vista.
+    // O aviso ocupa espaço: os botões continuam à vista.
     aviso.current?.parentElement
       ?.querySelector("button[aria-busy=true]")
       ?.parentElement?.scrollIntoView({ block: "nearest" });
@@ -428,5 +446,14 @@ export function BotaoQueFecha({
 
 /** Botões do diálogo: largura toda, o primário em cima. Entre eles: 8. */
 export function BotoesDoDialogo({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-1 gap-2">{children}</div>;
+  const demorou = useContext(EnvioDemorado);
+  const aviso = useContext(AvisoNoMiolo);
+  const assumir = aviso?.assumir;
+  useEffect(() => assumir?.(), [assumir]);
+  return (
+    <div className="grid grid-cols-1 gap-2">
+      {aviso && <AvisoDeDemora demorou={demorou} texto={aviso.texto} />}
+      {children}
+    </div>
+  );
 }

@@ -533,6 +533,9 @@ function Linha({
   );
 }
 
+// Marca, no histórico, a entrada que a janela da senha empilhou.
+const ENTRADA_DA_SENHA = "janelaDaSenha";
+
 function NovaSenha({
   aberto,
   aoFechar,
@@ -546,6 +549,33 @@ function NovaSenha({
   // Quem nunca teve senha entregue não tem "senha atual" nem aparelho.
   const semNenhuma = pessoa.situacao === "aguardando-senha";
 
+  // A senha só aparece uma vez, e o "voltar" do navegador sairia da tela com
+  // ela. Ao gerar, a janela ganha uma entrada no histórico: o "voltar" cai na
+  // mesma página e é desfeito. Sem envio nem senha, ele fecha a janela.
+  const empilhou = useRef(false);
+  const vivo = useRef({ presa: false, aoFechar });
+  vivo.current = { presa: enviando || Boolean(estado.senha), aoFechar };
+  useEffect(() => {
+    const aoAndar = () => {
+      if (!empilhou.current || window.history.state?.[ENTRADA_DA_SENHA]) return;
+      if (vivo.current.presa) {
+        window.history.forward();
+        return;
+      }
+      empilhou.current = false;
+      vivo.current.aoFechar();
+    };
+    window.addEventListener("popstate", aoAndar);
+    return () => window.removeEventListener("popstate", aoAndar);
+  }, []);
+  const fechar = () => {
+    if (empilhou.current) {
+      empilhou.current = false;
+      window.history.back();
+    }
+    aoFechar();
+  };
+
   return (
     <Dialogo
       travaNoEnvio
@@ -553,7 +583,7 @@ function NovaSenha({
       alerta
       aberto
       // Com a senha na tela, só o botão fecha: Esc a perderia sem querer.
-      aoFechar={() => !estado.senha && aoFechar()}
+      aoFechar={() => !estado.senha && fechar()}
       devolverFocoA={foco}
       titulo={
         estado.senha
@@ -572,7 +602,7 @@ function NovaSenha({
         <>
           <SenhaProvisoria senha={estado.senha} />
           <BotoesDoDialogo>
-            <Botao tamanho="grande" onClick={aoFechar}>
+            <Botao tamanho="grande" onClick={fechar}>
               Já anotei a senha
             </Botao>
           </BotoesDoDialogo>
@@ -587,6 +617,14 @@ function NovaSenha({
               onClick={() => {
                 const dados = new FormData();
                 dados.set("membroId", pessoa.id);
+                if (!empilhou.current) {
+                  empilhou.current = true;
+                  window.history.pushState(
+                    { [ENTRADA_DA_SENHA]: true },
+                    "",
+                    window.location.href,
+                  );
+                }
                 enviar(dados);
               }}
             >
@@ -596,7 +634,7 @@ function NovaSenha({
               variante="secundario"
               tamanho="grande"
               disabled={enviando}
-              onClick={aoFechar}
+              onClick={fechar}
             >
               Cancelar
             </BotaoQueFecha>
