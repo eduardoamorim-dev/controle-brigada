@@ -1,3 +1,4 @@
+import { hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import "@/db/teste/ambiente";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
@@ -660,6 +661,47 @@ describe("alertas, painel e listas com a estatística velha", () => {
       ),
     ).toEqual(some);
 
+    await comoDono(`update inspecao set substituida_por = null,
+        motivo_da_substituicao = null where ${daN2}`);
+
+    // A versão do checklist: a da inspeção, e só ela. Na 2, tudo é crítico.
+    expect(
+      await oQueSubiu(() =>
+        comoDono(`insert into checklist (organizacao_id, tipo, versao, itens)
+          select organizacao_id, tipo, 2, (select jsonb_agg(
+              i || '{"critico": true}'::jsonb) from jsonb_array_elements(itens) i)
+            from checklist where ${org} and tipo = 'extintor' and versao = 1`),
+      ),
+    ).toEqual(nada);
+    const versaoDaN2 = (versao: number) => () =>
+      comoDono(
+        `update inspecao set checklist_versao = ${versao} where ${daN2}`,
+      );
+    expect(await oQueSubiu(versaoDaN2(2))).toEqual(some);
+    await versaoDaN2(1)();
+    // Dois itens reprovados e um dispensado: sai só o dispensado.
+    const outro = itens.find((i) => !i.critico && i.id !== "ext-placa")?.id;
+    expect(
+      await oQueSubiu(() =>
+        comoDono(`update inspecao set nao_conformes = 2, respostas =
+            '[{"itemId":"ext-placa","resposta":"nao_conforme"},
+              {"itemId":"${outro}","resposta":"nao_conforme"}]' where ${daN2}`),
+      ),
+    ).toEqual({ sino: 1, resumo: { problemasSemDecisao: 1 } });
+    expect(
+      await oQueSubiu(() =>
+        comoDono(`insert into falha_dispensada (organizacao_id, inspecao_id,
+            item_id, por_usuario_id)
+          select organizacao_id, id, 'ext-placa', '${ator.usuarioId}'
+            from inspecao where ${daN2}`),
+      ),
+    ).toEqual(some);
+    // Média que vence hoje ainda está no prazo. A data é a de Brasília, a
+    // mesma que o sino usa: a do banco vira antes.
+    expect(await oQueSubiu(nc(109, "media", `'${hojeEmBrasilia()}'`))).toEqual(
+      nada,
+    );
+
     // O custo, com a data parada: dia 10 (fora da última semana) e dia 28.
     await comContexto(contextoDe(ator), async (tx) => {
       await tx.execute(sql`update ronda set fazer_ate =
@@ -716,7 +758,8 @@ describe("alertas, painel e listas com a estatística velha", () => {
     }
 
     // Mês que ninguém abriu: contar não cria a ronda; abrir a lista, sim.
-    await comoDono(`delete from inspecao where organizacao_id = '${ator.organizacaoId}';
+    await comoDono(`delete from falha_dispensada where organizacao_id = '${ator.organizacaoId}';
+      delete from inspecao where organizacao_id = '${ator.organizacaoId}';
       delete from justificativa where organizacao_id = '${ator.organizacaoId}';
       delete from ronda where organizacao_id = '${ator.organizacaoId}'`);
     const rondas = () =>

@@ -135,9 +135,18 @@ describe("as telas leem a sessão antes do banco", () => {
     ).toBeGreaterThan(60);
   });
 
-  it("nenhuma tela importa o banco, e toda leitura da área logada vem com a sessão", () => {
-    expect(conferir(arquivos, lerModulo)).toEqual([]);
-  });
+  // O único caso demorado: o TypeScript lê todos os arquivos de src/app. Leva
+  // cerca de 1 s sozinho e passa de 3 s com a máquina ocupada, perto demais do
+  // limite de 5 s do vitest. A folga é só de tempo: o que se confere não muda.
+  it(
+    "nenhuma tela importa o banco, e toda leitura da área logada vem com a sessão",
+    {
+      timeout: 30_000,
+    },
+    () => {
+      expect(conferir(arquivos, lerModulo)).toEqual([]);
+    },
+  );
 
   it("as listas de exceção não guardam nome que não existe mais", () => {
     for (const arquivo of Object.keys(RECEBEM_O_ATOR)) {
