@@ -108,14 +108,22 @@ function Linha({ tipo, aoEditar }: { tipo: Tipo; aoEditar: () => void }) {
           {tipo.arquivado ? " · Arquivado" : ""}
         </p>
       </div>
-      <div className="flex gap-2">
-        <Botao variante="secundario" data-tipo={tipo.id} onClick={aoEditar}>
+      {/* No celular os dois botões descem para a linha de baixo e a dividem
+          por inteiro: nada termina antes da borda. */}
+      <div className="flex gap-2 max-sm:basis-full">
+        <Botao
+          variante="secundario"
+          className="max-sm:flex-1"
+          data-tipo={tipo.id}
+          onClick={aoEditar}
+        >
           <Pencil className="size-4" aria-hidden="true" />
           Editar<span className="sr-only"> {tipo.nome}</span>
         </Botao>
         <Botao
           ref={arquivar}
           variante="secundario"
+          className="max-sm:flex-1"
           carregando={enviando}
           onClick={() =>
             mandar(
@@ -202,7 +210,12 @@ export function JanelaDosTipos({
       ) : (
         <div ref={lista} className="grid grid-cols-1 gap-3">
           <div>
-            <Botao data-tipo="novo" onClick={() => setPasso("novo")}>
+            {/* Na largura toda: sozinho na linha, mas até a borda. */}
+            <Botao
+              className="w-full"
+              data-tipo="novo"
+              onClick={() => setPasso("novo")}
+            >
               <Plus className="size-4" aria-hidden="true" />
               Novo tipo
             </Botao>

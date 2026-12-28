@@ -1,5 +1,6 @@
 "use client";
 
+import { Card, Flex, Heading, Text } from "@radix-ui/themes";
 import { ChevronDown, Trash2, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -8,7 +9,6 @@ import { criarCargo, editarCargo } from "@/modulos/organizacoes/acoes";
 import { enderecoDeConfiguracoes } from "@/modulos/organizacoes/endereco-de-configuracoes";
 import { CATALOGO, type Permissao } from "@/modulos/organizacoes/permissoes";
 import { AvisoDeErro } from "@/ui/aviso";
-import { BarraDeAcoes } from "@/ui/barra-de-acoes";
 import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { Caixa } from "@/ui/caixa";
@@ -212,41 +212,49 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
           </div>
         )}
 
-        {/* Largura toda: o nome (até 60 letras) com um terço da linha e a
-            descrição (até 200) com dois: ela nunca fica mais estreita. Lado a
-            lado pela largura do CONTEÚDO (42rem), e não da tela: com o menu
-            aberto ou a letra grande, um embaixo do outro. */}
-        <div className="@container">
-          <fieldset
-            disabled={travado || enviando}
-            className="grid min-w-0 grid-cols-1 gap-5 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
-          >
-            <Campo
-              rotulo="Nome do cargo"
-              name="nome"
-              value={nome}
-              onChange={(e) => setNome(e.target.value)}
-              maxLength={60}
-              erro={erroDeNome ?? estado.campos?.nome}
-              autoComplete="off"
-              className="scroll-mb-24"
-            />
-            <Campo
-              rotulo="Descrição (opcional)"
-              name="descricao"
-              value={descricao}
-              onChange={(e) => setDescricao(e.target.value)}
-              maxLength={200}
-              ajuda="Aparece na lista de cargos."
-              erro={estado.campos?.descricao}
-              autoComplete="off"
-              className="scroll-mb-24"
-            />
+        {/* O nome (até 60 letras) com um terço da linha e a descrição (até
+            200) com dois: ela nunca fica mais estreita. Lado a lado pela
+            largura do BLOCO (42rem), e não da tela: com o menu aberto ou a
+            letra grande, um embaixo do outro. */}
+        <Card size="3" className="@container">
+          <fieldset disabled={travado || enviando} className="min-w-0">
+            <Flex direction="column" gap="4">
+              <Heading as="h2" size="4">
+                Dados do cargo
+              </Heading>
+              <div className="grid min-w-0 grid-cols-1 items-start gap-4 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+                <Campo
+                  rotulo="Nome do cargo"
+                  name="nome"
+                  value={nome}
+                  onChange={(e) => setNome(e.target.value)}
+                  maxLength={60}
+                  erro={erroDeNome ?? estado.campos?.nome}
+                  autoComplete="off"
+                  className="scroll-mb-24"
+                />
+                <Campo
+                  rotulo="Descrição (opcional)"
+                  name="descricao"
+                  value={descricao}
+                  onChange={(e) => setDescricao(e.target.value)}
+                  maxLength={200}
+                  ajuda="Aparece na lista de cargos."
+                  erro={estado.campos?.descricao}
+                  autoComplete="off"
+                  className="scroll-mb-24"
+                />
+              </div>
+            </Flex>
           </fieldset>
-        </div>
+        </Card>
 
         <h2 className="mt-secao text-secao">O que este cargo pode fazer</h2>
-        <div className="mt-4 gap-grade md:columns-[21rem]">
+        {/* As áreas em fileiras que preenchem a largura: cada bloco pede 21rem
+            e cresce para dividir a linha com os vizinhos; o que sobra sozinho
+            na última linha ocupa a linha toda. Nada de vazio à direita. Os
+            blocos de uma fileira ficam com a mesma altura. */}
+        <div className="mt-5 flex flex-wrap gap-grade">
           {areas.map((area) => {
             const aberto = abertos.has(area.id);
             const contagem = `${area.itens.filter(([c]) => marcadas.has(c)).length} de ${area.itens.length}`;
@@ -268,7 +276,7 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
             return (
               <section
                 key={area.id}
-                className="mb-grade break-inside-avoid overflow-hidden rounded-cartao border border-borda bg-tela"
+                className="min-w-0 flex-1 basis-full overflow-hidden rounded-cartao border border-borda bg-tela md:basis-[21rem]"
               >
                 <h3>
                   <button
@@ -375,39 +383,59 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
           })}
         </div>
 
-        {props.excluir && (
-          <div className="mt-4 border-t border-linha py-6">
-            <Botao
-              type="button"
-              variante="perigo"
-              onClick={() => setDialogo("excluir")}
-            >
-              <Trash2 className="size-5 shrink-0" aria-hidden="true" />
-              Excluir cargo
-            </Botao>
-          </div>
-        )}
-
-        {!travado && (
-          <BarraDeAcoes largura="">
-            <p className="mr-auto self-center text-corpo tabular-nums text-texto-suave max-md:hidden">
-              {marcadas.size === 1
-                ? "1 permissão marcada"
-                : `${marcadas.size} permissões marcadas`}
-            </p>
-            <Link
-              href={LISTA}
-              className={classesDoBotao({
-                variante: "secundario",
-                tamanho: "grande",
-              })}
-            >
-              Cancelar
-            </Link>
-            <Botao type="submit" tamanho="grande" carregando={enviando}>
-              {cargo ? "Salvar cargo" : "Criar cargo"}
-            </Botao>
-          </BarraDeAcoes>
+        {/* Os botões no fim, no fluxo, à direita: excluir, cancelar e, por
+            último, o principal; a contagem fica à esquerda, na mesma linha.
+            No celular, um embaixo do outro com a largura toda e o principal
+            em cima (por isso a coluna invertida). */}
+        {(props.excluir || !travado) && (
+          <Flex
+            direction={{ initial: "column-reverse", sm: "row" }}
+            justify="end"
+            align={{ sm: "center" }}
+            gap="2"
+            mt="5"
+            wrap="wrap"
+          >
+            {!travado && (
+              <Text
+                as="p"
+                size="3"
+                color="gray"
+                className="tabular-nums sm:mr-auto"
+              >
+                {marcadas.size === 1
+                  ? "1 permissão marcada"
+                  : `${marcadas.size} permissões marcadas`}
+              </Text>
+            )}
+            {props.excluir && (
+              <Botao
+                type="button"
+                variante="perigo"
+                tamanho="grande"
+                onClick={() => setDialogo("excluir")}
+              >
+                <Trash2 className="size-5 shrink-0" aria-hidden="true" />
+                Excluir cargo
+              </Botao>
+            )}
+            {!travado && (
+              <>
+                <Link
+                  href={LISTA}
+                  className={classesDoBotao({
+                    variante: "secundario",
+                    tamanho: "grande",
+                  })}
+                >
+                  Cancelar
+                </Link>
+                <Botao type="submit" tamanho="grande" carregando={enviando}>
+                  {cargo ? "Salvar cargo" : "Criar cargo"}
+                </Botao>
+              </>
+            )}
+          </Flex>
         )}
       </form>
 
