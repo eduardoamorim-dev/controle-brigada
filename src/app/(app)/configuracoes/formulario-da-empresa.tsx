@@ -178,7 +178,7 @@ export function FormularioDaEmpresa({
                   aqui onde corta lá. */}
               <div
                 title={nome.trim()}
-                className="flex h-10 w-[15rem] max-w-full min-w-0 items-center gap-3 rounded-controle bg-recuado px-2"
+                className="flex h-10 w-[14rem] max-w-full min-w-0 items-center gap-3 rounded-controle bg-recuado px-2"
               >
                 <Simbolo tamanho="pequeno" className="-mx-0.5" />
                 <span className="min-w-0 truncate font-medium">
