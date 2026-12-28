@@ -149,7 +149,14 @@ export function FichaDoPredio({
   const estreito = useEstreito();
   const [indo, transicao] = useTransition();
   const [aba, verAba] = useOptimistic(abaDoEndereco);
+  // Enquanto a aba nova não chega, o corpo vira a linha "Carregando…". Sem
+  // segurar a altura que ele tinha, a página encolhia até caber na janela e
+  // o navegador levava a rolagem ao topo. A altura guardada só vale durante
+  // a espera: quando o conteúdo chega, o corpo volta ao tamanho dele.
+  const corpoDaAba = useRef<HTMLDivElement>(null);
+  const [alturaDeAntes, setAlturaDeAntes] = useState<number>();
   const trocarDeAba = (nova: AbaDaFicha) => {
+    setAlturaDeAntes(corpoDaAba.current?.offsetHeight);
     transicao(() => {
       verAba(nova);
       router.replace(enderecoDaFicha(edificacao.id, { aba: nova }), {
@@ -347,8 +354,12 @@ export function FichaDoPredio({
           const seletor = estreito && abas.length > 4;
           const corpo = (
             <div
+              ref={corpoDaAba}
               aria-busy={indo || undefined}
               className="flex flex-col gap-4 md:gap-6"
+              style={
+                aba !== abaDoEndereco ? { minHeight: alturaDeAntes } : undefined
+              }
             >
               {aba === "geral" && (
                 <Bloco titulo="Dados do prédio">
