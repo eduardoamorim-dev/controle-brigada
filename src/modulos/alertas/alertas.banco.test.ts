@@ -1,4 +1,3 @@
-import { hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import "@/db/teste/ambiente";
 import { randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
@@ -19,6 +18,7 @@ import {
   procurarLocais,
   resumoPorTipo,
 } from "@/modulos/equipamentos/consulta";
+import { hojeEmBrasilia } from "@/modulos/equipamentos/regras";
 import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
 import { criarEdificacao } from "@/modulos/estrutura/edificacoes";
 import { local } from "@/modulos/estrutura/schema";
