@@ -15,7 +15,7 @@ import {
 } from "@/modulos/rondas/endereco";
 import { hojeDasRondas, mesDe, somarAoMes } from "@/modulos/rondas/regras";
 import { BarraDeProgresso } from "@/ui/barra-de-progresso";
-import { AcoesNoPe, CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
+import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { EstadoVazio } from "@/ui/estado-vazio";
 import { BotaoLerQr } from "../../_ler-qr/botao-ler-qr";
@@ -114,7 +114,7 @@ export async function AbaRondas({
               href: planejar,
             }
           ) : (
-            <BotaoLerQr noCabecalho primario className="max-md:hidden" />
+            <BotaoLerQr noCabecalho primario />
           )
         }
         secundario={planeja && <BotaoLerQr noCabecalho />}
@@ -255,7 +255,6 @@ export async function AbaRondas({
       <Suspense fallback={null}>
         <JanelaDePlanejar estado={estado} />
       </Suspense>
-      {!planeja && <AcoesNoPe acoes={[<BotaoLerQr key="qr" primario />]} />}
     </>
   );
 }

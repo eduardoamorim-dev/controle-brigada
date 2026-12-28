@@ -65,6 +65,8 @@
   --marca: #c8102e;
   --sobre-marca: #ffffff;
   --tela: #ffffff;
+  /* O cinza da casca (menu e barra), atrás do painel de conteúdo. */
+  --casca: #f4f4f5;
   --recuado: #f6f6f7;
   --borda: #e4e4e7;
   --borda-controle: #8e8e97;
@@ -95,6 +97,8 @@
   --marca: #c8102e;
   --sobre-marca: #ffffff;
   --tela: #0f1012;
+  /* A camada mais escura: o painel não pode parecer afundado. */
+  --casca: #08090a;
   --recuado: #18191c;
   --borda: #27282d;
   --borda-controle: #6a6b74;
@@ -203,6 +207,8 @@
   --largura-lateral: 16rem;
   --margem-pagina: 1rem;
   --margem-topo: 1rem;
+  /* A barra de cima: 64 onde se toca, 56 no computador. */
+  --altura-barra: 4rem;
   --vao-secao: 2rem;
   --recuo-cartao: 1rem;
   --vao-grade: 1rem;
@@ -223,6 +229,7 @@
 }
 @media (width >= 64rem) {
   :root {
+    --altura-barra: 3.5rem;
     --margem-pagina: 1.5rem;
     --vao-secao: 2.5rem;
     --vao-grade: 1.5rem;
@@ -244,6 +251,13 @@
   --spacing-faixa: 2.25rem;
   --spacing-abas: 4rem;
 
+  /* Os cortes das tabelas (@5xl, @6xl, @7xl) medem o conteúdo. O painel da
+     casca toma uns 3rem de cada tela: sem descer os cortes, um computador de
+     1366 perdia colunas que tinha. */
+  --container-5xl: 61rem;
+  --container-6xl: 69rem;
+  --container-7xl: 77rem;
+
   --container-acesso: 25rem;
   --container-formulario: 45rem;
   --container-leitura: 36rem;
@@ -253,6 +267,9 @@
   --text-legenda: 0.875rem;
   --text-legenda--line-height: 1.4286;
   --text-legenda--font-weight: 500;
+  --text-pagina: 1.5rem;
+  --text-pagina--line-height: 1.3333;
+  --text-pagina--font-weight: 600;
   --text-subtitulo: 1.125rem;
   --text-subtitulo--line-height: 1.4444;
   --text-subtitulo--font-weight: 600;
@@ -303,6 +320,7 @@
 
   --color-marca: var(--marca);
   --color-sobre-marca: var(--sobre-marca);
+  --color-casca: var(--casca);
   --color-tela: var(--tela);
   --color-recuado: var(--recuado);
   --color-borda: var(--borda);
@@ -360,16 +378,38 @@
     background: var(--fundo);
     color: var(--texto);
     -webkit-text-size-adjust: 100%;
-    /* Com o rodapé de ações preso, o que recebe o foco rola para cima dele.
+    /* Na inspeção, com o pé preso, o que recebe o foco rola para cima dele.
        A medida vem de src/ui/barra-de-acoes.tsx. */
     scroll-padding-bottom: calc(var(--barra-de-acoes, 0px) + 0.5rem);
     scroll-padding-top: 0.5rem;
   }
 
-  /* E para baixo do cabeçalho da página, quando ele prende: 48 px. */
+  /* No celular a barra de baixo cobre o pé. */
+  @media (width < 48rem) {
+    html {
+      scroll-padding-bottom: calc(
+        var(--barra-de-acoes, 4rem + env(safe-area-inset-bottom)) +
+        0.5rem
+      );
+    }
+  }
+
+  /* No computador, para cima dos 8 de margem do painel, que a moldura
+     cobre de cinza. */
+  @media (width >= 64rem) {
+    html {
+      scroll-padding-bottom: calc(var(--barra-de-acoes, 0px) + 1rem);
+    }
+  }
+
+  /* E para baixo da barra de cima, quando ela prende. */
   @media (height >= 34rem) and (width >= 20rem) {
     html {
-      scroll-padding-top: calc(3.5rem + env(safe-area-inset-top));
+      scroll-padding-top: calc(
+        var(--altura-barra) +
+        0.5rem +
+        env(safe-area-inset-top)
+      );
     }
   }
 
@@ -468,14 +508,6 @@
   Link tem de parecer link sem o mouse em cima (docs/design/sistema.md, seção
   10): sublinhado fino e discreto, que escurece no hover. Nunca vermelho.
 */
-/* O corpo de formulário para nos 720 px, mas a linha da barra de ações vai de
-   ponta a ponta: quem limita são os filhos, menos a barra e o que a contém. */
-@utility corpo-de-formulario {
-  & > :not([data-barra], :has([data-barra]), [data-cabecalho]) {
-    max-width: var(--container-formulario);
-  }
-}
-
 @utility link-sublinhado {
   text-decoration-line: underline;
   text-decoration-thickness: 1px;
@@ -596,30 +628,7 @@
   }
 }
 
-/* A barra de ações fica no pé também em página curta: o que está em volta
- dela cresce. Fora de @layer para vencer o grid das páginas. */
-@media screen {
-  [data-com-barra] {
-    display: flex;
-    flex-direction: column;
-    flex: 1 0 auto;
-  }
-
-  main[data-com-barra] {
-    padding-bottom: 0;
-  }
-
-  [data-com-barra] > .justify-self-start {
-    align-self: flex-start;
-  }
-}
-
-/*
-  A barra de baixo do celular dá lugar à barra de ações da página (Salvar,
-  Concluir) e some na tela inteira da inspeção: o pé tem um dono por vez. A
-  marca `data-com-barra` só existe enquanto a barra de ações está à vista.
-*/
-:root:has(main[data-com-barra]) [data-barra-de-baixo],
+/* A tela inteira da inspeção tem o pé dela: a barra de baixo some. */
 html[data-tela-cheia] [data-barra-de-baixo] {
   display: none;
 }
@@ -631,5 +640,32 @@ html[data-tela-cheia] [data-barra-de-baixo] {
 @media (width < 64rem) {
   html[data-tela-cheia] [data-moldura="conteudo"] {
     padding: 0;
+  }
+
+  html[data-tela-cheia] [data-barra-do-app] {
+    display: none;
+  }
+}
+
+/*
+  A casca, no computador: o conteúdo é um painel claro sobre o cinza. Dentro
+  dele a margem da página é 24 e, de 1280 para cima, 32; a barra acompanha,
+  para o que está nela cair na mesma linha. Só aqui: as telas de entrada usam
+  o mesmo nome e não mudam.
+*/
+@media screen and (width >= 64rem) {
+  body:has([data-barra-do-app]) {
+    background: var(--casca);
+  }
+
+  [data-moldura="conteudo"],
+  [data-barra-do-app] {
+    --margem-pagina: 1.5rem;
+  }
+}
+@media screen and (width >= 80rem) {
+  [data-moldura="conteudo"],
+  [data-barra-do-app] {
+    --margem-pagina: 2rem;
   }
 }

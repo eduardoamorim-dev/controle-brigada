@@ -13,8 +13,13 @@ import { AvisoDeErro } from "@/ui/aviso";
 import { BarraDeAcoes } from "@/ui/barra-de-acoes";
 import { Bloco, TABELA, TD, TH, TR } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
+import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { Caixa } from "@/ui/caixa";
-import { classesDoBotao } from "@/ui/classes-botao";
+import {
+  classesDoBotao,
+  NO_CABECALHO,
+  PRINCIPAL_NO_CABECALHO,
+} from "@/ui/classes-botao";
 import { Selecao } from "@/ui/selecao";
 import { useUmPorVez } from "@/ui/um-por-vez";
 import { useEstreito } from "@/ui/use-estreito";
@@ -29,6 +34,43 @@ import {
 } from "./folha";
 
 const PAPEL_GUARDADO = "brigada:papel";
+
+export function CabecalhoDasEtiquetas({
+  primario,
+  secundario,
+}: {
+  primario?: ReactNode;
+  secundario?: ReactNode;
+}) {
+  return (
+    <CabecalhoDaPagina
+      titulo="Imprimir etiquetas"
+      caminho={[{ href: "/equipamentos", rotulo: "Equipamentos" }]}
+      primario={primario}
+      secundario={secundario}
+    />
+  );
+}
+
+/** A linha de título e, abaixo dela, a tela. */
+function Moldura({
+  primario,
+  secundario,
+  children,
+}: {
+  primario?: ReactNode;
+  secundario?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <CabecalhoDasEtiquetas primario={primario} secundario={secundario} />
+      <div className="@container/etiquetas mt-4 flex flex-col gap-4 md:gap-6">
+        {children}
+      </div>
+    </>
+  );
+}
 const PX_POR_MM = 96 / 25.4;
 /** A borda da prévia, dos dois lados, com folga para o arredondamento. */
 const BORDA = 4;
@@ -180,54 +222,110 @@ export function TelaDeImpressao({
 
   if (fase === "colar") {
     return (
-      <section className="flex flex-col gap-4 rounded-cartao border border-borda bg-tela p-4">
-        <CircleCheck className="size-8 text-ok" aria-hidden="true" />
-        <h2 ref={titulo} tabIndex={-1} className="text-secao">
-          Agora, cole cada uma no equipamento certo
-        </h2>
-        {avisoDeRetirados(colar.retirados)}
-        {colar.codigoMudou.length > 0 && (
-          <div className={`grid justify-items-start gap-3 ${AVISO}`}>
-            <p>
-              O código mudou durante a impressão. Imprima de novo, e não cole a
-              etiqueta antiga: {colar.codigoMudou.join(", ")}.
-            </p>
-            <Botao
-              variante="secundario"
-              onClick={() => window.location.reload()}
-            >
-              Imprimir de novo
-            </Botao>
-          </div>
-        )}
-        <ul className="grid grid-cols-1 gap-1">
-          <li>Confira o código e o que está escrito embaixo dele.</li>
-          <li>Cole em lugar limpo, seco e fácil de ver.</li>
-          <li>
-            Não cubra o ponteiro, o lacre, o selo nem as instruções do extintor.
-          </li>
-          <li>Depois de colar, leia com o celular para conferir.</li>
-        </ul>
-        <Link
-          href="/equipamentos"
-          className={classesDoBotao({
-            className: "w-full md:w-auto md:self-start",
-          })}
-        >
-          Voltar a Equipamentos
-        </Link>
-      </section>
+      <Moldura>
+        <section className="flex flex-col gap-4 rounded-cartao border border-borda bg-tela p-4">
+          <CircleCheck className="size-8 text-ok" aria-hidden="true" />
+          <h2 ref={titulo} tabIndex={-1} className="text-secao">
+            Agora, cole cada uma no equipamento certo
+          </h2>
+          {avisoDeRetirados(colar.retirados)}
+          {colar.codigoMudou.length > 0 && (
+            <div className={`grid justify-items-start gap-3 ${AVISO}`}>
+              <p>
+                O código mudou durante a impressão. Imprima de novo, e não cole
+                a etiqueta antiga: {colar.codigoMudou.join(", ")}.
+              </p>
+              <Botao
+                variante="secundario"
+                onClick={() => window.location.reload()}
+              >
+                Imprimir de novo
+              </Botao>
+            </div>
+          )}
+          <ul className="grid grid-cols-1 gap-1">
+            <li>Confira o código e o que está escrito embaixo dele.</li>
+            <li>Cole em lugar limpo, seco e fácil de ver.</li>
+            <li>
+              Não cubra o ponteiro, o lacre, o selo nem as instruções do
+              extintor.
+            </li>
+            <li>Depois de colar, leia com o celular para conferir.</li>
+          </ul>
+          <Link
+            href="/equipamentos"
+            className={classesDoBotao({
+              className: "w-full md:w-auto md:self-start",
+            })}
+          >
+            Voltar a Equipamentos
+          </Link>
+        </section>
+      </Moldura>
     );
   }
 
+  const imprimir = fase === "escolher" && impressao !== "bloqueada";
   return (
-    <>
+    <Moldura
+      primario={
+        imprimir && (
+          <Botao
+            data-imprimir
+            className={PRINCIPAL_NO_CABECALHO}
+            disabled={saem.length === 0}
+            onClick={() => setVez((v) => v + 1)}
+          >
+            Imprimir {etiquetas(saem.length)}
+          </Botao>
+        )
+      }
+      secundario={
+        // No celular o ← da barra de cima faz o mesmo.
+        imprimir && (
+          <Link
+            href="/equipamentos"
+            className={classesDoBotao({
+              variante: "secundario",
+              className: `${NO_CABECALHO} max-md:hidden`,
+            })}
+          >
+            Cancelar
+          </Link>
+        )
+      }
+    >
       {fase === "perguntar" && impressao !== "bloqueada" && (
         <div className="grid grid-cols-1 gap-3">
           <h2 ref={titulo} tabIndex={-1} className="text-secao">
             As etiquetas saíram certas?
           </h2>
           <AvisoDeErro mensagem={erro?.texto} resposta={erro?.vez} />
+          {/* Junto da pergunta: é um passo da tela, responde-se aqui. */}
+          <BarraDeAcoes largura="w-full">
+            <Botao
+              variante="secundario"
+              disabled={gravando}
+              onClick={() => {
+                setVez(0);
+                setErro(undefined);
+                voltou.current = true;
+                setFase("escolher");
+              }}
+            >
+              Não imprimi
+            </Botao>
+            <Botao
+              variante="secundario"
+              disabled={gravando}
+              onClick={() => setVez((v) => v + 1)}
+            >
+              Imprimir de novo
+            </Botao>
+            <Botao carregando={gravando} onClick={sim}>
+              Sim, saíram
+            </Botao>
+          </BarraDeAcoes>
         </div>
       )}
 
@@ -401,57 +499,11 @@ export function TelaDeImpressao({
         </Bloco>
       </div>
 
-      {impressao === "bloqueada" ? (
+      {impressao === "bloqueada" && (
         <p className={AVISO}>
           A impressão começa quando o endereço definitivo do sistema estiver no
           ar.
         </p>
-      ) : fase === "perguntar" ? (
-        <BarraDeAcoes largura="w-full" empilhada>
-          <Botao
-            variante="secundario"
-            disabled={gravando}
-            onClick={() => {
-              setVez(0);
-              setErro(undefined);
-              voltou.current = true;
-              setFase("escolher");
-            }}
-          >
-            Não imprimi
-          </Botao>
-          <Botao
-            variante="secundario"
-            disabled={gravando}
-            onClick={() => setVez((v) => v + 1)}
-          >
-            Imprimir de novo
-          </Botao>
-          <Botao
-            carregando={gravando}
-            onClick={sim}
-            className="max-md:order-first"
-          >
-            Sim, saíram
-          </Botao>
-        </BarraDeAcoes>
-      ) : (
-        <BarraDeAcoes largura="w-full" empilhada>
-          <Link
-            href="/equipamentos"
-            className={classesDoBotao({ variante: "secundario" })}
-          >
-            Cancelar
-          </Link>
-          <Botao
-            data-imprimir
-            disabled={saem.length === 0}
-            onClick={() => setVez((v) => v + 1)}
-            className="max-md:order-first"
-          >
-            Imprimir {etiquetas(saem.length)}
-          </Botao>
-        </BarraDeAcoes>
       )}
 
       {vez > 0 &&
@@ -469,6 +521,6 @@ export function TelaDeImpressao({
           </div>,
           document.body,
         )}
-    </>
+    </Moldura>
   );
 }

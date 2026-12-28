@@ -31,7 +31,6 @@ import { Bloco } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
 import {
   type AcaoDoCabecalho,
-  AcoesNoPe,
   CabecalhoDaPagina,
 } from "@/ui/cabecalho-da-pagina";
 import { Campo } from "@/ui/campo";
@@ -613,7 +612,6 @@ export function Ficha({
         </div>
       </div>
       {/* No celular o principal (assinar, publicar) mora na barra do pé. */}
-      <AcoesNoPe acoes={[primario]} />
       {janela?.qual === "assinar" && (
         <Confirmacao
           titulo="Assinar a ata?"

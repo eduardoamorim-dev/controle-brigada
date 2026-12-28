@@ -1,14 +1,17 @@
 import { unstable_rethrow } from "next/navigation";
 import { cache, type ReactNode, Suspense } from "react";
+import { temAlertas } from "@/modulos/alertas/consulta";
 import { temAtasParaVer } from "@/modulos/atas/consulta";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
+import { tipoDePainel } from "@/modulos/painel/comece";
 import { chaveLocalDe } from "@/modulos/rondas/pacote";
 import { temTreinamentosParaVer } from "@/modulos/treinamentos/consulta";
 import { ProvedorDeDicas } from "@/ui/dica";
 import { Simbolo } from "@/ui/marca";
 import { ProvedorDoMenu } from "@/ui/menu-do-app";
 import { ProvedorDeRecado } from "@/ui/recado";
+import { BarraDoApp, Sino } from "./barra-do-app";
 import { gruposDoMenu } from "./itens-do-menu";
 import { MenuDaConta, ProvedorDaSaida } from "./menu-da-conta";
 import { avisosPorLer } from "./mural/por-ler";
@@ -56,6 +59,8 @@ const dadosDoMenu = cache(async () => {
     // É conforto, como o menu, e não segurança: a leitura roda no servidor
     // com a sessão de quem leu (modulos/etiquetas/acoes).
     leQr: pode(ator, "equipamentos.ver") || pode(ator, "rondas.ver"),
+    // O sino da barra de cima: quem cuida e tem alertas.
+    sino: tipoDePainel(ator) === "cuida" && temAlertas(ator),
     conta: {
       nome: usuario.nome,
       cargos: resumoDosCargos(cargosComLugar) || "Sem cargo",
@@ -71,7 +76,8 @@ async function Menu() {
     // menu lateral e na gaveta do celular, e as dicas precisam dele nas duas.
     <ProvedorDeDicas>
       <Navegacao grupos={grupos} />
-      <div className="shrink-0 border-t border-borda p-2">
+      {/* Só no computador: na gaveta não há conta, ela está na barra. */}
+      <div className="shrink-0 p-4 max-lg:hidden [@media(height<54rem)]:py-1 recolhido:px-2">
         <MenuDaConta {...conta} />
       </div>
     </ProvedorDeDicas>
@@ -88,6 +94,16 @@ async function Atalhos() {
 async function Fila() {
   const { aparelho } = await dadosDoMenu();
   return <AvisoDaFila {...aparelho} />;
+}
+
+async function Alertas() {
+  const { sino } = await dadosDoMenu();
+  return sino ? <Sino /> : null;
+}
+
+async function ContaDaBarra() {
+  const { conta } = await dadosDoMenu();
+  return <MenuDaConta {...conta} naBarra />;
 }
 
 async function NomeDaEmpresa() {
@@ -110,10 +126,10 @@ async function Resumo() {
 function EmpresaCarregando() {
   return (
     <div
-      className="flex h-12 animate-pulse items-center gap-2 px-2 recolhido:justify-center recolhido:px-0"
+      className="flex h-10 animate-pulse items-center gap-3 px-2 recolhido:justify-center recolhido:px-0"
       aria-hidden="true"
     >
-      <Simbolo tamanho="medio" className="opacity-40" />
+      <Simbolo tamanho="pequeno" className="-mx-0.5 opacity-40" />
       <div className="h-4 w-28 rounded bg-borda recolhido:hidden" />
     </div>
   );
@@ -122,11 +138,11 @@ function EmpresaCarregando() {
 function MenuCarregando() {
   return (
     <div
-      className="grid animate-pulse grid-cols-1 gap-1 p-2"
+      className="grid animate-pulse grid-cols-1 gap-0.5 p-4"
       aria-hidden="true"
     >
-      <div className="h-8 rounded-controle bg-borda/70" />
-      <div className="h-8 rounded-controle bg-borda/40" />
+      <div className="h-10 rounded-controle bg-borda/70" />
+      <div className="h-10 rounded-controle bg-borda/40" />
     </div>
   );
 }
@@ -149,26 +165,65 @@ export default function LayoutDoApp({ children }: { children: ReactNode }) {
         {/* A casca: menu lateral de 256 (56 recolhido) no computador, e a
             página na largura toda que sobra, sem teto. Quem rola é a janela:
             o cabeçalho preso, a barra de ações e a impressão contam com isso. */}
-        <div className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[var(--spacing-lateral)_minmax(0,1fr)]">
+        <div className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[var(--spacing-lateral)_minmax(0,1fr)] print:block">
+          {/* A primeira parada do teclado: passa por cima do menu e da barra. */}
+          <a
+            href="#conteudo"
+            className="fixed top-2 left-2 z-40 -translate-y-24 rounded-controle bg-principal px-4 py-2 text-leitura font-medium text-sobre-principal focus:translate-y-0 print:hidden"
+          >
+            Pular para o conteúdo
+          </a>
           <aside
             data-lateral
-            className="sticky top-0 hidden h-dvh min-w-0 flex-col border-r border-borda bg-recuado pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] lg:flex"
+            className="sticky top-0 z-[16] hidden h-dvh min-w-0 flex-col bg-casca pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] print:hidden lg:flex"
           >
-            <div className="shrink-0 p-2">{empresa}</div>
+            {/* A faixa da empresa tem a altura da barra, para o nome ficar na
+                linha dos controles dela. Sem linha embaixo: o que separa é o
+                espaço. */}
+            <div className="flex h-[calc(var(--altura-barra)+1px)] shrink-0 items-center px-4 pt-px recolhido:px-2 *:min-w-0 *:flex-1">
+              {empresa}
+            </div>
             {menu}
           </aside>
 
-          <main
-            data-moldura="conteudo"
-            className="min-w-0 flex-1 px-pagina pt-topo pb-[calc(var(--margem-topo)+env(safe-area-inset-bottom))]"
-          >
-            <ProvedorDeRecado>
-              <Suspense>
-                <Fila />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <BarraDoApp
+              conta={
+                <Suspense fallback={<span className="size-toque" />}>
+                  <ContaDaBarra />
+                </Suspense>
+              }
+            >
+              <Suspense fallback={<span className="size-toque lg:size-9" />}>
+                <Alertas />
               </Suspense>
-              {children}
-            </ProvedorDeRecado>
-          </main>
+            </BarraDoApp>
+            {/* O painel e a moldura dele, na mesma célula. A janela continua
+                sendo quem rola; a moldura fica parada, desenha o contorno e
+                cobre os quatro cantos com o cinza, sem receber clique. Em
+                janela baixa a barra rola junto, e o contorno é o do painel. */}
+            <div className="grid min-w-0 flex-1 grid-cols-1 *:[grid-area:1/1]">
+              <main
+                data-moldura="conteudo"
+                id="conteudo"
+                tabIndex={-1}
+                // Sem `overflow`: quebraria o que é preso dentro do painel.
+                className="min-w-0 flex-1 px-pagina pt-topo pb-[calc(var(--margem-topo)+env(safe-area-inset-bottom))] lg:mr-2 lg:mb-2 lg:rounded-xl lg:border lg:border-borda lg:bg-tela lg:[@media(height>=34rem)]:border-transparent print:m-0 print:border-0"
+              >
+                <ProvedorDeRecado>
+                  <Suspense>
+                    <Fila />
+                  </Suspense>
+                  {children}
+                </ProvedorDeRecado>
+              </main>
+              <div
+                data-moldura-do-painel
+                aria-hidden="true"
+                className="pointer-events-none z-[15] mr-2 hidden h-[calc(100dvh-var(--altura-barra)-1px-env(safe-area-inset-top)-0.5rem)] self-start rounded-xl border border-borda shadow-[0_0_0_8px_var(--casca)] lg:[@media(height>=34rem)]:sticky lg:[@media(height>=34rem)]:top-[calc(var(--altura-barra)+1px+env(safe-area-inset-top))] lg:[@media(height>=34rem)]:block print:!hidden"
+              />
+            </div>
+          </div>
           {/* No celular, a barra de baixo. É o último filho da coluna e fica
               presa no pé; de 768 para cima não existe. */}
           <Suspense>

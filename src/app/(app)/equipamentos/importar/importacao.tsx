@@ -451,8 +451,7 @@ export function Importacao({
 
         {/* Um botão principal só: antes de conferir, e com erro, é conferir;
           conferida sem erro, é importar, e conferir de novo vira secundário. */}
-        {/* No celular os botões se empilham, com o principal em cima. */}
-        <BarraDeAcoes largura="w-full" empilhada>
+        <BarraDeAcoes largura="w-full">
           <Link
             href="/equipamentos"
             className={classesDoBotao({ variante: "secundario" })}

@@ -4,7 +4,11 @@ import { ScanQrCode } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useLayoutEffect, useState } from "react";
 import { Botao } from "@/ui/botao";
-import { NO_CABECALHO, SO_ICONE_NO_CELULAR } from "@/ui/classes-botao";
+import {
+  NO_CABECALHO,
+  PRINCIPAL_NO_CABECALHO,
+  SO_ICONE_NO_CELULAR,
+} from "@/ui/classes-botao";
 import { cn } from "@/ui/cn";
 
 // O leitor só é baixado por quem toca no botão.
@@ -77,13 +81,17 @@ export function BotaoLerQr({
         aria-label="Ler QR Code"
         onClick={(e) => setFoco(e.currentTarget)}
         className={cn(
-          noCabecalho && NO_CABECALHO,
-          noCabecalho && !primario && SO_ICONE_NO_CELULAR,
+          noCabecalho &&
+            (primario
+              ? PRINCIPAL_NO_CABECALHO
+              : cn(NO_CABECALHO, SO_ICONE_NO_CELULAR)),
           className,
         )}
       >
         <ScanQrCode className="size-5 shrink-0" aria-hidden="true" />
-        <span className={cn(noCabecalho && "max-md:sr-only")}>Ler QR Code</span>
+        <span className={cn(noCabecalho && !primario && "max-md:sr-only")}>
+          Ler QR Code
+        </span>
       </Botao>
       {janela}
     </>

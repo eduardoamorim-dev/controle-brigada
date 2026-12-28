@@ -865,8 +865,7 @@ export function FormularioDeEquipamento({
           )}
         </Travavel>
 
-        {/* No celular os botões se empilham, com o principal em cima. */}
-        <BarraDeAcoes largura="w-full" empilhada>
+        <BarraDeAcoes largura="w-full">
           <Link
             href={voltarPara}
             onNavigate={segurarSaida}

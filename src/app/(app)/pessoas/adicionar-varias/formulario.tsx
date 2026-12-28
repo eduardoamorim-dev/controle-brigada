@@ -396,7 +396,7 @@ export function FormularioDeVarias({
   );
 
   return (
-    <div className="grid grid-cols-1 gap-6 corpo-de-formulario">
+    <div className="grid grid-cols-1 gap-6">
       <CabecalhoDaPagina
         titulo="Adicionar várias pessoas"
         caminho={[
@@ -413,13 +413,21 @@ export function FormularioDeVarias({
         <form
           ref={lista}
           noValidate
-          className="grid grid-cols-1 gap-5"
+          className="@container/varias grid grid-cols-1 gap-5"
           onSubmit={(e) => {
             e.preventDefault();
             conferir();
           }}
         >
-          <div className="grid max-w-formulario grid-cols-1 gap-5">
+          {/* Largura toda: com espaço, a lista à esquerda e o que vale para
+              todas à direita. */}
+          <div
+            className={
+              cargos.length > 0
+                ? "grid grid-cols-1 items-start gap-5 @3xl/varias:grid-cols-[2fr_1fr] @3xl/varias:gap-6"
+                : "grid grid-cols-1 gap-5"
+            }
+          >
             <AreaDeTexto
               rotulo="Lista de pessoas"
               ajuda="Uma pessoa por linha: nome e, depois, CPF ou e-mail. Exemplo: Carlos Nogueira; carlos@exemplo.com"
@@ -429,36 +437,38 @@ export function FormularioDeVarias({
               spellCheck={false}
             />
             {cargos.length > 0 && (
-              <Selecao
-                rotulo="Cargo de todas"
-                value={cargoId}
-                onChange={(e) => setCargoId(e.target.value)}
-                erro={erros.cargo}
-              >
-                <option value="" disabled>
-                  Escolha um cargo
-                </option>
-                {cargos.map((c) => (
-                  <option
-                    key={c.id}
-                    value={c.id}
-                    disabled={!podeEmAlgum(c.ondePosso)}
-                  >
-                    {c.nome}
-                    {!podeEmAlgum(c.ondePosso) &&
-                      " (tem permissões que você não tem)"}
+              <div className="grid grid-cols-1 content-start gap-5">
+                <Selecao
+                  rotulo="Cargo de todas"
+                  value={cargoId}
+                  onChange={(e) => setCargoId(e.target.value)}
+                  erro={erros.cargo}
+                >
+                  <option value="" disabled>
+                    Escolha um cargo
                   </option>
-                ))}
-              </Selecao>
-            )}
-            {cargo && lugar.mostra && (
-              <OndeVale
-                cargo={cargo}
-                lugares={lugares}
-                valor={lugar.chave}
-                aoMudar={setEscolhido}
-                erro={lugar.chave ? undefined : erros.onde}
-              />
+                  {cargos.map((c) => (
+                    <option
+                      key={c.id}
+                      value={c.id}
+                      disabled={!podeEmAlgum(c.ondePosso)}
+                    >
+                      {c.nome}
+                      {!podeEmAlgum(c.ondePosso) &&
+                        " (tem permissões que você não tem)"}
+                    </option>
+                  ))}
+                </Selecao>
+                {cargo && lugar.mostra && (
+                  <OndeVale
+                    cargo={cargo}
+                    lugares={lugares}
+                    valor={lugar.chave}
+                    aoMudar={setEscolhido}
+                    erro={lugar.chave ? undefined : erros.onde}
+                  />
+                )}
+              </div>
             )}
           </div>
           <BarraDeAcoes>

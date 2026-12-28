@@ -1,4 +1,3 @@
-import { temAlertas } from "@/modulos/alertas/consulta";
 import { abasDeConfiguracoes } from "@/modulos/organizacoes/abas-de-configuracoes";
 import { podeAbrirPessoas } from "@/modulos/organizacoes/pessoas";
 import { type Ator, pode } from "@/modulos/organizacoes/pode";
@@ -8,7 +7,6 @@ import { podeExportarRelatorio } from "@/modulos/relatorios/consulta";
 import { RELATORIOS } from "@/modulos/relatorios/tipos";
 import { abasDeRondas } from "@/modulos/rondas/abas";
 import type { GrupoDoMenu, ItemDeMenu } from "./navegacao";
-import { naAbaVencimentos } from "./painel/_vencimentos/endereco";
 
 // O que o menu mostra. Isso é conforto, não segurança: cada página confere a
 // permissão de novo.
@@ -28,12 +26,6 @@ export function gruposDoMenu(
     {
       itens: [
         { href: "/painel", rotulo: "Início", icone: "painel" },
-        ...se(tipoDePainel(ator) === "cuida" && temAlertas(ator), {
-          // Alertas é a aba "Vencimentos" do Início.
-          href: naAbaVencimentos(),
-          rotulo: "Alertas",
-          icone: "alertas",
-        }),
         // O mural é de todo cargo; sem cargo nenhum, não há o que ver.
         ...se(tipoDePainel(ator) !== "sem_cargo", {
           href: "/mural",
@@ -71,20 +63,15 @@ export function gruposDoMenu(
       ],
     },
     {
-      // A brigada é a lista de Pessoas, na aba "Brigada". "Brigada por lugar"
-      // saiu do menu: o filtro de lugar da lista faz o mesmo recorte.
-      titulo: "Brigada",
+      titulo: "Empresa",
       itens: [
+        // A brigada é a lista de Pessoas, na aba "Brigada". "Brigada por
+        // lugar" saiu do menu: o filtro de lugar da lista faz o mesmo recorte.
         ...se(podeAbrirPessoas(ator), {
           href: "/pessoas",
           rotulo: "Pessoas",
           icone: "pessoas",
         }),
-      ],
-    },
-    {
-      titulo: "Empresa",
-      itens: [
         // Quem via "Estrutura" ou "Regularização" no menu (ver o módulo).
         ...se(vePrediosNoMenu(ator), {
           href: "/predios",

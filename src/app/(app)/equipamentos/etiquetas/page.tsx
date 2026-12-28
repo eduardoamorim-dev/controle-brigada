@@ -9,7 +9,6 @@ import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
 import { passosDeComeco } from "@/modulos/painel/passos";
 import { Bloco } from "@/ui/bloco";
-import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { EntradaSuave } from "@/ui/entrada-suave";
 import { EstadoVazio } from "@/ui/estado-vazio";
@@ -18,7 +17,7 @@ import Carregando from "../../loading";
 import { FiltrosNoEndereco } from "../../rondas/filtros";
 import { SemAcesso } from "../../sem-acesso";
 import { EscolhidosNaTela } from "./escolhidos-na-tela";
-import { TelaDeImpressao } from "./tela";
+import { CabecalhoDasEtiquetas, TelaDeImpressao } from "./tela";
 
 export const metadata: Metadata = { title: "Imprimir etiquetas" };
 
@@ -38,19 +37,11 @@ async function Conteudo({ busca }: { busca: Busca }) {
     const v = pedido[nome];
     return typeof v === "string" && v ? v : undefined;
   };
-  const cabecalho = (
-    <CabecalhoDaPagina
-      titulo="Imprimir etiquetas"
-      caminho={[{ href: "/equipamentos", rotulo: "Equipamentos" }]}
-    />
-  );
+  const cabecalho = <CabecalhoDasEtiquetas />;
   if (um("escolhidos")) {
     return (
       <EntradaSuave>
-        {cabecalho}
-        <div className="@container/etiquetas mt-4 flex flex-col gap-4 md:gap-6">
-          <EscolhidosNaTela empresa={organizacao.nome} />
-        </div>
+        <EscolhidosNaTela empresa={organizacao.nome} />
       </EntradaSuave>
     );
   }
@@ -121,10 +112,17 @@ async function Conteudo({ busca }: { busca: Busca }) {
 
   return (
     <EntradaSuave>
-      {cabecalho}
+      {/* Com o que imprimir, o título é da tela de impressão. */}
+      {dados.itens.length === 0 && cabecalho}
       {/* Largura total (T-135d): o recipiente com nome é quem decide quando
           os dois blocos ficam lado a lado. */}
-      <div className="@container/etiquetas mt-4 flex flex-col gap-4 md:gap-6">
+      <div
+        className={
+          dados.itens.length === 0
+            ? "@container/etiquetas mt-4 flex flex-col gap-4 md:gap-6"
+            : undefined
+        }
+      >
         {semNenhum ? (
           <EstadoVazio
             icone={FireExtinguisher}

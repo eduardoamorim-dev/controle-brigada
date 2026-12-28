@@ -4,11 +4,14 @@ import { Menu as IconeDeMenu, PanelLeft } from "lucide-react";
 import { usePathname } from "next/navigation";
 import {
   createContext,
+  type Dispatch,
   type ReactNode,
+  type SetStateAction,
   Suspense,
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -37,30 +40,48 @@ const Contexto = createContext<MenuDoApp | null>(null);
 
 export const useMenuDoApp = () => useContext(Contexto);
 
-/**
- * Aceso é o endereço mais longo que combina: nunca há dois. Item com consulta
- * (a aba de uma página) só combina com a própria rota e com aquela aba no
- * endereço, e então ganha do item da página.
- */
-export function hrefAceso(
-  caminho: string,
-  itens: { href: string }[],
-  busca?: { get(nome: string): string | null },
-) {
+/** Um nível acima da página, no caminho. */
+export type Nivel = {
+  href: string;
+  rotulo: string;
+  /** Chame `preventDefault` para segurar a saída. Só em componente cliente. */
+  aoNavegar?: (e: { preventDefault: () => void }) => void;
+};
+
+/** O que a página conta à barra de cima. */
+type Trilha = { acima?: Nivel; semSaida: boolean };
+
+// Dois contextos: a página só usa o que registra, e não redesenha quando o
+// caminho muda.
+const RegistrarTrilha = createContext<
+  Dispatch<SetStateAction<Trilha | undefined>> | undefined
+>(undefined);
+const TrilhaAtual = createContext<Trilha | undefined>(undefined);
+
+export const useTrilha = () => useContext(TrilhaAtual);
+
+export function useRegistrarTrilha(acima?: Nivel, semSaida = false) {
+  const registrar = useContext(RegistrarTrilha);
+  const { href, rotulo, aoNavegar } = acima ?? {};
+  // De layout: o Next guarda a página anterior escondida e desfaz os efeitos
+  // dela, e o caminho velho não pode aparecer nem por um quadro.
+  useLayoutEffect(() => {
+    if (!registrar) return;
+    const minha: Trilha = {
+      acima: href ? { href, rotulo: rotulo ?? "", aoNavegar } : undefined,
+      semSaida,
+    };
+    registrar(minha);
+    // Só limpa o que ainda é desta página.
+    return () => registrar((atual) => (atual === minha ? undefined : atual));
+  }, [registrar, href, rotulo, aoNavegar, semSaida]);
+}
+
+/** Aceso é o endereço mais longo que combina: nunca há dois. */
+export function hrefAceso(caminho: string, itens: { href: string }[]) {
   return itens
     .map((i) => i.href)
-    .filter((href) => {
-      const [rota, consulta] = href.split("?");
-      if (consulta === undefined) {
-        return caminho === rota || caminho.startsWith(`${rota}/`);
-      }
-      return (
-        caminho === rota &&
-        [...new URLSearchParams(consulta)].every(
-          ([nome, valor]) => busca?.get(nome) === valor,
-        )
-      );
-    })
+    .filter((href) => caminho === href || caminho.startsWith(`${href}/`))
     .sort((a, b) => b.length - a.length)[0];
 }
 
@@ -105,8 +126,8 @@ function FecharAoNavegar({ fechar }: { fechar: () => void }) {
 }
 
 /**
- * Abaixo de 1024 não há barra da empresa: o ☰ do cabeçalho de cada página
- * abre a mesma gaveta, que mora aqui, uma vez só.
+ * Abaixo de 1024 o ☰ da barra de cima abre a gaveta, que mora aqui, uma vez
+ * só.
  */
 export function ProvedorDoMenu({
   titulo,
@@ -119,6 +140,7 @@ export function ProvedorDoMenu({
 }) {
   const [aberta, setAberta] = useState(false);
   const [resumo, setResumo] = useState<ResumoDoMenu>();
+  const [trilha, setTrilha] = useState<Trilha>();
   // Quem abriu recebe o foco de volta.
   const origem = useRef<HTMLElement>(null);
   const valor = useMemo<MenuDoApp>(
@@ -182,7 +204,9 @@ export function ProvedorDoMenu({
 
   return (
     <Contexto.Provider value={valor}>
-      {children}
+      <RegistrarTrilha.Provider value={setTrilha}>
+        <TrilhaAtual.Provider value={trilha}>{children}</TrilhaAtual.Provider>
+      </RegistrarTrilha.Provider>
       <Gaveta
         aberta={aberta}
         aoMudar={setAberta}
@@ -222,16 +246,16 @@ export function BotaoDoMenu({ className }: { className?: string }) {
         <IconeDeMenu className="size-5" aria-hidden="true" />
       </BotaoIcone>
       {/* Fora do app (sem provedor, nas telas de acesso) não há menu lateral.
-          A sangria põe o desenho do ícone, e não a caixa do botão, na linha
-          do texto de baixo. */}
+          O recuo de 8 põe o desenho do ícone, e não a caixa do botão, na
+          linha do título. Fixo: não muda com a densidade. */}
       {menu && (
         <BotaoIcone
           aria-label="Recolher ou abrir o menu lateral"
           title="Recolher ou abrir o menu (Ctrl+B)"
-          className="-ml-sangria max-lg:hidden"
+          className="-ml-2 lg:size-9 max-lg:hidden"
           onClick={alternarMenuLateral}
         >
-          <PanelLeft aria-hidden="true" />
+          <PanelLeft className="size-5" aria-hidden="true" />
         </BotaoIcone>
       )}
     </>

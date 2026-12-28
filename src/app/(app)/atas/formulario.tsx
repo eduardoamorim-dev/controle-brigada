@@ -242,7 +242,7 @@ export function FormularioDeAta({
           ordem de sempre: a ata, as pessoas, as deliberações. */}
       <Travavel
         travado={enviando}
-        className="grid min-w-0 grid-cols-1 content-start items-start gap-4 @5xl/ata:grid-cols-[minmax(0,1fr)_340px] @5xl/ata:grid-rows-[auto_1fr]"
+        className="grid min-w-0 grid-cols-1 content-start items-start gap-4 @5xl/ata:grid-cols-[minmax(0,1fr)_348px] @5xl/ata:grid-rows-[auto_1fr]"
       >
         <Moldura className="grid grid-cols-1 items-start gap-4 @2xl/ata:grid-cols-2">
           <div className="@2xl/ata:col-span-2">
@@ -296,7 +296,7 @@ export function FormularioDeAta({
         {/* Em duas colunas, a lista de pessoas rola por dentro: com muita
             gente a lateral ficaria várias vezes mais alta que a ata. E fica
             presa no alto enquanto a página rola, ao lado das deliberações. */}
-        <Moldura className="@5xl/ata:col-start-2 @5xl/ata:row-span-2 @5xl/ata:row-start-1 @5xl/ata:sticky @5xl/ata:top-16 @5xl/ata:max-h-[calc(100dvh-13rem)] @5xl/ata:overflow-y-auto">
+        <Moldura className="@5xl/ata:col-start-2 @5xl/ata:row-span-2 @5xl/ata:row-start-1 @5xl/ata:sticky @5xl/ata:top-[calc(var(--altura-barra)+1rem)] @5xl/ata:max-h-[calc(100dvh-var(--altura-barra)-2rem)] @5xl/ata:overflow-y-auto">
           <EscolherPessoas
             pessoas={pessoas}
             marcadas={marcadas}
@@ -409,8 +409,7 @@ export function FormularioDeAta({
         </Moldura>
       </Travavel>
 
-      {/* No celular os botões se empilham, com o principal em cima. */}
-      <BarraDeAcoes largura="w-full" empilhada>
+      <BarraDeAcoes largura="w-full">
         <Link
           href={editada ? `/atas/${editada.id}` : "/atas"}
           className={classesDoBotao({

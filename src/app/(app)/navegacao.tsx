@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Bell,
   Briefcase,
   Building2,
   CalendarClock,
@@ -22,18 +21,21 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useId } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useId, useRef } from "react";
 import { cn } from "@/ui/cn";
 import { Dica } from "@/ui/dica";
 import { Simbolo } from "@/ui/marca";
-import { hrefAceso, type ResumoDoMenu, useMenuDoApp } from "@/ui/menu-do-app";
+import {
+  hrefAceso,
+  type ResumoDoMenu,
+  useMenuDoApp,
+  useTrilha,
+} from "@/ui/menu-do-app";
 import { BotaoLerQr } from "../_ler-qr/botao-ler-qr";
-import { naAbaVencimentos } from "./painel/_vencimentos/endereco";
 
 const icones = {
   painel: LayoutDashboard,
-  alertas: Bell,
   mural: Megaphone,
   equipamentos: FireExtinguisher,
   rondas: ClipboardCheck,
@@ -70,11 +72,13 @@ export function Empresa({ nome }: { nome: string }) {
       href="/painel"
       title={nome}
       onClick={menu?.fechar}
-      // Item alto, de 48. Recolhido, sobra só o símbolo, no meio dos 40.
-      className="flex h-12 min-w-0 items-center gap-2 rounded-controle px-2 transition-colors duration-150 hover:bg-borda/50 recolhido:justify-center recolhido:px-0"
+      // Item de 40. Recolhido, sobra só o símbolo, no meio dos 40.
+      className="flex h-10 min-w-0 items-center gap-3 rounded-controle px-2 transition-colors duration-150 hover:bg-tinta/5 recolhido:justify-center recolhido:px-0"
     >
-      <Simbolo tamanho="medio" />
-      <span className="min-w-0 truncate text-leitura font-semibold recolhido:sr-only">
+      {/* Recua 2 de cada lado: fica centrado sobre os ícones de 20, e o nome
+          cai na linha dos nomes dos itens. */}
+      <Simbolo tamanho="pequeno" className="-mx-0.5" />
+      <span className="min-w-0 truncate text-leitura font-medium recolhido:sr-only">
         {nome}
       </span>
     </Link>
@@ -92,15 +96,16 @@ export function RegistrarMenu({ itens, empresa }: ResumoDoMenu) {
   return null;
 }
 
-// Item do menu: 32 de altura no computador e 48 onde se toca (a gaveta), 8
-// de recuo, 8 entre ícone e texto. O da tela atual tem fundo claro, letra
-// mais pesada e um contorno de 1 px por dentro, com 3:1 contra o menu; o
-// contorno é sombra interna, para não deslocar ícone nem texto. Recolhido,
-// vira um quadrado de 40 com o ícone no meio.
+// Item do menu: 40 de altura (36 na compacta e em janela baixa) e 48 onde se
+// toca (a gaveta), ícone de 20 e 12 até o nome. O da tela atual é uma pastilha
+// preenchida com o texto em 600, para se ver de relance.
 const ITEM = cn(
-  "flex min-h-8 items-center gap-2 rounded-controle px-2 py-1 text-leitura text-apoio transition-colors duration-150 max-lg:min-h-12",
-  "hover:bg-borda/50 hover:text-tinta",
-  "aria-[current=page]:bg-tela aria-[current=page]:font-medium aria-[current=page]:text-tinta aria-[current=page]:shadow-[inset_0_0_0_1px_var(--color-borda-controle)]",
+  "group flex min-h-10 items-center gap-3 rounded-controle px-2 py-1 text-leitura font-medium text-tinta transition-colors duration-150",
+  "compacta:min-h-9 max-lg:min-h-12 lg:[@media(height<54rem)]:min-h-9",
+  "hover:bg-tinta/5 aria-[current=page]:font-semibold",
+  // No escuro a pastilha precisa ser mais forte. Com o mouse em cima, não muda.
+  "aria-[current=page]:bg-tinta/10 aria-[current=page]:hover:bg-tinta/10",
+  "dark:aria-[current=page]:bg-tinta/14 dark:aria-[current=page]:hover:bg-tinta/14",
   "recolhido:size-10 recolhido:justify-center recolhido:px-0",
 );
 
@@ -108,20 +113,30 @@ export function Navegacao({ grupos }: { grupos: GrupoDoMenu[] }) {
   const aceso = hrefAceso(
     usePathname(),
     grupos.flatMap((g) => g.itens),
-    useSearchParams(),
   );
   const menu = useMenuDoApp();
   const base = useId();
+  const nav = useRef<HTMLElement>(null);
+  // Em janela baixa o menu rola: o item atual entra à vista.
+  useEffect(() => {
+    if (!aceso) return;
+    nav.current
+      ?.querySelector("[aria-current=page]")
+      ?.scrollIntoView({ block: "nearest" });
+  }, [aceso]);
 
   return (
-    // 16 entre os grupos; dentro de cada um, 4 entre os itens.
+    // 24 entre os grupos; dentro de cada um, 2 entre os itens.
     <nav
+      ref={nav}
       aria-label="Principal"
       // relative: o texto só para leitor de tela é absoluto e, sem um pai
       // posicionado, alargaria a área que rola. Recolhido, a barra de rolagem
       // some (a roda e o teclado continuam rolando): com ela, os 40 do item
       // não caberiam nos 56 do menu.
-      className="relative flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto p-2 [scrollbar-width:thin] recolhido:[scrollbar-width:none]"
+      /* Sem barra de rolagem à vista. As pontas esmaecem na medida do
+         recuo: parado no topo nada some, e o que continua embaixo se vê. */
+      className="relative flex min-h-0 flex-1 scroll-py-4 flex-col gap-6 overflow-x-hidden overflow-y-auto p-4 [--esmaecer:1rem] [mask-image:linear-gradient(transparent,#000_var(--esmaecer),#000_calc(100%-var(--esmaecer)),transparent)] [scrollbar-width:none] recolhido:px-2 lg:[@media(height<54rem)]:scroll-py-2 lg:[@media(height<54rem)]:gap-4 lg:[@media(height<54rem)]:py-2 lg:[@media(height<54rem)]:[--esmaecer:0.5rem]"
     >
       {grupos.map(({ titulo, itens }) => (
         <div key={titulo ?? "inicio"} className="flex flex-col gap-1">
@@ -129,7 +144,7 @@ export function Navegacao({ grupos }: { grupos: GrupoDoMenu[] }) {
             <>
               <p
                 id={`${base}-${titulo}`}
-                className="flex h-8 items-center px-2 text-sm font-medium text-discreto recolhido:hidden"
+                className="flex h-6 items-center px-2 text-sm font-medium text-discreto recolhido:hidden"
               >
                 {titulo}
               </p>
@@ -137,7 +152,7 @@ export function Navegacao({ grupos }: { grupos: GrupoDoMenu[] }) {
                   os ícones não mudam de lugar. */}
               <span
                 aria-hidden="true"
-                className="hidden h-8 w-10 items-center justify-center recolhido:flex"
+                className="hidden h-7 w-10 items-center justify-center recolhido:flex"
               >
                 <span className="h-px w-4 bg-borda-controle" />
               </span>
@@ -145,7 +160,7 @@ export function Navegacao({ grupos }: { grupos: GrupoDoMenu[] }) {
           )}
           <ul
             aria-labelledby={titulo ? `${base}-${titulo}` : undefined}
-            className="flex flex-col gap-1"
+            className="flex flex-col gap-0.5"
           >
             {itens.map(({ href, rotulo, icone, porLer }) => {
               const Icone = icones[icone];
@@ -165,7 +180,10 @@ export function Navegacao({ grupos }: { grupos: GrupoDoMenu[] }) {
                       aria-current={ativo ? "page" : undefined}
                       className={ITEM}
                     >
-                      <Icone className="size-4 shrink-0" aria-hidden="true" />
+                      <Icone
+                        className="size-5 shrink-0 text-discreto group-hover:text-tinta group-aria-[current=page]:text-tinta max-lg:size-6"
+                        aria-hidden="true"
+                      />
                       <span className="min-w-0 flex-1 wrap-anywhere recolhido:sr-only">
                         {rotulo}
                       </span>
@@ -193,7 +211,7 @@ export function Navegacao({ grupos }: { grupos: GrupoDoMenu[] }) {
 // servidor disser que lê (ver layout.tsx). Só
 // entram nomes curtos: em 360 de largura cada destino tem 86 px, e nome
 // cortado não vale.
-const NA_BARRA = ["/painel", "/rondas", "/mural", naAbaVencimentos(), "/atas"];
+const NA_BARRA = ["/painel", "/rondas", "/mural", "/atas"];
 
 const DESTINO =
   "flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-controle text-sm text-apoio aria-[current=page]:font-medium aria-[current=page]:text-tinta";
@@ -201,7 +219,8 @@ const DESTINO =
 /**
  * Barra de baixo do celular (abaixo de 768): 64 mais a área segura, presa no
  * pé. Os destinos saem do menu que o servidor já filtrou por permissão; nada
- * aqui decide acesso. Some quando a página tem barra de ações (globals.css).
+ * aqui decide acesso. É a única coisa presa no pé. Some na tela inteira da
+ * inspeção (globals.css) e na tela que não pode ser deixada sem aviso.
  */
 export function BarraDeBaixo({
   grupos,
@@ -216,9 +235,9 @@ export function BarraDeBaixo({
   const destinos = NA_BARRA.flatMap((href) =>
     todos.filter((i) => i.href === href),
   ).slice(0, 3);
-  // Só entre o que a barra mostra: sem "Alertas" nela, a aba Vencimentos deixa
-  // o "Início" aceso, em vez de nenhum.
-  const aceso = hrefAceso(usePathname(), destinos, useSearchParams());
+  const aceso = hrefAceso(usePathname(), destinos);
+  // As senhas geradas só aparecem uma vez: um toque aqui as perderia.
+  const semSaida = useTrilha()?.semSaida;
   // Com o leitor, ele fica no meio: dois destinos antes, o resto depois.
   const antes = leQr ? destinos.slice(0, 2) : destinos;
   const depois = leQr ? destinos.slice(2) : [];
@@ -246,6 +265,7 @@ export function BarraDeBaixo({
     );
   };
 
+  if (semSaida) return null;
   return (
     <nav
       aria-label="Atalhos"

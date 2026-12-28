@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   type MouseEvent,
+  type ReactNode,
   useEffect,
   useRef,
   useState,
@@ -31,17 +32,17 @@ import type {
 import { type EstadoDaRonda, enderecoDaRonda } from "@/modulos/rondas/endereco";
 import { Aba, Abas, ListaDeAbas } from "@/ui/abas";
 import { AvisoDeErro } from "@/ui/aviso";
-import { BarraDeAcoes } from "@/ui/barra-de-acoes";
 import { BarraDeProgresso } from "@/ui/barra-de-progresso";
 import { TABELA, TH, TR } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
-import { classesDoBotao } from "@/ui/classes-botao";
+import { classesDoBotao, PRINCIPAL_NO_CABECALHO } from "@/ui/classes-botao";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { EstadoVazio } from "@/ui/estado-vazio";
 import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import { MarcaDesenhada } from "@/ui/marca-desenhada";
 import { useRecado } from "@/ui/recado";
+import { useEstreito } from "@/ui/use-estreito";
 import { BotaoLerQr } from "../../../_ler-qr/botao-ler-qr";
 import { semCair } from "../../../(acesso)/sem-rede";
 import { FiltrosNoEndereco } from "../filtros";
@@ -173,8 +174,11 @@ export function Ronda({
     distribuir: false,
   });
   const faltam = tela.total - tela.resolvidos;
+  const estreito = useEstreito();
 
-  return (
+  // A ronda aberta tem ações que dependem do que está no aparelho: é ela que
+  // chama a moldura, com o que vai na linha de título.
+  const moldura = (acoes: AcoesDaRonda | null, conteudo: ReactNode) => (
     <>
       {/* A página da ronda é onde se guarda o pavimento: é daqui que o
           aparelho passa a abrir a ronda sem rede (só na publicação). */}
@@ -182,17 +186,43 @@ export function Ronda({
       <CabecalhoDaPagina
         titulo={nome}
         caminho={[{ href: "/rondas", rotulo: "Rondas" }]}
+        primario={acoes?.principal}
+        // "Distribuir" fica à vista no computador e no "⋯" no celular.
         secundario={
-          podeDistribuir &&
-          tela.aberta && {
-            rotulo: "Distribuir",
-            icone: <UsersRound aria-hidden="true" />,
-            href: enderecoDaRonda(tela.id, {
-              ...estado,
-              inspecao: null,
-              distribuir: true,
-            }),
-          }
+          <>
+            {podeDistribuir && tela.aberta && !estreito && (
+              <Link
+                href={enderecoDaRonda(tela.id, {
+                  ...estado,
+                  inspecao: null,
+                  distribuir: true,
+                })}
+                className={classesDoBotao({
+                  variante: "secundario",
+                  className: "shrink-0 whitespace-nowrap",
+                })}
+              >
+                <UsersRound aria-hidden="true" />
+                Distribuir
+              </Link>
+            )}
+            {acoes?.outra}
+          </>
+        }
+        mais={
+          estreito && podeDistribuir && tela.aberta
+            ? [
+                {
+                  rotulo: "Distribuir",
+                  icone: <UsersRound aria-hidden="true" />,
+                  href: enderecoDaRonda(tela.id, {
+                    ...estado,
+                    inspecao: null,
+                    distribuir: true,
+                  }),
+                },
+              ]
+            : []
         }
       />
       <p className="mt-6 text-leitura text-apoio wrap-anywhere">
@@ -221,87 +251,7 @@ export function Ronda({
               .join(" · ")}
           </p>
         </div>
-        {"grupos" in tela ? (
-          <RondaAberta
-            tela={tela}
-            esperam={esperam}
-            temEtiqueta={temEtiqueta}
-            usuarioId={usuarioId}
-            chaveLocal={chaveLocal}
-            estado={estado}
-            mostrar={mostrar}
-            pavimento={pavimento}
-            pagina={pagina}
-          />
-        ) : (
-          <>
-            {faltam > 0 && (
-              <p className="rounded-controle bg-critico-suave px-3 py-3 text-leitura text-critico">
-                O mês fechou com {faltam} sem inspeção.
-              </p>
-            )}
-            {/* Mês fechado: tabela simples, sem grupos e sem link. */}
-            <div className="overflow-hidden rounded-cartao border border-borda bg-tela max-md:hidden">
-              <table className={TABELA}>
-                <thead>
-                  <tr>
-                    <th scope="col" className={`${TH} w-36`}>
-                      Código
-                    </th>
-                    <th scope="col" className={TH}>
-                      Local
-                    </th>
-                    <th scope="col" className={`${TH} w-[32%]`}>
-                      Descrição
-                    </th>
-                    <th scope="col" className={`${TH} w-40`}>
-                      Resultado
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {tela.fechada.map((l) => (
-                    <tr key={l.equipamentoId} className="group">
-                      <td className={`${CELULA} font-semibold`}>{l.codigo}</td>
-                      <td className={CELULA}>
-                        {l.caminho.join(" › ")}
-                        {l.lugarIncerto ? " (lugar aproximado)" : ""}
-                      </td>
-                      <td className={CELULA}>{l.descricao}</td>
-                      <td className={CELULA}>
-                        {RESULTADO_DO_MES_FECHADO[l.resultado]}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <ul className="border-t border-borda md:hidden">
-              {tela.fechada.map((l) => (
-                <li
-                  key={l.equipamentoId}
-                  className="border-b border-borda py-3 wrap-anywhere"
-                >
-                  <p className="text-leitura font-semibold">{l.codigo}</p>
-                  <p className="text-leitura text-apoio">
-                    {l.caminho.join(" › ")}
-                    {l.lugarIncerto ? " (lugar aproximado)" : ""} ·{" "}
-                    {l.descricao}
-                  </p>
-                  <p className="text-leitura">
-                    {RESULTADO_DO_MES_FECHADO[l.resultado]}
-                  </p>
-                </li>
-              ))}
-            </ul>
-            <Paginas
-              rondaId={tela.id}
-              estado={estado}
-              pagina={pagina}
-              temMais={tela.temMais}
-            />
-          </>
-        )}
+        {conteudo}
       </div>
       {/* AS DUAS JANELAS. Só existem quando o servidor as leu (o endereço
           pediu e a pessoa pode): fechadas, saem da página. */}
@@ -318,6 +268,92 @@ export function Ronda({
         </LimparAoSair>
       )}
     </>
+  );
+
+  if ("grupos" in tela) {
+    return (
+      <RondaAberta
+        tela={tela}
+        esperam={esperam}
+        temEtiqueta={temEtiqueta}
+        usuarioId={usuarioId}
+        chaveLocal={chaveLocal}
+        estado={estado}
+        mostrar={mostrar}
+        pavimento={pavimento}
+        pagina={pagina}
+        moldura={moldura}
+      />
+    );
+  }
+  return moldura(
+    null,
+    <>
+      {faltam > 0 && (
+        <p className="rounded-controle bg-critico-suave px-3 py-3 text-leitura text-critico">
+          O mês fechou com {faltam} sem inspeção.
+        </p>
+      )}
+      {/* Mês fechado: tabela simples, sem grupos e sem link. */}
+      <div className="overflow-hidden rounded-cartao border border-borda bg-tela max-md:hidden">
+        <table className={TABELA}>
+          <thead>
+            <tr>
+              <th scope="col" className={`${TH} w-36`}>
+                Código
+              </th>
+              <th scope="col" className={TH}>
+                Local
+              </th>
+              <th scope="col" className={`${TH} w-[32%]`}>
+                Descrição
+              </th>
+              <th scope="col" className={`${TH} w-40`}>
+                Resultado
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {tela.fechada.map((l) => (
+              <tr key={l.equipamentoId} className="group">
+                <td className={`${CELULA} font-semibold`}>{l.codigo}</td>
+                <td className={CELULA}>
+                  {l.caminho.join(" › ")}
+                  {l.lugarIncerto ? " (lugar aproximado)" : ""}
+                </td>
+                <td className={CELULA}>{l.descricao}</td>
+                <td className={CELULA}>
+                  {RESULTADO_DO_MES_FECHADO[l.resultado]}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <ul className="border-t border-borda md:hidden">
+        {tela.fechada.map((l) => (
+          <li
+            key={l.equipamentoId}
+            className="border-b border-borda py-3 wrap-anywhere"
+          >
+            <p className="text-leitura font-semibold">{l.codigo}</p>
+            <p className="text-leitura text-apoio">
+              {l.caminho.join(" › ")}
+              {l.lugarIncerto ? " (lugar aproximado)" : ""} · {l.descricao}
+            </p>
+            <p className="text-leitura">
+              {RESULTADO_DO_MES_FECHADO[l.resultado]}
+            </p>
+          </li>
+        ))}
+      </ul>
+      <Paginas
+        rondaId={tela.id}
+        estado={estado}
+        pagina={pagina}
+        temMais={tela.temMais}
+      />
+    </>,
   );
 }
 
@@ -355,6 +391,8 @@ function Paginas({
   );
 }
 
+type AcoesDaRonda = { principal?: ReactNode; outra?: ReactNode };
+
 function RondaAberta({
   tela,
   esperam,
@@ -365,7 +403,9 @@ function RondaAberta({
   mostrar,
   pavimento,
   pagina,
+  moldura,
 }: {
+  moldura: (acoes: AcoesDaRonda, conteudo: ReactNode) => ReactNode;
   tela: Aberta;
   esperam: Espera;
   temEtiqueta: boolean;
@@ -599,8 +639,46 @@ function RondaAberta({
   const faltam = tela.total - tela.resolvidos;
   const concluida = tela.total > 0 && faltam === 0;
 
-  return (
+  // Com etiqueta colada, o principal é ler o QR; sem ela, inspecionar o
+  // próximo. O que já foi feito sem sinal e espera na fila não se oferece de
+  // novo.
+  const leitorEPrincipal = temEtiqueta && !concluida;
+  const leitor = posso && proximo && (
+    <BotaoLerQr
+      noCabecalho
+      primario={leitorEPrincipal}
+      rondaId={tela.id}
+      tipoDaRonda={tela.tipo}
+    />
+  );
+  // Com a ronda concluída, o vermelho já é "Ver rondas".
+  const inspecionarEPrincipal = !concluida && !temEtiqueta;
+  const inspecionar = posso && proximo && !naFila.has(proximo.id) && (
+    <Link
+      href={enderecoDe(proximo.id)}
+      onClick={(e) => itemProximo && abrir(e, itemProximo)}
+      className={classesDoBotao({
+        variante: inspecionarEPrincipal ? "primario" : "secundario",
+        className: inspecionarEPrincipal
+          ? PRINCIPAL_NO_CABECALHO
+          : "shrink-0 whitespace-nowrap max-md:order-2 max-md:min-h-12 max-md:w-full",
+      })}
+    >
+      Inspecionar {proximo.codigo}
+    </Link>
+  );
+  const acoes: AcoesDaRonda = leitorEPrincipal
+    ? { principal: leitor, outra: inspecionar }
+    : { principal: inspecionar, outra: leitor };
+
+  return moldura(
+    acoes,
     <>
+      {posso && proximo?.onde && (
+        <p className="text-leitura wrap-anywhere md:hidden">
+          Próximo: {proximo.onde}
+        </p>
+      )}
       {concluida && (
         <Conclusao titulo="Ronda concluída">
           <p className="text-leitura">
@@ -821,43 +899,6 @@ function RondaAberta({
         temMais={tela.temMais}
       />
 
-      {posso && proximo && (
-        <BarraDeAcoes
-          empilhada
-          largura=""
-          aviso={
-            proximo.onde && (
-              <p className="text-leitura wrap-anywhere md:hidden">
-                Próximo: {proximo.onde}
-              </p>
-            )
-          }
-        >
-          {!(temEtiqueta && !concluida) && (
-            <BotaoLerQr rondaId={tela.id} tipoDaRonda={tela.tipo} />
-          )}
-          {/* O principal vem por último, na tela e no teclado. O que já foi
-              feito sem sinal e espera na fila não se oferece de novo. */}
-          {!naFila.has(proximo.id) && (
-            <Link
-              href={enderecoDe(proximo.id)}
-              onClick={(e) => itemProximo && abrir(e, itemProximo)}
-              className={classesDoBotao({
-                // Com a ronda concluída, o vermelho já é "Ver rondas"; com
-                // etiqueta colada, é "Ler QR Code".
-                tamanho: concluida || temEtiqueta ? "grande" : "ronda",
-                variante: concluida || temEtiqueta ? "secundario" : "primario",
-              })}
-            >
-              Inspecionar {proximo.codigo}
-            </Link>
-          )}
-          {temEtiqueta && !concluida && (
-            <BotaoLerQr rondaId={tela.id} tipoDaRonda={tela.tipo} primario />
-          )}
-        </BarraDeAcoes>
-      )}
-
       <Dialogo
         alerta
         aberto={Boolean(outro)}
@@ -912,7 +953,7 @@ function RondaAberta({
           </Botao>
         </BotoesDoDialogo>
       </Dialogo>
-    </>
+    </>,
   );
 }
 

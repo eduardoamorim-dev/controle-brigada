@@ -499,8 +499,6 @@ export function Checklist({
         {temRascunho && (
           <BarraDeAcoes
             largura="w-full"
-            // No celular os botões se empilham, com o principal em cima.
-            empilhada
             aviso={
               <output className="block">
                 {mudou.length === 0

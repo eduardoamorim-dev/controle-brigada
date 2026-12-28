@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { etiquetasDosEscolhidos } from "@/modulos/etiquetas/acoes";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { LinkIsolado } from "@/ui/link-isolado";
 import Carregando from "../../loading";
 import { lerEscolhidos } from "./escolhidos";
-import { TelaDeImpressao } from "./tela";
+import { CabecalhoDasEtiquetas, TelaDeImpressao } from "./tela";
 
 type Dados = Awaited<ReturnType<typeof etiquetasDosEscolhidos>>;
 
@@ -37,17 +37,24 @@ export function EscolhidosNaTela({ empresa }: { empresa: string }) {
     };
   }, [router, tentativa]);
 
+  // Enquanto não há tela de impressão, o título é daqui.
+  const semImpressao = (conteudo: ReactNode) => (
+    <>
+      <CabecalhoDasEtiquetas />
+      <div className="mt-4 flex flex-col gap-4">{conteudo}</div>
+    </>
+  );
   if (falhou) {
-    return (
+    return semImpressao(
       <div className="grid justify-items-start gap-3">
         <AvisoDeErro mensagem="Não foi possível carregar os escolhidos." />
         <Botao variante="secundario" onClick={() => setTentativa((t) => t + 1)}>
           Tentar de novo
         </Botao>
-      </div>
+      </div>,
     );
   }
-  if (!dados) return <Carregando />;
+  if (!dados) return semImpressao(<Carregando />);
   // No modo "escolhidos" não há filtro: este trecho toma o lugar deles, no
   // bloco "O que imprimir".
   const escolhidos = (
@@ -63,7 +70,7 @@ export function EscolhidosNaTela({ empresa }: { empresa: string }) {
       <TelaDeImpressao {...dados} empresa={empresa} filtros={escolhidos} />
     );
   }
-  return (
+  return semImpressao(
     <>
       {escolhidos}
       {dados.passouDoTeto ? (
@@ -76,6 +83,6 @@ export function EscolhidosNaTela({ empresa }: { empresa: string }) {
           </Link>
         </p>
       )}
-    </>
+    </>,
   );
 }

@@ -5,7 +5,11 @@ import { cn } from "./cn";
  * vermelho nos dois temas, pelo token próprio da marca: é identidade (brigada
  * de incêndio), e não a cor do botão principal, que é neutra.
  */
-const tamanhos = { medio: "size-7", grande: "size-8" } as const;
+const tamanhos = {
+  pequeno: "size-6",
+  medio: "size-7",
+  grande: "size-8",
+} as const;
 
 export function Simbolo({
   tamanho = "grande",

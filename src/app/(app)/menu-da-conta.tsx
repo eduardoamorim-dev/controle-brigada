@@ -20,6 +20,7 @@ import { sairSemRedirecionar } from "@/modulos/identidade/acoes";
 import { alternarTema } from "@/ui/alternar-tema";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
+import { cn } from "@/ui/cn";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { botaoAVista } from "@/ui/gaveta";
 import { ItemDoMenu, Menu } from "@/ui/menu";
@@ -63,11 +64,14 @@ function iniciais(nome: string): string {
   return (primeira + ultima).toUpperCase();
 }
 
-function Avatar({ nome }: { nome: string }) {
+function Avatar({ nome, className }: { nome: string; className?: string }) {
   return (
     <span
       aria-hidden="true"
-      className="flex size-8 shrink-0 items-center justify-center rounded-full bg-borda text-sm font-medium text-tinta"
+      className={cn(
+        "flex size-8 shrink-0 items-center justify-center rounded-full bg-borda text-sm font-medium text-tinta",
+        className,
+      )}
     >
       {iniciais(nome)}
     </span>
@@ -280,36 +284,59 @@ export function ProvedorDaSaida({ children }: { children: ReactNode }) {
 }
 
 /**
- * A conta, no pé do menu e da gaveta: iniciais e nome em uma linha. O menu
- * abre para cima, com os cargos, a empresa, o tema e o Sair.
+ * A conta. No computador, no pé do menu lateral: iniciais, nome e cargo, e o
+ * menu abre para cima. Abaixo de 1024, na barra: só as iniciais, e o menu
+ * abre para baixo. Dentro dele, os cargos, a empresa, o tema e o Sair.
  */
-export function MenuDaConta({ nome, cargos, empresa }: Conta) {
+export function MenuDaConta({
+  nome,
+  cargos,
+  empresa,
+  naBarra = false,
+}: Conta & { naBarra?: boolean }) {
   const { saindo, encerrar } = useContext(ContextoDaSaida);
   const menu = useMenuDoApp();
 
   return (
     <Menu
-      lado="top"
+      lado={naBarra ? undefined : "top"}
       gatilho={
-        <button
-          type="button"
-          // Item alto, de 48, como a empresa no alto do menu. Recolhido,
-          // sobram as iniciais, no meio dos 40.
-          className="flex h-12 w-full items-center gap-2 rounded-controle px-2 text-left transition-colors duration-150 hover:bg-borda/50 data-[state=open]:bg-borda/50 recolhido:justify-center recolhido:px-0"
-        >
-          <span className="sr-only">Sua conta:</span>
-          <Avatar nome={nome} />
-          <span
-            title={nome}
-            className="min-w-0 flex-1 truncate text-leitura font-medium recolhido:sr-only"
+        naBarra ? (
+          <button
+            type="button"
+            aria-label={`Sua conta: ${nome}`}
+            className="flex size-toque shrink-0 items-center justify-center rounded-controle hover:bg-tinta/5 data-[state=open]:bg-tinta/5"
           >
-            {nome}
-          </span>
-          <ChevronsUpDown
-            className="size-4 shrink-0 text-apoio recolhido:hidden"
-            aria-hidden="true"
-          />
-        </button>
+            <Avatar nome={nome} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            // Recolhido, sobram as iniciais, no meio dos 40.
+            className="flex min-h-12 w-full items-center gap-3 rounded-controle px-2 py-1 text-left transition-colors duration-150 hover:bg-tinta/5 data-[state=open]:bg-tinta/5 recolhido:justify-center recolhido:px-0"
+          >
+            <span className="sr-only">Sua conta:</span>
+            <Avatar
+              nome={nome}
+              className="size-10 recolhido:size-8 [@media(height<54rem)]:size-8"
+            />
+            <span className="flex min-w-0 flex-1 flex-col recolhido:sr-only">
+              <span title={nome} className="truncate text-leitura font-medium">
+                {nome}
+              </span>
+              <span
+                title={cargos}
+                className="truncate text-sm text-discreto [@media(height<54rem)]:sr-only"
+              >
+                {cargos}
+              </span>
+            </span>
+            <ChevronsUpDown
+              className="size-4 shrink-0 text-discreto recolhido:hidden"
+              aria-hidden="true"
+            />
+          </button>
+        )
       }
     >
       <DropdownMenu.Label className="px-3 py-2 wrap-anywhere">

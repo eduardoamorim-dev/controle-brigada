@@ -14,7 +14,7 @@ import {
   Printer,
   Wrench,
 } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import Link from "next/link";
 import { unstable_rethrow, useRouter } from "next/navigation";
 import {
@@ -59,7 +59,6 @@ import type { NoLocal } from "@/modulos/estrutura/consulta";
 import { enderecoDePredios } from "@/modulos/predios/endereco";
 import { Aba, Abas, ListaDeAbas } from "@/ui/abas";
 import { AvisoDeErro } from "@/ui/aviso";
-import { medirBarra } from "@/ui/barra-de-acoes";
 import { TABELA, TD, TH, TR } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
 import { BotaoIcone } from "@/ui/botao-icone";
@@ -148,7 +147,7 @@ function Filtro({
   return (
     // A seta é desenhada por cima, como na Selecao: a do navegador muda de
     // cara em cada sistema.
-    <span className="relative inline-flex max-w-52 min-w-0">
+    <span className="relative inline-flex max-w-52 min-w-0 flex-1 basis-28">
       <select
         aria-label={rotulo}
         className={cn(
@@ -324,9 +323,6 @@ function enderecoDasEtiquetas(e: EstadoDaLista) {
   }).toString();
   return busca ? `/equipamentos/etiquetas?${busca}` : "/equipamentos/etiquetas";
 }
-
-const medirPai = (marca: HTMLElement | null) =>
-  medirBarra(marca?.parentElement ?? null);
 
 export function ListaDeEquipamentos({
   resultado,
@@ -1143,92 +1139,217 @@ export function ListaDeEquipamentos({
           </ListaDeAbas>
         </Abas>
 
-        <div data-filtros className="flex flex-wrap items-center gap-2">
-          <input
-            type="search"
-            name="busca"
-            aria-label="Buscar por código, ponto de referência ou selo"
-            placeholder="Buscar código ou referência"
-            autoComplete="off"
-            value={busca}
-            onBlur={confirmarBusca}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                confirmarBusca();
-              }
-            }}
-            onChange={(e) => {
-              setBusca(e.target.value);
-              setPaginaDaBusca(0);
-              limparSelecao();
-            }}
-            // No celular a busca leva a linha inteira; os botões vão abaixo.
-            className={cn(CONTROLE, "w-full md:w-64")}
-          />
-          {estreito ? (
-            // No celular os filtros vão para uma folha, atrás deste botão.
-            <Botao variante="secundario" onClick={() => setFiltrando(true)}>
-              <ListFilter aria-hidden="true" />
-              Filtros{ligados > 0 ? ` (${ligados})` : ""}
-            </Botao>
-          ) : (
-            <>
-              <Filtro
-                rotulo="Tipo"
-                value={estado.tipo ?? ""}
-                onChange={(e) => mudarTipo(e.target.value)}
-              >
-                {opcoesDeTipo}
-              </Filtro>
-              {doFiltro.length > 1 && !fixo && (
-                <Filtro
-                  rotulo="Prédio"
-                  value={lugarDe(estado)}
-                  onChange={(e) => filtrar(lerLugar(e.target.value))}
-                >
-                  {opcoesDeLugar}
-                </Filtro>
+        {/* A linha de ferramentas. Com linhas marcadas, a contagem e as ações
+            tomam o lugar dos filtros, na mesma célula (a tabela não anda), e a
+            linha prende abaixo da barra de cima. */}
+        <div
+          data-ferramentas
+          className={cn(
+            "flex flex-wrap items-center gap-2",
+            emLote &&
+              "self-start bg-tela [@media(height>=34rem)_and_(width>=20rem)]:sticky [@media(height>=34rem)_and_(width>=20rem)]:top-[calc(var(--altura-barra)+1px+env(safe-area-inset-top))] [@media(height>=34rem)_and_(width>=20rem)]:z-10 [@media(height>=34rem)_and_(width>=20rem)]:py-2 [@media(height>=34rem)_and_(width>=20rem)]:-my-2",
+          )}
+        >
+          <div className="grid min-w-0 flex-1 basis-full *:[grid-area:1/1] md:basis-96">
+            <div
+              data-filtros
+              className={cn(
+                "flex flex-wrap content-center items-center gap-2",
+                emLote && "invisible",
               )}
-              {/* O local é de um prédio: só aparece com o prédio escolhido. */}
-              {estado.edificacaoId && (
-                <Filtro
-                  rotulo="Local"
-                  disabled={!locais.prontos}
-                  value={valorDoLocal}
-                  onChange={(e) => mudarLocal(e.target.value)}
-                >
-                  {opcoesDeLocal}
-                </Filtro>
+            >
+              <input
+                type="search"
+                name="busca"
+                aria-label="Buscar por código, ponto de referência ou selo"
+                placeholder="Buscar código ou referência"
+                autoComplete="off"
+                value={busca}
+                onBlur={confirmarBusca}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    confirmarBusca();
+                  }
+                }}
+                onChange={(e) => {
+                  setBusca(e.target.value);
+                  setPaginaDaBusca(0);
+                  limparSelecao();
+                }}
+                // No celular a busca leva a linha inteira; os botões vão abaixo.
+                // No computador ela e os filtros encolhem juntos, para caberem
+                // numa linha ao lado do "Marcar os N".
+                // Em painel estreito não cabem sem cortar o texto: a busca leva a primeira
+                // linha e o "Marcar os N" fica no alto, na mesma linha dela.
+                className={cn(
+                  CONTROLE,
+                  "w-full md:max-w-64 md:flex-1 md:basis-40 md:@max-5xl/equipamentos:max-w-none md:@max-5xl/equipamentos:basis-full",
+                )}
+              />
+              {estreito ? (
+                // No celular os filtros vão para uma folha, atrás deste botão.
+                <Botao variante="secundario" onClick={() => setFiltrando(true)}>
+                  <ListFilter aria-hidden="true" />
+                  Filtros{ligados > 0 ? ` (${ligados})` : ""}
+                </Botao>
+              ) : (
+                <>
+                  <Filtro
+                    rotulo="Tipo"
+                    value={estado.tipo ?? ""}
+                    onChange={(e) => mudarTipo(e.target.value)}
+                  >
+                    {opcoesDeTipo}
+                  </Filtro>
+                  {doFiltro.length > 1 && !fixo && (
+                    <Filtro
+                      rotulo="Prédio"
+                      value={lugarDe(estado)}
+                      onChange={(e) => filtrar(lerLugar(e.target.value))}
+                    >
+                      {opcoesDeLugar}
+                    </Filtro>
+                  )}
+                  {/* O local é de um prédio: só aparece com o prédio escolhido. */}
+                  {estado.edificacaoId && (
+                    <Filtro
+                      rotulo="Local"
+                      disabled={!locais.prontos}
+                      value={valorDoLocal}
+                      onChange={(e) => mudarLocal(e.target.value)}
+                    >
+                      {opcoesDeLocal}
+                    </Filtro>
+                  )}
+                  <Filtro
+                    rotulo="Situação"
+                    value={estado.situacao ?? ""}
+                    onChange={(e) => mudarSituacao(e.target.value)}
+                  >
+                    {opcoesDeSituacao}
+                  </Filtro>
+                  {comFiltro && (
+                    <Botao variante="discreto" onClick={limparFiltros}>
+                      Limpar
+                    </Botao>
+                  )}
+                </>
               )}
-              <Filtro
-                rotulo="Situação"
-                value={estado.situacao ?? ""}
-                onChange={(e) => mudarSituacao(e.target.value)}
-              >
-                {opcoesDeSituacao}
-              </Filtro>
-              {comFiltro && (
-                <Botao variante="discreto" onClick={limparFiltros}>
-                  Limpar
+              {temMarcavel && estreito && !selecionando && (
+                <Botao
+                  variante="secundario"
+                  data-seleciona
+                  onClick={() => setSelecionando(true)}
+                >
+                  Selecionar vários
                 </Botao>
               )}
-            </>
-          )}
-          {temMarcavel && estreito && !selecionando && (
-            <Botao
-              variante="secundario"
-              data-seleciona
-              onClick={() => setSelecionando(true)}
-            >
-              Selecionar vários
-            </Botao>
-          )}
+            </div>
+            {emLote && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.22 }}
+                data-lote
+                className="flex flex-wrap content-center items-center gap-2 bg-tela"
+              >
+                <output className="mr-2 text-leitura max-md:w-full md:@max-5xl/equipamentos:flex md:@max-5xl/equipamentos:min-h-comando md:@max-5xl/equipamentos:w-full md:@max-5xl/equipamentos:flex-col md:@max-5xl/equipamentos:justify-center">
+                  <span className="block font-medium">
+                    {escolhidos.length === 1
+                      ? "1 marcado"
+                      : `${escolhidos.length} marcados`}
+                  </span>
+                  {doFiltroTodo &&
+                    doFiltroTodo.marcaveis > doFiltroTodo.marcados && (
+                      <span className="block text-atencao">
+                        O filtro tem {doFiltroTodo.marcaveis}: entram no máximo{" "}
+                        {SELECAO_POR_VEZ} por vez.
+                      </span>
+                    )}
+                  {doFiltroTodo &&
+                    doFiltroTodo.naLista > doFiltroTodo.marcaveis && (
+                      <span className="block text-atencao">
+                        Não entram{" "}
+                        {doFiltroTodo.naLista - doFiltroTodo.marcaveis}: estão
+                        retirados ou você não pode editar nem imprimir a
+                        etiqueta.
+                      </span>
+                    )}
+                  {!doFiltroTodo && marcados.size >= SELECAO_POR_VEZ && (
+                    <span className="block text-atencao">
+                      São no máximo {SELECAO_POR_VEZ} por vez.
+                    </span>
+                  )}
+                  {editaveis.length > 0 && semEditar && (
+                    <span className="block text-atencao">{semEditar}</span>
+                  )}
+                  {etiquetaveis.length > 0 && semEtiquetar && (
+                    <span className="block text-atencao">{semEtiquetar}</span>
+                  )}
+                  {comServico.length > 0 && !umTipoSo && (
+                    <span className="block text-apoio">
+                      Registrar serviço vale para um tipo por vez: filtre pelo
+                      tipo e marque de novo.
+                    </span>
+                  )}
+                </output>
+                {comServico.length > 0 && (
+                  <Botao
+                    disabled={!umTipoSo}
+                    onClick={(e) => {
+                      anularPedidos();
+                      acoes.avisarQueNaoGravou();
+                      setDoLote({
+                        vale: vezDoLote.nova(),
+                        o: "servico",
+                        foco: e.currentTarget,
+                        itens: comServico,
+                      });
+                    }}
+                  >
+                    {comQuantos("Registrar serviço", comServico.length)}
+                  </Botao>
+                )}
+                {editaveis.length > 0 && (
+                  <Botao
+                    variante="secundario"
+                    onClick={(e) => {
+                      anularPedidos();
+                      acoes.avisarQueNaoGravou();
+                      setDoLote({
+                        vale: vezDoLote.nova(),
+                        o: "mover",
+                        foco: e.currentTarget,
+                        itens: editaveis,
+                      });
+                    }}
+                  >
+                    {comQuantos("Mover", editaveis.length)}
+                  </Botao>
+                )}
+                {etiquetaveis.length > 0 && (
+                  <Botao
+                    variante="secundario"
+                    onClick={() => {
+                      guardarEscolhidos(etiquetaveis.map((i) => i.id));
+                      router.push(ENDERECO_DOS_ESCOLHIDOS);
+                    }}
+                  >
+                    {comQuantos("Imprimir etiquetas", etiquetaveis.length)}
+                  </Botao>
+                )}
+                <Botao variante="secundario" onClick={depoisDoLote}>
+                  Desmarcar
+                </Botao>
+              </motion.div>
+            )}
+          </div>
           {temMarcavel && (!estreito || selecionando) && (
             <Botao
               variante="secundario"
               data-seleciona
-              className="md:ml-auto"
+              className="md:ml-auto md:@max-5xl/equipamentos:self-start"
               carregando={marcando}
               disabled={ocupado}
               onClick={marcarTodos}
@@ -1597,112 +1718,6 @@ export function ListaDeEquipamentos({
           </div>
         </div>
       </div>
-
-      <AnimatePresence>
-        {emLote && (
-          <motion.div
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 24 }}
-            transition={{ duration: 0.22 }}
-            data-barra-do-lote
-            // No celular a barra de baixo (os atalhos) ocupa o pé da tela, com
-            // 4rem mais a área segura: esta para logo acima dela, e a área
-            // segura fica por conta da de baixo.
-            className="sticky bottom-0 z-10 -mx-pagina mt-4 flex flex-wrap items-center gap-2 border-t border-borda bg-tela px-pagina pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-md:bottom-[calc(4rem+env(safe-area-inset-bottom))] max-md:pb-3"
-          >
-            {/* Mede a barra: o ref do motion.div não devolve a limpeza. */}
-            <span hidden ref={medirPai} />
-            <output className="w-full text-leitura">
-              <span className="block font-medium">
-                {escolhidos.length === 1
-                  ? "1 marcado"
-                  : `${escolhidos.length} marcados`}
-              </span>
-              {doFiltroTodo &&
-                doFiltroTodo.marcaveis > doFiltroTodo.marcados && (
-                  <span className="block text-atencao">
-                    O filtro tem {doFiltroTodo.marcaveis}: entram no máximo{" "}
-                    {SELECAO_POR_VEZ} por vez.
-                  </span>
-                )}
-              {doFiltroTodo &&
-                doFiltroTodo.naLista > doFiltroTodo.marcaveis && (
-                  <span className="block text-atencao">
-                    Não entram {doFiltroTodo.naLista - doFiltroTodo.marcaveis}:
-                    estão retirados ou você não pode editar nem imprimir a
-                    etiqueta.
-                  </span>
-                )}
-              {!doFiltroTodo && marcados.size >= SELECAO_POR_VEZ && (
-                <span className="block text-atencao">
-                  São no máximo {SELECAO_POR_VEZ} por vez.
-                </span>
-              )}
-              {editaveis.length > 0 && semEditar && (
-                <span className="block text-atencao">{semEditar}</span>
-              )}
-              {etiquetaveis.length > 0 && semEtiquetar && (
-                <span className="block text-atencao">{semEtiquetar}</span>
-              )}
-              {comServico.length > 0 && !umTipoSo && (
-                <span className="block text-apoio">
-                  Registrar serviço vale para um tipo por vez: filtre pelo tipo
-                  e marque de novo.
-                </span>
-              )}
-            </output>
-            {comServico.length > 0 && (
-              <Botao
-                disabled={!umTipoSo}
-                onClick={(e) => {
-                  anularPedidos();
-                  acoes.avisarQueNaoGravou();
-                  setDoLote({
-                    vale: vezDoLote.nova(),
-                    o: "servico",
-                    foco: e.currentTarget,
-                    itens: comServico,
-                  });
-                }}
-              >
-                {comQuantos("Registrar serviço", comServico.length)}
-              </Botao>
-            )}
-            {editaveis.length > 0 && (
-              <Botao
-                variante="secundario"
-                onClick={(e) => {
-                  anularPedidos();
-                  acoes.avisarQueNaoGravou();
-                  setDoLote({
-                    vale: vezDoLote.nova(),
-                    o: "mover",
-                    foco: e.currentTarget,
-                    itens: editaveis,
-                  });
-                }}
-              >
-                {comQuantos("Mover", editaveis.length)}
-              </Botao>
-            )}
-            {etiquetaveis.length > 0 && (
-              <Botao
-                variante="secundario"
-                onClick={() => {
-                  guardarEscolhidos(etiquetaveis.map((i) => i.id));
-                  router.push(ENDERECO_DOS_ESCOLHIDOS);
-                }}
-              >
-                {comQuantos("Imprimir etiquetas", etiquetaveis.length)}
-              </Botao>
-            )}
-            <Botao variante="secundario" onClick={depoisDoLote}>
-              Desmarcar
-            </Botao>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       {/* Os mesmos filtros da barra, numa folha de baixo, para o celular. */}
       <Dialogo

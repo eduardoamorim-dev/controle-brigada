@@ -314,17 +314,6 @@ export function Ficha({
         ]}
       />
       <div className="mt-4 grid grid-cols-1 gap-4 text-leitura md:gap-6">
-        {/* No celular o primário do cabeçalho não aparece. */}
-        {primario && (
-          <Botao
-            tamanho="grande"
-            className="md:hidden"
-            disabled={ficha.pode.confirmar && confirmar.enviando}
-            onClick={(e) => primario.fazer(e.currentTarget)}
-          >
-            {primario.rotulo}
-          </Botao>
-        )}
         <AvisoDeErro mensagem={confirmar.recusa} resposta={confirmar.estado} />
         <div className="grid grid-cols-1 gap-4 rounded-cartao border border-borda bg-tela p-4">
           <div>
@@ -367,24 +356,61 @@ export function Ficha({
             </p>
           )}
           {ficha.pode.marcar && lista.length > 0 && (
-            <div ref={todas} className="grid grid-cols-1 gap-3">
-              <div>
-                <Botao
-                  variante="secundario"
-                  disabled={presenca.enviando}
-                  onClick={() =>
-                    setMarcadas(
-                      escolhidas.length === lista.length
-                        ? new Set()
-                        : new Set(lista.map((p) => p.membroId)),
-                    )
-                  }
-                >
-                  {escolhidas.length === lista.length
-                    ? "Desmarcar todos"
-                    : `Marcar todos (${lista.length})`}
-                </Botao>
-              </div>
+            // Com gente marcada, as ações entram na mesma linha, que prende
+            // abaixo da barra de cima.
+            <div
+              ref={todas}
+              data-ferramentas
+              className={cn(
+                "flex flex-wrap items-center gap-3 bg-tela",
+                escolhidas.length > 0 &&
+                  "[@media(height>=34rem)_and_(width>=20rem)]:sticky [@media(height>=34rem)_and_(width>=20rem)]:top-[calc(var(--altura-barra)+1px+env(safe-area-inset-top))] [@media(height>=34rem)_and_(width>=20rem)]:z-10 [@media(height>=34rem)_and_(width>=20rem)]:py-2 [@media(height>=34rem)_and_(width>=20rem)]:-my-2",
+              )}
+            >
+              <Botao
+                variante="secundario"
+                disabled={presenca.enviando}
+                onClick={() =>
+                  setMarcadas(
+                    escolhidas.length === lista.length
+                      ? new Set()
+                      : new Set(lista.map((p) => p.membroId)),
+                  )
+                }
+              >
+                {escolhidas.length === lista.length
+                  ? "Desmarcar todos"
+                  : `Marcar todos (${lista.length})`}
+              </Botao>
+              {escolhidas.length > 0 && (
+                <>
+                  <p className="font-medium">
+                    {escolhidas.length}{" "}
+                    {escolhidas.length === 1 ? "marcado" : "marcados"}
+                  </p>
+                  <Botao
+                    variante="secundario"
+                    disabled={presenca.enviando}
+                    onClick={() => marcar("presente")}
+                  >
+                    Presente
+                  </Botao>
+                  <Botao
+                    variante="secundario"
+                    disabled={presenca.enviando}
+                    onClick={() => marcar("ausente")}
+                  >
+                    Ausente
+                  </Botao>
+                  <Botao
+                    variante="discreto"
+                    disabled={presenca.enviando}
+                    onClick={() => marcar(null)}
+                  >
+                    Tirar marcação
+                  </Botao>
+                </>
+              )}
             </div>
           )}
           {lista.length > 0 && (
@@ -437,35 +463,6 @@ export function Ficha({
             </div>
           )}
           <AvisoDeErro mensagem={presenca.recusa} resposta={presenca.estado} />
-          {escolhidas.length > 0 && ficha.pode.marcar && (
-            <div className="sticky bottom-0 -mx-pagina flex flex-wrap items-center gap-3 border-t border-borda bg-fundo px-pagina py-3">
-              <p className="font-medium">
-                {escolhidas.length}{" "}
-                {escolhidas.length === 1 ? "marcado" : "marcados"}
-              </p>
-              <Botao
-                variante="secundario"
-                disabled={presenca.enviando}
-                onClick={() => marcar("presente")}
-              >
-                Presente
-              </Botao>
-              <Botao
-                variante="secundario"
-                disabled={presenca.enviando}
-                onClick={() => marcar("ausente")}
-              >
-                Ausente
-              </Botao>
-              <Botao
-                variante="discreto"
-                disabled={presenca.enviando}
-                onClick={() => marcar(null)}
-              >
-                Tirar marcação
-              </Botao>
-            </div>
-          )}
         </section>
       </div>
       {janela?.qual === "fechar" && (

@@ -70,17 +70,18 @@ export function Gaveta({
               }}
             >
               <motion.div
-                className="fixed inset-y-0 left-0 z-30 flex w-[min(20rem,100vw-3.5rem)] flex-col border-r border-linha bg-fundo-recuo pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
+                // Painel solto, com 8 de margem em volta.
+                className="fixed top-[calc(0.5rem+env(safe-area-inset-top))] bottom-[calc(0.5rem+env(safe-area-inset-bottom))] left-[calc(0.5rem+env(safe-area-inset-left))] z-30 flex w-[min(20rem,100vw-4rem)] flex-col overflow-hidden rounded-xl border border-borda bg-tela"
                 initial={{ x: "-100%", opacity: 0 }}
                 animate={{ x: 0, opacity: 1 }}
                 exit={{ x: "-100%", opacity: 0, transition: SAIDA }}
               >
-                <div className="flex min-h-14 shrink-0 items-center gap-2 px-3">
+                <div className="flex min-h-16 shrink-0 items-center gap-2 px-4">
                   <Dialog.Title asChild>
                     <div className="min-w-0 flex-1">{titulo}</div>
                   </Dialog.Title>
                   <Dialog.Close asChild>
-                    <BotaoIcone aria-label="Fechar menu">
+                    <BotaoIcone aria-label="Fechar menu" className="size-toque">
                       <X className="size-5" aria-hidden="true" />
                     </BotaoIcone>
                   </Dialog.Close>
