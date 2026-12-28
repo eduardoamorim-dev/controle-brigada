@@ -84,7 +84,14 @@ export function Dialogo({
     depois.current = ir;
     setPerguntando(true);
   };
+  // Com o envio a caminho, a gravação segue mesmo com a janela fechada:
+  // perguntar "sair sem salvar" prometeria o que não se cumpre. Quem diz que
+  // está enviando é o próprio botão (`carregando`).
+  const enviando = () =>
+    !!perguntaAoFechar &&
+    !!janela.current?.querySelector("button[aria-busy=true]");
   const fechar = () => {
+    if (enviando()) return;
     if (perguntaAoFechar && temMudanca()) perguntar(aoFechar);
     else aoFechar();
   };
@@ -172,9 +179,12 @@ export function Dialogo({
                     passa.current = false;
                     return;
                   }
-                  if (!botao || !perguntaAoFechar || !temMudanca()) return;
+                  if (!botao || !perguntaAoFechar) return;
+                  const preso = enviando();
+                  if (!preso && !temMudanca()) return;
                   e.preventDefault();
                   e.stopPropagation();
+                  if (preso) return;
                   // O botão nem sempre fecha a janela: às vezes volta um passo.
                   perguntar(() => {
                     passa.current = true;

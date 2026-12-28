@@ -50,6 +50,7 @@ export function DialogoDeFormulario({
   conferir,
   aoDarCerto,
   confirmacao,
+  mudou,
   aoFechar,
   foco,
   children,
@@ -62,6 +63,8 @@ export function DialogoDeFormulario({
   /** Falso segura o envio: a tela já mostrou o erro. */
   conferir?: () => boolean;
   aoDarCerto?: (resposta: EstadoDaEstrutura) => void;
+  /** Há escolha a perder que os campos não mostram (refeitos no "Voltar"). */
+  mudou?: boolean;
   /** Título enquanto o servidor pede um sim, e o que desfazer no "Voltar". */
   confirmacao?: { titulo: string; aoVoltar: () => void };
   children: (estado: EstadoDaEstrutura, limpar: () => void) => ReactNode;
@@ -109,7 +112,7 @@ export function DialogoDeFormulario({
       titulo={pede?.titulo ?? titulo}
       perguntaAoFechar="edicao"
       // No pedido de um sim há sempre uma escolha feita.
-      mudou={estado.confirmar ? true : undefined}
+      mudou={mudou || (estado.confirmar ? true : undefined)}
       texto={pede ? undefined : texto}
       rodape={
         <>

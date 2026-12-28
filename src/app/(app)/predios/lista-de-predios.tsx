@@ -1069,6 +1069,7 @@ export function MoverDeUnidade({
         unidadeId: destino,
         confirmacao,
       })}
+      mudou={destino !== (destinos[0]?.id ?? "")}
       confirmacao={{
         titulo: `Isto muda quem cuida de ${edificacao.nome}`,
         aoVoltar: () => setConfirmacao(""),
