@@ -17,7 +17,7 @@ const VE: Record<AbaDeRondas, (ator: Ator) => boolean> = {
   rondas: (ator) => pode(ator, "rondas.ver"),
   programacao: (ator) =>
     pode(ator, "rondas.ver") || pode(ator, "rondas.planejar"),
-  checklists: podeLerChecklist,
+  checklists: (ator) => podeLerChecklist(ator),
 };
 
 export type AbasDeRondas = {
