@@ -7,6 +7,8 @@ export function alternarTema() {
   const raiz = document.documentElement;
   const novo = raiz.getAttribute("data-theme") === "dark" ? "light" : "dark";
   raiz.setAttribute("data-theme", novo);
+  // O Radix Themes lê o tema pela classe `dark`.
+  raiz.classList.toggle("dark", novo === "dark");
   // Um ano. O script em layout.tsx lê este cookie antes da primeira pintura.
   // biome-ignore lint/suspicious/noDocumentCookie: preferência de tema, sem dado sensível
   document.cookie = `tema=${novo}; path=/; max-age=31536000; SameSite=Lax`;

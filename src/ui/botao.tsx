@@ -32,6 +32,8 @@ export function Botao({
     <motion.button
       type={type}
       disabled={disabled || carregando}
+      // O Themes desenha o botão parado por este atributo.
+      data-disabled={disabled || carregando || undefined}
       aria-busy={carregando || undefined}
       className={classesDoBotao({ variante, tamanho, className })}
       {...resto}

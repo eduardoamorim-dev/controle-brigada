@@ -1,6 +1,7 @@
+import { Flex, TextArea } from "@radix-ui/themes";
 import { type ComponentProps, useId } from "react";
 
-/** `<textarea>` com a aparência do Campo. */
+/** Área de texto com a aparência do Campo: a `TextArea` do Radix Themes. */
 export function AreaDeTexto({
   rotulo,
   ajuda,
@@ -13,7 +14,7 @@ export function AreaDeTexto({
 }) {
   const id = useId();
   return (
-    <div className="grid grid-cols-1 content-start gap-2">
+    <Flex direction="column" gap="2" minWidth="0">
       <label htmlFor={id} className="text-sm font-medium">
         {rotulo}
       </label>
@@ -22,8 +23,9 @@ export function AreaDeTexto({
           {ajuda}
         </p>
       )}
-      <textarea
+      <TextArea
         id={id}
+        size="3"
         rows={8}
         aria-invalid={erro ? true : undefined}
         aria-describedby={
@@ -31,14 +33,14 @@ export function AreaDeTexto({
             .filter(Boolean)
             .join(" ") || undefined
         }
-        className="w-full min-w-0 rounded-controle border border-borda-controle bg-tela px-3 py-2 text-leitura text-tinta transition-colors duration-150 placeholder:text-discreto hover:border-apoio disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-vencido"
-        {...resto}
+        className="w-full min-w-0"
+        {...(resto as ComponentProps<typeof TextArea>)}
       />
       {erro && (
         <p id={`${id}-erro`} className="text-leitura text-vencido">
           {erro}
         </p>
       )}
-    </div>
+    </Flex>
   );
 }

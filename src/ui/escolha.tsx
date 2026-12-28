@@ -1,9 +1,12 @@
 "use client";
 
-import { RadioGroup } from "radix-ui";
+import { RadioGroup } from "@radix-ui/themes";
 import { useId } from "react";
 
-/** Uma entre poucas opções, em cartões que explicam cada uma. */
+/**
+ * Uma entre poucas opções, em cartões que explicam cada uma. O grupo e a
+ * bolinha são o `RadioGroup` do Radix Themes; o cartão em volta é nosso.
+ */
 export function Escolha<V extends string>({
   rotulo,
   valor,
@@ -22,20 +25,21 @@ export function Escolha<V extends string>({
         {rotulo}
       </p>
       <RadioGroup.Root
+        size="3"
+        highContrast
         aria-labelledby={id}
         value={valor ?? ""}
         onValueChange={(v) => aoMudar(v as V)}
-        className="grid grid-cols-1 gap-3 max-w-formulario md:grid-cols-2"
+        className="grid max-w-formulario grid-cols-1 gap-3 md:grid-cols-2"
       >
         {opcoes.map((o) => (
-          <RadioGroup.Item
+          // O cartão inteiro é o rótulo da bolinha: clicar nele escolhe.
+          // biome-ignore lint/a11y/noLabelWithoutControl: a bolinha do Themes é o controle de dentro
+          <label
             key={o.valor}
-            value={o.valor}
-            className="group flex items-start gap-3 rounded-cartao border-2 border-linha bg-painel p-cartao text-left data-[state=checked]:border-texto"
+            className="flex cursor-pointer items-start gap-3 rounded-cartao border-2 border-linha bg-painel p-cartao text-left has-data-[state=checked]:border-texto"
           >
-            <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 border-texto-suave group-data-[state=checked]:border-texto">
-              <RadioGroup.Indicator className="size-2.5 rounded-full bg-texto" />
-            </span>
+            <RadioGroup.Item value={o.valor} className="mt-0.5 shrink-0" />
             {/* Um número sem espaços, comprido, quebra em qualquer ponto
                 em vez de estourar o cartão no celular. */}
             <span className="min-w-0 wrap-anywhere">
@@ -44,7 +48,7 @@ export function Escolha<V extends string>({
                 {o.texto}
               </span>
             </span>
-          </RadioGroup.Item>
+          </label>
         ))}
       </RadioGroup.Root>
     </div>

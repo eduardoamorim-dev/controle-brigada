@@ -1,46 +1,260 @@
-import { ChevronDown } from "lucide-react";
-import { type ComponentProps, useId } from "react";
+"use client";
+
+import { Flex, Select } from "@radix-ui/themes";
+import {
+  type ChangeEvent,
+  Children,
+  type ComponentProps,
+  Fragment,
+  isValidElement,
+  type ReactNode,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { cn } from "./cn";
+
+type Opcao = { valor: string; rotulo: string; travada?: boolean };
+type Grupo = { rotulo?: string; opcoes: Opcao[] };
+
+// O Select do Radix não aceita item com valor vazio (ele reserva o vazio
+// para "nada escolhido"), e os nossos "Todas" e "Escolha…" têm valor "".
+// Por dentro o vazio viaja com este nome; por fora continua "".
+const VAZIO = "__vazio__";
+const paraDentro = (v: string) => (v === "" ? VAZIO : v);
+const paraFora = (v: string) => (v === VAZIO ? "" : v);
+
+const textoDe = (filhos: ReactNode): string =>
+  Children.toArray(filhos)
+    .filter((f) => typeof f === "string" || typeof f === "number")
+    .join("");
+
+const EM_DESENVOLVIMENTO = process.env.NODE_ENV !== "production";
 
 /**
- * Seletor com a aparência do Campo. É o `<select>` do próprio aparelho: no
- * celular abre a roda de escolha do sistema, que é o melhor alvo de toque, e
- * vai no formulário sem JavaScript. A seta é desenhada por cima, no lugar da
- * do navegador.
+ * Lê os `<option>` e `<optgroup>` que a tela escreve, como num `<select>`.
+ * `comComponente` diz que entre os filhos há um componente (`<OpcoesDeCargo
+ * />`): o que ele vai desenhar ainda não existe aqui, então não dá para ler;
+ * a `Selecao` desenha esses filhos num `<select>` escondido e lê de lá.
+ */
+function lerOpcoes(filhos: ReactNode): {
+  grupos: Grupo[];
+  comComponente: boolean;
+} {
+  const grupos: Grupo[] = [];
+  let comComponente = false;
+  let solto: Grupo | null = null;
+  const andar = (nos: ReactNode, grupo: Grupo | null) => {
+    Children.forEach(nos, (no) => {
+      if (!isValidElement(no)) return;
+      const p = no.props as {
+        children?: ReactNode;
+        value?: string | number;
+        label?: string;
+        disabled?: boolean;
+      };
+      if (no.type === Fragment) {
+        andar(p.children, grupo);
+      } else if (no.type === "optgroup") {
+        const novo: Grupo = { rotulo: p.label, opcoes: [] };
+        grupos.push(novo);
+        solto = null;
+        andar(p.children, novo);
+      } else if (no.type === "option") {
+        let alvo = grupo ?? solto;
+        if (!alvo) {
+          alvo = { opcoes: [] };
+          solto = alvo;
+          grupos.push(alvo);
+        }
+        const rotulo = textoDe(p.children);
+        alvo.opcoes.push({
+          valor: String(p.value ?? rotulo),
+          rotulo,
+          travada: p.disabled,
+        });
+      } else if (typeof no.type !== "string") {
+        comComponente = true;
+      } else if (EM_DESENVOLVIMENTO) {
+        // Um `<div>` ou outra etiqueta dentro do seletor não vira opção.
+        console.error(
+          `Selecao: <${no.type}> não é opção. Os filhos têm de ser <option>, <optgroup> ou um componente que os desenhe.`,
+        );
+      }
+    });
+  };
+  andar(filhos, null);
+  return { grupos, comComponente };
+}
+
+/** O mesmo que `lerOpcoes`, mas de um `<select>` já desenhado na página. */
+function lerDoSelect(select: HTMLSelectElement): Grupo[] {
+  const grupos: Grupo[] = [];
+  let solto: Grupo | null = null;
+  const opcao = (o: HTMLOptionElement): Opcao => ({
+    valor: o.value,
+    rotulo: o.text,
+    travada: o.disabled || undefined,
+  });
+  for (const filho of select.children) {
+    if (filho instanceof HTMLOptGroupElement) {
+      solto = null;
+      grupos.push({
+        rotulo: filho.label,
+        opcoes: [...filho.querySelectorAll("option")].map(opcao),
+      });
+    } else if (filho instanceof HTMLOptionElement) {
+      if (!solto) {
+        solto = { opcoes: [] };
+        grupos.push(solto);
+      }
+      solto.opcoes.push(opcao(filho));
+    }
+  }
+  return grupos;
+}
+
+/**
+ * Seletor com rótulo e erro. Por fora é o mesmo de sempre: a tela escreve
+ * `<option>` (e `<optgroup>`), passa `value` e recebe `onChange` com
+ * `e.target.value`, e o `name` vai no formulário. Por dentro é o `Select` do
+ * Radix Themes, com a mesma lista no computador e no celular.
  */
 export function Selecao({
   rotulo,
   erro,
   children,
+  value,
+  defaultValue,
+  onChange,
+  name,
+  form,
+  disabled,
+  required,
+  className,
   ...resto
-}: Omit<ComponentProps<"select">, "id"> & { rotulo: string; erro?: string }) {
+}: Omit<ComponentProps<"select">, "id" | "multiple" | "size"> & {
+  rotulo: string;
+  erro?: string;
+}) {
   const id = useId();
+  const lidas = lerOpcoes(children);
+  // Quando há componente entre os filhos, as opções saem do `<select>`
+  // escondido lá embaixo, depois de desenhado (antes de a tela pintar). Vale
+  // para qualquer filho que acabe desenhando `<option>`: a tela não precisa
+  // saber como a peça é por dentro.
+  const escondido = useRef<HTMLSelectElement>(null);
+  const [desenhadas, setDesenhadas] = useState<Grupo[] | null>(null);
+  // Sem lista de dependências de propósito: relê a cada desenho, porque as
+  // opções do componente podem mudar sem que a `Selecao` saiba.
+  useLayoutEffect(() => {
+    if (!lidas.comComponente || !escondido.current) return;
+    const novas = lerDoSelect(escondido.current);
+    if (JSON.stringify(novas) !== JSON.stringify(desenhadas)) {
+      setDesenhadas(novas);
+    }
+    if (EM_DESENVOLVIMENTO && novas.every((g) => g.opcoes.length === 0)) {
+      console.error(
+        `Selecao "${rotulo}": o componente passado como filho não desenhou nenhum <option>; o seletor fica vazio.`,
+      );
+    }
+  });
+  const grupos = lidas.comComponente
+    ? (desenhadas ?? lidas.grupos)
+    : lidas.grupos;
+  const todas = grupos.flatMap((g) => g.opcoes);
+  const [interno, setInterno] = useState(() =>
+    String(defaultValue ?? todas[0]?.valor ?? ""),
+  );
+  const atual = value === undefined ? interno : String(value);
+  const escolhida = todas.find((o) => o.valor === atual);
+
   return (
-    <div className="grid grid-cols-1 content-start gap-2">
+    <Flex direction="column" gap="2" minWidth="0">
       <label htmlFor={id} className="text-sm font-medium">
         {rotulo}
       </label>
-      <div className="relative">
-        <select
+      <Select.Root
+        size="3"
+        value={paraDentro(atual)}
+        disabled={disabled}
+        required={required}
+        onValueChange={(v) => {
+          const novo = paraFora(v);
+          if (value === undefined) setInterno(novo);
+          // Só o que as telas leem de um `change`: o valor e o nome.
+          const alvo = { value: novo, name: name ?? "" };
+          onChange?.({
+            target: alvo,
+            currentTarget: alvo,
+          } as ChangeEvent<HTMLSelectElement>);
+        }}
+      >
+        <Select.Trigger
           id={id}
           aria-invalid={erro ? true : undefined}
           aria-describedby={erro ? `${id}-erro` : undefined}
-          // `truncate`: o valor que não cabe termina em reticências, em vez de
-          // ser cortado no meio da letra por baixo da seta.
-          className="min-h-comando w-full min-w-0 appearance-none truncate rounded-controle border border-borda-controle bg-tela py-1 pr-9 pl-3 text-leitura text-tinta transition-colors duration-150 hover:bg-recuado disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-vencido"
-          {...resto}
+          aria-required={required || undefined}
+          // O valor que não cabe termina em reticências; o nome inteiro fica
+          // na dica.
+          title={escolhida?.rotulo}
+          className={cn("w-full", className)}
+          {...(resto as ComponentProps<typeof Select.Trigger>)}
+        />
+        <Select.Content
+          position="popper"
+          className="max-w-[min(40rem,calc(100vw-2rem))]"
+        >
+          {grupos.map((g, i) =>
+            g.rotulo ? (
+              // biome-ignore lint/suspicious/noArrayIndexKey: a ordem dos grupos é fixa
+              <Select.Group key={i}>
+                <Select.Label>{g.rotulo}</Select.Label>
+                {g.opcoes.map((o) => (
+                  <Select.Item
+                    key={o.valor}
+                    value={paraDentro(o.valor)}
+                    disabled={o.travada}
+                  >
+                    {o.rotulo}
+                  </Select.Item>
+                ))}
+              </Select.Group>
+            ) : (
+              g.opcoes.map((o) => (
+                <Select.Item
+                  key={o.valor}
+                  value={paraDentro(o.valor)}
+                  disabled={o.travada}
+                >
+                  {o.rotulo}
+                </Select.Item>
+              ))
+            ),
+          )}
+        </Select.Content>
+      </Select.Root>
+      {/* Só para ler as opções que um componente desenha (ver acima): não
+          aparece, não recebe foco e não vai no formulário. */}
+      {lidas.comComponente && (
+        <select
+          ref={escondido}
+          hidden
+          aria-hidden="true"
+          tabIndex={-1}
+          disabled
         >
           {children}
         </select>
-        <ChevronDown
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-apoio"
-        />
-      </div>
+      )}
+      {/* O valor de verdade (com o vazio de volta a "") vai no formulário. */}
+      {name && <input type="hidden" name={name} form={form} value={atual} />}
       {erro && (
         <p id={`${id}-erro`} className="text-leitura text-vencido">
           {erro}
         </p>
       )}
-    </div>
+    </Flex>
   );
 }

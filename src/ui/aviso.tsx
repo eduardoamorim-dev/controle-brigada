@@ -1,5 +1,6 @@
 "use client";
 
+import { Callout } from "@radix-ui/themes";
 import { CircleAlert, CircleCheck } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
@@ -32,13 +33,15 @@ export function AvisoDeErro({
           exit={{ opacity: 0, height: 0 }}
           className="overflow-hidden"
         >
-          <div className="flex items-start gap-2 rounded-controle bg-critico-suave px-3 py-3 text-corpo text-critico">
-            <CircleAlert
-              className="mt-0.5 size-5 shrink-0"
-              aria-hidden="true"
-            />
-            <span className="min-w-0 wrap-anywhere">{mensagem}</span>
-          </div>
+          {/* O `Callout` do Radix Themes, com o texto na letra de leitura. */}
+          <Callout.Root color="red" size="2" variant="soft">
+            <Callout.Icon>
+              <CircleAlert className="size-5" aria-hidden="true" />
+            </Callout.Icon>
+            <Callout.Text size="3" className="min-w-0 wrap-anywhere">
+              {mensagem}
+            </Callout.Text>
+          </Callout.Root>
         </motion.div>
       )}
     </AnimatePresence>
@@ -71,13 +74,14 @@ export function AvisoDeSucesso({
             exit={{ opacity: 0, height: 0 }}
             className="overflow-hidden"
           >
-            <div className="flex items-start gap-2 rounded-controle bg-ok-suave px-3 py-3 text-corpo text-ok">
-              <CircleCheck
-                className="mt-0.5 size-5 shrink-0"
-                aria-hidden="true"
-              />
-              <span className="min-w-0 wrap-anywhere">{mensagem}</span>
-            </div>
+            <Callout.Root color="green" size="2" variant="soft">
+              <Callout.Icon>
+                <CircleCheck className="size-5" aria-hidden="true" />
+              </Callout.Icon>
+              <Callout.Text size="3" className="min-w-0 wrap-anywhere">
+                {mensagem}
+              </Callout.Text>
+            </Callout.Root>
           </motion.div>
         )}
       </AnimatePresence>

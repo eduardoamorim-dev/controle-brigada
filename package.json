@@ -35,6 +35,7 @@
     "link:senha": "node --env-file=.env.local --conditions=react-server --import tsx scripts/link-de-senha.ts"
   },
   "dependencies": {
+    "@radix-ui/themes": "^3.3.0",
     "better-auth": "^1.7.31",
     "drizzle-orm": "^0.45.4",
     "geist": "^1.10.0",

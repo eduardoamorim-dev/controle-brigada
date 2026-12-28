@@ -1,3 +1,4 @@
+import { Card } from "@radix-ui/themes";
 import type { ReactNode } from "react";
 import { cn } from "./cn";
 
@@ -9,6 +10,9 @@ import { cn } from "./cn";
  * O bloco é um contêiner com nome (`bloco`): quem está dentro decide o que
  * mostrar pela largura DELE (`@md/bloco:`), e não pela da tela, porque o menu
  * e a grade tomam um pedaço.
+ *
+ * A moldura é o `Card` do Radix Themes, sem o recuo dele: aqui a lista
+ * encosta nas bordas, e quem recua é o cabeçalho e cada célula.
  */
 export function Bloco({
   titulo,
@@ -24,19 +28,18 @@ export function Bloco({
   children: ReactNode;
 }) {
   return (
-    <section
-      data-bloco
-      className={cn(
-        "@container/bloco flex min-w-0 flex-col overflow-hidden rounded-cartao border border-borda bg-tela",
-        className,
-      )}
-    >
-      <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-borda px-4">
-        <h2 className="truncate text-base font-semibold">{titulo}</h2>
-        {acao}
-      </header>
-      {children}
-    </section>
+    <Card asChild size="3" variant="surface">
+      <section
+        data-bloco
+        className={cn("@container/bloco flex min-w-0 flex-col p-0", className)}
+      >
+        <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-borda px-4">
+          <h2 className="truncate text-base font-semibold">{titulo}</h2>
+          {acao}
+        </header>
+        {children}
+      </section>
+    </Card>
   );
 }
 

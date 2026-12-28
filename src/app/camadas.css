@@ -1,0 +1,17 @@
+/*
+  A ORDEM das camadas de estilo, num arquivo só e importado antes de todos
+  (é o primeiro `@import` de radix.css). Fica separado de propósito: o
+  empacotador põe os `@import` de um arquivo à frente das regras dele, e a
+  ordem declarada no mesmo arquivo chegaria tarde, com a camada do Radix já
+  criada em primeiro lugar (a mais fraca, abaixo até da limpeza do Tailwind).
+
+  Do mais fraco ao mais forte: o Tailwind limpa (`base`), o Radix Themes
+  desenha (`radix`), o nosso ajuste corrige (`ajuste`), e uma classe do
+  Tailwind posta numa peça ainda manda (`utilities`).
+
+  `properties` vem primeiro: é onde o Tailwind guarda os valores iniciais das
+  variáveis (sombra, anel) para navegador sem `@property` (Safari antes do
+  16.4, Firefox antes do 128). Fora da lista ela entraria por último, a mais
+  forte, e zeraria a sombra que a classe acabou de pedir.
+*/
+@layer properties, theme, base, radix, ajuste, components, utilities;

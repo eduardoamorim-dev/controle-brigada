@@ -1,5 +1,6 @@
 "use client";
 
+import { Callout, Card, Flex, Grid, Heading } from "@radix-ui/themes";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -8,18 +9,16 @@ import {
   editarTreinamento,
 } from "@/modulos/treinamentos/acoes";
 import { AvisoDeErro } from "@/ui/aviso";
-import { BarraDeAcoes } from "@/ui/barra-de-acoes";
 import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
 import { classesDoBotao } from "@/ui/classes-botao";
-import { cn } from "@/ui/cn";
+import { EscolherPessoas, type PessoaDaLista } from "@/ui/escolher-pessoas";
 import { Selecao } from "@/ui/selecao";
 import { Travavel } from "@/ui/travavel";
 import { useChave } from "../equipamentos/dialogo";
 import { useAcao } from "./comum";
 import { pedirFoco } from "./foco";
 import { type Lugares, lerLugar, opcoesDeLugar } from "./lugares";
-import { EscolherPessoas, type PessoaDaLista } from "./participantes";
 
 const DE_FORA = "fora";
 
@@ -46,6 +45,20 @@ export type TreinamentoEditado = {
   lugar: string | null;
 };
 
+// Colunas que se ajustam pela largura que há, e não pela da tela: os blocos
+// ficam lado a lado quando cabem dois de 28 rem, e os campos, dentro do bloco,
+// quando cabem de 13 rem. Com `1fr`, a última coluna vai sempre até a borda.
+const BLOCOS = "repeat(auto-fit, minmax(min(100%, 28rem), 1fr))";
+const CAMPOS = "repeat(auto-fit, minmax(min(100%, 13rem), 1fr))";
+
+/**
+ * O MODELO de formulário do sistema, pela receita de desenho do Radix Themes:
+ * largura toda; seções em blocos (`Card`) lado a lado; campos alinhados por
+ * construção (`Grid` e `Flex`, sem margem escrita à mão; rótulo em cima, erro
+ * embaixo, `align="start"` para o erro de um não descer o vizinho); botões no
+ * fim, no fluxo, à direita, Cancelar e depois o principal (no celular,
+ * empilhados, com o principal em cima).
+ */
 export function FormularioDeTreinamento({
   opcoes,
   hoje,
@@ -152,133 +165,142 @@ export function FormularioDeTreinamento({
   }
 
   return (
-    <form
-      ref={formulario}
-      noValidate
-      className="mt-secao flex flex-1 flex-col gap-secao"
-      onSubmit={(e) => {
-        e.preventDefault();
-        enviar();
-      }}
-    >
-      <AvisoDeErro mensagem={estado.erro} resposta={estado} />
-      <Travavel
-        travado={enviando}
-        className={cn(
-          "grid min-w-0 grid-cols-1 content-start items-start gap-4",
-          !editado && "lg:grid-cols-2 lg:gap-6",
-        )}
+    <Flex asChild direction="column" gap="5" mt="5">
+      <form
+        ref={formulario}
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          enviar();
+        }}
       >
-        <div
-          className={cn(
-            "grid min-w-0 grid-cols-1 items-start gap-4",
-            editado && "md:grid-cols-2",
-          )}
-        >
-          <Selecao
-            rotulo="Tipo"
-            value={tipoId}
-            erro={erros.tipoId}
-            onChange={(e) => setTipoId(e.target.value)}
-          >
-            <option value="">Escolha…</option>
-            {tipos.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.nome}
-              </option>
-            ))}
-          </Selecao>
-          <Campo
-            rotulo="Data"
-            name="data"
-            type="date"
-            value={data}
-            erro={erros.data}
-            onChange={(e) => setData(e.target.value)}
-          />
-          <Campo
-            rotulo="Carga horária (horas)"
-            name="cargaHoraria"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={999}
-            value={carga}
-            erro={erros.cargaHoraria}
-            onChange={(e) => setCarga(e.target.value)}
-          />
-          <Selecao
-            rotulo="Onde"
-            value={lugar}
-            erro={
-              faltaLugar && !lugar ? "Escolha onde vale." : erros.edificacaoId
-            }
-            onChange={(e) => setLugar(e.target.value)}
-          >
-            <option value="">
-              {opcoes.empresaInteira ? "Empresa inteira" : "Escolha…"}
-            </option>
-            {lugares.map((l) => (
-              <option key={l.valor} value={l.valor}>
-                {l.rotulo}
-              </option>
-            ))}
-          </Selecao>
-          <Selecao
-            rotulo="Instrutor"
-            value={instrutor}
-            erro={
-              erros.instrutorId ??
-              (instrutor === DE_FORA ? undefined : erros.instrutorNome)
-            }
-            onChange={(e) => setInstrutor(e.target.value)}
-          >
-            <option value="">Escolha…</option>
-            <option value={DE_FORA}>Alguém de fora da empresa</option>
-            {instrutores.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.nome}
-              </option>
-            ))}
-          </Selecao>
-          {instrutor === DE_FORA && (
-            <Campo
-              rotulo="Nome do instrutor"
-              name="instrutorNome"
-              value={nomeDeFora}
-              erro={erros.instrutorNome}
-              onChange={(e) => setNomeDeFora(e.target.value)}
-            />
-          )}
-        </div>
-        {!editado && (
-          <div className="grid min-w-0 grid-cols-1 gap-3">
-            {semVerBrigada && (
-              <p className="text-corpo text-atencao">{SO_A_SI}</p>
+        <AvisoDeErro mensagem={estado.erro} resposta={estado} />
+        <Travavel travado={enviando}>
+          <Grid columns={BLOCOS} gap="5" align="start">
+            <Card size="3">
+              <Flex direction="column" gap="4">
+                <Heading as="h2" size="4">
+                  Dados do treinamento
+                </Heading>
+                <Grid columns={CAMPOS} gap="4" align="start">
+                  <Selecao
+                    rotulo="Tipo"
+                    value={tipoId}
+                    erro={erros.tipoId}
+                    onChange={(e) => setTipoId(e.target.value)}
+                  >
+                    <option value="">Escolha…</option>
+                    {tipos.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.nome}
+                      </option>
+                    ))}
+                  </Selecao>
+                  <Campo
+                    rotulo="Data"
+                    name="data"
+                    type="date"
+                    value={data}
+                    erro={erros.data}
+                    onChange={(e) => setData(e.target.value)}
+                  />
+                  <Campo
+                    rotulo="Carga horária (horas)"
+                    name="cargaHoraria"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={999}
+                    value={carga}
+                    erro={erros.cargaHoraria}
+                    onChange={(e) => setCarga(e.target.value)}
+                  />
+                  <Selecao
+                    rotulo="Onde"
+                    value={lugar}
+                    erro={
+                      faltaLugar && !lugar
+                        ? "Escolha onde vale."
+                        : erros.edificacaoId
+                    }
+                    onChange={(e) => setLugar(e.target.value)}
+                  >
+                    <option value="">
+                      {opcoes.empresaInteira ? "Empresa inteira" : "Escolha…"}
+                    </option>
+                    {lugares.map((l) => (
+                      <option key={l.valor} value={l.valor}>
+                        {l.rotulo}
+                      </option>
+                    ))}
+                  </Selecao>
+                  <Selecao
+                    rotulo="Instrutor"
+                    value={instrutor}
+                    erro={
+                      erros.instrutorId ??
+                      (instrutor === DE_FORA ? undefined : erros.instrutorNome)
+                    }
+                    onChange={(e) => setInstrutor(e.target.value)}
+                  >
+                    <option value="">Escolha…</option>
+                    <option value={DE_FORA}>Alguém de fora da empresa</option>
+                    {instrutores.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nome}
+                      </option>
+                    ))}
+                  </Selecao>
+                  {instrutor === DE_FORA && (
+                    <Campo
+                      rotulo="Nome do instrutor"
+                      name="instrutorNome"
+                      value={nomeDeFora}
+                      erro={erros.instrutorNome}
+                      onChange={(e) => setNomeDeFora(e.target.value)}
+                    />
+                  )}
+                </Grid>
+              </Flex>
+            </Card>
+            {!editado && (
+              <Flex direction="column" gap="3" minWidth="0">
+                {semVerBrigada && (
+                  <Callout.Root color="amber" size="2">
+                    <Callout.Text size="3">{SO_A_SI}</Callout.Text>
+                  </Callout.Root>
+                )}
+                <EscolherPessoas
+                  pessoas={opcoes.pessoas}
+                  marcadas={marcadas}
+                  aoMudar={setMarcadas}
+                  erro={erros.participantes}
+                />
+              </Flex>
             )}
-            <EscolherPessoas
-              pessoas={opcoes.pessoas}
-              marcadas={marcadas}
-              aoMudar={setMarcadas}
-              erro={erros.participantes}
-            />
-          </div>
-        )}
-      </Travavel>
-      <BarraDeAcoes largura="">
-        <Link
-          href={editado ? `/treinamentos/${editado.id}` : "/treinamentos"}
-          className={classesDoBotao({
-            variante: "secundario",
-            tamanho: "grande",
-          })}
+          </Grid>
+        </Travavel>
+        {/* No fim, no fluxo, à direita. No celular, um embaixo do outro com a
+            largura toda e o principal em cima (por isso a coluna invertida). */}
+        <Flex
+          direction={{ initial: "column-reverse", sm: "row" }}
+          justify="end"
+          gap="2"
         >
-          Cancelar
-        </Link>
-        <Botao type="submit" tamanho="grande" carregando={enviando}>
-          {editado ? "Salvar" : "Criar treinamento"}
-        </Botao>
-      </BarraDeAcoes>
-    </form>
+          <Link
+            href={editado ? `/treinamentos/${editado.id}` : "/treinamentos"}
+            className={classesDoBotao({
+              variante: "secundario",
+              tamanho: "grande",
+            })}
+          >
+            Cancelar
+          </Link>
+          <Botao type="submit" tamanho="grande" carregando={enviando}>
+            {editado ? "Salvar" : "Criar treinamento"}
+          </Botao>
+        </Flex>
+      </form>
+    </Flex>
   );
 }

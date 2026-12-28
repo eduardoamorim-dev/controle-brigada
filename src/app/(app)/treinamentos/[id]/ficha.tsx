@@ -18,6 +18,7 @@ import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { Caixa } from "@/ui/caixa";
 import { cn } from "@/ui/cn";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { EscolherPessoas, type PessoaDaLista } from "@/ui/escolher-pessoas";
 import { useFocoSalvo } from "@/ui/foco-salvo";
 import { useEstreito } from "@/ui/use-estreito";
 import { dataPorExtenso } from "../../equipamentos/textos";
@@ -25,7 +26,6 @@ import { useRecusa } from "../../use-envio";
 import { useAcao } from "../comum";
 import { FocoAoChegar } from "../foco";
 import { SO_A_SI } from "../formulario";
-import { EscolherPessoas, type PessoaDaLista } from "../participantes";
 import { EtiquetaDoTreinamento, horas, meses } from "../textos";
 
 type DaFicha = NonNullable<Awaited<ReturnType<typeof fichaDoTreinamento>>>;
@@ -142,6 +142,7 @@ function JanelaDeParticipantes({
       {semVerBrigada && <p className="text-corpo text-atencao">{SO_A_SI}</p>}
       <fieldset disabled={enviando} className="min-w-0">
         <EscolherPessoas
+          emJanela
           pessoas={todas}
           marcadas={marcadas}
           aoMudar={setMarcadas}

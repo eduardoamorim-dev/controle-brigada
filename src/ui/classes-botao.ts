@@ -2,23 +2,28 @@ import { cn } from "./cn";
 
 // Fica fora de botao.tsx (que é "use client") para que páginas do servidor
 // também possam dar a um <Link> a aparência de botão.
+//
+// O desenho é o do `Button` do Radix Themes, pelas classes que ele mesmo põe
+// (`rt-BaseButton`, tamanho e variante): assim o <Link> e o <button> saem
+// iguais, sem embrulhar cada um num componente. As medidas (altura do
+// controle, letra) seguem a densidade e o toque por radix.css; as classes do
+// Tailwind que sobram aqui são o que o Themes não tem.
 
 const variantes = {
   // Neutro de propósito: o vermelho fica só para o que venceu e para a ação
   // que destrói. A ação principal se distingue por ser a única cheia.
-  primario: "bg-principal text-sobre-principal hover:bg-principal-forte",
-  secundario:
-    "border border-borda-controle bg-tela text-tinta hover:bg-recuado",
+  primario: "rt-variant-solid rt-high-contrast",
+  secundario: "rt-variant-surface rt-high-contrast",
   // Só com texto, não parece clicável: ganha a cara de link. Com ícone, o
   // desenho já diz (o de espera não conta).
   discreto: cn(
-    "text-apoio hover:bg-recuado hover:text-tinta",
+    "rt-variant-ghost",
     "[&:not(:has(svg:not(.animate-spin)))]:link-sublinhado",
     "[&:not(:has(svg:not(.animate-spin)))]:text-tinta",
   ),
   // A ação que destrói: vermelho, de contorno. Quem usa põe o ícone de
   // lixeira, para não depender só da cor.
-  perigo: "border border-vencido bg-tela text-vencido hover:bg-vencido-fundo",
+  perigo: "rt-variant-outline botao-perigo",
 } as const;
 
 const tamanhos = {
@@ -26,13 +31,13 @@ const tamanhos = {
   // celular) e o pequeno 32 (44 no celular). É altura MÍNIMA: rótulo que
   // quebra em duas linhas faz o botão crescer em vez de cortar.
   // O pequeno é o de dentro de linha de lista, cabeçalho de bloco e paginação.
-  pequeno: "min-h-pequeno gap-1.5 px-3 py-1 text-leitura",
-  medio: "min-h-comando px-4 py-1.5 text-leitura",
-  grande: "min-h-comando px-4 py-1.5 text-leitura",
+  pequeno: "rt-r-size-2 min-h-pequeno gap-1.5 px-3 py-1 text-leitura",
+  medio: "rt-r-size-3",
+  grande: "rt-r-size-3",
   // Ao lado ou no lugar de um campo, na altura dele (a mesma do comando).
-  campo: "min-h-comando px-4 py-1.5 text-leitura",
+  campo: "rt-r-size-3",
   // Ação principal da ronda e do detalhe, alcançada com o polegar.
-  ronda: "min-h-14 px-4 py-1.5 text-leitura md:min-h-comando",
+  ronda: "rt-r-size-3 min-h-14 md:min-h-comando",
 } as const;
 
 export type EstiloDoBotao = {
@@ -59,7 +64,7 @@ export function classesDoBotao({
   className,
 }: EstiloDoBotao = {}): string {
   return cn(
-    "relative inline-flex select-none items-center justify-center gap-2 rounded-controle text-center",
+    "rt-reset rt-BaseButton rt-Button relative select-none gap-2 text-center",
     // cn() não resolve conflito: só um peso pode sair daqui.
     variante === "primario" && (tamanho === "grande" || tamanho === "ronda")
       ? "font-semibold"

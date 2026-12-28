@@ -1,0 +1,196 @@
+/*
+  Radix Themes (@radix-ui/themes) e o nosso arquivo ÚNICO de ajuste dele.
+  Ninguém corrige peça do Themes dentro de tela: é aqui.
+
+  ORDEM DAS CAMADAS. O estilo do Themes vem sem camada; se entrasse assim,
+  venceria todo utilitário do Tailwind (que mora em `utilities`) e nenhuma
+  peça nossa poderia mais receber `className`. Por isso ele entra numa camada
+  própria, ACIMA do `base` do Tailwind (cuja limpeza não apaga o fundo dos
+  botões do Themes) e ABAIXO de `components` e `utilities` (uma classe do
+  Tailwind posta numa peça ainda manda). A ordem é declarada aqui, e este
+  arquivo é importado ANTES de globals.css em layout.tsx: a primeira
+  declaração de ordem é a que vale. Ela mora em camadas.css (ver lá por quê).
+
+  PESO. Em vez de `styles.css` inteiro (813 kB, 88 kB comprimido, com as 30
+  cores), entram só os tokens de base, as seis cores que usamos, as peças e
+  os utilitários de disposição.
+*/
+@import "./camadas.css";
+@import "@radix-ui/themes/tokens/base.css" layer(radix);
+@import "@radix-ui/themes/tokens/colors/gray.css" layer(radix);
+@import "@radix-ui/themes/tokens/colors/slate.css" layer(radix);
+@import "@radix-ui/themes/tokens/colors/red.css" layer(radix);
+@import "@radix-ui/themes/tokens/colors/amber.css" layer(radix);
+@import "@radix-ui/themes/tokens/colors/green.css" layer(radix);
+@import "@radix-ui/themes/tokens/colors/blue.css" layer(radix);
+@import "@radix-ui/themes/components.css" layer(radix);
+@import "@radix-ui/themes/utilities.css" layer(radix);
+
+@layer ajuste {
+  /*
+    TOKENS. As medidas do Themes passam a seguir as NOSSAS (globals.css):
+    a altura do controle é `--medida-controle` (40, 36 na compacta, 48 no
+    toque) e a letra é `--medida-letra` (16, 14 na compacta). Assim a
+    densidade e o toque continuam num lugar só, e `scaling` fica em 100%.
+    Em rem, para acompanhar a letra do navegador (o Themes vem em px).
+  */
+  .radix-themes {
+    --default-font-family: var(--font-sans);
+    --heading-font-family: var(--font-sans);
+    --font-weight-bold: 600;
+
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-5: 1.5rem;
+    --space-6: 2rem;
+    /* A altura dos controles. Ninguém usa o 7 como vão. */
+    --space-7: var(--medida-controle);
+    --space-8: 3rem;
+    --space-9: 4rem;
+
+    --font-size-1: 0.75rem;
+    --font-size-2: 0.875rem;
+    --font-size-3: var(--medida-letra);
+    --font-size-4: 1.125rem;
+    --font-size-5: 1.25rem;
+    --font-size-6: 1.5rem;
+    --line-height-1: 1rem;
+    --line-height-2: 1.25rem;
+    --line-height-3: var(--medida-entrelinha);
+    --line-height-4: 1.625rem;
+    /* Título de bloco: 18 de letra com 26 de linha (o Themes aperta os
+       títulos para 24). */
+    --heading-line-height-4: 1.625rem;
+    --line-height-5: 1.75rem;
+    --line-height-6: 2rem;
+
+    /* Raio: controle 8 e bloco 12, os da casa (o "large" daria 9 e 18). */
+    --radius-3: 8px;
+    --radius-4: 12px;
+    --radius-5: 12px;
+
+    /* Borda de controle com 3:1 contra o fundo (a do Themes dá 1,6 a 1,9). */
+    --gray-a7: var(--gray-9);
+    --gray-a8: var(--gray-9);
+
+    /* O foco é o contorno azul de toda a interface. */
+    --focus-8: var(--contorno);
+
+    /* Texto e fundo de estado: os nossos, que passam no contraste. */
+    --red-11: var(--vencido);
+    --red-a11: var(--vencido);
+    --red-a3: var(--vencido-fundo);
+    --amber-11: var(--avencer);
+    --amber-a11: var(--avencer);
+    --amber-a3: var(--avencer-fundo);
+    --green-11: var(--emdia);
+    --green-a11: var(--emdia);
+    --green-a3: var(--emdia-fundo);
+    --blue-11: var(--elo);
+    --blue-a11: var(--elo);
+
+    --cursor-button: pointer;
+    --cursor-checkbox: pointer;
+    --cursor-radio: pointer;
+  }
+
+  /*
+    O Themes põe letra, entrelinha e cor na raiz dele (o nosso <body>). A
+    página continua com as medidas de antes: quem muda de letra são as peças.
+  */
+  body.radix-themes {
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+
+  /*
+    CORREÇÕES DE PEÇA, o que os tokens não alcançam.
+
+    1. Botão com altura MÍNIMA, não fixa: rótulo em duas linhas faz a caixa
+       crescer em vez de o texto sair dela.
+  */
+  .rt-BaseButton {
+    height: auto;
+    min-height: var(--base-button-height);
+    padding-top: 0.375rem;
+    padding-bottom: 0.375rem;
+    white-space: normal;
+  }
+  /* O botão sem moldura do Themes recua com margem negativa para alinhar o
+     texto: aqui quem alinha é a disposição, e a margem tiraria os vizinhos
+     do lugar. Volta a ser uma caixa comum, da altura do controle. */
+  .rt-BaseButton:where(.rt-variant-ghost) {
+    box-sizing: border-box;
+    margin: 0;
+    min-height: var(--base-button-height);
+  }
+  /* A ação que destrói: contorno vermelho, na cor de "vencido". */
+  .rt-BaseButton.botao-perigo {
+    --accent-a2: var(--red-a2);
+    --accent-a3: var(--red-a3);
+    --accent-a8: var(--vencido);
+    --accent-a11: var(--vencido);
+  }
+
+  /* Campo com erro: a borda fica na cor de "vencido". */
+  .rt-TextFieldRoot:has([aria-invalid="true"]),
+  .rt-TextAreaRoot:has([aria-invalid="true"]),
+  .rt-SelectTrigger[aria-invalid="true"] {
+    box-shadow: inset 0 0 0 1px var(--vencido);
+  }
+
+  /*
+    5. Lista da seleção: item com a altura do controle e letra de leitura
+       (vem com 32 e some no toque). A lista abre acima das nossas janelas,
+       que usam z-index 40: sem isto ficaria atrás delas.
+  */
+  .rt-SelectContent {
+    z-index: 50;
+  }
+  .rt-SelectItem {
+    min-height: var(--space-7);
+    height: auto;
+    font-size: var(--font-size-3);
+    line-height: var(--line-height-3);
+    padding-top: 0.375rem;
+    padding-bottom: 0.375rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  /* O valor escolhido que não cabe termina em reticências. */
+  .rt-SelectTrigger {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .rt-SelectTrigger > :where(.rt-SelectTriggerInner) {
+    min-width: 0;
+  }
+
+  /* Etiqueta: o texto quebra dentro dela quando a coluna é estreita. */
+  .rt-Badge {
+    max-width: 100%;
+    flex-shrink: 1;
+    white-space: normal;
+    font-weight: 500;
+    /* O vão entre o ícone e o texto que a etiqueta sempre teve: com os 8 px
+       do Themes ela ficava 2 px mais larga e saía da coluna estreita. */
+    gap: 0.375rem;
+  }
+
+  /* No toque (a mesma largura em que o controle passa a 48) o bloco tem 16
+     de respiro, e não 24: no celular cada pixel de largura conta. */
+  @media (width < 48rem) {
+    .rt-Card.rt-r-size-3 {
+      --card-padding: var(--space-4);
+    }
+  }
+
+  /* Botão só de ícone: quem dá o tamanho é a classe da peça (48 no toque,
+     32 dentro de tabela). Sem isto a altura mínima do botão comum (40)
+     esticava o de 32 e engordava cada linha de tabela. */
+  .rt-BaseButton.rt-IconButton {
+    min-height: 0;
+  }
+}

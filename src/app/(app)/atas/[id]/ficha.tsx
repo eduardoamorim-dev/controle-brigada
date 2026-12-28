@@ -35,13 +35,10 @@ import {
 } from "@/ui/cabecalho-da-pagina";
 import { Campo } from "@/ui/campo";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { EscolherPessoas, type PessoaDaLista } from "@/ui/escolher-pessoas";
 import { useFocoSalvo } from "@/ui/foco-salvo";
 import { dataPorExtenso } from "../../equipamentos/textos";
 import { useAcao } from "../../treinamentos/comum";
-import {
-  EscolherPessoas,
-  type PessoaDaLista,
-} from "../../treinamentos/participantes";
 import { diaEHora, EtiquetaDaAta, quantas } from "../textos";
 
 type DaFicha = NonNullable<Awaited<ReturnType<typeof fichaDaAta>>>;
@@ -239,6 +236,7 @@ function JanelaDeParticipantes({
       <AvisoDeErro mensagem={recusa} resposta={estado} />
       <fieldset disabled={enviando} className="min-w-0">
         <EscolherPessoas
+          emJanela
           pessoas={todas}
           marcadas={marcadas}
           aoMudar={setMarcadas}
