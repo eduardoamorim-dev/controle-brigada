@@ -83,7 +83,17 @@ export function Dialogo({
   const depois = useRef(() => {});
   const passa = useRef(false);
   const temMudanca = () => mudou ?? campos.mudou();
+  // Onde o foco estava ao perguntar: para lá volta quem escolhe continuar.
+  const [voltarA, setVoltarA] = useState<HTMLElement | null>(null);
+  // Depois do toque fora o foco cai no corpo da página: então vale o último
+  // lugar da janela em que ele esteve, para o que se digita não se perder.
+  const ultimo = useRef<HTMLElement | null>(null);
+  const dentro = () =>
+    [document.activeElement as HTMLElement | null, ultimo.current].find((e) =>
+      janela.current?.contains(e),
+    ) ?? janela.current;
   const perguntar = (ir: () => void) => {
+    setVoltarA(dentro());
     depois.current = ir;
     setPerguntando(true);
   };
@@ -94,7 +104,17 @@ export function Dialogo({
     !!perguntaAoFechar &&
     !!janela.current?.querySelector("button[aria-busy=true]");
   const fechar = () => {
-    if (enviando()) return;
+    if (enviando()) {
+      // O toque fora tira o foco da janela, que continua aberta.
+      setTimeout(() => {
+        dentro()?.focus();
+        // O último campo desabilita no envio e não aceita o foco.
+        if (!janela.current?.contains(document.activeElement)) {
+          janela.current?.focus();
+        }
+      });
+      return;
+    }
     if (perguntaAoFechar && temMudanca()) perguntar(aoFechar);
     else aoFechar();
   };
@@ -153,7 +173,12 @@ export function Dialogo({
           }
         }}
         // O valor de antes é anotado quando a pessoa chega ao campo.
-        onFocusCapture={campos.anotar}
+        onFocusCapture={(e) => {
+          campos.anotar(e);
+          if (e.target !== janela.current) {
+            ultimo.current = e.target as HTMLElement;
+          }
+        }}
         onKeyDownCapture={campos.anotar}
         onPointerDownCapture={campos.anotar}
         onClickCapture={(e) => {
@@ -236,6 +261,7 @@ export function Dialogo({
           alerta
           aberto={aberto && perguntando}
           aoFechar={() => setPerguntando(false)}
+          devolverFocoA={voltarA}
           titulo={TEXTOS_DE_SAIDA[perguntaAoFechar].titulo}
           texto={TEXTOS_DE_SAIDA[perguntaAoFechar].texto}
         >

@@ -59,6 +59,7 @@ export function JanelaDeEdificacao({
       unidades.find((u) => u.id === unidadePedida)?.id ??
       (unidades.length === 1 ? unidades[0].id : ""),
   );
+  const [unidadeAoAbrir] = useState(unidadeId);
   const [tipo, setTipo] = useState<"terreo" | "mais" | null>(null);
   const andares = useAndares();
   /** Depois da primeira tentativa, os erros da tela aparecem. */
@@ -77,7 +78,11 @@ export function JanelaDeEdificacao({
     },
   );
 
-  const sujo = nome !== "" || tipo !== null || andares.campos.setores !== "";
+  const sujo =
+    nome !== "" ||
+    unidadeId !== unidadeAoAbrir ||
+    tipo !== null ||
+    andares.campos.setores !== "";
   controle.current = { sujo, perguntar: () => setSaindo(true) };
   const sair = () => (sujo ? setSaindo(true) : aoFechar());
 
