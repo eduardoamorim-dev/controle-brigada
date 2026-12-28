@@ -125,11 +125,19 @@ export function FormularioDeVarias({
         : itens.length > 0;
   const sair = usePerguntaAoSair(!segurando && preenchido);
 
-  useSegurarSaida(segurando, (ir) => {
-    if (window.confirm("As senhas só aparecem agora. Sair sem imprimir?")) {
-      ir();
-    }
-  });
+  // Com as senhas em jogo, a peça segura só os links: o "voltar" e o fechar
+  // da aba ficam com o efeito logo abaixo, que vale em todo navegador e em
+  // todo "voltar" seguido (a peça depende de uma API que nem todos têm e
+  // que só deixa segurar um "voltar" por toque na página).
+  useSegurarSaida(
+    segurando,
+    (ir) => {
+      if (window.confirm("As senhas só aparecem agora. Sair sem imprimir?")) {
+        ir();
+      }
+    },
+    { soLinks: true },
+  );
 
   // Sair agora perderia as senhas: o navegador pergunta antes.
   useEffect(() => {
