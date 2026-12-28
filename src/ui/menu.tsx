@@ -1,12 +1,14 @@
 "use client";
 
-import { motion } from "motion/react";
-import { DropdownMenu } from "radix-ui";
+import { DropdownMenu } from "@radix-ui/themes";
 import type { ComponentProps, ReactNode } from "react";
 import { useAbertoNaPagina } from "./aberto-na-pagina";
-import { cn } from "./cn";
 
-/** Menu que abre a partir de um botão. `gatilho` precisa ser um <button>. */
+/**
+ * Menu que abre a partir de um botão: o DropdownMenu do Radix Themes.
+ * `gatilho` precisa ser um <button>. A altura do item (a do controle), a
+ * letra de 16 e as larguras vêm do arquivo de ajuste.
+ */
 export function Menu({
   gatilho,
   lado,
@@ -21,46 +23,27 @@ export function Menu({
 
   return (
     <DropdownMenu.Root open={aberto} onOpenChange={setAberto}>
-      <DropdownMenu.Trigger asChild>{gatilho}</DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          asChild
-          align="end"
-          side={lado}
-          sideOffset={8}
-          collisionPadding={8}
-        >
-          <motion.div
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="z-50 max-h-(--radix-dropdown-menu-content-available-height) w-72 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-controle border border-borda bg-tela p-1 text-tinta shadow-cartao"
-          >
-            {children}
-          </motion.div>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
+      <DropdownMenu.Trigger>{gatilho}</DropdownMenu.Trigger>
+      <DropdownMenu.Content
+        // `soft`: o item sob o ponteiro ganha um fundo leve, e não a tinta
+        // cheia, que em menu de ações pesa demais.
+        variant="soft"
+        size="2"
+        align="end"
+        side={lado}
+        sideOffset={8}
+        collisionPadding={8}
+      >
+        {children}
+      </DropdownMenu.Content>
     </DropdownMenu.Root>
   );
 }
 
 export function SeparadorDoMenu() {
-  return <DropdownMenu.Separator className="-mx-1 my-1 h-px bg-borda" />;
+  return <DropdownMenu.Separator />;
 }
 
-export function ItemDoMenu({
-  className,
-  ...resto
-}: ComponentProps<typeof DropdownMenu.Item>) {
-  return (
-    <DropdownMenu.Item
-      className={cn(
-        // Item de 32 no computador e de 48 no celular, onde é alvo de toque.
-        "flex min-h-8 select-none items-center gap-2 rounded-md px-2 py-1.5 text-leitura outline-none max-md:min-h-12",
-        "data-[highlighted]:bg-recuado data-[disabled]:opacity-50",
-        "[&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        className,
-      )}
-      {...resto}
-    />
-  );
+export function ItemDoMenu(props: ComponentProps<typeof DropdownMenu.Item>) {
+  return <DropdownMenu.Item {...props} />;
 }

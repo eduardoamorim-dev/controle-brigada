@@ -146,22 +146,28 @@ export function EscolherPessoas({
                   <Checkbox
                     size="3"
                     highContrast
+                    className="shrink-0"
                     checked={marcadas.has(p.id)}
                     onCheckedChange={(m) => mudar([p.id], m === true)}
                   />
-                  <span className="grid min-w-0">
+                  <span className="flex min-w-0 flex-1 flex-col">
                     {/* O nome aparece inteiro, quebrando em quantas linhas
                         precisar: no toque não há dica, e nomes de começo
-                        igual, cortados, ficariam iguais na tela. */}
-                    <span className="wrap-anywhere">{p.nome}</span>
-                    {/* O cargo, em uma linha só, com reticências. */}
+                        igual, cortados, ficariam iguais na tela. Sem ligadura:
+                        quando a quebra cai no meio de um "fi", o navegador
+                        mede a linha com a ligadura e a desenha sem ela, e o
+                        nome sem espaço passava 4 px da coluna. */}
+                    <span className="wrap-anywhere [font-variant-ligatures:none]">
+                      {p.nome}
+                    </span>
+                    {/* O cargo também quebra: no toque não há dica para
+                        mostrar o que as reticências esconderiam. */}
                     {p.cargo && (
                       <Text
                         as="span"
                         size="2"
                         color="gray"
-                        className="truncate"
-                        title={p.cargo}
+                        className="wrap-anywhere [font-variant-ligatures:none]"
                       >
                         {p.cargo}
                       </Text>

@@ -214,4 +214,152 @@
   .rt-BaseButton.rt-IconButton {
     min-height: 0;
   }
+
+  /* ---------- Abas: fileira com a altura do controle e largura toda. */
+  .rt-TabsRoot {
+    min-width: 0;
+  }
+  /* A ponta da fileira em que há mais abas escondidas esmaece: é o aviso de
+     que ela rola, já que a barra de rolagem não aparece. Quem marca as
+     pontas é a peça (src/ui/abas.tsx). */
+  .rt-BaseTabList[data-mais-depois] {
+    mask-image: linear-gradient(to left, transparent, #000 2.5rem);
+  }
+  .rt-BaseTabList[data-mais-antes] {
+    mask-image: linear-gradient(to right, transparent, #000 2.5rem);
+  }
+  .rt-BaseTabList[data-mais-antes][data-mais-depois] {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 2.5rem,
+      #000 calc(100% - 2.5rem),
+      transparent
+    );
+  }
+
+  /* ---------- Dica: letra de 14 (vem em 12). */
+  .rt-TooltipText {
+    font-size: var(--font-size-2);
+    line-height: var(--line-height-2);
+  }
+  .rt-TooltipContent {
+    z-index: 50;
+  }
+
+  /* ---------- Menu: item com a altura do controle e letra de leitura (o
+     maior tamanho dele para em 32 e 14). A altura é mínima: rótulo comprido
+     quebra a linha em vez de sair do menu. Acima das janelas (z 40). */
+  .rt-BaseMenuContent {
+    z-index: 50;
+    min-width: 12rem;
+    max-width: min(18rem, calc(100vw - 1rem));
+  }
+  .rt-BaseMenuContent:where(.rt-r-size-2) {
+    --base-menu-item-height: var(--space-7);
+    --base-menu-content-padding: var(--space-1);
+    --base-menu-item-padding-left: var(--space-2);
+    --base-menu-item-padding-right: var(--space-2);
+  }
+  .rt-BaseMenuContent:where(.rt-r-size-2) :where(.rt-BaseMenuItem) {
+    height: auto;
+    min-height: var(--base-menu-item-height);
+    padding-top: var(--space-1);
+    padding-bottom: var(--space-1);
+    font-size: var(--font-size-3);
+    line-height: var(--line-height-3);
+    letter-spacing: 0;
+    overflow-wrap: anywhere;
+  }
+  .rt-BaseMenuItem :where(svg) {
+    flex-shrink: 0;
+  }
+  .rt-BaseMenuItem :where(svg:not([class*="size-"])) {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  /* ---------- Tabela: linha da densidade (40 ou 36), recuo de 16 dos lados,
+     cabeçalho em 14 e peso 500, tudo centrado na altura. Em cima e embaixo
+     o recuo é zero: a linha que traz um botão de 40 continua com 40, como
+     era (com 4 de cada lado ela ia a 48 e a lista inteira crescia). */
+  .rt-TableRoot:where(.rt-r-size-3) {
+    --table-cell-padding: 0 var(--space-4);
+    --table-cell-min-height: var(--medida-fileira);
+  }
+  .rt-TableRootTable {
+    border-collapse: separate;
+    vertical-align: middle;
+    font-size: var(--font-size-3);
+    line-height: var(--line-height-3);
+  }
+  .rt-TableColumnHeaderCell {
+    font-size: var(--font-size-2);
+    line-height: var(--line-height-2);
+    font-weight: 500;
+    color: var(--gray-11);
+    text-align: left;
+  }
+
+  /* ---------- Janela. O véu e a janela ficam em 40, abaixo de menu, seleção
+     e dica (50). */
+  .rt-BaseDialogOverlay {
+    z-index: 40;
+  }
+  /* Quem rola é o miolo, e não a janela toda: ela vira uma coluna com teto
+     de altura, e título e botões ficam sempre à vista. */
+  .rt-BaseDialogContent[data-janela] {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    overflow: hidden;
+    max-height: calc(100dvh - 2rem);
+    font-size: var(--font-size-3);
+    line-height: var(--line-height-3);
+  }
+  .rt-BaseDialogScrollPadding:has([data-janela]) {
+    padding: var(--space-4);
+  }
+  /* Abaixo de 640 a janela é uma folha que sobe do pé: largura toda, até 80%
+     da altura, cantos só em cima, recuo de 16. */
+  @media (width < 40rem) {
+    .rt-BaseDialogScrollPadding:has([data-janela]) {
+      padding: 0;
+      margin: auto 0 0;
+    }
+    .rt-BaseDialogContent[data-janela] {
+      --dialog-content-padding: var(--space-4);
+      max-width: none;
+      max-height: 80dvh;
+      margin: 0;
+      padding-top: var(--space-2);
+      padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+      border-radius: var(--radius-4) var(--radius-4) 0 0;
+    }
+  }
+  @media (width < 40rem) and (prefers-reduced-motion: no-preference) {
+    .rt-BaseDialogContent[data-janela]:where([data-state="open"]) {
+      animation-name: folha-sobe;
+    }
+    .rt-BaseDialogContent[data-janela]:where([data-state="closed"]) {
+      opacity: 1;
+      animation: folha-desce 160ms ease-in;
+    }
+  }
+  @keyframes folha-sobe {
+    from {
+      transform: translateY(100%);
+    }
+    to {
+      transform: translateY(0);
+    }
+  }
+  @keyframes folha-desce {
+    from {
+      transform: translateY(0);
+    }
+    to {
+      transform: translateY(100%);
+    }
+  }
 }

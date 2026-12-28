@@ -1,9 +1,16 @@
 "use client";
 
-import { Tabs } from "radix-ui";
-import type { ReactNode } from "react";
+import { Tabs, Text } from "@radix-ui/themes";
+import { type ReactNode, useEffect, useRef } from "react";
 
-/** Abas sobre o Tabs do Radix. Entre a lista de abas e o conteúdo: 16. */
+// Quanto a faixa rola além da aba aberta: o tamanho do esmaecido da ponta
+// (2,5 rem em radix.css), para ele não cair em cima do nome dela.
+const FOLGA = 40;
+
+/**
+ * Abas em linha, do Radix Themes: os nomes lado a lado, uma linha embaixo e
+ * um traço na aba aberta. Entre a lista de abas e o conteúdo: 16.
+ */
 export function Abas({
   inicial,
   valor,
@@ -28,7 +35,6 @@ export function Abas({
       value={valor}
       onValueChange={aoMudar}
       activationMode={soAoEscolher ? "manual" : "automatic"}
-      className="flex flex-col gap-4"
     >
       {children}
     </Tabs.Root>
@@ -36,8 +42,14 @@ export function Abas({
 }
 
 /**
- * A caixa das abas: 36 de altura (52 no celular, onde a aba é alvo de
- * toque), fundo recuado, e a aba ativa em relevo dentro dela.
+ * A fileira das abas, com a altura do controle (40; 36 na compacta; 48 no
+ * toque): a altura vem da medida do arquivo de ajuste. Abas que não cabem
+ * rolam de lado dentro da fileira; a página nunca rola de lado.
+ *
+ * A aba aberta fica sempre inteira à vista: ao abrir a tela, ao trocar de aba
+ * e ao mudar a largura, a fileira rola até ela. E a ponta em que há mais abas
+ * escondidas esmaece (`data-mais-antes`, `data-mais-depois`), para a pessoa
+ * saber que a fileira continua, já que não há barra de rolagem à vista.
  */
 export function ListaDeAbas({
   rotulo,
@@ -47,14 +59,49 @@ export function ListaDeAbas({
   rotulo: string;
   children: ReactNode;
 }) {
+  const fileira = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = fileira.current;
+    if (!el) return;
+    const marcar = () => {
+      el.toggleAttribute("data-mais-antes", el.scrollLeft > 1);
+      el.toggleAttribute(
+        "data-mais-depois",
+        el.scrollLeft + el.clientWidth < el.scrollWidth - 1,
+      );
+    };
+    const mostrar = () => {
+      const aberta = el.querySelector("[role=tab][data-state=active]");
+      if (aberta) {
+        const a = aberta.getBoundingClientRect();
+        const f = el.getBoundingClientRect();
+        // Mexe só na rolagem da fileira: `scrollIntoView` rolaria a página.
+        if (a.left < f.left) el.scrollLeft -= f.left - a.left + FOLGA;
+        else if (a.right > f.right) el.scrollLeft += a.right - f.right + FOLGA;
+      }
+      marcar();
+    };
+    mostrar();
+    // A aba aberta muda por clique, teclado ou endereço: quem avisa é a marca
+    // `data-state` que o Radix põe nela.
+    const troca = new MutationObserver(mostrar);
+    troca.observe(el, {
+      attributes: true,
+      subtree: true,
+      attributeFilter: ["data-state"],
+    });
+    const largura = new ResizeObserver(mostrar);
+    largura.observe(el);
+    el.addEventListener("scroll", marcar, { passive: true });
+    return () => {
+      troca.disconnect();
+      largura.disconnect();
+      el.removeEventListener("scroll", marcar);
+    };
+  }, []);
+
   return (
-    <Tabs.List
-      aria-label={rotulo}
-      data-abas
-      // Abas que não cabem rolam de lado dentro da caixa: a página nunca
-      // rola de lado. O recuo de 3 é o da receita de componentes.
-      className="inline-flex h-9 w-fit max-w-full items-center overflow-x-auto rounded-controle bg-recuado p-[3px] text-apoio [scrollbar-width:none] max-md:h-13 [&>*]:shrink-0"
-    >
+    <Tabs.List ref={fileira} aria-label={rotulo} data-abas size="2">
       {children}
     </Tabs.List>
   );
@@ -71,15 +118,12 @@ export function Aba({
   children: ReactNode;
 }) {
   return (
-    <Tabs.Trigger
-      value={valor}
-      // A borda da aba ativa tem 3:1 contra a caixa: sem ela, só o fundo um
-      // pouco mais claro diria qual aba está aberta.
-      className="inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-sm font-medium whitespace-nowrap transition-colors hover:text-tinta disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border-borda-controle data-[state=active]:bg-tela data-[state=active]:text-tinta"
-    >
+    <Tabs.Trigger value={valor}>
       {children}
       {conta === undefined ? null : (
-        <span className="tabular-nums text-discreto">{conta}</span>
+        <Text color="gray" ml="2" className="tabular-nums">
+          {conta}
+        </Text>
       )}
     </Tabs.Trigger>
   );
@@ -93,11 +137,9 @@ export function PainelDeAba({
   children: ReactNode;
 }) {
   return (
-    <Tabs.Content
-      value={valor}
-      className="flex flex-col gap-4 data-[state=inactive]:hidden md:gap-6"
-    >
-      {children}
+    <Tabs.Content value={valor}>
+      {/* O vão é desta caixa, e não da aba: a aba fechada some inteira. */}
+      <div className="flex flex-col gap-4 pt-4 md:gap-6">{children}</div>
     </Tabs.Content>
   );
 }

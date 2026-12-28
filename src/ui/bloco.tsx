@@ -43,16 +43,22 @@ export function Bloco({
   );
 }
 
-// Tabela dentro da moldura. O cabeçalho de coluna e a linha têm a mesma
-// altura, que vem da densidade (40 ou 36): um bloco com tabela e um com
-// lista, lado a lado, fecham na mesma altura. Letra do cabeçalho 14; a da
-// célula vem da densidade. A borda fica na célula (e não na linha) para a
-// altura já contar com ela. Ficam como classes, e não como componentes, para
-// a tela escrever a própria <table> com os papéis certos.
+// Tabela dentro da moldura, com o desenho da Table do Radix Themes: são as
+// classes dela (`rt-Table…`), tamanho 3, sem moldura própria (`ghost`),
+// porque quem emoldura é o bloco. A altura da linha vem da densidade (40 ou
+// 36) e o recuo é de 4 por 16: as duas medidas estão no arquivo de ajuste. A
+// linha de baixo é a sombra de dentro da célula, que não soma na altura. Um
+// bloco com tabela e um com lista, lado a lado, fecham na mesma altura.
+// Ficam como classes, e não como componentes, para a tela escrever a própria
+// <table> com os papéis certos.
+//
+// `relative`: o texto só para leitor de tela (`sr-only`) é absoluto, e sem
+// isto a referência dele fica fora da moldura que corta a lista: ele escapa
+// do corte e alarga a página no celular. Com a tabela como referência, o
+// corte da moldura volta a valer para ele, em toda lista de uma vez.
 export const TABELA =
-  "w-full table-fixed border-separate border-spacing-0 text-leitura";
+  "rt-TableRoot rt-r-size-3 rt-variant-ghost rt-TableRootTable relative table-fixed";
 export const TH =
-  "h-fileira border-b border-borda bg-recuado px-4 text-left align-middle text-sm font-medium whitespace-nowrap text-apoio";
-export const TD =
-  "h-fileira border-b border-borda px-4 align-middle whitespace-nowrap group-last:border-b-0";
-export const TR = "group transition-colors hover:bg-recuado";
+  "rt-TableCell rt-TableColumnHeaderCell bg-recuado whitespace-nowrap";
+export const TD = "rt-TableCell whitespace-nowrap group-last:shadow-none";
+export const TR = "rt-TableRow group transition-colors hover:bg-recuado";

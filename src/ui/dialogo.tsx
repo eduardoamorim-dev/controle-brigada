@@ -1,8 +1,7 @@
 "use client";
 
+import { AlertDialog, Dialog, Flex } from "@radix-ui/themes";
 import { X } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
-import { AlertDialog, Dialog } from "radix-ui";
 import {
   type ReactNode,
   useEffect,
@@ -25,9 +24,9 @@ const JANELA_ABERTA =
 // Larguras no computador: 448 para confirmar, 512 para formulário (shadcn e
 // Documenso) e 768 para detalhe com mais conteúdo (a janela média do cal.com).
 const LARGURAS = {
-  confirmacao: "sm:max-w-[28rem]",
-  formulario: "sm:max-w-lg",
-  detalhe: "sm:max-w-3xl",
+  confirmacao: "28rem",
+  formulario: "32rem",
+  detalhe: "48rem",
 } as const;
 
 /**
@@ -35,6 +34,10 @@ const LARGURAS = {
  * rodapé, ocupa a largura toda, tem teto de 80% da altura, rola por dentro e
  * traz a alça. De 640 para cima é a janela centrada. `alerta` é para
  * confirmação: não fecha com toque fora e não tem o botão de fechar.
+ *
+ * O miolo é o Dialog (ou AlertDialog) do Radix Themes. A folha de baixo, o
+ * teto de altura e o miolo que rola não existem nele: estão no arquivo de
+ * ajuste (`src/app/radix.css`), presos à marca `data-janela`.
  */
 export function Dialogo({
   aberto,
@@ -113,145 +116,121 @@ export function Dialogo({
     }
   });
 
-  const celular =
-    typeof window !== "undefined" &&
-    window.matchMedia("(width < 40rem)").matches;
-  const fora = celular ? { y: "100%" } : { y: 8, opacity: 0 };
-
   return (
     <P.Root open={aberto} onOpenChange={(v) => !v && fechar()}>
-      <AnimatePresence>
-        {aberto && (
-          <P.Portal forceMount>
-            <P.Overlay forceMount asChild>
-              <motion.div
-                className="fixed inset-0 z-40 bg-veu"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0, transition: { duration: 0.16 } }}
-              />
-            </P.Overlay>
-            <P.Content
-              forceMount
-              asChild
-              {...(texto ? {} : { "aria-describedby": undefined })}
-              // O AlertDialog só foca um AlertDialog.Cancel, que não usamos:
-              // sem isto o foco fica atrás da janela. Vai para a janela, e
-              // não para um botão: um Enter a mais não confirma nada.
-              onOpenAutoFocus={
-                alerta
-                  ? (e) => {
-                      e.preventDefault();
-                      (e.currentTarget as HTMLElement).focus();
-                    }
-                  : undefined
+      <P.Content
+        ref={janela}
+        data-janela
+        size="3"
+        maxWidth={LARGURAS[largura]}
+        {...(texto ? {} : { "aria-describedby": undefined })}
+        // O AlertDialog só foca um AlertDialog.Cancel, que não usamos:
+        // sem isto o foco fica atrás da janela. Vai para a janela, e
+        // não para um botão: um Enter a mais não confirma nada.
+        onOpenAutoFocus={
+          alerta
+            ? (e) => {
+                e.preventDefault();
+                (e.currentTarget as HTMLElement).focus();
               }
-              onCloseAutoFocus={(e) => {
-                // Outra janela tomou o lugar desta (a confirmação dentro de
-                // Mudar cargo): devolver o foco o levaria para trás dela.
-                // A exceção é a pergunta de "sair sem salvar", que devolve o
-                // foco a um campo da janela que continua aberta.
-                const alvo = devolverFocoA ?? origem.current;
-                const abertas = [...document.querySelectorAll(JANELA_ABERTA)];
-                const alvoNaAberta = abertas.some((j) => j.contains(alvo));
-                if (abertas.length > 0 && !alvoNaAberta) {
-                  e.preventDefault();
-                  return;
-                }
-                if (alvo?.isConnected) {
-                  e.preventDefault();
-                  alvo.focus();
-                }
-              }}
-            >
-              <motion.div
-                ref={janela}
-                data-janela
-                // O valor de antes é anotado quando a pessoa chega ao campo.
-                onFocusCapture={campos.anotar}
-                onKeyDownCapture={campos.anotar}
-                onPointerDownCapture={campos.anotar}
-                onClickCapture={(e) => {
-                  const botao = (e.target as Element).closest<HTMLElement>(
-                    "[data-fechar]",
-                  );
-                  if (passa.current) {
-                    passa.current = false;
-                    return;
-                  }
-                  if (!botao || !perguntaAoFechar) return;
-                  const preso = enviando();
-                  if (!preso && !temMudanca()) return;
-                  e.preventDefault();
-                  e.stopPropagation();
-                  if (preso) return;
-                  // O botão nem sempre fecha a janela: às vezes volta um passo.
-                  perguntar(() => {
-                    passa.current = true;
-                    botao.click();
-                    // Botão que não reagiu não deixa o passe armado.
-                    passa.current = false;
-                  });
-                }}
-                className={cn(
-                  // Quem rola é só o miolo: o título, o botão de fechar e o
-                  // rodapé ficam presos.
-                  "fixed inset-x-0 bottom-0 z-40 flex max-h-[80dvh] w-full flex-col gap-4 rounded-t-cartao border-t border-borda bg-tela px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))] text-leitura text-tinta shadow-cartao outline-none",
-                  "sm:inset-0 sm:m-auto sm:h-fit sm:max-h-[calc(100%-2rem)] sm:w-[calc(100%-2rem)] sm:rounded-cartao sm:border sm:p-6",
-                  LARGURAS[largura],
-                )}
-                initial={fora}
-                animate={{ y: 0, opacity: 1 }}
-                exit={{ ...fora, transition: { duration: 0.16 } }}
-              >
-                {/* A alça da folha: 48 por 4, como a do Dub. */}
-                <span
-                  aria-hidden="true"
-                  data-alca
-                  className="mx-auto h-1 w-12 shrink-0 rounded-full bg-borda sm:hidden"
-                />
-                {/* O recuo à direita guarda o lugar do botão de fechar. */}
-                <div
-                  className={cn("shrink-0 wrap-anywhere", !alerta && "pr-12")}
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <P.Title className="text-subtitulo">{titulo}</P.Title>
-                    {apoio}
-                  </div>
-                  {texto && (
-                    <P.Description className="mt-2 text-leitura text-apoio">
-                      {texto}
-                    </P.Description>
-                  )}
-                </div>
-                {/* Margem negativa e recuo iguais: a barra de rolagem encosta
-                    na borda da janela e o conteúdo continua no recuo (16 no
-                    celular, 24 no computador). Em cima e embaixo, 4, para o
-                    contorno de foco de um campo não ser cortado. */}
-                <div className="-mx-4 -my-1 flex min-h-0 flex-col gap-4 overflow-y-auto px-4 py-1 sm:-mx-6 sm:px-6">
-                  {children}
-                </div>
-                {rodape && (
-                  <div className="flex shrink-0 flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                    {rodape}
-                  </div>
-                )}
-                {!alerta && (
-                  <Dialog.Close asChild>
-                    <BotaoIcone
-                      aria-label="Fechar"
-                      title="Fechar"
-                      className="absolute top-3 right-2 sm:top-4 sm:right-4"
-                    >
-                      <X aria-hidden="true" />
-                    </BotaoIcone>
-                  </Dialog.Close>
-                )}
-              </motion.div>
-            </P.Content>
-          </P.Portal>
+            : undefined
+        }
+        onCloseAutoFocus={(e) => {
+          // Outra janela tomou o lugar desta (a confirmação dentro de
+          // Mudar cargo): devolver o foco o levaria para trás dela.
+          // A exceção é a pergunta de "sair sem salvar", que devolve o
+          // foco a um campo da janela que continua aberta.
+          const alvo = devolverFocoA ?? origem.current;
+          const abertas = [...document.querySelectorAll(JANELA_ABERTA)];
+          const alvoNaAberta = abertas.some((j) => j.contains(alvo));
+          if (abertas.length > 0 && !alvoNaAberta) {
+            e.preventDefault();
+            return;
+          }
+          if (alvo?.isConnected) {
+            e.preventDefault();
+            alvo.focus();
+          }
+        }}
+        // O valor de antes é anotado quando a pessoa chega ao campo.
+        onFocusCapture={campos.anotar}
+        onKeyDownCapture={campos.anotar}
+        onPointerDownCapture={campos.anotar}
+        onClickCapture={(e) => {
+          const botao = (e.target as Element).closest<HTMLElement>(
+            "[data-fechar]",
+          );
+          if (passa.current) {
+            passa.current = false;
+            return;
+          }
+          if (!botao || !perguntaAoFechar) return;
+          const preso = enviando();
+          if (!preso && !temMudanca()) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (preso) return;
+          // O botão nem sempre fecha a janela: às vezes volta um passo.
+          perguntar(() => {
+            passa.current = true;
+            botao.click();
+            // Botão que não reagiu não deixa o passe armado.
+            passa.current = false;
+          });
+        }}
+      >
+        {/* A alça da folha: 48 por 4, como a do Dub. */}
+        <span
+          aria-hidden="true"
+          data-alca
+          className="mx-auto h-1 w-12 shrink-0 rounded-full bg-borda sm:hidden"
+        />
+        {/* O recuo à direita guarda o lugar do botão de fechar. */}
+        <div className={cn("shrink-0 wrap-anywhere", !alerta && "pr-12")}>
+          <Flex wrap="wrap" align="center" gap="2">
+            <P.Title as="h2" size="4" mb="0" trim="normal">
+              {titulo}
+            </P.Title>
+            {apoio}
+          </Flex>
+          {texto && (
+            <P.Description size="3" color="gray" mt="2">
+              {texto}
+            </P.Description>
+          )}
+        </div>
+        {/* Quem rola é só o miolo: o título, o botão de fechar e o rodapé
+            ficam presos. Margem negativa e recuo iguais: a barra de rolagem
+            encosta na borda da janela e o conteúdo continua no recuo (16 no
+            celular, 24 no computador). Em cima e embaixo, 4, para o
+            contorno de foco de um campo não ser cortado. */}
+        <div className="-mx-4 -my-1 flex min-h-0 flex-col gap-4 overflow-y-auto px-4 py-1 sm:-mx-6 sm:px-6">
+          {children}
+        </div>
+        {rodape && (
+          <Flex
+            direction={{ initial: "column-reverse", sm: "row" }}
+            justify="end"
+            gap="2"
+            flexShrink="0"
+            // Os botões ficam a 24 do conteúdo (o vão da janela dá 16).
+            mt="2"
+          >
+            {rodape}
+          </Flex>
         )}
-      </AnimatePresence>
+        {!alerta && (
+          <Dialog.Close>
+            <BotaoIcone
+              aria-label="Fechar"
+              title="Fechar"
+              className="absolute top-3 right-2 sm:top-4 sm:right-4"
+            >
+              <X aria-hidden="true" />
+            </BotaoIcone>
+          </Dialog.Close>
+        )}
+      </P.Content>
       {perguntaAoFechar && (
         <Dialogo
           alerta

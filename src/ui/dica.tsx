@@ -1,21 +1,26 @@
 "use client";
 
-import { Tooltip } from "radix-ui";
+import { Tooltip } from "@radix-ui/themes";
+import { Tooltip as Primitivo } from "radix-ui";
 import type { ReactNode } from "react";
-import { cn } from "./cn";
 
 /**
  * Em volta de onde houver dicas: uma só espera (200 ms) para todas, e passar
  * de um botão ao vizinho mostra a dica seguinte sem esperar de novo.
  */
 export function ProvedorDeDicas({ children }: { children: ReactNode }) {
-  return <Tooltip.Provider delayDuration={200}>{children}</Tooltip.Provider>;
+  return (
+    <Primitivo.Provider delayDuration={200}>{children}</Primitivo.Provider>
+  );
 }
 
 /**
  * O nome de um botão que só tem ícone, ao passar o ponteiro ou ao focar pelo
  * teclado. É um reforço para quem vê: o botão continua precisando do seu
  * `aria-label`. `children` precisa ser um <button> ou um <a>.
+ *
+ * É a dica do Radix Themes (invertida: destaca nos dois temas); a letra de 14
+ * vem do arquivo de ajuste.
  */
 export function Dica({
   texto,
@@ -34,22 +39,14 @@ export function Dica({
 }) {
   if (desligada) return children;
   return (
-    <Tooltip.Root>
-      <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
-      <Tooltip.Portal>
-        <Tooltip.Content
-          side={lado}
-          sideOffset={8}
-          collisionPadding={8}
-          // Invertida (tinta com letra da cor da tela): destaca nos dois temas.
-          className={cn(
-            "z-50 rounded-md bg-tinta px-2 py-1 text-sm font-medium text-tela",
-            className,
-          )}
-        >
-          {texto}
-        </Tooltip.Content>
-      </Tooltip.Portal>
-    </Tooltip.Root>
+    <Tooltip
+      content={texto}
+      side={lado}
+      sideOffset={8}
+      collisionPadding={8}
+      className={className}
+    >
+      {children}
+    </Tooltip>
   );
 }

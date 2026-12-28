@@ -157,6 +157,10 @@ export function FormularioDeAta({
   });
   const { estado, enviando } = editada ? editar : criar;
   const erros = estado.campos ?? {};
+  // O número da deliberação que o servidor recusou, quando ele diz qual.
+  const comErro = Number(
+    /^Deliberação (\d+):/.exec(erros.deliberacoes ?? "")?.[1] ?? 0,
+  );
 
   const formulario = useRef<HTMLFormElement>(null);
   const focarErro = () =>
@@ -298,6 +302,10 @@ export function FormularioDeAta({
               <fieldset
                 aria-labelledby="titulo-das-deliberacoes"
                 aria-invalid={erros.deliberacoes ? true : undefined}
+                // O erro é dito junto com o nome do bloco, por quem não vê.
+                aria-describedby={
+                  erros.deliberacoes ? "erro-das-deliberacoes" : undefined
+                }
                 tabIndex={-1}
                 className="min-w-0"
               >
@@ -312,6 +320,8 @@ export function FormularioDeAta({
                       <Botao
                         ref={adicionar}
                         variante="secundario"
+                        // No celular vai de borda a borda, na linha de baixo.
+                        className="max-sm:w-full"
                         disabled={deliberacoes.length >= DELIBERACOES_POR_ATA}
                         onClick={() => {
                           proximo.current += 1;
@@ -332,7 +342,12 @@ export function FormularioDeAta({
                       </Botao>
                     </Flex>
                     {erros.deliberacoes && (
-                      <Text as="p" size="3" color="red">
+                      <Text
+                        as="p"
+                        size="3"
+                        color="red"
+                        id="erro-das-deliberacoes"
+                      >
                         {erros.deliberacoes}
                       </Text>
                     )}
@@ -354,6 +369,17 @@ export function FormularioDeAta({
                                   name={`deliberacao-${d.n}`}
                                   rows={3}
                                   maxLength={DELIBERACAO_MAXIMA}
+                                  // O servidor diz qual deliberação recusou
+                                  // ("Deliberação 2: …"): o campo dela lê o
+                                  // erro em voz alta ao receber o foco.
+                                  aria-invalid={
+                                    comErro === i + 1 ? true : undefined
+                                  }
+                                  aria-describedby={
+                                    comErro === i + 1
+                                      ? "erro-das-deliberacoes"
+                                      : undefined
+                                  }
                                   value={d.texto}
                                   onChange={(e) =>
                                     mudarDeliberacao(d.n, {
