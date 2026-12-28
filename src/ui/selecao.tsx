@@ -120,6 +120,10 @@ function lerDoSelect(select: HTMLSelectElement): Grupo[] {
  * `<option>` (e `<optgroup>`), passa `value` e recebe `onChange` com
  * `e.target.value`, e o `name` vai no formulário. Por dentro é o `Select` do
  * Radix Themes, com a mesma lista no computador e no celular.
+ *
+ * `semRotulo` é para a barra de filtros de uma lista, onde os controles vão
+ * lado a lado sem rótulo em cima: o rótulo deixa de aparecer e passa a ser o
+ * nome do seletor para quem não vê (`aria-label`).
  */
 export function Selecao({
   rotulo,
@@ -133,10 +137,12 @@ export function Selecao({
   disabled,
   required,
   className,
+  semRotulo = false,
   ...resto
 }: Omit<ComponentProps<"select">, "id" | "multiple" | "size"> & {
   rotulo: string;
   erro?: string;
+  semRotulo?: boolean;
 }) {
   const id = useId();
   const lidas = lerOpcoes(children);
@@ -172,9 +178,11 @@ export function Selecao({
 
   return (
     <Flex direction="column" gap="2" minWidth="0">
-      <label htmlFor={id} className="text-sm font-medium">
-        {rotulo}
-      </label>
+      {!semRotulo && (
+        <label htmlFor={id} className="text-sm font-medium">
+          {rotulo}
+        </label>
+      )}
       <Select.Root
         size="3"
         value={paraDentro(atual)}
@@ -193,6 +201,7 @@ export function Selecao({
       >
         <Select.Trigger
           id={id}
+          aria-label={semRotulo ? rotulo : undefined}
           aria-invalid={erro ? true : undefined}
           aria-describedby={erro ? `${id}-erro` : undefined}
           aria-required={required || undefined}

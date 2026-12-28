@@ -8,7 +8,6 @@
 // A ata abre em página própria: é documento longo, com assinatura.
 
 import {
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   FileSignature,
@@ -17,7 +16,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ComponentProps, useRef, useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import type { listarAtas } from "@/modulos/atas/consulta";
 import {
   ATAS_SEM_FILTRO,
@@ -54,36 +53,6 @@ const DE_1280 = "hidden @7xl/atas:table-cell";
 // ordem em que são escritas).
 const CELULA_DO_NOME =
   "border-b border-borda px-4 py-1 align-middle wrap-anywhere group-last:border-b-0";
-
-// O controle da barra de filtros: como a Selecao, sem o rótulo em cima (quem
-// não vê lê o `aria-label`).
-const CONTROLE =
-  "min-h-comando min-w-0 rounded-controle border border-borda-controle bg-tela px-3 text-leitura text-tinta transition-colors duration-150 hover:border-apoio";
-
-function Filtro({
-  rotulo,
-  children,
-  ...resto
-}: ComponentProps<"select"> & { rotulo: string }) {
-  return (
-    <span className="relative flex min-w-0">
-      <select
-        aria-label={rotulo}
-        className={cn(
-          CONTROLE,
-          "w-full appearance-none truncate pr-9 hover:bg-recuado",
-        )}
-        {...resto}
-      >
-        {children}
-      </select>
-      <ChevronDown
-        aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-apoio"
-      />
-    </span>
-  );
-}
 
 /** O que não há para mostrar: um traço à vista, a frase para quem não vê. */
 function Traco({ quer }: { quer: string }) {
@@ -240,21 +209,23 @@ export function ListaDeAtas({
             </Botao>
           ) : (
             <>
-              <Filtro
+              <Selecao
+                semRotulo
                 rotulo="Situação"
                 value={estado.situacao ?? ""}
                 onChange={(e) => mudarSituacao(e.target.value)}
               >
                 {opcoesDeSituacao}
-              </Filtro>
+              </Selecao>
               {vejoOutras && (
-                <Filtro
+                <Selecao
+                  semRotulo
                   rotulo="Mostrar"
                   value={estado.meus ? "1" : ""}
                   onChange={(e) => mudarMostrar(e.target.value)}
                 >
                   {opcoesDeMostrar}
-                </Filtro>
+                </Selecao>
               )}
               {ligados > 0 && (
                 <Botao

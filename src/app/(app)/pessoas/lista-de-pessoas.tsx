@@ -2,7 +2,6 @@
 
 import {
   Ban,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Ellipsis,
@@ -20,7 +19,6 @@ import {
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  type ComponentProps,
   useEffect,
   useOptimistic,
   useRef,
@@ -124,39 +122,11 @@ const NOMES_DAS_ABAS: [AbaDePessoas, string][] = [
 const DE_1024 = "hidden @5xl/pessoas:table-cell";
 const DE_1280 = "hidden @7xl/pessoas:table-cell";
 
-// O controle da barra de filtros: como o Campo e a Selecao, sem o rótulo em
-// cima (quem não vê lê o `aria-label`).
+// O campo de busca da barra de filtros: como o Campo, sem o rótulo em cima
+// (quem não vê lê o `aria-label`). Os seletores ao lado são a `Selecao` com
+// `semRotulo`.
 const CONTROLE =
   "min-h-comando min-w-0 rounded-controle border border-borda-controle bg-tela px-3 text-leitura text-tinta transition-colors duration-150 placeholder:text-discreto hover:border-apoio";
-
-function Filtro({
-  rotulo,
-  className,
-  children,
-  ...resto
-}: ComponentProps<"select"> & { rotulo: string }) {
-  return (
-    // A seta é desenhada por cima, como na Selecao: a do navegador muda de
-    // cara em cada sistema.
-    <span className="relative flex min-w-0">
-      <select
-        aria-label={rotulo}
-        className={cn(
-          CONTROLE,
-          "w-full appearance-none truncate pr-9 hover:bg-recuado",
-          className,
-        )}
-        {...resto}
-      >
-        {children}
-      </select>
-      <ChevronDown
-        aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-apoio"
-      />
-    </span>
-  );
-}
 
 // A marca das entradas de histórico que esta tela empilha para uma janela
 // (pessoa, "Por lugar"). Fica guardada pelo navegador junto com a entrada.
@@ -1246,23 +1216,26 @@ export function ListaDePessoas({
                     </Botao>
                   )}
                   {opcoes.unidades.length > 0 && (
-                    <Filtro
+                    <Selecao
+                      semRotulo
                       rotulo="Lugar"
                       value={lugarDe(estado)}
                       onChange={(e) => ir(lerLugar(e.target.value))}
                     >
                       <OpcoesDeLugar unidades={opcoes.unidades} />
-                    </Filtro>
+                    </Selecao>
                   )}
-                  <Filtro
+                  <Selecao
+                    semRotulo
                     rotulo="Cargo"
                     value={estado.cargoId ?? ""}
                     onChange={(e) => ir({ cargoId: e.target.value || null })}
                   >
                     <OpcoesDeCargo cargos={opcoes.cargos} />
                     <option value="sem">Sem cargo</option>
-                  </Filtro>
-                  <Filtro
+                  </Selecao>
+                  <Selecao
+                    semRotulo
                     rotulo="Situação"
                     value={estado.situacao ?? ""}
                     onChange={(e) =>
@@ -1270,7 +1243,7 @@ export function ListaDePessoas({
                     }
                   >
                     <OpcoesDeSituacao />
-                  </Filtro>
+                  </Selecao>
                   {comFiltro && (
                     <Botao
                       variante="secundario"

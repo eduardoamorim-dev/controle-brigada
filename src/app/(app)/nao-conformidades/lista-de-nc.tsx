@@ -9,16 +9,10 @@
 // fatia. A busca vai ao endereço quando a pessoa a confirma (Enter, ou ao
 // sair do campo).
 
-import {
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ListFilter,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, ListFilter } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  type ComponentProps,
   useEffect,
   useOptimistic,
   useRef,
@@ -66,35 +60,11 @@ type Linha = Resultado["itens"][number];
 const DE_1024 = "hidden @5xl/ncs:table-cell";
 const DE_1280 = "hidden @7xl/ncs:table-cell";
 
-// O controle da barra de filtros: como o Campo e a Selecao, sem o rótulo em
-// cima (quem não vê lê o `aria-label`).
+// O campo de busca da barra de filtros: como o Campo, sem o rótulo em cima
+// (quem não vê lê o `aria-label`). Os seletores ao lado são a `Selecao` com
+// `semRotulo`.
 const CONTROLE =
   "min-h-comando min-w-0 rounded-controle border border-borda-controle bg-tela px-3 text-leitura text-tinta transition-colors duration-150 placeholder:text-discreto hover:border-apoio";
-
-function Filtro({
-  rotulo,
-  children,
-  ...resto
-}: ComponentProps<"select"> & { rotulo: string }) {
-  return (
-    <span className="relative flex min-w-0">
-      <select
-        aria-label={rotulo}
-        className={cn(
-          CONTROLE,
-          "w-full appearance-none truncate pr-9 hover:bg-recuado",
-        )}
-        {...resto}
-      >
-        {children}
-      </select>
-      <ChevronDown
-        aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-apoio"
-      />
-    </span>
-  );
-}
 
 /** O que não há para mostrar: um traço à vista, a frase para quem não vê. */
 function Traco({ quer }: { quer: string }) {
@@ -475,46 +445,51 @@ export function ListaDeNc({
         >
           {!estreito && (
             <>
-              <Filtro
+              <Selecao
+                semRotulo
                 rotulo="Gravidade"
                 value={estado.gravidade ?? ""}
                 onChange={(e) => mudarGravidade(e.target.value)}
               >
                 {opcoesDeGravidade}
-              </Filtro>
-              <Filtro
+              </Selecao>
+              <Selecao
+                semRotulo
                 rotulo="Tipo"
                 value={estado.tipo ?? ""}
                 onChange={(e) => mudarTipo(e.target.value)}
               >
                 {opcoesDeTipo}
-              </Filtro>
+              </Selecao>
               {temUnidades && (
-                <Filtro
+                <Selecao
+                  semRotulo
                   rotulo="Unidade"
                   value={estado.unidadeId ?? ""}
                   onChange={(e) => mudarUnidade(e.target.value)}
                 >
                   {opcoesDeUnidade}
-                </Filtro>
+                </Selecao>
               )}
               {temEdificacoes && (
-                <Filtro
+                <Selecao
+                  semRotulo
                   rotulo="Edificação"
                   value={estado.edificacaoId ?? ""}
                   onChange={(e) => mudarEdificacao(e.target.value)}
                 >
                   {opcoesDeEdificacao}
-                </Filtro>
+                </Selecao>
               )}
               {temResponsaveis && (
-                <Filtro
+                <Selecao
+                  semRotulo
                   rotulo="Responsável"
                   value={estado.responsavelId ?? ""}
                   onChange={(e) => mudarResponsavel(e.target.value)}
                 >
                   {opcoesDeResponsavel}
-                </Filtro>
+                </Selecao>
               )}
               {comFiltro && (
                 <Botao

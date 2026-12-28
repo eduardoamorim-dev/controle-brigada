@@ -4,7 +4,6 @@ import {
   ArrowDown,
   ArrowUp,
   Building2,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   FileUp,
@@ -18,7 +17,6 @@ import { motion } from "motion/react";
 import Link from "next/link";
 import { unstable_rethrow, useRouter } from "next/navigation";
 import {
-  type ComponentProps,
   type ReactNode,
   useEffect,
   useLayoutEffect,
@@ -133,39 +131,15 @@ const DE_1280 = "hidden @7xl/equipamentos:table-cell";
 // célula do código, e continua à vista.
 const ATE_1024 = "@5xl/equipamentos:hidden";
 
-// O controle da barra de filtros: como o Campo e a Selecao, sem o rótulo em
-// cima (quem não vê lê o `aria-label`).
+// O campo de busca da barra de filtros: como o Campo, sem o rótulo em cima
+// (quem não vê lê o `aria-label`). Os seletores ao lado são a `Selecao` com
+// `semRotulo`.
 const CONTROLE =
   "min-h-comando min-w-0 rounded-controle border border-borda-controle bg-tela px-3 text-leitura text-tinta transition-colors duration-150 placeholder:text-discreto hover:border-apoio";
 
-function Filtro({
-  rotulo,
-  className,
-  children,
-  ...resto
-}: ComponentProps<"select"> & { rotulo: string }) {
-  return (
-    // A seta é desenhada por cima, como na Selecao: a do navegador muda de
-    // cara em cada sistema.
-    <span className="relative inline-flex max-w-52 min-w-0 flex-1 basis-28">
-      <select
-        aria-label={rotulo}
-        className={cn(
-          CONTROLE,
-          "w-full appearance-none truncate pr-9 hover:bg-recuado disabled:cursor-not-allowed disabled:opacity-50",
-          className,
-        )}
-        {...resto}
-      >
-        {children}
-      </select>
-      <ChevronDown
-        aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-apoio"
-      />
-    </span>
-  );
-}
+// A casa de cada seletor na linha de ferramentas: encolhe e estica junto com
+// a busca, até 13rem, para caberem numa linha ao lado do "Marcar os N".
+const CASA = "flex max-w-52 min-w-0 flex-1 basis-28 flex-col";
 
 /** "Extintor", "Luminária": o tipo de UM equipamento, na coluna. */
 const nomeDoTipo = (tipo: Tipo) => {
@@ -1195,40 +1169,52 @@ export function ListaDeEquipamentos({
                 </Botao>
               ) : (
                 <>
-                  <Filtro
-                    rotulo="Tipo"
-                    value={estado.tipo ?? ""}
-                    onChange={(e) => mudarTipo(e.target.value)}
-                  >
-                    {opcoesDeTipo}
-                  </Filtro>
-                  {doFiltro.length > 1 && !fixo && (
-                    <Filtro
-                      rotulo="Prédio"
-                      value={lugarDe(estado)}
-                      onChange={(e) => filtrar(lerLugar(e.target.value))}
+                  <span className={CASA}>
+                    <Selecao
+                      semRotulo
+                      rotulo="Tipo"
+                      value={estado.tipo ?? ""}
+                      onChange={(e) => mudarTipo(e.target.value)}
                     >
-                      {opcoesDeLugar}
-                    </Filtro>
+                      {opcoesDeTipo}
+                    </Selecao>
+                  </span>
+                  {doFiltro.length > 1 && !fixo && (
+                    <span className={CASA}>
+                      <Selecao
+                        semRotulo
+                        rotulo="Prédio"
+                        value={lugarDe(estado)}
+                        onChange={(e) => filtrar(lerLugar(e.target.value))}
+                      >
+                        {opcoesDeLugar}
+                      </Selecao>
+                    </span>
                   )}
                   {/* O local é de um prédio: só aparece com o prédio escolhido. */}
                   {estado.edificacaoId && (
-                    <Filtro
-                      rotulo="Local"
-                      disabled={!locais.prontos}
-                      value={valorDoLocal}
-                      onChange={(e) => mudarLocal(e.target.value)}
-                    >
-                      {opcoesDeLocal}
-                    </Filtro>
+                    <span className={CASA}>
+                      <Selecao
+                        semRotulo
+                        rotulo="Local"
+                        disabled={!locais.prontos}
+                        value={valorDoLocal}
+                        onChange={(e) => mudarLocal(e.target.value)}
+                      >
+                        {opcoesDeLocal}
+                      </Selecao>
+                    </span>
                   )}
-                  <Filtro
-                    rotulo="Situação"
-                    value={estado.situacao ?? ""}
-                    onChange={(e) => mudarSituacao(e.target.value)}
-                  >
-                    {opcoesDeSituacao}
-                  </Filtro>
+                  <span className={CASA}>
+                    <Selecao
+                      semRotulo
+                      rotulo="Situação"
+                      value={estado.situacao ?? ""}
+                      onChange={(e) => mudarSituacao(e.target.value)}
+                    >
+                      {opcoesDeSituacao}
+                    </Selecao>
+                  </span>
                   {comFiltro && (
                     <Botao variante="discreto" onClick={limparFiltros}>
                       Limpar
