@@ -15,7 +15,7 @@ O dono mandou construir as funcionalidades primeiro e cuidar do desenho depois. 
   - A recusa de `Reenviar` aparece acima da lista e pode ficar fora da tela para quem rolou. Deve ser vista de onde a pessoa está.
   - Com dois `Reenviar` seguidos, conferir para onde vai o foco: a resposta de um não deve tirá-lo de onde a pessoa está.
 - **12, Janelas:**
-  - O texto da pergunta ao sair (`pergunta-ao-sair`) ainda não é o da seção 7 do `sistema.md`.
+  - Resolvido: o texto da pergunta ao sair (`pergunta-ao-sair`) é o da seção 9 do `sistema.md`.
   - O Voltar do navegador sai sem perguntar.
   - Distribuir sai sem perguntar, com mudança sem salvar.
   - As janelas comuns têm 448 px. O desenho pede 440, em todas de uma vez.
@@ -186,7 +186,7 @@ Pessoas primeiro porque todos os dados já estão na tela: dá para acertar a pe
 
 - `dialogo.tsx`: larguras 440 e 640, cabeçalho e rodapé presos, botões à direita, tela cheia no celular, proteção do que foi preenchido. São 28 arquivos com janela: a peça muda por dentro, e cada uso só passa os botões para o rodapé.
 - As confirmações ganham o foco em `Cancelar`.
-- A pergunta ao sair passa ao texto da seção 7 do `sistema.md`, com `Continuar preenchendo` e `Descartar`, nas janelas e nos formulários de página, incluindo Distribuir, que hoje sai calado com mudança sem salvar. `Descartar` não é vermelho cheio. O Voltar do navegador também pergunta.
+- A pergunta ao sair passa ao texto da seção 9 do `sistema.md`, com `Sair sem adicionar` ou `Sair sem salvar` em cima e `Continuar aqui` embaixo, nas janelas e nos formulários de página, incluindo Distribuir, que hoje sai calado com mudança sem salvar. O botão de sair não é vermelho. O Voltar do navegador também pergunta.
 
 **Pronta quando:** clique fora, Esc e erro do servidor não apagam nada em nenhuma janela com campo.
 
@@ -293,7 +293,7 @@ Fecha uma lacuna: o banco e as permissões já respeitam o cargo por unidade ou 
 ### 16 a 21
 
 - **16. Rondas, Programação, Checklists.** Os dados já vêm inteiros; busca, filtros e abas são no navegador. Os dois últimos já estão no menu desde a fatia 4.
-- **17. Alertas e Painel.** O Painel reaproveita as linhas de Alertas, até 5 por bloco. O bloco `Vencidos` são as 5 primeiras linhas da aba Vencidos, na mesma ordem: prazo de equipamento vencido, não-conformidade fora do prazo e ronda atrasada. Sem unidade escolhida, o número do bloco é o da aba; com unidade, é só o dela, e `Ver todos` abre a aba já filtrada (seção 12 do `sistema.md`). Uma ronda atrasada aparece também em `Rondas do mês`: ali o assunto é o andamento.
+- **17. Alertas e Painel.** O Painel reaproveita as linhas de Alertas, até 5 por bloco. O bloco `Vencidos` são as 5 primeiras linhas da aba Vencidos, na mesma ordem: prazo de equipamento vencido, não-conformidade fora do prazo e ronda atrasada. Sem unidade escolhida, o número do bloco é o da aba; com unidade, é só o dela, e `Ver todos` abre a aba já filtrada. Uma ronda atrasada aparece também em `Rondas do mês`: ali o assunto é o andamento.
 - **18. Estrutura, Edificação, Cargos.** Some `Ver locais`. Cargos mostra o número de permissões, não a lista.
 - **19. Auditoria.** O detalhe, que hoje é janela, passa ao painel lateral.
 - **20. Páginas longas.** Duas áreas quando há resumo ou prévia; uma quando não há.

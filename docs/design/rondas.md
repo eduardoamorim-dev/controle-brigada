@@ -268,7 +268,7 @@ Um cartão por pavimento, na ordem da estrutura e agrupado por edificação: nom
 
 Medida para **390 px, uma mão, em pé, às vezes de luva**. Caso de referência: um extintor sem problema em 12 toques (abrir, começar, 9 respostas e salvar), todos no pé da tela.
 
-**Moldura:** no celular, tela inteira, sem menu e sem barra do topo da empresa. No alto só há **Sair** (`X`, 48 px), código e "3 de 9". Tudo o que se toca para seguir fica preso no pé. No computador, a mesma coluna de até 35 rem, encostada à esquerda, dentro da moldura normal.
+**Moldura:** no celular, tela inteira, sem menu e sem barra do topo da empresa. No alto só há **Sair** (`X`, 48 px), código e "3 de 9". Tudo o que se toca para seguir fica preso no pé. No computador (1024 ou mais), a tela é outra, dentro da moldura normal e na largura toda: o equipamento à esquerda, em 20 rem, preso no alto, e todas as perguntas à direita. Com menos de 54 rem de conteúdo, uma coluna só. Nada fica preso no pé.
 
 ### 8.1 Começo
 
