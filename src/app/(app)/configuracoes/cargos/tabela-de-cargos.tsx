@@ -89,6 +89,11 @@ function Linha({
     <tr
       className={cn(TR, "cursor-pointer", novo && "animate-acender")}
       onClick={(e) => {
+        // Só vale o clique que nasceu dentro da linha. A janela "Excluir o
+        // cargo?" mora dentro dela (no menu "⋯") mas é desenhada fora, no
+        // fim da página; no React o clique no fundo ou no título da janela
+        // sobe até aqui mesmo assim, e a tela ia para a página do cargo.
+        if (!e.currentTarget.contains(e.target as Node)) return;
         // O clique num link ou no menu já faz o que é dele.
         if ((e.target as HTMLElement).closest("a, button, [role=menu]")) return;
         router.push(href);
