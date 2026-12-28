@@ -1448,7 +1448,7 @@ describe("o cargo na lista de quem pode ser marcado", () => {
       // Quem pode dar cargo no Anexo vê o de lá, como em Pessoas.
       const daEscala = cargosDe((await opcoes(escala))?.pessoas ?? []);
       expect(daEscala.get("Ana")?.split(", ")).toEqual(daAna);
-      // Os próprios, todos, mesmo o que vale só onde ela não vê.
+      // Os próprios cargos vêm junto, o do Anexo também.
       expect(daEscala.get("Escala")?.split(", ")).toEqual([gerado, "Escala"]);
 
       // Ninguém recebe aqui um cargo que a lista de Pessoas não mostre.
