@@ -328,6 +328,8 @@ function Aberta({
   return (
     <>
       <Dialogo
+        // "Voltar ao uso" grava daqui: com ele a caminho, a ficha não fecha.
+        travaNoEnvio
         aberto
         aoFechar={aoFechar}
         largura="detalhe"

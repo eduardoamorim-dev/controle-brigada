@@ -8,7 +8,7 @@ import {
 } from "@/modulos/regularizacao/acoes";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
-import { Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
 import { useEnvio } from "../../use-envio";
 
@@ -57,6 +57,7 @@ export function JanelaDoAvcb({
   const p = PERGUNTA[o];
   return (
     <Dialogo
+      travaNoEnvio
       alerta
       aberto
       aoFechar={aoFechar}
@@ -65,9 +66,13 @@ export function JanelaDoAvcb({
       texto={`${predio.nome}. ${p.texto}`}
       rodape={
         <>
-          <Botao variante="secundario" onClick={aoFechar}>
+          <BotaoQueFecha
+            variante="secundario"
+            disabled={enviando}
+            onClick={aoFechar}
+          >
             Voltar
-          </Botao>
+          </BotaoQueFecha>
           <Botao
             carregando={enviando}
             onClick={() => {

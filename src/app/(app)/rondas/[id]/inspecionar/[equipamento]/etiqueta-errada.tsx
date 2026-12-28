@@ -8,7 +8,7 @@ import { avisarEtiquetaErrada } from "@/modulos/rondas/acoes";
 import { AreaDeTexto } from "@/ui/area-de-texto";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
-import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { EscolherFoto, ListaDeFotos } from "@/ui/foto";
 import { useUmPorVez } from "@/ui/um-por-vez";
 import { semCair } from "../../../../../(acesso)/sem-rede";
@@ -77,18 +77,23 @@ export function EtiquetaErrada(p: Props) {
       Ver a lista
     </Botao>
   );
+  // Voltar um passo no meio do envio tiraria o botão que espera, e a janela
+  // deixaria de estar travada. Passado o tempo, o toque nele sai da janela.
   const voltar = (
-    <Botao
+    <BotaoQueFecha
       variante="secundario"
       tamanho="grande"
+      disabled={enviando}
       onClick={() => setPasso("opcoes")}
     >
       Voltar
-    </Botao>
+    </BotaoQueFecha>
   );
 
   return (
     <Dialogo
+      // O aviso grava: com ele a caminho, a janela não fecha.
+      travaNoEnvio
       aberto
       aoFechar={p.aoFechar}
       devolverFocoA={p.foco}
