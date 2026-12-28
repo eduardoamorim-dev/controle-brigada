@@ -143,9 +143,6 @@ export function JanelaDoRelatorio({
   // quem navega pelo teclado continua de onde estava.
   const usado = useRef<HTMLElement | null>(null);
   const resultado = useRef<HTMLDivElement>(null);
-  // `enviando` só vale depois que a tela redesenha; esta marca vale já no
-  // clique, para um Esc colado nele não fechar a janela com o envio no ar.
-  const noAr = useRef(false);
   // Este efeito também roda quando a janela monta, sem envio nenhum. Rolar
   // nessa hora abriria a janela já rolada no celular, com os primeiros
   // filtros escondidos acima: só rola depois de um envio de verdade.
@@ -169,7 +166,6 @@ export function JanelaDoRelatorio({
       jaEnviou.current = true;
       return;
     }
-    noAr.current = false;
     if (!jaEnviou.current) return;
     // Recusa num campo: quem vai à vista e recebe o foco é o campo, e não o
     // bloco do resultado, que nessa hora está vazio.
@@ -228,7 +224,6 @@ export function JanelaDoRelatorio({
     const dados = new FormData();
     dados.set("filtros", JSON.stringify(filtros));
     setUltimo(paraImprimir ? "folha" : "csv");
-    noAr.current = true;
     if (paraImprimir) {
       setFolha(null);
       envioDaFolha.enviar(dados);
@@ -243,11 +238,11 @@ export function JanelaDoRelatorio({
   return (
     <Dialogo
       aberto={aberto}
+      aoFechar={aoFechar}
       // Durante o envio a janela não fecha: o arquivo (ou a folha) chegaria
       // com ela fechada, e o limite por hora já teria sido gasto.
-      aoFechar={() => {
-        if (!enviando && !noAr.current) aoFechar();
-      }}
+      travaNoEnvio
+      avisoDeDemora="Ainda estamos preparando o relatório. Se fechar, ele não chega: peça de novo."
       titulo={titulo}
       texto={texto}
       largura="formulario"

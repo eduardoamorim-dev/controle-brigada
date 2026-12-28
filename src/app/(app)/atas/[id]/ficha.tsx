@@ -34,7 +34,7 @@ import {
   CabecalhoDaPagina,
 } from "@/ui/cabecalho-da-pagina";
 import { Campo } from "@/ui/campo";
-import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { EscolherPessoas, type PessoaDaLista } from "@/ui/escolher-pessoas";
 import { useFocoSalvo } from "@/ui/foco-salvo";
 import { dataPorExtenso } from "../../equipamentos/textos";
@@ -99,6 +99,7 @@ function Confirmacao<P>({
   }, [estado]);
   return (
     <Dialogo
+      travaNoEnvio
       alerta
       aberto
       aoFechar={aoFechar}
@@ -116,9 +117,14 @@ function Confirmacao<P>({
         >
           {botao}
         </Botao>
-        <Botao variante="secundario" tamanho="grande" onClick={aoFechar}>
+        <BotaoQueFecha
+          variante="secundario"
+          tamanho="grande"
+          disabled={enviando}
+          onClick={aoFechar}
+        >
           Voltar
-        </Botao>
+        </BotaoQueFecha>
       </BotoesDoDialogo>
     </Dialogo>
   );

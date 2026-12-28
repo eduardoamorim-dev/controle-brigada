@@ -14,7 +14,7 @@ import {
 import { AreaDeTexto } from "@/ui/area-de-texto";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
-import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { ImagemDaFoto } from "@/ui/foto";
 import { useRecado } from "@/ui/recado";
 import { semCair } from "../../../(acesso)/sem-rede";
@@ -155,6 +155,7 @@ function Justificada({ j }: { j: Justificativa }) {
       </div>
 
       <Dialogo
+        travaNoEnvio
         alerta
         aberto={janela === "aceitar"}
         aoFechar={fechar}
@@ -170,9 +171,14 @@ function Justificada({ j }: { j: Justificativa }) {
           >
             Aceitar
           </Botao>
-          <Botao variante="secundario" tamanho="grande" onClick={fechar}>
+          <BotaoQueFecha
+            variante="secundario"
+            tamanho="grande"
+            disabled={enviando === "aceitar"}
+            onClick={fechar}
+          >
             Voltar
-          </Botao>
+          </BotaoQueFecha>
         </BotoesDoDialogo>
       </Dialogo>
 

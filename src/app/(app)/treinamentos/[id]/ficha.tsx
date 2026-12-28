@@ -17,7 +17,7 @@ import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { Caixa } from "@/ui/caixa";
 import { cn } from "@/ui/cn";
-import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { EscolherPessoas, type PessoaDaLista } from "@/ui/escolher-pessoas";
 import { useFocoSalvo } from "@/ui/foco-salvo";
 import { useEstreito } from "@/ui/use-estreito";
@@ -69,6 +69,7 @@ function Confirmacao({
   const { estado, recusa, enviando, mandar } = useAcao(acao, aoFechar);
   return (
     <Dialogo
+      travaNoEnvio
       alerta
       aberto
       aoFechar={aoFechar}
@@ -86,9 +87,14 @@ function Confirmacao({
         >
           {botao}
         </Botao>
-        <Botao variante="secundario" tamanho="grande" onClick={aoFechar}>
+        <BotaoQueFecha
+          variante="secundario"
+          tamanho="grande"
+          disabled={enviando}
+          onClick={aoFechar}
+        >
           Voltar
-        </Botao>
+        </BotaoQueFecha>
       </BotoesDoDialogo>
     </Dialogo>
   );

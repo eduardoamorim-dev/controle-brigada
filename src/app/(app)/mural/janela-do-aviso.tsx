@@ -19,7 +19,7 @@ import {
 } from "@/modulos/mural/acoes";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
-import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { MaisAcoes } from "@/ui/mais-acoes";
 import { useAcao } from "../treinamentos/comum";
 import { FormularioDeAviso } from "./formulario";
@@ -419,6 +419,7 @@ function Aberto({
         </div>
       </Dialogo>
       <Dialogo
+        travaNoEnvio
         alerta
         aberto={alerta !== undefined}
         aoFechar={fecharAlerta}
@@ -436,9 +437,14 @@ function Aberto({
           >
             Arquivar
           </Botao>
-          <Botao variante="secundario" tamanho="grande" onClick={fecharAlerta}>
+          <BotaoQueFecha
+            variante="secundario"
+            tamanho="grande"
+            disabled={arquivar.enviando}
+            onClick={fecharAlerta}
+          >
             Voltar
-          </Botao>
+          </BotaoQueFecha>
         </BotoesDoDialogo>
       </Dialogo>
     </>

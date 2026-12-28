@@ -65,6 +65,7 @@ export function Dialogo({
   perguntaAoFechar,
   mudou,
   travaNoEnvio = false,
+  avisoDeDemora = "Ainda estamos salvando. Se fechar, confira depois se gravou.",
   pedirSaida = false,
   aoResponder,
   children,
@@ -96,6 +97,8 @@ export function Dialogo({
    * `perguntaAoFechar` já é assim.
    */
   travaNoEnvio?: boolean;
+  /** Para o envio em que não há o que conferir depois (senha, arquivo). */
+  avisoDeDemora?: string;
   /** Pergunta a pedido da tela (o "voltar" do navegador), sem toque algum. */
   pedirSaida?: boolean;
   /** A pergunta de `pedirSaida` saiu da tela, com qualquer resposta. */
@@ -323,7 +326,7 @@ export function Dialogo({
             {children}
           </EnvioDemorado.Provider>
         </div>
-        <AvisoDeDemora demorou={demorou} />
+        <AvisoDeDemora demorou={demorou} texto={avisoDeDemora} />
         {rodape && (
           <Flex
             direction={{ initial: "column-reverse", sm: "row" }}
@@ -384,7 +387,13 @@ export function Dialogo({
 
 // Sempre na janela, vazio, para o leitor de tela anunciar quando o texto
 // chegar. Fica entre o miolo e o rodapé, fora do que rola.
-function AvisoDeDemora({ demorou }: { demorou: boolean }) {
+function AvisoDeDemora({
+  demorou,
+  texto,
+}: {
+  demorou: boolean;
+  texto: string;
+}) {
   const aviso = useRef<HTMLOutputElement>(null);
   useEffect(() => {
     if (!demorou) return;
@@ -400,9 +409,7 @@ function AvisoDeDemora({ demorou }: { demorou: boolean }) {
         demorou ? "shrink-0 text-leitura text-atencao wrap-anywhere" : "sr-only"
       }
     >
-      {demorou
-        ? "Ainda estamos salvando. Se fechar, confira depois se gravou."
-        : null}
+      {demorou ? texto : null}
     </output>
   );
 }

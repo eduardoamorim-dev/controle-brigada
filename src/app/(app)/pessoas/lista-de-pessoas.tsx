@@ -54,7 +54,7 @@ import { BotaoIcone } from "@/ui/botao-icone";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { cn } from "@/ui/cn";
-import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { EstadoVazio } from "@/ui/estado-vazio";
 import { useItemNovo } from "@/ui/item-novo";
 import { ItemDoMenu, Menu, SeparadorDoMenu } from "@/ui/menu";
@@ -548,6 +548,8 @@ function NovaSenha({
 
   return (
     <Dialogo
+      travaNoEnvio
+      avisoDeDemora="Ainda estamos gerando a senha. Se fechar, ela não aparece: gere outra na lista de pessoas."
       alerta
       aberto
       // Com a senha na tela, só o botão fecha: Esc a perderia sem querer.
@@ -590,9 +592,14 @@ function NovaSenha({
             >
               Gerar senha
             </Botao>
-            <Botao variante="secundario" tamanho="grande" onClick={aoFechar}>
+            <BotaoQueFecha
+              variante="secundario"
+              tamanho="grande"
+              disabled={enviando}
+              onClick={aoFechar}
+            >
               Cancelar
-            </Botao>
+            </BotaoQueFecha>
           </BotoesDoDialogo>
         </>
       )}
@@ -622,6 +629,7 @@ function Acesso({
 
   return (
     <Dialogo
+      travaNoEnvio
       alerta
       aberto
       aoFechar={aoFechar}
@@ -651,9 +659,14 @@ function Acesso({
         >
           {suspende ? "Suspender acesso" : "Reativar acesso"}
         </Botao>
-        <Botao variante="secundario" tamanho="grande" onClick={aoFechar}>
+        <BotaoQueFecha
+          variante="secundario"
+          tamanho="grande"
+          disabled={enviando}
+          onClick={aoFechar}
+        >
           Cancelar
-        </Botao>
+        </BotaoQueFecha>
       </BotoesDoDialogo>
     </Dialogo>
   );
@@ -681,6 +694,7 @@ function CancelarConvite({
 
   return (
     <Dialogo
+      travaNoEnvio
       alerta
       aberto
       aoFechar={aoFechar}
@@ -703,9 +717,14 @@ function CancelarConvite({
           <Trash2 className="size-5 shrink-0" aria-hidden="true" />
           Cancelar convite
         </Botao>
-        <Botao variante="secundario" tamanho="grande" onClick={aoFechar}>
+        <BotaoQueFecha
+          variante="secundario"
+          tamanho="grande"
+          disabled={enviando}
+          onClick={aoFechar}
+        >
           Voltar
-        </Botao>
+        </BotaoQueFecha>
       </BotoesDoDialogo>
     </Dialogo>
   );
