@@ -5,7 +5,7 @@
 
 import { CircleCheck, Clock, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Data } from "@/modulos/equipamentos/regras";
 import {
   arquivarExigencia,
@@ -106,17 +106,42 @@ export function JanelaDaExigencia({
         ].filter(Boolean)
       : [];
 
+  const idDoFormulario = useId();
   return (
     <Dialogo
       aberto
-      // Com o envio no ar a janela não fecha: a resposta precisa de onde sair.
+      // Durante o envio a janela não fecha. Se a resposta demorar 15 s, a peça
+      // avisa e deixa sair.
       aoFechar={aoFechar}
       titulo={inicial ? "Editar exigência" : "Registrar exigência"}
       perguntaAoFechar={inicial ? "edicao" : "novo"}
       texto={processo}
       devolverFocoA={foco}
+      // Os botões ficam no rodapé da janela, fora do que rola: o aviso de
+      // demora sai entre o miolo e eles. O de enviar acha o formulário pelo id.
+      rodape={
+        <>
+          <BotaoQueFecha
+            variante="secundario"
+            disabled={enviando}
+            data-fechar
+            onClick={aoFechar}
+          >
+            Cancelar
+          </BotaoQueFecha>
+          <Botao
+            type="submit"
+            form={idDoFormulario}
+            carregando={enviando}
+            disabled={sumiu}
+          >
+            {inicial ? "Salvar" : "Registrar"}
+          </Botao>
+        </>
+      }
     >
       <form
+        id={idDoFormulario}
         ref={formulario}
         noValidate
         className="grid grid-cols-1 gap-4"
@@ -171,25 +196,6 @@ export function JanelaDaExigencia({
           onChange={(e) => setPrazo(e.target.value)}
           erro={erros.prazo}
         />
-        <BotoesDoDialogo>
-          <Botao
-            type="submit"
-            tamanho="grande"
-            carregando={enviando}
-            disabled={sumiu}
-          >
-            {inicial ? "Salvar" : "Registrar"}
-          </Botao>
-          <BotaoQueFecha
-            variante="secundario"
-            tamanho="grande"
-            disabled={enviando}
-            data-fechar
-            onClick={aoFechar}
-          >
-            Cancelar
-          </BotaoQueFecha>
-        </BotoesDoDialogo>
       </form>
     </Dialogo>
   );
@@ -233,6 +239,36 @@ export function ConfirmarArquivo({
       devolverFocoA={foco}
       titulo="Arquivar a exigência?"
       texto={`${item.texto} Ela sai desta lista e continua no histórico. Não dá para reativar.`}
+      // No rodapé da janela: o aviso de demora sai entre o texto e os botões.
+      // A caixa de fora dá a largura toda, que a fileira do rodapé não dá.
+      rodape={
+        <div className="grow">
+          <BotoesDoDialogo>
+            <Botao
+              variante="perigo"
+              tamanho="grande"
+              carregando={enviando}
+              disabled={sumiu}
+              onClick={() => {
+                const dados = new FormData();
+                dados.set("id", item.id);
+                dados.set("versao", String(item.versao));
+                enviar(dados);
+              }}
+            >
+              Arquivar
+            </Botao>
+            <BotaoQueFecha
+              variante="secundario"
+              tamanho="grande"
+              disabled={enviando}
+              onClick={aoFechar}
+            >
+              Voltar
+            </BotaoQueFecha>
+          </BotoesDoDialogo>
+        </div>
+      }
     >
       <AvisoDeErro
         mensagem={
@@ -244,30 +280,6 @@ export function ConfirmarArquivo({
         }
         resposta={estado}
       />
-      <BotoesDoDialogo>
-        <Botao
-          variante="perigo"
-          tamanho="grande"
-          carregando={enviando}
-          disabled={sumiu}
-          onClick={() => {
-            const dados = new FormData();
-            dados.set("id", item.id);
-            dados.set("versao", String(item.versao));
-            enviar(dados);
-          }}
-        >
-          Arquivar
-        </Botao>
-        <BotaoQueFecha
-          variante="secundario"
-          tamanho="grande"
-          disabled={enviando}
-          onClick={aoFechar}
-        >
-          Voltar
-        </BotaoQueFecha>
-      </BotoesDoDialogo>
     </Dialogo>
   );
 }

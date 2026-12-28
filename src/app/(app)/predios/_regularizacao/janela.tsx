@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Data } from "@/modulos/equipamentos/regras";
 import {
   type EstadoDaRegularizacao,
@@ -198,17 +198,46 @@ export function JanelaDoDocumento({
       ? `Renovar ${nomeDoDocumento(renovando)}`
       : "Registrar documento";
 
+  const idDoFormulario = useId();
   return (
     <Dialogo
       aberto
-      // Com o envio no ar a janela não fecha: a resposta precisa de onde aparecer.
+      // Durante o envio a janela não fecha. Se a resposta demorar 15 s, a peça
+      // avisa e deixa sair.
       aoFechar={aoFechar}
       titulo={titulo}
       perguntaAoFechar={editando ? "edicao" : "novo"}
       devolverFocoA={aberta.foco}
       largura="detalhe"
+      // Os botões ficam no rodapé da janela, fora do que rola: o aviso de
+      // demora sai entre o miolo e eles. O de enviar acha o formulário pelo id.
+      rodape={
+        <>
+          <BotaoQueFecha
+            variante="secundario"
+            disabled={enviando}
+            data-fechar
+            onClick={aoFechar}
+          >
+            Cancelar
+          </BotaoQueFecha>
+          <Botao
+            type="submit"
+            form={idDoFormulario}
+            carregando={enviando}
+            disabled={sumiu}
+          >
+            {editando
+              ? "Salvar"
+              : anterior
+                ? "Registrar e substituir o anterior"
+                : "Registrar"}
+          </Botao>
+        </>
+      }
     >
       <form
+        id={idDoFormulario}
         ref={formulario}
         noValidate
         className="grid grid-cols-1 gap-4"
@@ -393,30 +422,6 @@ export function JanelaDoDocumento({
             }. O anterior fica marcado como substituído: sai dos alertas e continua no histórico.`}
           </output>
         )}
-        {/* No computador, no fim à direita com o principal na ponta. */}
-        <div className="flex flex-col gap-2 sm:flex-row-reverse">
-          <Botao
-            type="submit"
-            tamanho="grande"
-            carregando={enviando}
-            disabled={sumiu}
-          >
-            {editando
-              ? "Salvar"
-              : anterior
-                ? "Registrar e substituir o anterior"
-                : "Registrar"}
-          </Botao>
-          <BotaoQueFecha
-            variante="secundario"
-            tamanho="grande"
-            disabled={enviando}
-            data-fechar
-            onClick={aoFechar}
-          >
-            Cancelar
-          </BotaoQueFecha>
-        </div>
       </form>
     </Dialogo>
   );

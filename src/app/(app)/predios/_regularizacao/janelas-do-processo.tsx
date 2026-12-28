@@ -5,7 +5,7 @@
 
 import { Archive, CircleCheck, CircleSlash, Clock, Pencil } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Data } from "@/modulos/equipamentos/regras";
 import {
   abrirProcesso,
@@ -135,10 +135,12 @@ export function JanelaDoProcesso({
           .map((c) => `${CAMPOS[c]}: ${valorNaTela(processo, c)}`)
       : [];
 
+  const idDoFormulario = useId();
   return (
     <Dialogo
       aberto
-      // Com o envio no ar a janela não fecha: a resposta precisa de onde sair.
+      // Durante o envio a janela não fecha. Se a resposta demorar 15 s, a peça
+      // avisa e deixa sair.
       aoFechar={aoFechar}
       titulo={
         inicial
@@ -149,8 +151,31 @@ export function JanelaDoProcesso({
       devolverFocoA={foco}
       largura="detalhe"
       perguntaAoFechar={inicial ? "edicao" : "novo"}
+      // Os botões ficam no rodapé da janela, fora do que rola: o aviso de
+      // demora sai entre o miolo e eles. O de enviar acha o formulário pelo id.
+      rodape={
+        <>
+          <BotaoQueFecha
+            variante="secundario"
+            disabled={enviando}
+            data-fechar
+            onClick={aoFechar}
+          >
+            Cancelar
+          </BotaoQueFecha>
+          <Botao
+            type="submit"
+            form={idDoFormulario}
+            carregando={enviando}
+            disabled={sumiu}
+          >
+            {inicial ? "Salvar" : "Abrir processo"}
+          </Botao>
+        </>
+      }
     >
       <form
+        id={idDoFormulario}
         ref={formulario}
         noValidate
         className="grid grid-cols-1 gap-4"
@@ -289,26 +314,6 @@ export function JanelaDoProcesso({
             erro={erros.protocoladoEm}
           />
         </div>
-        {/* No computador, no fim à direita com o principal na ponta. */}
-        <div className="flex flex-col gap-2 sm:flex-row-reverse">
-          <Botao
-            type="submit"
-            tamanho="grande"
-            carregando={enviando}
-            disabled={sumiu}
-          >
-            {inicial ? "Salvar" : "Abrir processo"}
-          </Botao>
-          <BotaoQueFecha
-            variante="secundario"
-            tamanho="grande"
-            disabled={enviando}
-            data-fechar
-            onClick={aoFechar}
-          >
-            Cancelar
-          </BotaoQueFecha>
-        </div>
       </form>
     </Dialogo>
   );
@@ -348,6 +353,36 @@ export function ConfirmarArquivo({
       devolverFocoA={foco}
       titulo="Arquivar o processo?"
       texto={`${TIPOS_DE_PROCESSO[processo.tipo]}, ${processo.edificacao}. Ele sai desta lista e continua no histórico. Não dá para reativar.`}
+      // No rodapé da janela: o aviso de demora sai entre o texto e os botões.
+      // A caixa de fora dá a largura toda, que a fileira do rodapé não dá.
+      rodape={
+        <div className="grow">
+          <BotoesDoDialogo>
+            <Botao
+              variante="perigo"
+              tamanho="grande"
+              carregando={enviando}
+              disabled={sumiu}
+              onClick={() => {
+                const dados = new FormData();
+                dados.set("id", processo.id);
+                dados.set("versao", String(processo.versao));
+                enviar(dados);
+              }}
+            >
+              Arquivar
+            </Botao>
+            <BotaoQueFecha
+              variante="secundario"
+              tamanho="grande"
+              disabled={enviando}
+              onClick={aoFechar}
+            >
+              Voltar
+            </BotaoQueFecha>
+          </BotoesDoDialogo>
+        </div>
+      }
     >
       <AvisoDeErro
         mensagem={
@@ -359,30 +394,6 @@ export function ConfirmarArquivo({
         }
         resposta={estado}
       />
-      <BotoesDoDialogo>
-        <Botao
-          variante="perigo"
-          tamanho="grande"
-          carregando={enviando}
-          disabled={sumiu}
-          onClick={() => {
-            const dados = new FormData();
-            dados.set("id", processo.id);
-            dados.set("versao", String(processo.versao));
-            enviar(dados);
-          }}
-        >
-          Arquivar
-        </Botao>
-        <BotaoQueFecha
-          variante="secundario"
-          tamanho="grande"
-          disabled={enviando}
-          onClick={aoFechar}
-        >
-          Voltar
-        </BotaoQueFecha>
-      </BotoesDoDialogo>
     </Dialogo>
   );
 }

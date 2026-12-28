@@ -114,6 +114,36 @@ export function LigarDocumento({
       mudou={!!escolhido}
       texto={processo}
       devolverFocoA={foco}
+      // Os botões ficam no rodapé da janela, fora do que rola: o aviso de
+      // demora sai entre o miolo e eles.
+      rodape={
+        <>
+          <BotaoQueFecha
+            variante="secundario"
+            disabled={enviando}
+            data-fechar
+            onClick={aoFechar}
+          >
+            Cancelar
+          </BotaoQueFecha>
+          {Boolean(itens?.length) && (
+            <Botao
+              carregando={enviando}
+              onClick={() => {
+                setTentou(true);
+                if (!documento) return;
+                const dados = new FormData();
+                dados.set("id", documento.id);
+                dados.set("versao", String(documento.versao));
+                dados.set("processoId", processoId);
+                enviar(dados);
+              }}
+            >
+              Ligar
+            </Botao>
+          )}
+        </>
+      }
     >
       <div ref={corpo} tabIndex={-1} className="grid grid-cols-1 gap-4">
         <AvisoDeErro
@@ -159,34 +189,6 @@ export function LigarDocumento({
             }))}
           />
         )}
-        <BotoesDoDialogo>
-          {Boolean(itens?.length) && (
-            <Botao
-              tamanho="grande"
-              carregando={enviando}
-              onClick={() => {
-                setTentou(true);
-                if (!documento) return;
-                const dados = new FormData();
-                dados.set("id", documento.id);
-                dados.set("versao", String(documento.versao));
-                dados.set("processoId", processoId);
-                enviar(dados);
-              }}
-            >
-              Ligar
-            </Botao>
-          )}
-          <BotaoQueFecha
-            variante="secundario"
-            tamanho="grande"
-            disabled={enviando}
-            data-fechar
-            onClick={aoFechar}
-          >
-            Cancelar
-          </BotaoQueFecha>
-        </BotoesDoDialogo>
       </div>
     </Dialogo>
   );
@@ -227,6 +229,36 @@ export function DesligarDocumento({
       devolverFocoA={foco}
       titulo="Desligar o documento do processo?"
       texto={`${documento.nome}. O documento continua registrado, só deixa de apontar para o processo. Dá para ligar de novo.`}
+      // No rodapé da janela: o aviso de demora sai entre o texto e os botões.
+      // A caixa de fora dá a largura toda, que a fileira do rodapé não dá.
+      rodape={
+        <div className="grow">
+          <BotoesDoDialogo>
+            <Botao
+              variante="perigo"
+              tamanho="grande"
+              carregando={enviando}
+              disabled={sumiu}
+              onClick={() => {
+                const dados = new FormData();
+                dados.set("id", documento.id);
+                dados.set("versao", String(documento.versao));
+                enviar(dados);
+              }}
+            >
+              Desligar
+            </Botao>
+            <BotaoQueFecha
+              variante="secundario"
+              tamanho="grande"
+              disabled={enviando}
+              onClick={aoFechar}
+            >
+              Voltar
+            </BotaoQueFecha>
+          </BotoesDoDialogo>
+        </div>
+      }
     >
       <AvisoDeErro
         mensagem={
@@ -238,30 +270,6 @@ export function DesligarDocumento({
         }
         resposta={estado}
       />
-      <BotoesDoDialogo>
-        <Botao
-          variante="perigo"
-          tamanho="grande"
-          carregando={enviando}
-          disabled={sumiu}
-          onClick={() => {
-            const dados = new FormData();
-            dados.set("id", documento.id);
-            dados.set("versao", String(documento.versao));
-            enviar(dados);
-          }}
-        >
-          Desligar
-        </Botao>
-        <BotaoQueFecha
-          variante="secundario"
-          tamanho="grande"
-          disabled={enviando}
-          onClick={aoFechar}
-        >
-          Voltar
-        </BotaoQueFecha>
-      </BotoesDoDialogo>
     </Dialogo>
   );
 }
