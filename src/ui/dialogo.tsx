@@ -72,6 +72,7 @@ export function Dialogo({
   travaNoEnvio = false,
   avisoDeDemora = "Ainda estamos salvando. Se fechar, confira depois se gravou.",
   pedirSaida = false,
+  seguraAba = false,
   aoResponder,
   children,
 }: {
@@ -106,6 +107,11 @@ export function Dialogo({
   avisoDeDemora?: string;
   /** Pergunta a pedido da tela (o "voltar" do navegador), sem toque algum. */
   pedirSaida?: boolean;
+  /**
+   * Há algo que só esta tela tem (uma senha): recarregar ou fechar a aba
+   * pede a confirmação do navegador.
+   */
+  seguraAba?: boolean;
   /** A pergunta de `pedirSaida` saiu da tela, com qualquer resposta. */
   aoResponder?: () => void;
   children: ReactNode;
@@ -176,6 +182,22 @@ export function Dialogo({
     aoFechar();
     setTimeout(() => window.location.reload(), ANTES_DE_RECARREGAR);
   };
+  useEffect(() => {
+    if (!aberto || !seguraAba) return;
+    const segurar = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", segurar);
+    return () => window.removeEventListener("beforeunload", segurar);
+  }, [aberto, seguraAba]);
+  // Cancelar e Voltar, ao lado do X, também mostram que esperam. A marca é
+  // posta aqui para valer em toda janela; o toque neles já não fecha.
+  useEffect(() => {
+    if (!no || !ocupada || demorou) return;
+    const botoes = no.querySelectorAll("[data-fechar], [data-sai]");
+    for (const b of botoes) b.setAttribute("aria-disabled", "true");
+    return () => {
+      for (const b of botoes) b.removeAttribute("aria-disabled");
+    };
+  }, [no, ocupada, demorou]);
   const fechar = () => {
     if (enviando()) {
       // Passou do tempo: sai sem pergunta, que prometeria o que não se sabe.
@@ -236,6 +258,7 @@ export function Dialogo({
       <P.Content
         ref={guardar}
         data-janela
+        className="[&_:is([data-fechar],[data-sai])[aria-disabled=true]]:cursor-wait [&_:is([data-fechar],[data-sai])[aria-disabled=true]]:opacity-50"
         size="3"
         maxWidth={LARGURAS[largura]}
         {...(texto ? {} : { "aria-describedby": undefined })}

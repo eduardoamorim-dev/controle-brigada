@@ -579,6 +579,8 @@ function NovaSenha({
   return (
     <Dialogo
       travaNoEnvio
+      // Recarregar ou fechar a aba também perderia a senha.
+      seguraAba={enviando || Boolean(estado.senha)}
       avisoDeDemora="Ainda estamos gerando a senha. Se fechar, ela não aparece: gere outra na lista de pessoas."
       alerta
       aberto

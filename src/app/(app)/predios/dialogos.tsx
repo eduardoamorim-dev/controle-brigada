@@ -203,6 +203,7 @@ export function DialogoArquivar({
   const temEquipamento = !!estado.comEquipamento;
   return (
     <Dialogo
+      travaNoEnvio
       alerta
       aberto
       aoFechar={aoFechar}
@@ -211,9 +212,13 @@ export function DialogoArquivar({
       texto={temEquipamento ? undefined : texto}
       rodape={
         <>
-          <Botao variante="secundario" onClick={aoFechar}>
+          <BotaoQueFecha
+            variante="secundario"
+            disabled={enviando}
+            onClick={aoFechar}
+          >
             {temEquipamento ? "Fechar" : "Cancelar"}
-          </Botao>
+          </BotaoQueFecha>
           {temEquipamento ? (
             ver && (
               <Link href={ver} className={classesDoBotao({})}>

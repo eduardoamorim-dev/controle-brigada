@@ -219,6 +219,8 @@ function Formulario({
         alerta
         aberto={aberta}
         aoFechar={() => {}}
+        // Recarregar ou fechar a aba perderia a senha.
+        seguraAba
         largura="formulario"
         titulo={`O acesso de ${primeiroNome} está pronto`}
         texto="Entregue esta senha à própria pessoa, em particular."
@@ -270,6 +272,8 @@ function Formulario({
       aoResponder={() => setSaindo(false)}
       largura="formulario"
       titulo="Adicionar pessoa"
+      // Só o Master vê a senha do acesso por CPF, e uma vez.
+      seguraAba={caminho === "cpf" && master && acesso.enviando}
       // A senha do acesso por CPF só aparece na resposta: não há o que
       // conferir depois.
       avisoDeDemora={
