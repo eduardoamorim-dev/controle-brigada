@@ -30,7 +30,7 @@ export function Campo({
 
   return (
     <Flex direction="column" gap="2" minWidth="0">
-      <Label.Root htmlFor={id} className="text-sm font-medium text-tinta">
+      <Label.Root htmlFor={id} className="text-corpo font-medium text-tinta">
         {rotulo}
       </Label.Root>
       <TextField.Root

@@ -15,7 +15,7 @@ export function AreaDeTexto({
   const id = useId();
   return (
     <Flex direction="column" gap="2" minWidth="0">
-      <label htmlFor={id} className="text-sm font-medium">
+      <label htmlFor={id} className="text-corpo font-medium">
         {rotulo}
       </label>
       {ajuda && (

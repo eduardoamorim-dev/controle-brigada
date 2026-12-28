@@ -30,7 +30,7 @@ export function ErroInesperado({ error, retry }: PropsDeErro) {
           Tentar de novo
         </Botao>
         {codigo && (
-          <p className="basis-full font-mono text-legenda text-texto-suave wrap-anywhere">
+          <p className="basis-full font-mono text-leitura text-texto-suave wrap-anywhere">
             Código do erro: {codigo}
           </p>
         )}

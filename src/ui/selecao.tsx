@@ -187,7 +187,7 @@ export function Selecao({
   return (
     <Flex direction="column" gap="2" minWidth="0">
       {!semRotulo && (
-        <label htmlFor={id} className="text-sm font-medium">
+        <label htmlFor={id} className="text-corpo font-medium">
           {rotulo}
         </label>
       )}

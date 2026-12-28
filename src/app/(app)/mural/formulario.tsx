@@ -211,7 +211,11 @@ export function FormularioDeAviso({
             onChange={(e) => setValeDe(e.target.value)}
           />
           <Campo
-            rotulo="Sai do mural depois de (opcional)"
+            // "Opcional" vai na ajuda, e não no rótulo: com a letra de 16
+            // o rótulo comprido quebrava em duas linhas e descia este campo
+            // em relação ao vizinho.
+            rotulo="Sai do mural depois de"
+            ajuda="Opcional."
             name="valeAte"
             type="date"
             value={valeAte}

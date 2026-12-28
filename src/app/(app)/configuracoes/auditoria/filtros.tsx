@@ -84,7 +84,7 @@ export function Filtros({
   // o põe na linha dos controles, em qualquer letra e densidade.
   const limpar = temLimpar && (
     <div className="grid grid-cols-1 gap-2">
-      <span aria-hidden="true" className="invisible text-sm font-medium">
+      <span aria-hidden="true" className="invisible text-corpo font-medium">
         &nbsp;
       </span>
       <Link

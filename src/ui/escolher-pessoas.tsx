@@ -165,7 +165,7 @@ export function EscolherPessoas({
                     {p.cargo && (
                       <Text
                         as="span"
-                        size="2"
+                        size="3"
                         color="gray"
                         className="wrap-anywhere [font-variant-ligatures:none]"
                       >

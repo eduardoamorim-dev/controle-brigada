@@ -323,7 +323,7 @@ export function Importacao({
           <Bloco titulo="3. Envie o arquivo">
             <fieldset disabled={ocupado} className={PASSO}>
               <div className="grid grid-cols-1 gap-2">
-                <label htmlFor={doArquivo} className="text-sm font-medium">
+                <label htmlFor={doArquivo} className="text-corpo font-medium">
                   Arquivo CSV
                 </label>
                 <input

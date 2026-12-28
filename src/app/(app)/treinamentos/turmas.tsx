@@ -150,7 +150,7 @@ export function Turmas({
                   {link(t, "link-sublinhado min-w-0")}
                   <EtiquetaDoTreinamento situacao={t.situacao} />
                 </div>
-                <p className="text-sm text-apoio wrap-anywhere">
+                <p className="text-leitura text-apoio wrap-anywhere">
                   {[
                     dataPorExtenso(t.data),
                     lugarDe(t),

@@ -299,7 +299,7 @@ export function Auditoria({
                   >
                     <label
                       htmlFor={idDaBusca}
-                      className="text-sm font-medium text-tinta"
+                      className="text-corpo font-medium text-tinta"
                     >
                       Código, número ou nome
                     </label>
