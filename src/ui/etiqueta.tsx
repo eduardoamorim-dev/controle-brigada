@@ -26,7 +26,10 @@ export function Etiqueta({
   return (
     <span
       className={cn(
-        "inline-flex max-w-full items-center gap-1.5 rounded-2xl px-2.5 py-1 text-sm font-medium",
+        // `whitespace-normal`: dentro de uma célula de tabela (que não quebra
+        // linha) o texto herdava o "não quebra" e saía da pastilha quando a
+        // coluna era mais estreita que ele. Agora quebra dentro dela.
+        "inline-flex max-w-full items-center gap-1.5 rounded-2xl px-2.5 py-1 text-sm font-medium whitespace-normal",
         tons[tom],
       )}
     >

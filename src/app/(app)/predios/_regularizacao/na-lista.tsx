@@ -80,7 +80,8 @@ export async function RegularizacaoNaLista({
       <div className="pt-4 md:pt-6">
         <AbasDePredios aba={estado.aba} predio={estado.edificacaoId}>
           <FiltrosNoEndereco
-            largura="md:max-w-[52rem]"
+            // Sem teto de largura: os filtros vão até a borda do conteúdo.
+            largura=""
             filtros={
               daAba
                 ? [

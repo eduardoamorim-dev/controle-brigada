@@ -33,6 +33,7 @@ import { EstadoVazio } from "@/ui/estado-vazio";
 import { type Acao, MaisAcoes } from "@/ui/mais-acoes";
 import { useRecado } from "@/ui/recado";
 import { useEstreito } from "@/ui/use-estreito";
+import { useLargura } from "@/ui/use-largura";
 import { useEnvio } from "../../use-envio";
 import { parametrosDaqui, useJanelaNoEndereco } from "../janela-no-endereco";
 import { DUAS_LINHAS, dataCurta, TRACO } from "../situacao";
@@ -80,6 +81,11 @@ export function TabelaDeDocumentos({
   const router = useRouter();
   const recado = useRecado();
   const estreito = useEstreito();
+  // Quem decide é a largura da lista. As colunas fixas somam 600 px: abaixo
+  // de 52 rem sobraria menos de 220 para o nome do documento, e aí valem as
+  // linhas do celular. Cada coluna a mais só entra quando sobra esse tanto.
+  const [largura, medir] = useLargura();
+  const emLinhas = estreito || (largura !== null && largura < 52);
   const daLista = onde.tipo === "lista";
   const {
     todos,
@@ -214,7 +220,7 @@ export function TabelaDeDocumentos({
   const temAcoes = todos.some((d) => acoesDe(d).length > 0);
 
   return (
-    <div className="@container/documentos flex flex-col gap-4">
+    <div ref={medir} className="@container/documentos flex flex-col gap-4">
       <AvisoDeErro mensagem={situacao.recusa} resposta={situacao.estado} />
       {todos.length === 0 ? (
         <EstadoVazio
@@ -237,7 +243,7 @@ export function TabelaDeDocumentos({
           data-moldura-da-lista
           className="overflow-hidden rounded-cartao border border-borda bg-tela"
         >
-          {estreito ? (
+          {emLinhas ? (
             <ul aria-label="Documentos">
               {todos.map((d) => (
                 <li
@@ -288,13 +294,20 @@ export function TabelaDeDocumentos({
                   {daLista && <th className={cn(TH, "w-56")}>Prédio</th>}
                   <th className={cn(TH, "w-52")}>Situação</th>
                   <th
-                    className={cn(TH, "hidden w-28 @5xl/documentos:table-cell")}
+                    className={cn(
+                      TH,
+                      "hidden w-32 @min-[68rem]/documentos:table-cell",
+                    )}
                   >
                     Emitido em
                   </th>
-                  <th className={cn(TH, "w-28")}>Vence em</th>
+                  {/* 128: a data cabe sem entrar no recuo. */}
+                  <th className={cn(TH, "w-32")}>Vence em</th>
                   <th
-                    className={cn(TH, "hidden w-36 @3xl/documentos:table-cell")}
+                    className={cn(
+                      TH,
+                      "hidden w-36 @min-[61rem]/documentos:table-cell",
+                    )}
                   >
                     Processo
                   </th>
@@ -329,7 +342,7 @@ export function TabelaDeDocumentos({
                       )}
                       {/* A coluna Processo some na tabela estreita. */}
                       {d.processo && (
-                        <span className="block text-sm whitespace-normal text-apoio wrap-anywhere @3xl/documentos:hidden">
+                        <span className="block text-sm whitespace-normal text-apoio wrap-anywhere @min-[61rem]/documentos:hidden">
                           {origemNoProcesso(d.processo)}
                         </span>
                       )}
@@ -347,7 +360,7 @@ export function TabelaDeDocumentos({
                     <td
                       className={cn(
                         TD,
-                        "hidden tabular-nums @5xl/documentos:table-cell",
+                        "hidden tabular-nums @min-[68rem]/documentos:table-cell",
                       )}
                     >
                       {data(d.emitidoEm)}
@@ -358,7 +371,7 @@ export function TabelaDeDocumentos({
                     <td
                       className={cn(
                         TD,
-                        "hidden text-apoio @3xl/documentos:table-cell",
+                        "hidden text-apoio @min-[61rem]/documentos:table-cell",
                       )}
                     >
                       <span className={DUAS_LINHAS} title={protocolo(d)}>

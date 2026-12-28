@@ -104,7 +104,7 @@ export function ListaDeAlertas({
         <search>
           <form
             ref={formulario}
-            className="flex flex-wrap items-end gap-3 md:max-w-[35rem]"
+            className="flex flex-wrap items-end gap-3"
             onSubmit={(e) => {
               e.preventDefault();
               const texto = String(new FormData(e.currentTarget).get("busca"));
@@ -145,7 +145,13 @@ export function ListaDeAlertas({
           </Botao>
         </div>
         <div id={painel} className={aberto ? "" : "max-md:hidden"}>
-          <FiltrosNoEndereco filtros={filtros} />
+          {/* A linha inteira: os filtros dividem a largura por igual e, quando
+              quebram, a última linha também vai até a borda (por isso em
+              fila flexível, e não na grade da peça, que deixaria um buraco). */}
+          <FiltrosNoEndereco
+            filtros={filtros}
+            largura="flex! flex-wrap *:min-w-48 *:flex-1"
+          />
         </div>
       </div>
 
@@ -207,7 +213,7 @@ export function ListaDeAlertas({
 
       {achados
         ? (paginaDaBusca > 0 || dados.temMais) && (
-            <div className="flex flex-col gap-3 md:flex-row">
+            <div className="flex flex-col gap-3 md:flex-row md:justify-end">
               {paginaDaBusca > 0 && (
                 <Botao
                   variante="secundario"
@@ -229,7 +235,7 @@ export function ListaDeAlertas({
             </div>
           )
         : (anterior || proxima) && (
-            <div className="flex flex-col gap-3 md:flex-row">
+            <div className="flex flex-col gap-3 md:flex-row md:justify-end">
               {[
                 [anterior, "Anteriores"],
                 [proxima, "Próximas"],

@@ -351,12 +351,15 @@ export function DialogoDeOrdem({
           ))}
           <Botao
             variante="discreto"
+            // "Inverter" basta sob o título "Mudar a ordem", e cabe na linha
+            // dos outros dois no celular; o nome inteiro fica para o leitor.
+            aria-label="Inverter a ordem"
             onClick={() => {
               setOrdem((antes) => [...antes].reverse());
               setAnuncio("Ordem invertida");
             }}
           >
-            Inverter a ordem
+            Inverter
           </Botao>
         </div>
       </div>

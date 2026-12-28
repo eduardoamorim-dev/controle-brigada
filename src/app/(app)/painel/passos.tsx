@@ -247,4 +247,4 @@ function Rodape({
 }
 
 const grade =
-  "mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-grade";
+  "mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-grade";

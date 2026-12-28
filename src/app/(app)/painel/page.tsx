@@ -247,6 +247,8 @@ async function Conteudo({ busca }: { busca: Busca }) {
     <div className="@container/main flex flex-col gap-secao">
       {d.unidades.length > 1 && (
         <FiltrosNoEndereco
+          // Sem largura máxima: a linha do filtro vai até a borda do conteúdo.
+          largura=""
           filtros={[
             {
               nome: "unidade",

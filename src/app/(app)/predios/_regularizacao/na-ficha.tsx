@@ -100,6 +100,8 @@ export async function ConteudoDaAba({
     return (
       <>
         <FiltrosNoEndereco
+          // Sem teto de largura: os filtros vão até a borda do conteúdo.
+          largura=""
           filtros={[
             {
               nome: "tipo-doc",
@@ -156,6 +158,8 @@ export async function ConteudoDaAba({
     return (
       <>
         <FiltrosNoEndereco
+          // Sem teto de largura: os filtros vão até a borda do conteúdo.
+          largura=""
           filtros={[
             {
               nome: "estado",

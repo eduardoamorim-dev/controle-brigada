@@ -52,6 +52,7 @@ import { type Acao, MaisAcoes } from "@/ui/mais-acoes";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
 import { useEstreito } from "@/ui/use-estreito";
+import { useLargura } from "@/ui/use-largura";
 import { useEnvio, useRecusa } from "../use-envio";
 import { AbasDePredios } from "./_regularizacao/abas-de-predios";
 import { type Aberta, JanelaDoDocumento } from "./_regularizacao/janela";
@@ -116,7 +117,18 @@ type Colunas = {
   equipamentos: boolean;
   /** Quem só lê não ganha a coluna "Ações" vazia. */
   acoes: boolean;
+  /**
+   * Colunas que só entram na lista larga: "Locais" e as duas de detalhe
+   * ("Vence em" e "A vencer"). `null` antes de medir a lista: aí vão todas, e
+   * o CSS esconde as que não cabem.
+   */
+  locais: boolean | null;
+  detalhes: boolean | null;
 };
+
+/** A classe do CSS só vale enquanto não há medida: depois decide o React. */
+const seNaoMediu = (cabe: boolean | null, classe: string) =>
+  cabe === null ? classe : undefined;
 
 function LinhaDoPredio({
   e,
@@ -200,11 +212,19 @@ function LinhaDoPredio({
           </span>
         </Link>
       </td>
-      <td className={cn(TD, DE_1024, "py-1 text-apoio")}>
-        <span className="line-clamp-2 whitespace-normal">
-          {resumo(e.totais)}
-        </span>
-      </td>
+      {colunas.locais !== false && (
+        <td
+          className={cn(
+            TD,
+            seNaoMediu(colunas.locais, DE_1024),
+            "py-1 text-apoio",
+          )}
+        >
+          <span className="line-clamp-2 whitespace-normal">
+            {resumo(e.totais)}
+          </span>
+        </td>
+      )}
       {colunas.regularizacao && (
         <>
           <td className={TD}>
@@ -214,19 +234,35 @@ function LinhaDoPredio({
               <span className="text-apoio">{TRACO}</span>
             )}
           </td>
-          <td className={cn(TD, DE_768, "text-right text-apoio tabular-nums")}>
-            {e.regularizacao?.documento?.venceEm
-              ? dataCurta(e.regularizacao.documento.venceEm)
-              : TRACO}
-          </td>
+          {colunas.detalhes !== false && (
+            <td
+              className={cn(
+                TD,
+                seNaoMediu(colunas.detalhes, DE_768),
+                "text-right text-apoio tabular-nums",
+              )}
+            >
+              {e.regularizacao?.documento?.venceEm
+                ? dataCurta(e.regularizacao.documento.venceEm)
+                : TRACO}
+            </td>
+          )}
         </>
       )}
       {colunas.equipamentos && (
         <>
           <td className={cn(TD, "text-right tabular-nums")}>{vencidos}</td>
-          <td className={cn(TD, DE_768, "text-right tabular-nums")}>
-            {aVencer}
-          </td>
+          {colunas.detalhes !== false && (
+            <td
+              className={cn(
+                TD,
+                seNaoMediu(colunas.detalhes, DE_768),
+                "text-right tabular-nums",
+              )}
+            >
+              {aVencer}
+            </td>
+          )}
         </>
       )}
       {colunas.acoes && (
@@ -310,6 +346,8 @@ export function ListaDePredios({
   gere: string[];
 }) {
   const estreito = useEstreito();
+  // A largura da lista (48 e 64 rem são os cortes @3xl e @5xl do CSS).
+  const [largura, medir] = useLargura();
   const [aberto, setAberto] = useState<Aberto>();
   const fechar = () => setAberto(undefined);
   const [recusa, setRecusa] = useState<string>();
@@ -328,12 +366,19 @@ export function ListaDePredios({
     acoes: todos.some((e) => e.podeEditar || gere.includes(e.id)),
     regularizacao: todos.some((e) => e.regularizacao),
     equipamentos: todos.some((e) => e.equipamentos),
+    locais: largura === null ? null : largura >= 64,
+    detalhes: largura === null ? null : largura >= 48,
   };
+  // A faixa da unidade atravessa só as colunas que estão na tela. Contando
+  // também as escondidas, o navegador criava colunas vazias e a tabela
+  // parava antes do fim do quadro.
+  const porGrupo = colunas.detalhes === false ? 1 : 2;
   const quantasColunas =
-    2 +
+    1 +
+    (colunas.locais === false ? 0 : 1) +
     (colunas.acoes ? 1 : 0) +
-    (colunas.regularizacao ? 2 : 0) +
-    (colunas.equipamentos ? 2 : 0);
+    (colunas.regularizacao ? porGrupo : 0) +
+    (colunas.equipamentos ? porGrupo : 0);
 
   const arquivados: Arquivado[] = [
     ...unidades
@@ -568,7 +613,10 @@ export function ListaDePredios({
         }
       />
 
-      <div className="@container/predios flex flex-col gap-4 pt-4 md:pt-6">
+      <div
+        ref={medir}
+        className="@container/predios flex flex-col gap-4 pt-4 md:pt-6"
+      >
         {(() => {
           const miolo = (
             <>
@@ -668,15 +716,34 @@ export function ListaDePredios({
                         <thead>
                           <tr>
                             <th className={TH}>Prédio</th>
-                            <th className={cn(TH, DE_1024, "w-52")}>Locais</th>
+                            {colunas.locais !== false && (
+                              <th
+                                className={cn(
+                                  TH,
+                                  seNaoMediu(colunas.locais, DE_1024),
+                                  "w-52",
+                                )}
+                              >
+                                Locais
+                              </th>
+                            )}
                             {colunas.regularizacao && (
                               <>
-                                <th className={cn(TH, "w-44")}>AVCB ou CLCB</th>
-                                <th
-                                  className={cn(TH, DE_768, "w-28 text-right")}
-                                >
-                                  Vence em
-                                </th>
+                                {/* 192: a etiqueta mais longa ("Sem
+                                    vencimento") cabe numa linha. */}
+                                <th className={cn(TH, "w-48")}>AVCB ou CLCB</th>
+                                {colunas.detalhes !== false && (
+                                  <th
+                                    className={cn(
+                                      TH,
+                                      seNaoMediu(colunas.detalhes, DE_768),
+                                      // 128: a data ("15/12/2027") cabe sem entrar no recuo.
+                                      "w-32 text-right",
+                                    )}
+                                  >
+                                    Vence em
+                                  </th>
+                                )}
                               </>
                             )}
                             {colunas.equipamentos && (
@@ -684,11 +751,17 @@ export function ListaDePredios({
                                 <th className={cn(TH, "w-24 text-right")}>
                                   Vencidos
                                 </th>
-                                <th
-                                  className={cn(TH, DE_768, "w-24 text-right")}
-                                >
-                                  A vencer
-                                </th>
+                                {colunas.detalhes !== false && (
+                                  <th
+                                    className={cn(
+                                      TH,
+                                      seNaoMediu(colunas.detalhes, DE_768),
+                                      "w-24 text-right",
+                                    )}
+                                  >
+                                    A vencer
+                                  </th>
+                                )}
                               </>
                             )}
                             {colunas.acoes && (

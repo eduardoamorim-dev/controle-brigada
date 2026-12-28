@@ -298,14 +298,19 @@ export function BlocoPedeAtencao({
                     <Link
                       href={p.href}
                       className="block truncate font-medium underline underline-offset-4 max-md:py-2"
+                      title={p.titulo}
                     >
                       {p.titulo}
                     </Link>
                   ) : (
-                    <p className="truncate font-medium">{p.titulo}</p>
+                    <p className="truncate font-medium" title={p.titulo}>
+                      {p.titulo}
+                    </p>
                   )}
                   {p.lugar && (
-                    <p className="truncate text-sm text-apoio">{p.lugar}</p>
+                    <p className="truncate text-sm text-apoio" title={p.lugar}>
+                      {p.lugar}
+                    </p>
                   )}
                 </div>
                 {etiqueta && (
@@ -417,7 +422,10 @@ export function BlocoRondas({
                   )}
                 >
                   <span className="flex min-w-0 flex-col gap-1 py-2">
-                    <span className="truncate">
+                    <span
+                      className="truncate"
+                      title={`${capital(tipo)} · ${r.unidade}`}
+                    >
                       {capital(tipo)} · {r.unidade}
                     </span>
                     {/* O prazo e a situação de cada ronda, como na tela
@@ -531,16 +539,23 @@ export function BlocoPorPredio({
       <thead>
         <tr>
           <th className={TH}>Prédio</th>
+          {/* 192: a etiqueta mais longa ("Sem vencimento") cabe numa linha.
+              No bloco estreito (celular) a coluna some e a etiqueta desce
+              para baixo do nome, que fica com a linha inteira. */}
           {temRegularizacao && (
-            <th className={cn(TH, "w-40")}>Regularização</th>
+            <th className={cn(TH, SO_LARGO, "w-48")}>Regularização</th>
           )}
           {temEquipamentos && (
             <>
-              <th className={cn(TH, dosEquipamentos, "w-[112px] pr-0")}>
+              <th className={cn(TH, dosEquipamentos, "w-32 pr-0")}>
                 Equipamentos
               </th>
               <th
-                className={cn(TH, dosEquipamentos, "w-[72px] pl-3 text-right")}
+                className={cn(
+                  TH,
+                  dosEquipamentos,
+                  "w-[4.75rem] pl-3 text-right",
+                )}
               >
                 Total
               </th>
@@ -573,7 +588,14 @@ export function BlocoPorPredio({
           );
           return (
             <tr key={p.id} className={TR}>
-              <td className={cn(TD, "truncate font-medium")}>
+              <td
+                className={cn(
+                  TD,
+                  "truncate font-medium",
+                  temRegularizacao && "max-md:py-2",
+                )}
+                title={nome}
+              >
                 {p.regularizacao ? (
                   <Link
                     href={enderecoDaFicha(p.id)}
@@ -584,19 +606,29 @@ export function BlocoPorPredio({
                 ) : (
                   nome
                 )}
-                {/* No bloco estreito as colunas de equipamento não cabem ao
-                    lado da regularização: a barra e o total descem para cá. */}
-                {temRegularizacao && e && (
-                  <span className="mt-1 flex items-center gap-2 text-sm font-normal text-apoio @md/bloco:hidden">
-                    <span className="w-24 shrink-0">{barra}</span>
-                    <span className="tabular-nums">
-                      {conta(e.total, "equipamento", "equipamentos")}
-                    </span>
+                {/* No bloco estreito só há a coluna do nome: a etiqueta, a
+                    barra e o total descem para cá e quebram de linha quando
+                    não cabem lado a lado, sem cortar nada. */}
+                {temRegularizacao && (r || e) && (
+                  <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-normal text-apoio @md/bloco:hidden">
+                    {r && (
+                      <Etiqueta tom={r.tom} icone={r.icone}>
+                        {r.texto}
+                      </Etiqueta>
+                    )}
+                    {e && (
+                      <span className="flex items-center gap-2">
+                        <span className="w-16 shrink-0">{barra}</span>
+                        <span className="tabular-nums">
+                          {conta(e.total, "equipamento", "equipamentos")}
+                        </span>
+                      </span>
+                    )}
                   </span>
                 )}
               </td>
               {temRegularizacao && (
-                <td className={TD}>
+                <td className={cn(TD, SO_LARGO)}>
                   {r ? (
                     <Etiqueta tom={r.tom} icone={r.icone}>
                       {r.texto}

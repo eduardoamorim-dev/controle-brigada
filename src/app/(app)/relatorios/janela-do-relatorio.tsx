@@ -23,6 +23,7 @@ import {
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
+import { cn } from "@/ui/cn";
 import { Dialogo } from "@/ui/dialogo";
 import { Selecao } from "@/ui/selecao";
 import { Travavel } from "@/ui/travavel";
@@ -301,7 +302,15 @@ export function JanelaDoRelatorio({
         {temFiltro && (
           <Travavel
             travado={enviando}
-            className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2"
+            // Filtro que sobra sozinho na última linha ocupa as duas colunas: não
+            // fica meio campo com um vazio ao lado. A Situação já ocupa duas
+            // (ver abaixo), o que troca a conta de par para ímpar.
+            className={cn(
+              "grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2",
+              situacoes
+                ? "sm:[&>*:last-child:nth-child(even)]:col-span-2"
+                : "sm:[&>*:last-child:nth-child(odd)]:col-span-2",
+            )}
           >
             {periodo &&
               (["de", "ate"] as const).map((nome) => (
@@ -319,21 +328,25 @@ export function JanelaDoRelatorio({
                 />
               ))}
             {situacoes && (
-              <Selecao
-                rotulo="Situação"
-                value={filtros.situacao ?? ""}
-                erro={campos.situacao}
-                onChange={(e) =>
-                  mudar({ situacao: e.target.value || undefined })
-                }
-              >
-                <option value="">{situacoes.vazio}</option>
-                {situacoes.opcoes.map(([valor, rotulo]) => (
-                  <option key={valor} value={valor}>
-                    {rotulo}
-                  </option>
-                ))}
-              </Selecao>
+              // A linha inteira: a opção mais longa ("Em uso e em manutenção")
+              // é a que vem escolhida e não cabia em meia janela.
+              <div className="sm:col-span-2">
+                <Selecao
+                  rotulo="Situação"
+                  value={filtros.situacao ?? ""}
+                  erro={campos.situacao}
+                  onChange={(e) =>
+                    mudar({ situacao: e.target.value || undefined })
+                  }
+                >
+                  <option value="">{situacoes.vazio}</option>
+                  {situacoes.opcoes.map(([valor, rotulo]) => (
+                    <option key={valor} value={valor}>
+                      {rotulo}
+                    </option>
+                  ))}
+                </Selecao>
+              </div>
             )}
             {tipos && (
               <Selecao

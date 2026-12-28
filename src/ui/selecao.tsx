@@ -24,7 +24,9 @@ export function Selecao({
           id={id}
           aria-invalid={erro ? true : undefined}
           aria-describedby={erro ? `${id}-erro` : undefined}
-          className="min-h-comando w-full min-w-0 appearance-none rounded-controle border border-borda-controle bg-tela py-1 pr-9 pl-3 text-leitura text-tinta transition-colors duration-150 hover:bg-recuado disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-vencido"
+          // `truncate`: o valor que não cabe termina em reticências, em vez de
+          // ser cortado no meio da letra por baixo da seta.
+          className="min-h-comando w-full min-w-0 appearance-none truncate rounded-controle border border-borda-controle bg-tela py-1 pr-9 pl-3 text-leitura text-tinta transition-colors duration-150 hover:bg-recuado disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-vencido"
           {...resto}
         >
           {children}

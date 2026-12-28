@@ -25,6 +25,7 @@ import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { cn } from "@/ui/cn";
 import { Dialogo } from "@/ui/dialogo";
 import { useEstreito } from "@/ui/use-estreito";
+import { useLargura } from "@/ui/use-largura";
 import { FormularioDeAviso, type Opcoes } from "./formulario";
 import { JanelaDoAviso } from "./janela-do-aviso";
 import type { CuidoNaTela, MuralNaTela } from "./para-a-tela";
@@ -86,6 +87,13 @@ export function ListaDoMural({
 }) {
   const router = useRouter();
   const estreito = useEstreito();
+  // A lista decide pelo espaço DELA: com o menu aberto, a tela de 1024 deixa
+  // 703 px, e as colunas fixas da tabela não deixavam nada para o título.
+  // Abaixo do corte de cada aba valem as linhas do celular.
+  const [largura, medir] = useLargura();
+  const emLinhas =
+    estreito ||
+    (largura !== null && largura < (lista.aba === "mural" ? 50 : 63));
   const [indo, transicao] = useTransition();
   // A aba troca na hora do clique; a lista chega logo depois.
   const [aba, verAba] = useOptimistic(estado.aba ?? "mural");
@@ -362,6 +370,7 @@ export function ListaDoMural({
         </output>
 
         <div
+          ref={medir}
           data-moldura-da-lista
           aria-busy={indo || undefined}
           className={cn(
@@ -371,7 +380,7 @@ export function ListaDoMural({
         >
           {itens.length === 0 ? (
             vazio
-          ) : estreito ? (
+          ) : emLinhas ? (
             // As etiquetas, o título, o começo do texto (só em No mural) e, por
             // fim, onde e período (para quem cuida, também quantos leram).
             <ul aria-label="Avisos">
@@ -510,7 +519,7 @@ export function ListaDoMural({
                   <th scope="col" className={cn(TH, "w-52")}>
                     Onde
                   </th>
-                  <th scope="col" className={cn(TH, "w-64")}>
+                  <th scope="col" className={cn(TH, "w-56")}>
                     Período
                   </th>
                   <th scope="col" className={cn(TH, "w-44")}>

@@ -38,6 +38,7 @@ import { Dialogo } from "@/ui/dialogo";
 import { Etiqueta } from "@/ui/etiqueta";
 import { type Acao, MaisAcoes } from "@/ui/mais-acoes";
 import { useEstreito } from "@/ui/use-estreito";
+import { useLargura } from "@/ui/use-largura";
 import { parametrosDaqui, useJanelaNoEndereco } from "../janela-no-endereco";
 import { DUAS_LINHAS, dataCurta, TRACO } from "../situacao";
 import type { OndeEstaATabela } from "./documentos";
@@ -91,6 +92,11 @@ export function TabelaDeProcessos({
   aoRegistrarDocumento: (p: ProcessoNaLista, foco: HTMLElement | null) => void;
 }) {
   const estreito = useEstreito();
+  // Quem decide é a largura da lista. As colunas fixas somam 648 px: abaixo
+  // de 53 rem sobraria menos de 200 para o nome do processo, e aí valem as
+  // linhas do celular. Cada coluna a mais só entra quando sobra esse tanto.
+  const [largura, medir] = useLargura();
+  const emLinhas = estreito || (largura !== null && largura < 53);
   const daLista = onde.tipo === "lista";
   const {
     todos,
@@ -238,7 +244,7 @@ export function TabelaDeProcessos({
   const temAcoes = todos.some((p) => acoesDe(p).length > 0);
 
   return (
-    <div className="@container/processos flex flex-col gap-4">
+    <div ref={medir} className="@container/processos flex flex-col gap-4">
       {todos.length === 0 ? (
         <p className="text-apoio">Nenhum processo junto aos bombeiros.</p>
       ) : (
@@ -246,7 +252,7 @@ export function TabelaDeProcessos({
           data-moldura-da-lista
           className="overflow-hidden rounded-cartao border border-borda bg-tela"
         >
-          {estreito ? (
+          {emLinhas ? (
             <ul aria-label="Processos">
               {todos.map((p) => (
                 <li
@@ -283,17 +289,26 @@ export function TabelaDeProcessos({
                   <th className={cn(TH, "w-56")}>Situação</th>
                   <th className={cn(TH, "w-44")}>Protocolo</th>
                   <th
-                    className={cn(TH, "hidden w-32 @5xl/processos:table-cell")}
+                    className={cn(
+                      TH,
+                      "hidden w-32 @min-[69rem]/processos:table-cell",
+                    )}
                   >
                     Órgão
                   </th>
                   <th
-                    className={cn(TH, "hidden w-32 @3xl/processos:table-cell")}
+                    className={cn(
+                      TH,
+                      "hidden w-36 @min-[61rem]/processos:table-cell",
+                    )}
                   >
                     Protocolado em
                   </th>
                   <th
-                    className={cn(TH, "hidden w-48 @6xl/processos:table-cell")}
+                    className={cn(
+                      TH,
+                      "hidden w-48 @min-[81rem]/processos:table-cell",
+                    )}
                   >
                     Documento registrado
                   </th>
@@ -350,7 +365,7 @@ export function TabelaDeProcessos({
                     <td
                       className={cn(
                         TD,
-                        "hidden truncate @5xl/processos:table-cell",
+                        "hidden truncate @min-[69rem]/processos:table-cell",
                       )}
                     >
                       {p.orgao ?? TRACO}
@@ -358,7 +373,7 @@ export function TabelaDeProcessos({
                     <td
                       className={cn(
                         TD,
-                        "hidden tabular-nums @3xl/processos:table-cell",
+                        "hidden tabular-nums @min-[61rem]/processos:table-cell",
                       )}
                     >
                       {p.protocoladoEm ? dataCurta(p.protocoladoEm) : TRACO}
@@ -366,7 +381,7 @@ export function TabelaDeProcessos({
                     <td
                       className={cn(
                         TD,
-                        "hidden truncate text-apoio @6xl/processos:table-cell",
+                        "hidden truncate text-apoio @min-[81rem]/processos:table-cell",
                       )}
                     >
                       {p.documento?.nome ?? TRACO}
