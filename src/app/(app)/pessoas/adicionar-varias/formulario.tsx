@@ -18,6 +18,7 @@ import { Campo } from "@/ui/campo";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { usePerguntaAoSair } from "@/ui/pergunta-ao-sair";
 import { useRecado } from "@/ui/recado";
+import { useSegurarSaida } from "@/ui/segurar-saida";
 import { Selecao } from "@/ui/selecao";
 import { semCair } from "../../../(acesso)/sem-rede";
 import {
@@ -115,24 +116,26 @@ export function FormularioDeVarias({
     naTela ||
     (master && enviando && prontos.some((i) => !pareceEmail(i.contato)));
 
-  const sair = usePerguntaAoSair(
-    !segurando && (etapa === "colar" ? texto.trim() !== "" : itens.length > 0),
-    "/pessoas",
-  );
+  // No resultado, só há o que perder se alguém ficou de fora.
+  const preenchido =
+    etapa === "resultado"
+      ? naoEntraram.length > 0
+      : etapa === "colar"
+        ? texto.trim() !== ""
+        : itens.length > 0;
+  const sair = usePerguntaAoSair(!segurando && preenchido);
+
+  useSegurarSaida(segurando, (ir) => {
+    if (window.confirm("As senhas só aparecem agora. Sair sem imprimir?")) {
+      ir();
+    }
+  });
 
   // Sair agora perderia as senhas: o navegador pergunta antes.
   useEffect(() => {
     if (!segurando) return;
     aCaminhoDaLista.current = false;
     const aoSair = (e: BeforeUnloadEvent) => e.preventDefault();
-    const aoClicar = (e: MouseEvent) => {
-      if (!(e.target as Element).closest("a[href]")) return;
-      if (window.confirm("As senhas só aparecem agora. Sair sem imprimir?")) {
-        return;
-      }
-      e.preventDefault();
-      e.stopPropagation();
-    };
     // O Voltar do navegador não dispara beforeunload: uma entrada a mais no
     // histórico, no mesmo endereço, segura a pessoa na tela para perguntar.
     // Anotado aqui, e não em history.state, que o Next reescreve.
@@ -154,11 +157,9 @@ export function FormularioDeVarias({
     segurar();
     window.addEventListener("popstate", aoVoltar);
     window.addEventListener("beforeunload", aoSair);
-    document.addEventListener("click", aoClicar, true);
     return () => {
       window.removeEventListener("popstate", aoVoltar);
       window.removeEventListener("beforeunload", aoSair);
-      document.removeEventListener("click", aoClicar, true);
       // Já não há o que segurar: a entrada a mais sai, senão o primeiro Voltar
       // não faz nada. Se a pessoa já foi a outra página, ela não está no topo.
       // Na ida para a lista, o replace já toma o lugar dela.
@@ -385,6 +386,7 @@ export function FormularioDeVarias({
             </Botao>
           </div>
         </div>
+        {sair.pergunta}
       </>
     );
   }
@@ -399,9 +401,7 @@ export function FormularioDeVarias({
     <div className="grid grid-cols-1 gap-6">
       <CabecalhoDaPagina
         titulo="Adicionar várias pessoas"
-        caminho={[
-          { href: "/pessoas", rotulo: "Pessoas", aoNavegar: sair.segurar },
-        ]}
+        caminho={[{ href: "/pessoas", rotulo: "Pessoas" }]}
       />
       {etapa !== "colar" && (
         <p className="text-corpo text-texto-suave">
@@ -474,7 +474,6 @@ export function FormularioDeVarias({
           <BarraDeAcoes>
             <Link
               href="/pessoas"
-              onNavigate={sair.segurar}
               className={classesDoBotao({
                 variante: "secundario",
                 tamanho: "grande",
@@ -581,7 +580,6 @@ export function FormularioDeVarias({
           <BarraDeAcoes aviso={<AvisoDeErro mensagem={falha} />}>
             <Link
               href="/pessoas"
-              onNavigate={sair.segurar}
               className={classesDoBotao({
                 variante: "secundario",
                 tamanho: "grande",

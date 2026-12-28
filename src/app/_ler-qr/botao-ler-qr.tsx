@@ -10,6 +10,7 @@ import {
   SO_ICONE_NO_CELULAR,
 } from "@/ui/classes-botao";
 import { cn } from "@/ui/cn";
+import { aoSairDaTela } from "@/ui/segurar-saida";
 
 // O leitor só é baixado por quem toca no botão.
 const Janela = dynamic(
@@ -59,7 +60,11 @@ export function BotaoLerQr({
           type="button"
           aria-haspopup="dialog"
           aria-label="Ler QR Code"
-          onClick={(e) => setFoco(e.currentTarget)}
+          onClick={(e) => {
+            const botao = e.currentTarget;
+            // A leitura leva a outra tela.
+            aoSairDaTela(() => setFoco(botao));
+          }}
           className={cn(
             "flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-controle bg-principal text-sm font-medium text-sobre-principal",
             className,
@@ -79,7 +84,11 @@ export function BotaoLerQr({
         variante={primario ? "primario" : "secundario"}
         aria-haspopup="dialog"
         aria-label="Ler QR Code"
-        onClick={(e) => setFoco(e.currentTarget)}
+        onClick={(e) => {
+          const botao = e.currentTarget;
+          // A leitura leva a outra tela.
+          aoSairDaTela(() => setFoco(botao));
+        }}
         className={cn(
           noCabecalho &&
             (primario

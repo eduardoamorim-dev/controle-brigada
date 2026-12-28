@@ -1,6 +1,6 @@
 import { unstable_rethrow } from "next/navigation";
 import { cache, type ReactNode, Suspense } from "react";
-import { temAlertas } from "@/modulos/alertas/consulta";
+import { contarAlertas, temAlertas } from "@/modulos/alertas/consulta";
 import { temAtasParaVer } from "@/modulos/atas/consulta";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { pode } from "@/modulos/organizacoes/pode";
@@ -11,7 +11,7 @@ import { ProvedorDeDicas } from "@/ui/dica";
 import { Simbolo } from "@/ui/marca";
 import { ProvedorDoMenu } from "@/ui/menu-do-app";
 import { ProvedorDeRecado } from "@/ui/recado";
-import { BarraDoApp, Sino } from "./barra-do-app";
+import { BarraDoApp, PularParaOConteudo, Sino } from "./barra-do-app";
 import { gruposDoMenu } from "./itens-do-menu";
 import { MenuDaConta, ProvedorDaSaida } from "./menu-da-conta";
 import { avisosPorLer } from "./mural/por-ler";
@@ -98,7 +98,18 @@ async function Fila() {
 
 async function Alertas() {
   const { sino } = await dadosDoMenu();
-  return sino ? <Sino /> : null;
+  // O sino aparece já; o número chega quando a contagem terminar.
+  return sino ? (
+    <Suspense fallback={<Sino />}>
+      <SinoContado />
+    </Suspense>
+  ) : null;
+}
+
+/** O único lugar que conta: há um sino só, o da barra, em todas as larguras. */
+async function SinoContado() {
+  const { ator } = await exigirContexto();
+  return <Sino quantos={await contarAlertas(ator)} />;
 }
 
 async function ContaDaBarra() {
@@ -166,13 +177,7 @@ export default function LayoutDoApp({ children }: { children: ReactNode }) {
             página na largura toda que sobra, sem teto. Quem rola é a janela:
             o cabeçalho preso, a barra de ações e a impressão contam com isso. */}
         <div className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[var(--spacing-lateral)_minmax(0,1fr)] print:block">
-          {/* A primeira parada do teclado: passa por cima do menu e da barra. */}
-          <a
-            href="#conteudo"
-            className="fixed top-2 left-2 z-40 -translate-y-24 rounded-controle bg-principal px-4 py-2 text-leitura font-medium text-sobre-principal focus:translate-y-0 print:hidden"
-          >
-            Pular para o conteúdo
-          </a>
+          <PularParaOConteudo />
           <aside
             data-lateral
             className="sticky top-0 z-[16] hidden h-dvh min-w-0 flex-col bg-casca pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] print:hidden lg:flex"

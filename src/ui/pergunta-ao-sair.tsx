@@ -1,22 +1,21 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Botao } from "./botao";
 import { BotoesDoDialogo, Dialogo } from "./dialogo";
+import { useSegurarSaida } from "./segurar-saida";
 
 /**
- * Sair de um formulário de criação com algo preenchido pergunta antes. Ponha
- * `segurar` no voltar e no Cancelar, e `pergunta` em algum lugar da tela.
+ * Sair de um formulário de criação com algo preenchido pergunta antes, por
+ * qualquer link. Ponha `pergunta` em algum lugar da tela.
  */
-export function usePerguntaAoSair(preenchido: boolean, destino: string) {
-  const router = useRouter();
+export function usePerguntaAoSair(preenchido: boolean) {
   const [saindo, setSaindo] = useState(false);
-  const segurar = (e: { preventDefault: () => void }) => {
-    if (!preenchido) return;
-    e.preventDefault();
+  const ir = useRef(() => {});
+  useSegurarSaida(preenchido, (destino) => {
+    ir.current = destino;
     setSaindo(true);
-  };
+  });
   const pergunta = (
     <Dialogo
       alerta
@@ -26,7 +25,14 @@ export function usePerguntaAoSair(preenchido: boolean, destino: string) {
       texto="O que você preencheu será perdido."
     >
       <BotoesDoDialogo>
-        <Botao tamanho="grande" onClick={() => router.push(destino)}>
+        <Botao
+          tamanho="grande"
+          onClick={() => {
+            // Fecha antes de ir: um Sair que falha abre o aviso dele.
+            setSaindo(false);
+            ir.current();
+          }}
+        >
           Sair sem adicionar
         </Botao>
         <Botao
@@ -39,5 +45,5 @@ export function usePerguntaAoSair(preenchido: boolean, destino: string) {
       </BotoesDoDialogo>
     </Dialogo>
   );
-  return { segurar, pergunta };
+  return { pergunta };
 }

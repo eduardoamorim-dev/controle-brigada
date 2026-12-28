@@ -41,8 +41,8 @@ function Caminho() {
     : PRINCIPAIS.includes(caminho)
       ? undefined
       : { href: acimaDe(caminho), rotulo: "" };
-  // Sair da tela das senhas perde o que está nela: sem ☰ no celular.
-  // Nas senhas geradas, abaixo de 1024 não há ☰: a gaveta seria uma saída. O
+  // Sair da tela das senhas perde o que está nela.
+  // Abaixo de 1024 não há ☰: a gaveta seria uma saída. O
   // `hidden` vai na volta, porque o do próprio botão perde para o desenho dele.
   if (trilha?.semSaida) {
     return (
@@ -117,6 +117,27 @@ export function Sino({ quantos }: { quantos?: number | null }) {
         />
       )}
     </Link>
+  );
+}
+
+/**
+ * A primeira parada do teclado: passa por cima do menu e da barra. Leva o foco
+ * sem mudar o endereço: um "#conteudo" nele conta como navegação, e a tela das
+ * senhas perguntaria se é para sair.
+ */
+export function PularParaOConteudo() {
+  return (
+    // biome-ignore lint/a11y/useValidAnchor: é um link para o conteúdo; só não muda o endereço
+    <a
+      href="#conteudo"
+      onClick={(e) => {
+        e.preventDefault();
+        document.getElementById("conteudo")?.focus();
+      }}
+      className="fixed top-2 left-2 z-40 -translate-y-24 rounded-controle bg-principal px-4 py-2 text-leitura font-medium text-sobre-principal focus:translate-y-0 print:hidden"
+    >
+      Pular para o conteúdo
+    </a>
   );
 }
 

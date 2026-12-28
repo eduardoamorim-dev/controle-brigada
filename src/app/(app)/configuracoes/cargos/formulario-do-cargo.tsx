@@ -18,6 +18,7 @@ import { cn } from "@/ui/cn";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { marcarNovo } from "@/ui/item-novo";
 import { useRecado } from "@/ui/recado";
+import { useSegurarSaida } from "@/ui/segurar-saida";
 import { useEnvio } from "../../use-envio";
 import { type CargoAExcluir, ExcluirCargo } from "./excluir-cargo";
 
@@ -153,11 +154,11 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
     if (formulario.current) enviar(new FormData(formulario.current));
   }
 
-  const segurarSaida = (e: { preventDefault: () => void }) => {
-    if (!mudou || travado) return;
-    e.preventDefault();
+  const ir = useRef(() => {});
+  useSegurarSaida(mudou && !travado, (destino) => {
+    ir.current = destino;
     setDialogo("sair");
-  };
+  });
 
   return (
     <>
@@ -167,7 +168,6 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
           {
             href: LISTA,
             rotulo: "Cargos e permissões",
-            aoNavegar: segurarSaida,
           },
         ]}
       />
@@ -396,7 +396,6 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
             </p>
             <Link
               href={LISTA}
-              onNavigate={segurarSaida}
               className={classesDoBotao({
                 variante: "secundario",
                 tamanho: "grande",
@@ -446,7 +445,10 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
           <Botao
             variante="secundario"
             tamanho="grande"
-            onClick={() => router.push(LISTA)}
+            onClick={() => {
+              setDialogo(undefined);
+              ir.current();
+            }}
           >
             Sair sem salvar
           </Botao>

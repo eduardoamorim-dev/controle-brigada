@@ -26,6 +26,7 @@ import { botaoAVista } from "@/ui/gaveta";
 import { ItemDoMenu, Menu } from "@/ui/menu";
 import { useMenuDoApp } from "@/ui/menu-do-app";
 import { alternarDensidade } from "@/ui/preferencias";
+import { aoSairDaTela } from "@/ui/segurar-saida";
 import { semCair } from "../(acesso)/sem-rede";
 import { apagarTodosOsRascunhos } from "./rondas/rascunho";
 import {
@@ -365,7 +366,10 @@ export function MenuDaConta({
         <span className="hidden compacta:inline">Usar letra confortável</span>
       </ItemDoMenu>
       {/* Sem <form>: o menu fecha ao escolher e levaria o envio junto. */}
-      <ItemDoMenu disabled={saindo} onSelect={() => encerrar(menu?.fechar)}>
+      <ItemDoMenu
+        disabled={saindo}
+        onSelect={() => aoSairDaTela(() => encerrar(menu?.fechar))}
+      >
         <LogOut className="size-5 shrink-0" aria-hidden="true" />
         Sair
       </ItemDoMenu>

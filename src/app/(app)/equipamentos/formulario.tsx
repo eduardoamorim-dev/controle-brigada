@@ -48,6 +48,7 @@ import { classesDoBotao } from "@/ui/classes-botao";
 import { cn } from "@/ui/cn";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
+import { useSegurarSaida } from "@/ui/segurar-saida";
 import { Selecao } from "@/ui/selecao";
 import { Travavel } from "@/ui/travavel";
 import {
@@ -313,6 +314,11 @@ export function FormularioDeEquipamento({
   const [escolhendo, setEscolhendo] = useState<HTMLElement>();
   const [saindo, setSaindo] = useState(false);
   const [mudou, setMudou] = useState(false);
+  const ir = useRef(() => {});
+  useSegurarSaida(mudou, (destino) => {
+    ir.current = destino;
+    setSaindo(true);
+  });
   const [tentou, setTentou] = useState(0);
 
   // "Adicionar outros": o mesmo modelo, no mesmo local.
@@ -546,11 +552,6 @@ export function FormularioDeEquipamento({
       aoMudar={mudar(c.nome)}
     />
   );
-  const segurarSaida = (e: { preventDefault: () => void }) => {
-    if (!mudou) return;
-    e.preventDefault();
-    setSaindo(true);
-  };
   const semData = prazos.some((p) => !venceEm(p));
   const titulo = ficha
     ? `Editar ${ficha.codigo}`
@@ -567,21 +568,18 @@ export function FormularioDeEquipamento({
           {
             href: "/equipamentos",
             rotulo: "Equipamentos",
-            aoNavegar: segurarSaida,
           },
           ...(ficha
             ? [
                 {
                   href: lista,
                   rotulo: DO_TIPO[tipo].nome,
-                  aoNavegar: segurarSaida,
                 },
               ]
             : []),
           {
             href: voltarPara,
             rotulo: ficha ? ficha.codigo : DO_TIPO[tipo].nome,
-            aoNavegar: segurarSaida,
           },
         ]}
       />
@@ -868,7 +866,6 @@ export function FormularioDeEquipamento({
         <BarraDeAcoes largura="w-full">
           <Link
             href={voltarPara}
-            onNavigate={segurarSaida}
             className={classesDoBotao({ variante: "secundario" })}
           >
             Cancelar
@@ -908,7 +905,13 @@ export function FormularioDeEquipamento({
         }
       >
         <BotoesDoDialogo>
-          <Botao tamanho="grande" onClick={() => router.push(voltarPara)}>
+          <Botao
+            tamanho="grande"
+            onClick={() => {
+              setSaindo(false);
+              ir.current();
+            }}
+          >
             {editando ? "Sair sem salvar" : "Sair sem adicionar"}
           </Botao>
           <Botao
