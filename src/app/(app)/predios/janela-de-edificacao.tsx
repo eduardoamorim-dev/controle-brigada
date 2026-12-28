@@ -10,11 +10,12 @@ import { enderecoDaFicha } from "@/modulos/predios/endereco";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
-import { Dialogo } from "@/ui/dialogo";
+import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { Escolha } from "@/ui/escolha";
 import { marcarNovo } from "@/ui/item-novo";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
+import { TEXTOS_DE_SAIDA } from "@/ui/textos-de-saida";
 import { useEnvio } from "../use-envio";
 import { plural } from "./arvore";
 import { CriadorDeAndares, useAndares } from "./criador-de-andares";
@@ -242,7 +243,6 @@ export function JanelaDeEdificacao({
 
       <SairSemSalvar
         aberto={saindo}
-        titulo="Sair sem adicionar?"
         aoFicar={() => setSaindo(false)}
         aoSair={() => {
           setSaindo(false);
@@ -256,12 +256,10 @@ export function JanelaDeEdificacao({
 /** A pergunta de quem fecha (Esc, Cancelar ou "voltar") com algo digitado. */
 export function SairSemSalvar({
   aberto,
-  titulo,
   aoFicar,
   aoSair,
 }: {
   aberto: boolean;
-  titulo: string;
   aoFicar: () => void;
   aoSair: () => void;
 }) {
@@ -270,20 +268,17 @@ export function SairSemSalvar({
       alerta
       aberto={aberto}
       aoFechar={aoFicar}
-      titulo={titulo}
-      texto="O que você preencheu será perdido."
-      rodape={
-        <>
-          <Botao variante="secundario" onClick={aoFicar}>
-            Continuar aqui
-          </Botao>
-          <Botao variante="perigo" onClick={aoSair}>
-            Sair sem salvar
-          </Botao>
-        </>
-      }
+      titulo={TEXTOS_DE_SAIDA.novo.titulo}
+      texto={TEXTOS_DE_SAIDA.novo.texto}
     >
-      {null}
+      <BotoesDoDialogo>
+        <Botao tamanho="grande" onClick={aoSair}>
+          {TEXTOS_DE_SAIDA.novo.sair}
+        </Botao>
+        <Botao variante="secundario" tamanho="grande" onClick={aoFicar}>
+          Continuar aqui
+        </Botao>
+      </BotoesDoDialogo>
     </Dialogo>
   );
 }

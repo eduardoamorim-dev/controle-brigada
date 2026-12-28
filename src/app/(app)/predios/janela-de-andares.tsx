@@ -139,7 +139,6 @@ export function JanelaDeAndares({
 
       <SairSemSalvar
         aberto={saindo}
-        titulo="Sair sem criar?"
         aoFicar={() => setSaindo(false)}
         aoSair={() => {
           setSaindo(false);

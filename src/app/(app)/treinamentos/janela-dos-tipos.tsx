@@ -80,7 +80,12 @@ function Formulario({ tipo, aoVoltar }: { tipo?: Tipo; aoVoltar: () => void }) {
         <Botao type="submit" tamanho="grande" carregando={enviando}>
           {tipo ? "Salvar" : "Criar tipo"}
         </Botao>
-        <Botao variante="secundario" tamanho="grande" onClick={aoVoltar}>
+        <Botao
+          variante="secundario"
+          tamanho="grande"
+          data-fechar
+          onClick={aoVoltar}
+        >
           Cancelar
         </Botao>
       </BotoesDoDialogo>
@@ -188,6 +193,7 @@ export function JanelaDosTipos({
       aoFechar={aoFechar}
       devolverFocoA={foco}
       largura="formulario"
+      perguntaAoFechar={passo === "novo" ? "novo" : "edicao"}
       titulo={
         passo === "novo"
           ? "Novo tipo"

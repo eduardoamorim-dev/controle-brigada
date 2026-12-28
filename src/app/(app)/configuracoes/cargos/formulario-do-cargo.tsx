@@ -19,6 +19,7 @@ import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { marcarNovo } from "@/ui/item-novo";
 import { useRecado } from "@/ui/recado";
 import { useSegurarSaida } from "@/ui/segurar-saida";
+import { TEXTOS_DE_SAIDA } from "@/ui/textos-de-saida";
 import { useEnvio } from "../../use-envio";
 import { type CargoAExcluir, ExcluirCargo } from "./excluir-cargo";
 
@@ -110,6 +111,7 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
     alvo?.focus();
   }, [estado, erroDeNome, tentativa]);
 
+  const textosDeSaida = TEXTOS_DE_SAIDA[props.cargo ? "edicao" : "novo"];
   const mudou =
     nome !== props.nome ||
     descricao !== props.descricao ||
@@ -464,22 +466,25 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
         alerta
         aberto={dialogo === "sair"}
         aoFechar={() => setDialogo(undefined)}
-        titulo="Sair sem salvar?"
-        texto="O que você mudou neste cargo vai se perder."
+        titulo={textosDeSaida.titulo}
+        texto={textosDeSaida.texto}
       >
         <BotoesDoDialogo>
-          <Botao tamanho="grande" onClick={() => setDialogo(undefined)}>
-            Continuar editando
-          </Botao>
           <Botao
-            variante="secundario"
             tamanho="grande"
             onClick={() => {
               setDialogo(undefined);
               ir.current();
             }}
           >
-            Sair sem salvar
+            {textosDeSaida.sair}
+          </Botao>
+          <Botao
+            variante="secundario"
+            tamanho="grande"
+            onClick={() => setDialogo(undefined)}
+          >
+            Continuar aqui
           </Botao>
         </BotoesDoDialogo>
       </Dialogo>
