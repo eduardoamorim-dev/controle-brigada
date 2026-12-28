@@ -190,7 +190,14 @@ describe("treinamento nos alertas", () => {
       venceEm: somarDias(hoje, 10),
       vencido: false,
     });
-    expect(r.numeros).toEqual({ vencidos: 1, atrasados: 0, proximos: 1 });
+    expect(r.numeros).toEqual({
+      vencidos: 1,
+      atrasados: 0,
+      proximos: 1,
+      justificativasEsperando: 0,
+      problemasSemDecisao: 0,
+      gravesNoPrazo: 0,
+    });
     expect(r.abas).toEqual({ todos: 2, passou: 1, proximos: 1, sem_data: 0 });
     expect(r.grupos).toMatchObject({ passou: 1, proximos: 1, resposta: 0 });
     expect([r.total, r.temMais]).toEqual([2, false]);
@@ -215,7 +222,7 @@ describe("treinamento nos alertas", () => {
     for (const quem of [dono, instrutora, chefeDaSede, soCuida]) {
       const { numeros: n } = await listarAlertas(quem);
       expect(await contarAlertas(quem), quem.membroId).toBe(
-        n.vencidos + n.atrasados + n.proximos,
+        Object.values(n).reduce((a, b) => a + b, 0),
       );
       const doPainel = (await oQueVence(quem)).map(
         (v) => `${v.nome}:${v.tipo}:${v.situacao}`,
@@ -271,7 +278,14 @@ describe("treinamento nos alertas", () => {
     // As abas não mudam com o filtro da barra; os números, sim.
     const r = await listarAlertas(dono, { edificacaoId: anexo });
     expect(r.abas.todos).toBe(2);
-    expect(r.numeros).toEqual({ vencidos: 0, atrasados: 0, proximos: 1 });
+    expect(r.numeros).toEqual({
+      vencidos: 0,
+      atrasados: 0,
+      proximos: 1,
+      justificativasEsperando: 0,
+      problemasSemDecisao: 0,
+      gravesNoPrazo: 0,
+    });
   });
 
   it("junto dos equipamentos: cada um no seu grupo, e o tipo tira só os certificados", async () => {

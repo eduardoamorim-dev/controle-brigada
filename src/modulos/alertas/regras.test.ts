@@ -106,6 +106,9 @@ describe("alertas", () => {
       vencidos: 1,
       atrasados: 2,
       proximos: 2,
+      justificativasEsperando: 0,
+      problemasSemDecisao: 0,
+      gravesNoPrazo: 1,
     });
   });
 });
@@ -136,6 +139,9 @@ describe("certificados", () => {
       vencidos: 2,
       atrasados: 0,
       proximos: 1,
+      justificativasEsperando: 0,
+      problemasSemDecisao: 0,
+      gravesNoPrazo: 0,
     });
   });
 

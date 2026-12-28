@@ -54,12 +54,38 @@ export async function Vencimentos({
     redirect(naPagina(Math.ceil(dados.total / ALERTAS_POR_PAGINA) - 1));
   }
 
-  const { vencidos, atrasados, proximos } = dados.numeros;
+  // O resumo tem duas linhas: os prazos e o que espera decisão de alguém.
+  // Em cada uma só entra o número maior que zero; linha sem número some.
+  const n = dados.numeros;
+  const pedacos = (lista: (string | false)[]) =>
+    lista.filter((pedaco): pedaco is string => Boolean(pedaco));
   const resumo = [
-    vencidos > 0 && conta(vencidos, "vencido", "vencidos"),
-    atrasados > 0 && conta(atrasados, "atrasado", "atrasados"),
-    proximos > 0 && `${proximos} nos próximos 30 dias`,
-  ].filter(Boolean);
+    pedacos([
+      n.vencidos > 0 && conta(n.vencidos, "vencido", "vencidos"),
+      n.atrasados > 0 && conta(n.atrasados, "atrasado", "atrasados"),
+      n.proximos > 0 && `${n.proximos} nos próximos 30 dias`,
+    ]),
+    pedacos([
+      n.justificativasEsperando > 0 &&
+        conta(
+          n.justificativasEsperando,
+          "justificativa a aceitar",
+          "justificativas a aceitar",
+        ),
+      n.problemasSemDecisao > 0 &&
+        conta(
+          n.problemasSemDecisao,
+          "problema sem decisão",
+          "problemas sem decisão",
+        ),
+      n.gravesNoPrazo > 0 &&
+        conta(
+          n.gravesNoPrazo,
+          "não-conformidade grave",
+          "não-conformidades graves",
+        ),
+    ]),
+  ].filter((linha) => linha.length > 0);
 
   const comTodos = (
     nome: string,
@@ -119,11 +145,9 @@ export async function Vencimentos({
   ).length;
   // O resumo conta tudo; com filtro, o alto conta o que ele deixou.
   const filtrando = ativos > 0 || Boolean(pedido.resposta);
-  const texto = filtrando
+  const comFiltros = filtrando
     ? `${conta(dados.total, "alerta", "alertas")} com estes filtros.`
-    : resumo.length > 0
-      ? `${resumo.join(", ")}.`
-      : undefined;
+    : undefined;
   // Sem nada e sem filtro: pode ser que nem haja equipamento ainda.
   const semEquipamento =
     dados.total === 0 &&
@@ -132,7 +156,35 @@ export async function Vencimentos({
 
   return (
     <div className="flex flex-col gap-4">
-      {texto && <p className="text-corpo text-apoio wrap-anywhere">{texto}</p>}
+      {comFiltros ? (
+        <p className="text-corpo text-apoio wrap-anywhere">{comFiltros}</p>
+      ) : (
+        resumo.length > 0 && (
+          <div
+            data-resumo
+            className="flex flex-col gap-1 text-corpo text-apoio"
+          >
+            {resumo.map((linha) => (
+              // Cada número é um pedaço que não quebra por dentro; a linha
+              // só quebra entre pedaços. O ponto do meio anda com o pedaço
+              // da frente, para nunca começar uma linha.
+              <p key={linha[0]} className="flex flex-wrap gap-x-2">
+                {linha.map((pedaco, i) => (
+                  <span key={pedaco} className="whitespace-nowrap">
+                    {pedaco}
+                    {i < linha.length - 1 && (
+                      <>
+                        <span aria-hidden="true"> ·</span>
+                        <span className="sr-only">, </span>
+                      </>
+                    )}
+                  </span>
+                ))}
+              </p>
+            ))}
+          </div>
+        )
+      )}
       {pedido.resposta && (
         <div className="flex flex-wrap items-center gap-x-3">
           <p className="text-corpo">

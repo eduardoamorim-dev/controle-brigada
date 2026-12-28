@@ -1045,6 +1045,9 @@ describe("documentos de regularização", () => {
         vencidos: 1,
         atrasados: 0,
         proximos: 1,
+        justificativasEsperando: 0,
+        problemasSemDecisao: 0,
+        gravesNoPrazo: 0,
       });
     });
 
@@ -1137,7 +1140,7 @@ describe("documentos de regularização", () => {
       expect((await listarAlertas(a.ator, { busca: "avcb" })).total).toBe(1);
       const { numeros: n } = await listarAlertas(a.ator);
       expect(await contarAlertas(a.ator)).toBe(
-        n.vencidos + n.atrasados + n.proximos,
+        Object.values(n).reduce((a, b) => a + b, 0),
       );
     });
 
@@ -1441,7 +1444,14 @@ describe("prédio sem AVCB ou CLCB", () => {
         pessoa: null,
       }),
     ]);
-    expect(tela.numeros).toEqual({ vencidos: 0, atrasados: 1, proximos: 0 });
+    expect(tela.numeros).toEqual({
+      vencidos: 0,
+      atrasados: 1,
+      proximos: 0,
+      justificativasEsperando: 0,
+      problemasSemDecisao: 0,
+      gravesNoPrazo: 0,
+    });
     expect(await faltam(doAnexo, { edificacaoId: a.sede })).toEqual([]);
     expect((await listarAlertas(a.ator, { busca: "sem avcb" })).total).toBe(3);
     expect((await listarAlertas(a.ator, { unidadeId: a.filialId })).total).toBe(

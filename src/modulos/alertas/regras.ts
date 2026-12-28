@@ -410,13 +410,13 @@ const vence = (a: Alerta) =>
   a.linha === "vistoria";
 
 /**
- * "3 vencidos, 2 atrasados, 5 nos próximos 30 dias."
+ * "3 vencidos, 2 atrasados, 5 nos próximos 30 dias, 1 justificativa esperando."
  *
  * É a regra única do que pede ação: o resumo no alto da aba Vencimentos
- * mostra estes números, e o sino mostra a soma deles (`totalDoResumo`). Fica
- * de fora o que não passou nem vence em 30 dias (sem data, resposta esperando,
- * não-conformidade grave ainda no prazo). O equipamento com um prazo vencido e
- * outro a vencer conta nos dois.
+ * mostra estes números, e o sino mostra a soma deles (`totalDoResumo`). Só fica
+ * de fora o que está apenas sem data. Cada alerta entra em um número; a exceção
+ * é o equipamento com um prazo vencido e outro a vencer, que conta nos dois.
+ * A lista que chega aqui já vem cortada pelo que a pessoa pode.
  */
 export function numerosDosAlertas(lista: Alerta[]) {
   const conta = (quais: (a: Alerta) => boolean) => lista.filter(quais).length;
@@ -425,6 +425,11 @@ export function numerosDosAlertas(lista: Alerta[]) {
     vencidos: conta((a) => vence(a) && a.quando.includes("passou")),
     atrasados: conta((a) => !vence(a) && a.quando.includes("passou")),
     proximos: conta((a) => a.quando.includes("proximos")),
+    justificativasEsperando: conta((a) => a.linha === "justificativa"),
+    problemasSemDecisao: conta((a) => a.linha === "problema"),
+    // A que passou do prazo já está em `atrasados`; na lista, fora dele, só
+    // entra a grave (ainda no prazo, ou sem prazo).
+    gravesNoPrazo: conta((a) => a.linha === "nc" && !a.foraDoPrazo),
   };
 }
 

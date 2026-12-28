@@ -145,8 +145,8 @@ export async function contarPrazosEmAlerta(
   return n;
 }
 
-/** As abertas fora do prazo: a grave ainda no prazo não entra no resumo. */
-export async function contarNcsForaDoPrazo(
+/** As abertas que viram alerta: fora do prazo ou graves, cada uma uma vez. */
+export async function contarNcsEmAlerta(
   tx: Transacao,
   ator: Ator,
   hoje: Data,
@@ -162,7 +162,10 @@ export async function contarNcsForaDoPrazo(
         and(
           ne(naoConformidade.situacao, "concluida"),
           noAlcance(ator, "nao_conformidades.ver"),
-          lt(naoConformidade.prazo, hoje),
+          or(
+            lt(naoConformidade.prazo, hoje),
+            eq(naoConformidade.gravidade, "alta"),
+          ),
         ),
       ),
   );
@@ -240,13 +243,7 @@ export async function justificativasEsperando(
       .innerJoin(edificacao, eq(edificacao.id, justificativa.edificacaoId))
       .where(
         and(
-          inArray(justificativa.rondaId, rondaIds),
-          eq(justificativa.situacao, "pendente"),
-          noAlcanceDoRegistro(
-            ator,
-            "rondas.aceitar_justificativa",
-            justificativa.edificacaoId,
-          ),
+          esperandoAceite(ator, rondaIds),
           ehId(lugar.unidadeId)
             ? eq(edificacao.unidadeId, lugar.unidadeId)
             : undefined,
@@ -254,10 +251,6 @@ export async function justificativasEsperando(
             ? eq(justificativa.edificacaoId, lugar.edificacaoId)
             : undefined,
           lugar.tipo ? eq(equipamento.tipo, lugar.tipo) : undefined,
-          sql`not exists (select 1 from inspecao i
-              where i.ronda_id = ${justificativa.rondaId}
-                and i.equipamento_id = ${justificativa.equipamentoId}
-                and i.substituida_por is null)`,
         ),
       ),
   );
@@ -279,6 +272,90 @@ function noAlcanceDoRegistro(
         : eq(edificacao.unidadeId, c.unidadeId as string),
     ),
   );
+}
+
+/** As justificativas que quem pergunta pode aceitar e que ainda valem. */
+function esperandoAceite(ator: Ator, rondaIds: string[]) {
+  return and(
+    inArray(justificativa.rondaId, rondaIds),
+    eq(justificativa.situacao, "pendente"),
+    noAlcanceDoRegistro(
+      ator,
+      "rondas.aceitar_justificativa",
+      justificativa.edificacaoId,
+    ),
+    sql`not exists (select 1 from inspecao i
+        where i.ronda_id = ${justificativa.rondaId}
+          and i.equipamento_id = ${justificativa.equipamentoId}
+          and i.substituida_por is null)`,
+  );
+}
+
+/** As inspeções que valem, com item reprovado, onde a pessoa pode decidir. */
+function comFalhaNaRonda(ator: Ator, rondaIds: string[]) {
+  return and(
+    inArray(inspecao.rondaId, rondaIds),
+    isNull(inspecao.substituidaPor),
+    sql`${inspecao.naoConformes} > 0`,
+    noAlcanceDoRegistro(ator, "nao_conformidades.abrir", inspecao.edificacaoId),
+  );
+}
+
+/**
+ * Para o sino: quantas linhas `justificativasEsperando` e `problemasSemDecisao`
+ * dariam, sem filtro, contadas no banco em uma consulta só e sem trazer linha.
+ * A regra da falha está escrita duas vezes (aqui em SQL, abaixo em código): o
+ * teste que compara o sino com o resumo passa por cada condição.
+ */
+export async function contarSemDecisao(
+  tx: Transacao,
+  ator: Ator,
+  rondaIds: string[],
+): Promise<number> {
+  const aceita = pode(ator, "rondas.aceitar_justificativa");
+  const abre = pode(ator, "nao_conformidades.abrir");
+  if ((!aceita && !abre) || rondaIds.length === 0) return 0;
+
+  const justificativas = sql`(select count(*) from ${justificativa}
+    join ${equipamento} on ${equipamento.id} = ${justificativa.equipamentoId}
+    join ${edificacao} on ${edificacao.id} = ${justificativa.edificacaoId}
+    where ${esperandoAceite(ator, rondaIds)})`;
+  // Falha é o item respondido "não conforme" que não é crítico (o crítico abre
+  // a não-conformidade sozinho), sem não-conformidade aberta, ou concluída
+  // depois da inspeção, e que ninguém dispensou. Os dois passos materializados
+  // são pelo custo: a lista de itens se monta uma vez, e as respostas inteiras
+  // não seguem para os cruzamentos.
+  const falhas = sql`(with item as materialized (
+      select c.tipo, c.versao, i ->> 'id' as id
+        from ${checklist} c cross join lateral jsonb_array_elements(c.itens) i
+       where not coalesce((i ->> 'critico')::boolean, false)),
+    falha as materialized (
+      select ${inspecao.id} as inspecao_id,
+          ${inspecao.equipamentoId} as equipamento_id,
+          ${inspecao.salvaEm} as em, ${inspecao.checklistVersao} as versao,
+          ${equipamento.tipo} as tipo, r ->> 'itemId' as item_id
+        from ${inspecao}
+        join ${equipamento} on ${equipamento.id} = ${inspecao.equipamentoId}
+        join ${edificacao} on ${edificacao.id} = ${inspecao.edificacaoId}
+        cross join lateral jsonb_array_elements(${inspecao.respostas}) r
+       where ${comFalhaNaRonda(ator, rondaIds)}
+         and r ->> 'resposta' = 'nao_conforme')
+    select count(*) from falha f
+      join item on item.tipo = f.tipo and item.versao = f.versao
+        and item.id = f.item_id
+     where not exists (select 1 from ${naoConformidade} n
+        where n.equipamento_id = f.equipamento_id and n.item_id = f.item_id
+          and (n.concluida_em is null or n.concluida_em >= f.em))
+       and not exists (select 1 from ${falhaDispensada} d
+        where d.inspecao_id = f.inspecao_id and d.item_id = f.item_id))`;
+
+  const { rows } = await semLacoAninhado(tx, () =>
+    tx.execute<{ n: number }>(
+      sql`select (${aceita ? justificativas : sql`0`}
+        + ${abre ? falhas : sql`0`})::int as n`,
+    ),
+  );
+  return rows[0].n;
 }
 
 /**
@@ -312,14 +389,7 @@ export async function problemasSemDecisao(
       .innerJoin(edificacao, eq(edificacao.id, inspecao.edificacaoId))
       .where(
         and(
-          inArray(inspecao.rondaId, rondaIds),
-          isNull(inspecao.substituidaPor),
-          sql`${inspecao.naoConformes} > 0`,
-          noAlcanceDoRegistro(
-            ator,
-            "nao_conformidades.abrir",
-            inspecao.edificacaoId,
-          ),
+          comFalhaNaRonda(ator, rondaIds),
           ehId(lugar.unidadeId)
             ? eq(edificacao.unidadeId, lugar.unidadeId)
             : undefined,

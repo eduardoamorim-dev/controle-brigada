@@ -153,7 +153,7 @@ const registros = (ator: Ator, id: string) =>
 /** O que o resumo da aba Vencimentos conta, somado à mão: o número do sino. */
 const resumo = async (ator: Ator) => {
   const { numeros: n } = await listarAlertas(ator);
-  return n.vencidos + n.atrasados + n.proximos;
+  return Object.values(n).reduce((a, b) => a + b, 0);
 };
 
 /** As linhas na lista; de passagem, o sino conta o que o resumo dela conta. */

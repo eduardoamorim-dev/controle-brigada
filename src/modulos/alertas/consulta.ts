@@ -30,8 +30,9 @@ import { hojeDasRondas, mesDe, somarAoMes } from "@/modulos/rondas/regras";
 import { oQueVence } from "@/modulos/treinamentos/consulta";
 import { treinamento } from "@/modulos/treinamentos/schema";
 import {
-  contarNcsForaDoPrazo,
+  contarNcsEmAlerta,
   contarPrazosEmAlerta,
+  contarSemDecisao,
   justificativasEsperando,
   type Lugar,
   ncsAbertas,
@@ -262,21 +263,26 @@ export async function contarAlertas(
         hojeDaRonda,
         ultimoDia(mesDe(hojeDaRonda)),
       );
+      // Abertas de todos os tipos: é nelas que se espera uma decisão.
+      const abertas = await rondasAbertas(tx, hojeDaRonda);
+      const ids = abertas.map((r) => r.id);
       const rondas = pode(ator, "rondas.ver")
         ? await contarRondasComFalta(
             tx,
             ator,
-            (await rondasAbertas(tx, hojeDaRonda)).filter((r) =>
+            abertas.filter((r) =>
               rondaPedeAtencao(r.fazerAte < hojeDaRonda, diasParaFechar),
             ),
           )
         : 0;
       // Uma depois da outra: é uma conexão só, a desta transação.
       const prazos = await contarPrazosEmAlerta(tx, ator, hoje);
-      const ncs = await contarNcsForaDoPrazo(tx, ator, hoje);
+      const ncs = await contarNcsEmAlerta(tx, ator, hoje);
+      // Sem data e sem prazo: contados no banco, porque as falhas do mês podem
+      // ser milhares, quase todas já decididas.
+      const semDecisao = await contarSemDecisao(tx, ator, ids);
       // As listas que sobram são curtas: vêm inteiras, pela mesma leitura da
-      // tela, e passam pela mesma regra do resumo. Justificativa e problema
-      // sem decisão não têm data: o resumo não os conta, e nem são lidos.
+      // tela, e passam pela mesma regra do resumo.
       const curtas = [
         ...alertasDosPredios(
           await documentosQueVencem(ator, {}, hoje, tx),
@@ -286,7 +292,13 @@ export async function contarAlertas(
         ),
         ...dosCertificados(await oQueVence(ator, {}, hoje, tx)),
       ];
-      return rondas + prazos + ncs + totalDoResumo(numerosDosAlertas(curtas));
+      return (
+        rondas +
+        prazos +
+        ncs +
+        semDecisao +
+        totalDoResumo(numerosDosAlertas(curtas))
+      );
     });
   } catch (erro) {
     const tipo = erro instanceof Error ? erro.name : "desconhecido";

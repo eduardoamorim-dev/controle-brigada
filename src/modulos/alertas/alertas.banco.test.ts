@@ -42,12 +42,14 @@ import {
 import { vigente } from "@/modulos/rondas/modelos";
 import { criarProgramacoes } from "@/modulos/rondas/planejamento";
 import { hojeDasRondas } from "@/modulos/rondas/regras";
+import { checklist } from "@/modulos/rondas/schema";
 import {
   justificativasEsperando,
   ncsAbertas,
   problemasSemDecisao,
   rondasAbertas,
 } from "./dados";
+import type { numerosDosAlertas } from "./regras";
 
 vi.mock("server-only", () => ({}));
 
@@ -74,12 +76,16 @@ async function comoDono(comando: string) {
   }
 }
 
+type Numeros = ReturnType<typeof numerosDosAlertas>;
+
 /** A conta do resumo da aba Vencimentos, somada à mão. */
-const soma = ({
-  numeros: n,
-}: {
-  numeros: { vencidos: number; atrasados: number; proximos: number };
-}) => n.vencidos + n.atrasados + n.proximos;
+const soma = ({ numeros: n }: { numeros: Numeros }) =>
+  n.vencidos +
+  n.atrasados +
+  n.proximos +
+  n.justificativasEsperando +
+  n.problemasSemDecisao +
+  n.gravesNoPrazo;
 
 /** Alguém que só alcança um prédio. */
 function soDe(dono: Ator, edificacaoId: string) {
@@ -475,8 +481,10 @@ describe("alertas, painel e listas com a estatística velha", () => {
       7, 4,
     ]);
     expect(await contarAlertas(ator)).toBe(soma(tudo));
-    // O que o resumo não conta não entra: a soma é menor que a lista.
-    expect(soma(tudo)).toBeLessThan(tudo.total);
+    // Os três que pedem ação sem ter data.
+    expect(tudo.numeros.justificativasEsperando).toBeGreaterThan(0);
+    expect(tudo.numeros.problemasSemDecisao).toBeGreaterThan(0);
+    expect(tudo.numeros.gravesNoPrazo).toBeGreaterThan(0);
     expect((await listarAlertas(soFaz)).total).toBeGreaterThan(0);
     expect(await contarAlertas(soFaz)).toBeNull();
     const totais: number[] = [];
@@ -526,18 +534,131 @@ describe("alertas, painel e listas com a estatística velha", () => {
             'recarga' and equipamento_id in ${de("'E-1'")}`),
       ),
     ).toEqual([1, 0, 0]);
-    // Grave ainda no prazo e sem prazo: estão na lista, e não no sino.
+    // Um caso de cada tipo sem data, em equipamentos novos: o sino sobe 1, e
+    // sobe o número certo do resumo.
+    await comoDono(`insert into equipamento (organizacao_id, edificacao_id,
+          local_id, tipo, codigo, codigo_chave, codigo_ordem, atributos, qr)
+        select organizacao_id, edificacao_id, local_id, 'extintor', c, c, c,
+          '{}', gen_random_uuid()::text
+          from equipamento, (values ('N-1'), ('N-2')) x(c)
+         where ${org} and codigo = 'E-4'`);
+    const oQueSubiu = async (mudar: () => Promise<unknown>) => {
+      const antes = (await listarAlertas(ator)).numeros;
+      const sino = (await contarAlertas(ator)) ?? Number.NaN;
+      await mudar();
+      const depois = (await listarAlertas(ator)).numeros;
+      return {
+        sino: ((await contarAlertas(ator)) ?? Number.NaN) - sino,
+        resumo: Object.fromEntries(
+          Object.entries(depois)
+            .map(([k, n]) => [k, n - antes[k as keyof Numeros]])
+            .filter(([, n]) => n !== 0),
+        ),
+      };
+    };
+    const daRonda = `(select id from ronda where ${org} limit 1)`;
     expect(
-      await subiu(() =>
-        comoDono(`insert into nao_conformidade (organizacao_id, numero,
-            equipamento_id, edificacao_id, titulo, gravidade, prazo,
-            aberta_por)
-          select organizacao_id, n, id, edificacao_id, 'x', 'alta', p,
-            '${ator.usuarioId}' from equipamento, (values
-              (105, current_date + 20), (106, null::date)) x(n, p)
-           where ${org} and codigo = 'E-4'`),
+      await oQueSubiu(() =>
+        comoDono(`insert into justificativa (id, organizacao_id, ronda_id,
+            equipamento_id, edificacao_id, motivo, por_usuario_id, resumo)
+          select gen_random_uuid(), organizacao_id, ${daRonda}, id,
+            edificacao_id, 'outro', '${ator.usuarioId}', 'x'
+            from equipamento where ${org} and codigo = 'N-1'`),
       ),
-    ).toEqual([0, 2, 0]);
+    ).toEqual({ sino: 1, resumo: { justificativasEsperando: 1 } });
+    expect(
+      await oQueSubiu(() =>
+        comoDono(`insert into inspecao (id, organizacao_id, ronda_id,
+            equipamento_id, edificacao_id, pavimento_id, checklist_versao,
+            respostas, nao_conformes, ator_usuario_id, comecou_em, aberta,
+            resumo)
+          select gen_random_uuid(), organizacao_id, ${daRonda}, id,
+            edificacao_id, local_id, 1,
+            '[{"itemId":"ext-placa","resposta":"nao_conforme"}]', 1,
+            '${ator.usuarioId}', now(), 'lista', 'x'
+            from equipamento where ${org} and codigo = 'N-2'`),
+      ),
+    ).toEqual({ sino: 1, resumo: { problemasSemDecisao: 1 } });
+    const nc = (numero: number, gravidade: string, em: string) => () =>
+      comoDono(`insert into nao_conformidade (organizacao_id, numero,
+          equipamento_id, edificacao_id, titulo, gravidade, prazo, aberta_por)
+        select organizacao_id, ${numero}, id, edificacao_id, 'x',
+          '${gravidade}', ${em}, '${ator.usuarioId}'
+          from equipamento where ${org} and codigo = 'E-4'`);
+    expect(await oQueSubiu(nc(105, "alta", "current_date + 20"))).toEqual({
+      sino: 1,
+      resumo: { gravesNoPrazo: 1 },
+    });
+    expect(await oQueSubiu(nc(106, "alta", "null"))).toEqual({
+      sino: 1,
+      resumo: { gravesNoPrazo: 1 },
+    });
+    // Grave e vencida: uma vez só, nas atrasadas.
+    expect(await oQueSubiu(nc(107, "alta", "current_date - 1"))).toEqual({
+      sino: 1,
+      resumo: { atrasados: 1 },
+    });
+    // Média no prazo não pede ação.
+    expect(await oQueSubiu(nc(108, "media", "current_date + 20"))).toEqual({
+      sino: 0,
+      resumo: {},
+    });
+
+    // Cada condição da falha sem decisão, que o sino confere no banco e a
+    // lista no código. N-2 tem a falha aberta, contada acima.
+    const doN2 = `${org} and codigo = 'N-2'`;
+    const daN2 = `${org} and equipamento_id =
+      (select id from equipamento where ${doN2})`;
+    const ncDoItem = (numero: number, concluida: string | null) =>
+      comoDono(`insert into nao_conformidade (organizacao_id, numero,
+          equipamento_id, edificacao_id, item_id, titulo, gravidade, situacao,
+          conclusao, concluida_em, aberta_por)
+        select organizacao_id, ${numero}, id, edificacao_id, 'ext-placa', 'x',
+          'baixa', '${concluida ? "concluida" : "aberta"}',
+          ${concluida ? "'resolvido'" : "null"}, ${concluida ?? "null"},
+          '${ator.usuarioId}' from equipamento where ${doN2}`);
+    const apagarNc = () =>
+      comoDono(`delete from nao_conformidade where ${org} and numero >= 200`);
+    const some = { sino: -1, resumo: { problemasSemDecisao: -1 } };
+    const nada = { sino: 0, resumo: {} };
+    expect(await oQueSubiu(() => ncDoItem(201, null))).toEqual(some);
+    await apagarNc();
+    // Concluída antes desta inspeção não trata a falha; depois, trata.
+    expect(
+      await oQueSubiu(() => ncDoItem(202, "now() - interval '1 day'")),
+    ).toEqual(nada);
+    expect(
+      await oQueSubiu(() => ncDoItem(203, "now() + interval '1 day'")),
+    ).toEqual(some);
+    await apagarNc();
+    expect(
+      await oQueSubiu(() =>
+        comoDono(`insert into falha_dispensada (organizacao_id, inspecao_id,
+            item_id, por_usuario_id)
+          select organizacao_id, id, 'ext-placa', '${ator.usuarioId}'
+            from inspecao where ${daN2}`),
+      ),
+    ).toEqual(some);
+    await comoDono(`delete from falha_dispensada where inspecao_id in
+        (select id from inspecao where ${daN2})`);
+    const [{ itens }] = await comContexto(contextoDe(ator), (tx) =>
+      tx.select().from(checklist).where(eq(checklist.tipo, "extintor")),
+    );
+    const critico = itens.find((i) => i.critico)?.id;
+    const resposta = (itemId: string | undefined, como: string) => () =>
+      comoDono(`update inspecao set respostas =
+          '[{"itemId":"${itemId}","resposta":"${como}"}]' where ${daN2}`);
+    expect(await oQueSubiu(resposta(critico, "nao_conforme"))).toEqual(some);
+    await resposta("ext-placa", "nao_conforme")();
+    expect(await oQueSubiu(resposta("ext-placa", "conforme"))).toEqual(some);
+    await resposta("ext-placa", "nao_conforme")();
+    // Inspeção substituída não vale.
+    expect(
+      await oQueSubiu(() =>
+        comoDono(`update inspecao set substituida_por = gen_random_uuid(),
+            motivo_da_substituicao = 'x' where ${daN2}`),
+      ),
+    ).toEqual(some);
 
     // O custo, com a data parada: dia 10 (fora da última semana) e dia 28.
     await comContexto(contextoDe(ator), async (tx) => {
@@ -678,8 +799,7 @@ describe("alertas, painel e listas com a estatística velha", () => {
       ["nao_conformidades.ver", "nao_conformidades"],
       ["rondas.ver", "rondas"],
     ]) {
-      const daDona = (await listarAlertas(ator, { assunto, quando: "passou" }))
-        .total;
+      const daDona = (await listarAlertas(ator, { assunto })).total;
       const contados: number[] = [];
       for (const predio of [sede, anexo]) {
         const quem = await ve(permissao, predio);
@@ -692,11 +812,52 @@ describe("alertas, painel e listas com a estatística velha", () => {
       // Na sede não há prazo nenhum, e a ronda de hidrantes é só do Anexo.
       if (permissao === "equipamentos.ver") expect(contados).toEqual([0, 1]);
       if (permissao === "nao_conformidades.ver") {
-        expect(daDona).toBe(2);
-        expect(contados).toEqual([1, 1]);
+        // Na sede, três graves sem prazo e a média vencida; no anexo, uma.
+        expect(contados).toEqual([daDona - 1, 1]);
+        expect(daDona).toBe(5);
       }
       if (permissao === "rondas.ver") expect(contados).toEqual([1, 2]);
     }
+
+    // Quem decide justificativa e problema só conta os do próprio prédio; quem
+    // só vê não os conta. Na sede há 2 e 5 (ver `empresa`); no anexo, 1 e 1.
+    const org = `organizacao_id = '${ator.organizacaoId}'`;
+    const ronda = `(select id from ronda where ${org} and tipo = 'extintor')`;
+    await comoDono(`insert into equipamento (organizacao_id, edificacao_id,
+          local_id, tipo, codigo, codigo_chave, codigo_ordem, atributos, qr)
+        select organizacao_id, edificacao_id, local_id, 'extintor', 'A-2',
+          'A-2', 'A2', '{}', gen_random_uuid()::text
+          from equipamento where ${org} and codigo = 'A-1';
+      insert into justificativa (id, organizacao_id, ronda_id, equipamento_id,
+          edificacao_id, motivo, por_usuario_id, resumo)
+        select gen_random_uuid(), organizacao_id, ${ronda}, id, edificacao_id,
+          'outro', '${ator.usuarioId}', 'x'
+          from equipamento where ${org} and codigo = 'A-1';
+      insert into inspecao (id, organizacao_id, ronda_id, equipamento_id,
+          edificacao_id, pavimento_id, checklist_versao, respostas,
+          nao_conformes, ator_usuario_id, comecou_em, aberta, resumo)
+        select gen_random_uuid(), organizacao_id, ${ronda}, id, edificacao_id,
+          local_id, 1, '[{"itemId":"ext-placa","resposta":"nao_conforme"}]',
+          1, '${ator.usuarioId}', now(), 'lista', 'x'
+          from equipamento where ${org} and codigo = 'A-2'`);
+    const decide = async (predio: string, permissoes: string[]) => {
+      const quem = await comCargo(ator, predio, permissoes);
+      const lida = await listarAlertas(quem);
+      expect(await contarAlertas(quem)).toBe(soma(lida));
+      return [
+        lida.numeros.justificativasEsperando,
+        lida.numeros.problemasSemDecisao,
+        await contarAlertas(quem),
+      ];
+    };
+    const ACEITA = ["rondas.aceitar_justificativa"];
+    const ABRE = ["equipamentos.ver", "nao_conformidades.abrir"];
+    expect(await decide(sede, ACEITA)).toEqual([2, 0, 2]);
+    expect(await decide(anexo, ACEITA)).toEqual([1, 0, 1]);
+    // Com `equipamentos.ver` vêm os prazos: na sede nenhum, no anexo um.
+    expect(await decide(sede, ABRE)).toEqual([0, 5, 5]);
+    expect(await decide(anexo, ABRE)).toEqual([0, 1, 2]);
+    expect(await decide(anexo, ["rondas.ver"])).toEqual([0, 0, 2]);
   });
 
   it("as rondas com falta, contadas de uma vez, são as da tela", async () => {
