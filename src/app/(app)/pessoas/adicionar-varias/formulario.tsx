@@ -489,7 +489,7 @@ export function FormularioDeVarias({
       ) : (
         <>
           {ruins.length > 0 && (
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-grade">
+            <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-grade">
               {ruins.map((item) => {
                 const erro = erroDe(itens.indexOf(item));
                 return (

@@ -144,7 +144,7 @@ export function Navegacao({ grupos }: { grupos: GrupoDoMenu[] }) {
             <>
               <p
                 id={`${base}-${titulo}`}
-                className="flex h-6 items-center px-2 text-sm font-medium text-discreto recolhido:hidden"
+                className="flex h-6 items-center px-2 text-sm leading-6 font-medium text-discreto recolhido:hidden"
               >
                 {titulo}
               </p>

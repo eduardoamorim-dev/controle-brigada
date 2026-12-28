@@ -37,6 +37,7 @@ import { TABELA, TH, TR } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { classesDoBotao, PRINCIPAL_NO_CABECALHO } from "@/ui/classes-botao";
+import { cn } from "@/ui/cn";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { EstadoVazio } from "@/ui/estado-vazio";
 import { LimparAoSair } from "@/ui/limpar-ao-sair";
@@ -662,12 +663,19 @@ function RondaAberta({
       onClick={(e) => itemProximo && abrir(e, itemProximo)}
       className={classesDoBotao({
         variante: inspecionarEPrincipal ? "primario" : "secundario",
-        className: inspecionarEPrincipal
-          ? PRINCIPAL_NO_CABECALHO
-          : "shrink-0 whitespace-nowrap max-md:order-2 max-md:min-h-12 max-md:w-full",
+        className: cn(
+          "max-w-full min-w-0",
+          inspecionarEPrincipal
+            ? PRINCIPAL_NO_CABECALHO
+            : "shrink-0 whitespace-nowrap max-md:order-2 max-md:min-h-12 max-md:w-full",
+        ),
       })}
     >
-      Inspecionar {proximo.codigo}
+      {/* Código longo termina em reticências; o nome inteiro fica na dica e
+          para o leitor de tela. */}
+      <span className="min-w-0 truncate" title={proximo.codigo}>
+        Inspecionar {proximo.codigo}
+      </span>
     </Link>
   );
   const acoes: AcoesDaRonda = leitorEPrincipal
