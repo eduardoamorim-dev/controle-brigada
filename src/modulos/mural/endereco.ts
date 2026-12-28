@@ -90,20 +90,3 @@ export function enderecoDoMural(estado: Partial<EstadoDoMural> = {}): string {
   ).toString();
   return busca ? `/mural?${busca}` : "/mural";
 }
-
-// Os desvios dos endereços antigos. Id torto cai na lista.
-
-/** De `/mural/<id>`. */
-export const enderecoNovoDoAviso = (avisoId: string) =>
-  enderecoDoMural({ aviso: avisoId });
-
-/** De `/mural/<id>/editar`. */
-export const enderecoNovoDaEdicao = (avisoId: string) =>
-  enderecoDoMural({ aviso: avisoId, passo: "editar" });
-
-/** De `/mural/cuidar?pagina=N`. */
-export const enderecoNovoDosCuidados = (parametros: Parametros = {}) =>
-  enderecoDoMural({
-    aba: "cuido",
-    pagina: numeroDaPagina(parametros.pagina),
-  });

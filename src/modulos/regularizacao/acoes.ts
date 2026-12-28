@@ -29,8 +29,7 @@ export type EstadoDaRegularizacao = EstadoDoFormulario & {
   id?: string;
 };
 
-// A tela nova (/predios) e a de antes, enquanto as duas existirem.
-const PAGINA = ["/predios", "/regularizacao"] as const;
+const PAGINA = ["/predios"] as const;
 
 const A_DISPENSA_SAIU =
   "A dispensa do prédio saiu: ele voltou a ser cobrado por AVCB ou CLCB.";

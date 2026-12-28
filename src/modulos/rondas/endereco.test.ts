@@ -3,7 +3,6 @@ import type { Tipo } from "@/modulos/equipamentos/regras";
 import {
   enderecoDaRonda,
   enderecoDeRondas,
-  enderecoNovoDeRondas,
   lerEstadoDaRonda,
   lerEstadoDeRondas,
   RONDA_SEM_FILTRO,
@@ -424,117 +423,13 @@ describe("enderecoDaRonda", () => {
   });
 });
 
-describe("enderecoNovoDeRondas, a tradução dos endereços antigos", () => {
-  it("as páginas que viram aba ou janela da lista", () => {
-    expect(enderecoNovoDeRondas({ de: "programacao" })).toBe(
-      "/rondas?aba=programacao",
-    );
-    expect(enderecoNovoDeRondas({ de: "checklists" })).toBe(
-      "/rondas?aba=checklists",
-    );
-    expect(enderecoNovoDeRondas({ de: "planejar" })).toBe(
-      "/rondas?aba=programacao&planejar=1",
-    );
-    expect(enderecoNovoDeRondas({ de: "mudar", id: ID.toUpperCase() })).toBe(
-      `/rondas?aba=programacao&mudar=${ID}`,
-    );
-    // Esses endereços não tinham filtro: o que vier na busca não é copiado.
-    expect(
-      enderecoNovoDeRondas(
-        { de: "programacao" },
-        { mes: "2026-03", unidade: ID, x: "<script>", aba: "checklists" },
-      ),
-    ).toBe("/rondas?aba=programacao");
-  });
-
-  it("as páginas que viram janela da ronda guardam filtro, pavimento e página", () => {
-    expect(enderecoNovoDeRondas({ de: "distribuir", rondaId: ID })).toBe(
-      `/rondas/${ID}?distribuir=1`,
-    );
-    expect(
-      enderecoNovoDeRondas({ de: "inspecao", rondaId: ID, inspecaoId: OUTRO }),
-    ).toBe(`/rondas/${ID}?inspecao=${OUTRO}`);
-    expect(
-      enderecoNovoDeRondas(
-        { de: "inspecao", rondaId: ID, inspecaoId: OUTRO },
-        {
-          mostrar: "feitos",
-          pavimento: "todos",
-          pagina: "2",
-          // Nada disto passa: não é copiado cru, e a janela é a do desvio.
-          distribuir: "1",
-          ir: "proximo",
-          inspecao: ID,
-          x: "<script>",
-        },
-      ),
-    ).toBe(
-      `/rondas/${ID}?mostrar=feitos&pavimento=todos&pagina=2&inspecao=${OUTRO}`,
-    );
-  });
-
-  it("id torto cai na lista ou na ronda sem janela", () => {
-    for (const torto of HOSTIS) {
-      expect(enderecoNovoDeRondas({ de: "mudar", id: torto })).toBe(
-        "/rondas?aba=programacao",
+describe("enderecoDaRonda, com inspeção torta", () => {
+  it("abre a ronda sem janela", () => {
+    const ronda = "11111111-1111-4111-8111-111111111111";
+    for (const torto of ["<script>", "../x?y=1", "torto", "//x"]) {
+      expect(enderecoDaRonda(ronda, { inspecao: torto }), torto).toBe(
+        `/rondas/${ronda}`,
       );
-      expect(enderecoNovoDeRondas({ de: "distribuir", rondaId: torto })).toBe(
-        "/rondas",
-      );
-      expect(
-        enderecoNovoDeRondas({
-          de: "inspecao",
-          rondaId: torto,
-          inspecaoId: ID,
-        }),
-      ).toBe("/rondas");
-      expect(
-        enderecoNovoDeRondas({
-          de: "inspecao",
-          rondaId: ID,
-          inspecaoId: torto,
-        }),
-      ).toBe(`/rondas/${ID}`);
-    }
-  });
-
-  it("todo endereço novo começa em /rondas e só tem chaves conhecidas", () => {
-    const conhecidas = new Set([
-      "aba",
-      "mes",
-      "unidade",
-      "planejar",
-      "mudar",
-      "distribuir",
-      "tipos",
-      "mostrar",
-      "pavimento",
-      "pagina",
-      "inspecao",
-      "ir",
-    ]);
-    const hostil = Object.fromEntries(
-      [...conhecidas, "x", "__proto__"].map((chave) => [chave, "<script>"]),
-    );
-    for (const endereco of [
-      enderecoNovoDeRondas({ de: "programacao" }, hostil),
-      enderecoNovoDeRondas({ de: "checklists" }, hostil),
-      enderecoNovoDeRondas({ de: "planejar" }, hostil),
-      enderecoNovoDeRondas({ de: "mudar", id: ID }, hostil),
-      enderecoNovoDeRondas({ de: "distribuir", rondaId: ID }, hostil),
-      enderecoNovoDeRondas(
-        { de: "inspecao", rondaId: ID, inspecaoId: OUTRO },
-        hostil,
-      ),
-      enderecoDeRondas(lerEstadoDeRondas(hostil)),
-      enderecoDaRonda(ID, lerEstadoDaRonda(hostil)),
-    ]) {
-      expect(endereco.startsWith("/rondas")).toBe(true);
-      expect(endereco).not.toContain("script");
-      expect(endereco).not.toContain("//");
-      for (const chave of Object.keys(busca(endereco))) {
-        expect(conhecidas.has(chave)).toBe(true);
-      }
     }
   });
 });

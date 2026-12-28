@@ -20,7 +20,7 @@ import {
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
-import { MaisAcoes } from "../empresa/estrutura/mais-acoes";
+import { MaisAcoes } from "@/ui/mais-acoes";
 import { useAcao } from "../treinamentos/comum";
 import { FormularioDeAviso } from "./formulario";
 import {

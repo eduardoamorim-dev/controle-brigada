@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   enderecoDoMural,
-  enderecoNovoDaEdicao,
-  enderecoNovoDoAviso,
-  enderecoNovoDosCuidados,
   lerEstadoDoMural,
   MURAL_NO_COMECO,
   PAGINA_MAXIMA_DO_MURAL,
@@ -59,15 +56,15 @@ describe("o endereço do mural", () => {
       novo: false,
     });
   });
+});
 
-  it("os endereços antigos desviam, e id torto cai na lista", () => {
-    expect(enderecoNovoDoAviso(ID)).toBe(`/mural?aviso=${ID}`);
-    expect(enderecoNovoDaEdicao(ID)).toBe(`/mural?aviso=${ID}&passo=editar`);
-    expect(enderecoNovoDosCuidados()).toBe("/mural?aba=cuido");
-    expect(enderecoNovoDosCuidados({ pagina: "3" })).toBe(
-      "/mural?aba=cuido&pagina=3",
-    );
-    expect(enderecoNovoDoAviso("../x?y=1")).toBe("/mural");
-    expect(enderecoNovoDaEdicao("torto")).toBe("/mural");
+describe("enderecoDoMural, com id torto", () => {
+  it("cai na lista, sem levar o que veio", () => {
+    for (const torto of ["<script>", "../x?y=1", "torto", "//x"]) {
+      expect(enderecoDoMural({ aviso: torto }), torto).toBe("/mural");
+      expect(enderecoDoMural({ aviso: torto, passo: "editar" }), torto).toBe(
+        "/mural",
+      );
+    }
   });
 });

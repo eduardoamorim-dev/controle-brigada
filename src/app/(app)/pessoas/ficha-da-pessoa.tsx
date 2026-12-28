@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { enderecoDoMural } from "@/modulos/mural/endereco";
 import { enderecoDePessoas } from "@/modulos/organizacoes/endereco-de-pessoas";
 import type { FichaAberta } from "@/modulos/organograma/acoes";
+import { enderecoDeTreinamentos } from "@/modulos/treinamentos/endereco";
 import { Etiqueta } from "@/ui/etiqueta";
 import { EtiquetaDaAta, nomeDaAta } from "../atas/textos";
 import { dataPorExtenso } from "../equipamentos/textos";
@@ -187,7 +188,7 @@ export function BlocosDaFicha({
         bloco={ficha.certificados}
         vazio="Nenhum treinamento concluído que você veja."
         origem={{
-          href: "/treinamentos/vencimentos",
+          href: enderecoDeTreinamentos({ aba: "vencimentos" }),
           rotulo: "Abrir os vencimentos",
         }}
       >

@@ -5,9 +5,8 @@ import {
 } from "./endereco-de-configuracoes";
 import { type Ator, pode } from "./pode";
 
-// Quais abas de `/configuracoes` a pessoa vê. Uma função só, para a página, os
-// desvios dos endereços antigos e o menu: três cópias da regra acabariam
-// diferentes.
+// Quais abas de `/configuracoes` a pessoa vê. Uma função só, para a página e o
+// menu: duas cópias da regra acabariam diferentes.
 //
 // As regras são as de cada página de antes, todas na empresa INTEIRA (o `{}`
 // de `pode`: sem ele, a permissão num prédio bastaria).

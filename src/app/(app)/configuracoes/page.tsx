@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Configurações" };
 // A TELA DE CONFIGURAÇÕES, com três abas: Empresa, Cargos e permissões e
 // Auditoria. A aba mora no endereço (`?aba=`), lido pelo leitor do módulo:
 // valor torto cai em Empresa. Quem diz quais abas a pessoa vê é
-// `abasDeConfiguracoes`, a mesma função dos desvios e do menu. Quem pede uma
+// `abasDeConfiguracoes`, a mesma função do menu. Quem pede uma
 // aba que não vê recebe a primeira que pode; quem não vê nenhuma, "Você não
 // tem acesso".
 //

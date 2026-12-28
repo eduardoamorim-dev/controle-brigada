@@ -6,8 +6,7 @@ import { ehCodigoDoQr } from "./endereco";
  * Equipamentos com o equipamento aberto na janela, e o código do QR junto
  * (`etiqueta=`), para "Inspecionar agora" ser o primeiro botão.
  *
- * É o endereço FINAL, o mesmo a que o endereço antigo da ficha
- * (`/equipamentos/<tipo>/<id>?etiqueta=`) desviava. Quem entra pela etiqueta
+ * É o endereço FINAL. Quem entra pela etiqueta
  * é mandado por um `redirect` de ação, que busca o destino no servidor: um
  * destino que desvia de novo deixaria o navegador no endereço intermediário
  * (ver `destinoDepoisDeEntrar`). Por isso a leitura devolve este, direto.

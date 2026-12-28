@@ -8,6 +8,7 @@ import { podeExportarRelatorio } from "@/modulos/relatorios/consulta";
 import { RELATORIOS } from "@/modulos/relatorios/tipos";
 import { abasDeRondas } from "@/modulos/rondas/abas";
 import type { GrupoDoMenu, ItemDeMenu } from "./navegacao";
+import { naAbaVencimentos } from "./painel/_vencimentos/endereco";
 
 // O que o menu mostra. Isso é conforto, não segurança: cada página confere a
 // permissão de novo.
@@ -28,7 +29,8 @@ export function gruposDoMenu(
       itens: [
         { href: "/painel", rotulo: "Início", icone: "painel" },
         ...se(tipoDePainel(ator) === "cuida" && temAlertas(ator), {
-          href: "/alertas",
+          // Alertas é a aba "Vencimentos" do Início.
+          href: naAbaVencimentos(),
           rotulo: "Alertas",
           icone: "alertas",
         }),

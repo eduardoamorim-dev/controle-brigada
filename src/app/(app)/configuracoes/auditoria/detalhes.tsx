@@ -12,6 +12,7 @@ import { enderecoDaLista } from "@/modulos/equipamentos/endereco-da-lista";
 import { enderecoDoCargo } from "@/modulos/organizacoes/endereco-de-configuracoes";
 import { enderecoDaFicha, enderecoDePredios } from "@/modulos/predios/endereco";
 import { enderecoDaRonda, enderecoDeRondas } from "@/modulos/rondas/endereco";
+import { enderecoDeNc } from "@/modulos/rondas/endereco-de-nc";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { classesDoBotao } from "@/ui/classes-botao";
@@ -63,7 +64,7 @@ function botaoDe(r: RegistroCompleto): [string, string] | null {
           ]
         : null;
     case "nc":
-      return [`Ver a nº ${d.numero}`, `/nao-conformidades/${d.id}`];
+      return [`Ver a nº ${d.numero}`, enderecoDeNc({ item: d.id ?? "" })];
     case "pessoas":
       return ["Ver Pessoas", "/pessoas"];
     case "unidade":

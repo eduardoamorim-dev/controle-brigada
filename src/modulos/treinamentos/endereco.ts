@@ -122,16 +122,3 @@ export function enderecoDeTreinamentos(
   ).toString();
   return busca ? `/treinamentos?${busca}` : "/treinamentos";
 }
-
-// Os desvios dos endereços antigos.
-
-/** De `/treinamentos/tipos`. */
-export const enderecoNovoDosTipos = () =>
-  enderecoDeTreinamentos({ tipos: true });
-
-/** De `/treinamentos/vencimentos?lugar=X`. */
-export const enderecoNovoDosVencimentos = (parametros: Parametros = {}) =>
-  enderecoDeTreinamentos({
-    aba: "vencimentos",
-    lugar: um(parametros.lugar) ?? null,
-  });

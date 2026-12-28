@@ -37,8 +37,8 @@ export async function detalharRegistro(id: string) {
 export type EstadoDaExportacao = EstadoDoFormulario &
   Partial<Awaited<ReturnType<typeof consulta.exportarRegistros>>>;
 
-// A tela de hoje e a de Configurações, enquanto as duas existirem.
-const AUDITORIA = ["/empresa/auditoria", "/configuracoes"] as const;
+// A Auditoria é uma aba de Configurações.
+const AUDITORIA = ["/configuracoes"] as const;
 
 /**
  * Grava `auditoria.exportada` e devolve as linhas; a tela monta o arquivo com

@@ -22,16 +22,16 @@ import { cn } from "@/ui/cn";
 import { Etiqueta } from "@/ui/etiqueta";
 import { FAIXA_DE_NUMEROS, Numero } from "@/ui/numero";
 import {
-  naAbaVencimentos as montarAbaVencimentos,
-  type PedidoDeAlertas,
-} from "../alertas/endereco";
-import { partesDaLinha } from "../alertas/linha";
-import {
   diaEMes,
   EtiquetaDaRonda,
   mesPorExtenso,
   nomeDoMes,
 } from "../rondas/textos";
+import {
+  naAbaVencimentos as montarAbaVencimentos,
+  type PedidoDeAlertas,
+} from "./_vencimentos/endereco";
+import { partesDaLinha } from "./_vencimentos/linha";
 import type { DoPainel } from "./partes";
 import { ParteComFalha } from "./tentar-de-novo";
 import { comUnidade, conta, nomeDoTipo } from "./textos";

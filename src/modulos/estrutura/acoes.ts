@@ -26,8 +26,7 @@ export type EstadoDaEstrutura = EstadoDoFormulario & {
   confirmar?: edificacoes.Afetados;
 };
 
-// A tela nova (/predios) e a de antes, enquanto as duas existirem.
-const PAGINA = ["/predios", "/empresa/estrutura"] as const;
+const PAGINA = ["/predios"] as const;
 
 function arquivado(feito: string, pessoas: number): EstadoDaEstrutura {
   const resto =

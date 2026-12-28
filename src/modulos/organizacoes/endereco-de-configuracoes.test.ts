@@ -4,11 +4,6 @@ import {
   enderecoDeConfiguracoes,
   enderecoDoCargo,
   enderecoDoNovoCargo,
-  enderecoNovoDaAuditoria,
-  enderecoNovoDoCargo,
-  enderecoNovoDoCargoNovo,
-  enderecoNovoDosCargos,
-  enderecoNovoDosDados,
   lerEstadoDeConfiguracoes,
 } from "./endereco-de-configuracoes";
 
@@ -94,23 +89,5 @@ describe("o endereço de Configurações", () => {
     for (const torto of ["../x", "novo", `${ID}?a=1`]) {
       expect(enderecoDoCargo(torto)).toBe("/configuracoes?aba=cargos");
     }
-  });
-
-  it("os cinco endereços antigos desviam", () => {
-    expect(enderecoNovoDosDados()).toBe("/configuracoes");
-    expect(enderecoNovoDosCargos()).toBe("/configuracoes?aba=cargos");
-    expect(enderecoNovoDoCargoNovo({ de: ID })).toBe(
-      `/configuracoes/cargos/novo?de=${ID}`,
-    );
-    expect(enderecoNovoDoCargo(ID)).toBe(`/configuracoes/cargos/${ID}`);
-    expect(enderecoNovoDaAuditoria({}, HOJE)).toBe(
-      "/configuracoes?aba=auditoria",
-    );
-    expect(
-      enderecoNovoDaAuditoria(
-        { periodo: "7", area: "nc", aba: "cargos" },
-        HOJE,
-      ),
-    ).toBe("/configuracoes?aba=auditoria&periodo=7&area=nc");
   });
 });

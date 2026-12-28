@@ -289,7 +289,6 @@ beforeAll(async () => {
 describe("quem abre /predios e as abas da lista", () => {
   it("abre para quem tem algum cargo, como a Estrutura de hoje", () => {
     for (const [nome, ator] of Object.entries(perfis)) {
-      // src/app/(app)/empresa/estrutura/page.tsx
       expect([nome, podeAbrirPredios(ator)]).toEqual([
         nome,
         ator.concessoes.length > 0,

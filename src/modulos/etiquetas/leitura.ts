@@ -334,8 +334,7 @@ export async function destinoDoEquipamento(
     const lido = await classificar(tx, ator, q, null);
     if (lido.resultado === "nao_encontrado") return null;
     if (lido.verFicha) {
-      // A página final, e não o endereço antigo da ficha, que desviava de
-      // novo: ver `enderecoDaFichaPelaEtiqueta`.
+      // Tem de ser uma página final, sem desvio: ver `enderecoDaFichaPelaEtiqueta`.
       return enderecoDaFichaPelaEtiqueta(q.id, codigoQr);
     }
     return lido.resultado === "pendente" || lido.resultado === "de_outra_pessoa"

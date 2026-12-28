@@ -78,7 +78,7 @@ const formulario = (campos: Record<string, string>) => {
   return f;
 };
 const MENU = ["/(app)", "layout"];
-const CARGOS = [["/empresa/cargos"], ["/configuracoes"]];
+const CARGOS = [["/configuracoes"]];
 
 describe("o que Configurações manda atualizar", () => {
   it("cargos e dados da empresa atualizam as duas telas, e o menu quando muda", async () => {
@@ -108,14 +108,11 @@ describe("o que Configurações manda atualizar", () => {
       acoes.excluirCargo({}, formulario({ id: cargo.id })),
     );
     const dados = await dadosDaEmpresa(ator);
-    await fazer(
-      "salvarDadosDaEmpresa",
-      [["/empresa/dados"], ["/configuracoes"], MENU],
-      () =>
-        acoes.salvarDadosDaEmpresa(
-          {},
-          formulario({ nome: "Outro nome", versao: dados.versao }),
-        ),
+    await fazer("salvarDadosDaEmpresa", [["/configuracoes"], MENU], () =>
+      acoes.salvarDadosDaEmpresa(
+        {},
+        formulario({ nome: "Outro nome", versao: dados.versao }),
+      ),
     );
   });
 });

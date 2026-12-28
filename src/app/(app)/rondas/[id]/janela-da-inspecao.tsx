@@ -10,9 +10,7 @@ import { quandoFoiFeita } from "../hora-da-inspecao";
 import { useJanelaNoEndereco } from "../janela-no-endereco";
 import { NA_TELA } from "./inspecionar/[equipamento]/na-tela";
 
-// A INSPEÇÃO FEITA, EM JANELA sobre a página da ronda. Era uma página
-// (`/rondas/<ronda>/inspecoes/<inspecao>`, que hoje desvia para cá); o que
-// ela mostra é o mesmo. Quem lê a inspeção é a página da ronda, no servidor,
+// A INSPEÇÃO FEITA, EM JANELA sobre a página da ronda. Quem lê a inspeção é a página da ronda, no servidor,
 // quando o endereço traz `inspecao=<id>`.
 
 export type Salva = NonNullable<Awaited<ReturnType<typeof inspecaoSalva>>>;

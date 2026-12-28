@@ -14,7 +14,7 @@ import { FaixaDeAbas } from "./faixa-de-abas";
 import { FormularioDaEmpresa } from "./formulario-da-empresa";
 import { tituloDeConfiguracoes } from "./nomes-das-abas";
 
-// A ABA EMPRESA (o endereço `/empresa/dados` desvia para cá): um bloco com o
+// A ABA EMPRESA: um bloco com o
 // nome da empresa.
 export async function AbaEmpresa({ abas }: { abas: AbaDeConfiguracoes[] }) {
   const { ator } = await exigirContexto();

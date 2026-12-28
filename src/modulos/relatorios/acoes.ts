@@ -15,9 +15,8 @@ import type {
 export type EstadoDoRelatorio = EstadoDoFormulario &
   Partial<ArquivoDoRelatorio>;
 
-// Onde aparece o registro da exportação: a Auditoria, no endereço de hoje e no
-// de Configurações, enquanto as duas telas existirem.
-const AUDITORIA = ["/empresa/auditoria", "/configuracoes"] as const;
+// Onde aparece o registro da exportação: a aba Auditoria de Configurações.
+const AUDITORIA = ["/configuracoes"] as const;
 
 export async function exportarRelatorio(
   qual: Relatorio,

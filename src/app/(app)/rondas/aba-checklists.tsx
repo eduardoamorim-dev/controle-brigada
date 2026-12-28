@@ -11,7 +11,7 @@ import { apelidoDe } from "./checklists/nomes";
 import { FaixaDeAbas } from "./faixa-de-abas";
 import { tituloDeRondas } from "./nomes-das-abas";
 
-// A ABA CHECKLISTS (o endereço `/rondas/checklists` desvia para cá): uma tabela de seis
+// A ABA CHECKLISTS: uma tabela de seis
 // linhas, uma por família, com o resumo que os cartões mostravam (itens,
 // críticos e de quem é a versão). A linha inteira abre a página do checklist.
 // No celular a tabela vira lista de duas linhas.

@@ -19,6 +19,7 @@ import {
   salvarInspecao,
   telaDeInspecao,
 } from "@/modulos/rondas/acoes";
+import { enderecoDaRonda } from "@/modulos/rondas/endereco";
 import { enderecoDeNc } from "@/modulos/rondas/endereco-de-nc";
 import { FOTOS_POR_ITEM, type Resposta } from "@/modulos/rondas/regras";
 import { AreaDeTexto } from "@/ui/area-de-texto";
@@ -28,10 +29,10 @@ import { Botao } from "@/ui/botao";
 import { Caixa } from "@/ui/caixa";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { EscolherFoto, ImagemDaFoto, ListaDeFotos } from "@/ui/foto";
+import { MaisAcoes } from "@/ui/mais-acoes";
 import { useRecado } from "@/ui/recado";
 import { useUmPorVez } from "@/ui/um-por-vez";
 import { semCair } from "../../../../../(acesso)/sem-rede";
-import { MaisAcoes } from "../../../../empresa/estrutura/mais-acoes";
 import { dataPorExtenso } from "../../../../equipamentos/textos";
 import {
   apagarRascunho,
@@ -643,7 +644,7 @@ export function Inspecionar({
               )}
               {ja && (
                 <Link
-                  href={`${daRonda}/inspecoes/${ja.id}`}
+                  href={enderecoDaRonda(rondaId, { inspecao: ja.id })}
                   className={classesDoBotao({
                     variante: "secundario",
                     tamanho: "grande",

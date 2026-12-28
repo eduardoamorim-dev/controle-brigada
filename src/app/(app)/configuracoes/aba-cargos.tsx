@@ -33,8 +33,7 @@ function quantasPessoas(total: number): string {
   return total === 1 ? "1 pessoa" : `${total} pessoas`;
 }
 
-// A ABA CARGOS E PERMISSÕES (o endereço `/empresa/cargos` desvia para cá):
-// uma tabela, uma linha por cargo, com o resumo que os cartões mostravam.
+// A ABA CARGOS E PERMISSÕES: uma tabela, uma linha por cargo, com o resumo que os cartões mostravam.
 export async function AbaCargos({ abas }: { abas: AbaDeConfiguracoes[] }) {
   const { ator } = await exigirContexto();
   // `listarCargos` recusa com erro quem não pode: a conferência vem antes.

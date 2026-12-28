@@ -44,13 +44,13 @@ import {
 } from "@/ui/cabecalho-da-pagina";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { Etiqueta } from "@/ui/etiqueta";
+import { useFocoSalvo } from "@/ui/foco-salvo";
 import { FAIXA_DE_NUMEROS, Numero } from "@/ui/numero";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
 import { useEstreito } from "@/ui/use-estreito";
-import { useFocoSalvo } from "../../empresa/estrutura/foco";
-import { type Aberta, JanelaDoDocumento } from "../../regularizacao/janela";
 import { useEnvio, useRecusa } from "../../use-envio";
+import { type Aberta, JanelaDoDocumento } from "../_regularizacao/janela";
 import { JanelaDoAvcb } from "../_regularizacao/janela-do-avcb";
 import { JanelaDoProcesso } from "../_regularizacao/janelas-do-processo";
 import { resumo, vivos } from "../arvore";

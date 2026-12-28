@@ -28,9 +28,8 @@ const agir = (
   valores?: Record<string, string>,
 ) => agirCom<EstadoDaEquipe>(pagina, operacao, valores);
 
-// Os endereços de hoje e o de Configurações, enquanto as duas telas existirem.
-const CARGOS = ["/empresa/cargos", "/configuracoes"] as const;
-const DADOS = ["/empresa/dados", "/configuracoes"] as const;
+const CARGOS = ["/configuracoes"] as const;
+const DADOS = ["/configuracoes"] as const;
 const PESSOAS = "/pessoas";
 
 function dadosDoCargo(f: FormData) {

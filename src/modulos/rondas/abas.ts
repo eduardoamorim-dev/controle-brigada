@@ -3,8 +3,8 @@ import { type Ator, pode } from "@/modulos/organizacoes/pode";
 import { podeLerChecklist } from "./consulta";
 import { ABAS_DE_RONDAS, type AbaDeRondas } from "./endereco";
 
-// Quais abas de `/rondas` a pessoa vê. Uma função só, para a página, os desvios
-// dos endereços antigos e o menu: três cópias da regra acabariam diferentes.
+// Quais abas de `/rondas` a pessoa vê. Uma função só, para a página e o
+// menu: duas cópias da regra acabariam diferentes.
 //
 // As regras são as de cada página de antes, sem mudar quem vê o quê:
 //   Rondas       /rondas              `rondas.ver`

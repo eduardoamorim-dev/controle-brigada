@@ -23,9 +23,9 @@ import type { Gravidade, SituacaoDaNc } from "@/modulos/rondas/regras";
 import { Botao } from "@/ui/botao";
 import { Dialogo } from "@/ui/dialogo";
 import { ImagemDaFoto } from "@/ui/foto";
+import { type Acao, MaisAcoes } from "@/ui/mais-acoes";
 import { MarcaDesenhada } from "@/ui/marca-desenhada";
 import { useRecado } from "@/ui/recado";
-import { type Acao, MaisAcoes } from "../empresa/estrutura/mais-acoes";
 import { dataPorExtenso } from "../equipamentos/textos";
 import { urlDaFoto } from "../rondas/use-fotos";
 import {

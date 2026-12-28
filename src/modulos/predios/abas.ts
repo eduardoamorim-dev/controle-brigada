@@ -5,15 +5,15 @@ import { temRegularizacao } from "@/modulos/regularizacao/comum";
 // Quem abre `/predios` e quem ganha o item no menu. As abas Documentos e
 // Processos são de quem passa em `temRegularizacao`.
 //
-// As regras são as das duas páginas de antes, sem mudar quem vê o quê:
-//   Prédios      /empresa/estrutura   qualquer pessoa com cargo (só para ver)
-//   Documentos   /regularizacao       `temRegularizacao`
-//   Processos    /regularizacao       `temRegularizacao`
+// Quem vê cada aba:
+//   Prédios      qualquer pessoa com cargo (só para ver)
+//   Documentos   `temRegularizacao`
+//   Processos    `temRegularizacao`
 // Em qualquer lugar: o corte por prédio é das consultas.
 
 /**
  * A lista de prédios abre, só para ver, a quem tem algum cargo: ver a
- * estrutura não tem permissão própria. É a regra de `/empresa/estrutura`.
+ * estrutura não tem permissão própria.
  */
 export const podeAbrirPredios = (ator: Ator) => ator.concessoes.length > 0;
 

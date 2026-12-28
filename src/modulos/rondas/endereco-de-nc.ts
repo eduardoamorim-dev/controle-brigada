@@ -172,18 +172,3 @@ export function enderecoDeNcSemCpf(parametros: Parametros): string | null {
   if (todas.every((valor) => buscaVaiAoEndereco(valor))) return null;
   return enderecoDeNc(lerEstadoDeNc(parametros));
 }
-
-/**
- * Para onde vai o endereço antigo do detalhe, `/nao-conformidades/<id>`: a
- * lista com a janela aberta, guardando os filtros que vierem na busca. Id
- * torto cai na lista.
- */
-export function enderecoNovoDoDetalheDeNc(
-  naoConformidadeId: string,
-  parametros: Parametros = {},
-): string {
-  return enderecoDeNc({
-    ...lerEstadoDeNc(parametros),
-    item: naoConformidadeId,
-  });
-}

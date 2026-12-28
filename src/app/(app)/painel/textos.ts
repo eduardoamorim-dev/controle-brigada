@@ -5,6 +5,7 @@ import { DO_TIPO, type Tipo } from "@/modulos/equipamentos/regras";
 import type { ComecePorAqui } from "@/modulos/painel/comece";
 import { enderecoDeNc } from "@/modulos/rondas/endereco-de-nc";
 import { dataPorExtenso } from "../equipamentos/textos";
+import { naAbaVencimentos } from "./_vencimentos/endereco";
 
 export type Cartao = {
   titulo: string;
@@ -44,7 +45,7 @@ export function cartaoDoComeco(
   const ncs = (filtro: string) =>
     comUnidade(`/nao-conformidades?${filtro}`, unidadeId);
   const alertas = (filtro: string) =>
-    comUnidade(`/alertas?${filtro}`, unidadeId);
+    comUnidade(`${naAbaVencimentos()}&${filtro}`, unidadeId);
   /** Com um só item, o botão leva direto a ele. */
   const ficha = (id: string | undefined, senao: string) =>
     (id && fichas.get(id)) || senao;

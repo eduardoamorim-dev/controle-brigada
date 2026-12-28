@@ -312,62 +312,6 @@ export function enderecoDaFicha(
   ]);
 }
 
-// ---------------------------------------------------------------------------
-// Os endereços antigos
-// ---------------------------------------------------------------------------
-
-/**
- * De onde vem o pedido antigo. Cada página antiga vira um desvio que diz qual
- * é e passa os parâmetros de busca como chegaram.
- *   estrutura      /empresa/estrutura              (?arquivados=1)
- *   nova           /empresa/estrutura/nova         (?unidade=<id>)
- *   edificacao     /empresa/estrutura/<id>
- *   andares        /empresa/estrutura/<id>/andares
- *   regularizacao  /regularizacao      (?edificacaoId=&tipo=&situacao=)
- */
-export type EnderecoAntigoDePredios =
-  | { de: "estrutura" }
-  | { de: "nova" }
-  | { de: "edificacao"; id: string }
-  | { de: "andares"; id: string }
-  | { de: "regularizacao" };
-
-/**
- * Para onde vai um endereço antigo. Nada dele é copiado cru: tudo passa pelos
- * montadores de cima, e o que vier torto some.
- *
- * `/regularizacao` cai na aba Documentos, que era o que a página abria. O
- * `unidadeId` é descartado: a página de antes também não o lia, e a lista
- * nova não tem filtro de unidade.
- */
-export function enderecoNovoDePredios(
-  antigo: EnderecoAntigoDePredios,
-  parametros: Parametros = {},
-): string {
-  switch (antigo.de) {
-    case "estrutura":
-      return enderecoDePredios({
-        arquivados: um(parametros.arquivados) === "1",
-      });
-    case "nova":
-      return enderecoDePredios({
-        adicionar: "edificacao",
-        unidadeId: um(parametros.unidade) ?? null,
-      });
-    case "edificacao":
-      return enderecoDaFicha(antigo.id, { aba: "locais" });
-    case "andares":
-      return enderecoDaFicha(antigo.id, { aba: "locais", andares: true });
-    case "regularizacao":
-      return enderecoDePredios({
-        aba: "documentos",
-        edificacaoId: um(parametros.edificacaoId) ?? null,
-        tipo: um(parametros.tipo) as TipoDeDocumento,
-        situacao: um(parametros.situacao) as SituacaoNoFiltro,
-      });
-  }
-}
-
 /**
  * O estado da aba Equipamentos da ficha: o do endereço, com o prédio TRAVADO no
  * da ficha. O `predio` e o `unidade` que vierem no endereço são ignorados.

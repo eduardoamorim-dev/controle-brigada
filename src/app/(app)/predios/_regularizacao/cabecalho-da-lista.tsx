@@ -4,7 +4,7 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import type { Data } from "@/modulos/equipamentos/regras";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
-import { type Aberta, JanelaDoDocumento } from "../../regularizacao/janela";
+import { type Aberta, JanelaDoDocumento } from "./janela";
 import { JanelaDoProcesso } from "./janelas-do-processo";
 
 /** O cabeçalho das abas Documentos e Processos, com o botão de cada uma. */

@@ -22,7 +22,7 @@ export type EstadoDoTreinamento<T = unknown> = EstadoDoFormulario & {
 
 // A turma e a presença viram certificado, que aparece também em Pessoas, no
 // Início e nos Alertas.
-const PAGINA = ["/treinamentos", "/pessoas", "/painel", "/alertas"] as const;
+const PAGINA = ["/treinamentos", "/pessoas", "/painel"] as const;
 
 function fazer<P extends object, T>(
   pedido: P,

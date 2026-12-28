@@ -30,23 +30,21 @@ import { TABELA, TD, TH, TR } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
 import { cn } from "@/ui/cn";
 import { EstadoVazio } from "@/ui/estado-vazio";
+import { type Acao, MaisAcoes } from "@/ui/mais-acoes";
 import { useRecado } from "@/ui/recado";
 import { useEstreito } from "@/ui/use-estreito";
-import { type Acao, MaisAcoes } from "../../empresa/estrutura/mais-acoes";
-// As janelas são as da tela de Regularização de hoje: mesmos campos, mesmas
-// recusas. Elas mudam para esta pasta quando a tela antiga sair.
-import { JanelaDoDocumento } from "../../regularizacao/janela";
-import { usePaginas } from "../../regularizacao/paginas";
-import { DesligarDocumento } from "../../regularizacao/vinculo";
 import { useEnvio } from "../../use-envio";
 import { parametrosDaqui, useJanelaNoEndereco } from "../janela-no-endereco";
 import { DUAS_LINHAS, dataCurta, TRACO } from "../situacao";
+import { JanelaDoDocumento } from "./janela";
 import { JanelaDeLeitura } from "./janela-de-leitura";
+import { usePaginas } from "./paginas";
 import {
   emVigor,
   origemNoProcesso,
   SituacaoDoDocumentoNaTela,
 } from "./situacao-do-documento";
+import { DesligarDocumento } from "./vinculo";
 
 /** A mesma tabela na ficha (prédio fixo) e na lista (coluna "Prédio"). */
 export type OndeEstaATabela =

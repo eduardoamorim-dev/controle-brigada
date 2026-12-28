@@ -20,11 +20,11 @@ import { classesDoBotao } from "@/ui/classes-botao";
 import { EstadoVazio } from "@/ui/estado-vazio";
 import { BotaoLerQr } from "../../_ler-qr/botao-ler-qr";
 import { SemAcesso } from "../sem-acesso";
+import { JanelaDePlanejar } from "./_planejar/janela";
+import { ondePlanejo } from "./_planejar/lugares";
 import { FaixaDeAbas } from "./faixa-de-abas";
 import { FiltrosNoEndereco } from "./filtros";
 import { tituloDeRondas } from "./nomes-das-abas";
-import { JanelaDePlanejar } from "./planejar/janela";
-import { ondePlanejo } from "./planejar/lugares";
 import { type LinhaDeRonda, TabelaDeRondas } from "./tabela-de-rondas";
 import { diaEMes, EtiquetaDaRonda, mesPorExtenso, nomeDoMes } from "./textos";
 

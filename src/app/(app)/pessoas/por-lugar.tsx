@@ -96,7 +96,7 @@ const ALVO =
   "rounded-controle text-left hover:bg-recuado focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta";
 
 /**
- * A brigada por lugar, que era a tela `/brigada`: cada lugar com quantas
+ * A brigada por lugar: cada lugar com quantas
  * pessoas têm cargo dado exatamente ali, e os cargos dali com a conta de cada
  * um. Os números contam só as pessoas que quem olha pode ver. Tocar num lugar
  * (ou num cargo do lugar) filtra a lista de Pessoas e fecha a janela.

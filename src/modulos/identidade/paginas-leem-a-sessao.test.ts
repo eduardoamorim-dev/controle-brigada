@@ -18,7 +18,7 @@ import { importacoes, NAO_LIDO } from "./imports-do-arquivo";
 const RECEBEM_O_ATOR: Record<string, string> = {
   "src/app/(app)/itens-do-menu.ts":
     "gruposDoMenu(ator, ...): o layout lê a sessão e passa o ator",
-  "src/app/(app)/rondas/planejar/lugares.ts":
+  "src/app/(app)/rondas/_planejar/lugares.ts":
     "lugaresParaPlanejar(ator): a página lê a sessão e passa o ator",
 };
 

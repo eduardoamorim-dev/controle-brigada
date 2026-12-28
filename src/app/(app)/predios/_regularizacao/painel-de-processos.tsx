@@ -1,7 +1,7 @@
 "use client";
 
 import { type ComponentProps, useState } from "react";
-import { type Aberta, JanelaDoDocumento } from "../../regularizacao/janela";
+import { type Aberta, JanelaDoDocumento } from "./janela";
 import { TabelaDeProcessos } from "./processos";
 
 /** A tabela de processos com a janela de "Registrar o documento". */

@@ -22,13 +22,14 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useId } from "react";
 import { cn } from "@/ui/cn";
 import { Dica } from "@/ui/dica";
 import { Simbolo } from "@/ui/marca";
 import { hrefAceso, type ResumoDoMenu, useMenuDoApp } from "@/ui/menu-do-app";
 import { BotaoLerQr } from "../_ler-qr/botao-ler-qr";
+import { naAbaVencimentos } from "./painel/_vencimentos/endereco";
 
 const icones = {
   painel: LayoutDashboard,
@@ -107,6 +108,7 @@ export function Navegacao({ grupos }: { grupos: GrupoDoMenu[] }) {
   const aceso = hrefAceso(
     usePathname(),
     grupos.flatMap((g) => g.itens),
+    useSearchParams(),
   );
   const menu = useMenuDoApp();
   const base = useId();
@@ -191,7 +193,7 @@ export function Navegacao({ grupos }: { grupos: GrupoDoMenu[] }) {
 // servidor disser que lê (ver layout.tsx). Só
 // entram nomes curtos: em 360 de largura cada destino tem 86 px, e nome
 // cortado não vale.
-const NA_BARRA = ["/painel", "/rondas", "/mural", "/alertas", "/atas"];
+const NA_BARRA = ["/painel", "/rondas", "/mural", naAbaVencimentos(), "/atas"];
 
 const DESTINO =
   "flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-controle text-sm text-apoio aria-[current=page]:font-medium aria-[current=page]:text-tinta";
@@ -210,11 +212,13 @@ export function BarraDeBaixo({
   leQr: boolean;
 }) {
   const todos = grupos.flatMap((g) => g.itens);
-  const aceso = hrefAceso(usePathname(), todos);
   const menu = useMenuDoApp();
   const destinos = NA_BARRA.flatMap((href) =>
     todos.filter((i) => i.href === href),
   ).slice(0, 3);
+  // Só entre o que a barra mostra: sem "Alertas" nela, a aba Vencimentos deixa
+  // o "Início" aceso, em vez de nenhum.
+  const aceso = hrefAceso(usePathname(), destinos, useSearchParams());
   // Com o leitor, ele fica no meio: dois destinos antes, o resto depois.
   const antes = leQr ? destinos.slice(0, 2) : destinos;
   const depois = leQr ? destinos.slice(2) : [];

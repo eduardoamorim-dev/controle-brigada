@@ -14,7 +14,6 @@ import {
   type EstadoDePredios,
   enderecoDaFicha,
   enderecoDePredios,
-  enderecoNovoDePredios,
   estadoDaAbaEquipamentos,
   FICHA_SEM_FILTRO,
   lerEstadoDaFicha,
@@ -516,74 +515,6 @@ describe("a ficha /predios/<id>", () => {
   });
 });
 
-describe("os endereços antigos", () => {
-  it("cada um vai para o seu lugar novo", () => {
-    expect(enderecoNovoDePredios({ de: "estrutura" })).toBe("/predios");
-    expect(
-      enderecoNovoDePredios({ de: "estrutura" }, { arquivados: "1" }),
-    ).toBe("/predios?arquivados=1");
-    expect(enderecoNovoDePredios({ de: "nova" })).toBe(
-      "/predios?adicionar=edificacao",
-    );
-    expect(enderecoNovoDePredios({ de: "nova" }, { unidade: ID })).toBe(
-      `/predios?adicionar=edificacao&unidade=${ID}`,
-    );
-    expect(enderecoNovoDePredios({ de: "edificacao", id: ID })).toBe(
-      `/predios/${ID}?ver=locais`,
-    );
-    expect(enderecoNovoDePredios({ de: "andares", id: ID })).toBe(
-      `/predios/${ID}?ver=locais&andares=1`,
-    );
-    expect(enderecoNovoDePredios({ de: "regularizacao" })).toBe(
-      "/predios?aba=documentos",
-    );
-    expect(
-      enderecoNovoDePredios(
-        { de: "regularizacao" },
-        { edificacaoId: ID, tipo: "avcb", situacao: "todos" },
-      ),
-    ).toBe(`/predios?aba=documentos&predio=${ID}&tipo=avcb&situacao=todos`);
-  });
-
-  it("a unidade do endereço antigo da regularização é descartada", () => {
-    expect(
-      enderecoNovoDePredios(
-        { de: "regularizacao" },
-        { unidadeId: ID, unidade: ID },
-      ),
-    ).toBe("/predios?aba=documentos");
-  });
-
-  it("nada torto passa para o endereço novo", () => {
-    for (const torto of HOSTIS) {
-      expect(enderecoNovoDePredios({ de: "edificacao", id: torto })).toBe(
-        "/predios",
-      );
-      expect(enderecoNovoDePredios({ de: "andares", id: torto })).toBe(
-        "/predios",
-      );
-      expect(
-        enderecoNovoDePredios({ de: "estrutura" }, { arquivados: torto }),
-      ).toBe("/predios");
-      expect(enderecoNovoDePredios({ de: "nova" }, { unidade: torto })).toBe(
-        "/predios?adicionar=edificacao",
-      );
-      expect(
-        enderecoNovoDePredios(
-          { de: "regularizacao" },
-          { edificacaoId: torto, tipo: torto, situacao: torto },
-        ),
-      ).toBe("/predios?aba=documentos");
-    }
-    // Chaves que o endereço antigo não tinha não são levadas.
-    const levado = enderecoNovoDePredios(
-      { de: "estrutura" },
-      { arquivados: "1", documento: ID, adicionar: "unidade", volta: "//x" },
-    );
-    expect(levado).toBe("/predios?arquivados=1");
-  });
-});
-
 describe("a aba Equipamentos da ficha", () => {
   const predio = "3f2c1a4e-5b6d-4c7e-8f90-a1b2c3d4e5f6";
   const alheio = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
@@ -607,6 +538,21 @@ describe("a aba Equipamentos da ficha", () => {
   it("com id torto não há estado, para a lista não vir inteira", () => {
     for (const torto of ["", "torto", "../..", `${predio}x`]) {
       expect(estadoDaAbaEquipamentos(torto, {}), torto).toBeNull();
+    }
+  });
+});
+
+describe("enderecoDePredios, com valor torto", () => {
+  it("o que não é id nem está na lista some", () => {
+    for (const torto of ["<script>", "../x?y=1", "torto", "//x"]) {
+      expect(
+        enderecoDePredios({ adicionar: "edificacao", unidadeId: torto }),
+        torto,
+      ).toBe("/predios?adicionar=edificacao");
+      expect(
+        enderecoDePredios({ aba: "documentos", edificacaoId: torto }),
+        torto,
+      ).toBe("/predios?aba=documentos");
     }
   });
 });

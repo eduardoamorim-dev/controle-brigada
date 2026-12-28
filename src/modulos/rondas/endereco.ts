@@ -7,8 +7,7 @@ import { FILTROS_DA_RONDA, type FiltroDaRonda } from "./regras";
 //   /rondas        a lista, com três abas (Rondas, Programação, Checklists)
 //   /rondas/<id>   uma ronda, com o filtro "mostrar", o pavimento e a página
 //
-// Aqui ficam o leitor e o montador de cada um, e a tradução dos endereços
-// antigos (`/rondas/programacao`, `/rondas/planejar`…) para os desvios. Sem
+// Aqui ficam o leitor e o montador de cada um. Sem
 // banco e sem `server-only`: a tela usa para ler e para montar links.
 //
 // Tudo o que se lê vem do navegador: o que não for de uma lista fechada, um id
@@ -226,58 +225,4 @@ export function enderecoDaRonda(
     ["distribuir", e.distribuir ? "1" : null],
     ["ir", e.ir],
   ]);
-}
-
-// ------------------------------------------------- os endereços antigos
-
-/** Cada endereço que deixa de ser página e vira desvio. */
-export type EnderecoAntigoDeRondas =
-  /** `/rondas/programacao` */
-  | { de: "programacao" }
-  /** `/rondas/checklists` (a página de um checklist, com o tipo, não muda) */
-  | { de: "checklists" }
-  /** `/rondas/planejar` */
-  | { de: "planejar" }
-  /** `/rondas/programacao/<id>` */
-  | { de: "mudar"; id: string }
-  /** `/rondas/<ronda>/distribuir` */
-  | { de: "distribuir"; rondaId: string }
-  /**
-   * `/rondas/<ronda>/inspecoes/<inspecao>`. O endereço `/rondas/inspecoes/<id>`
-   * não diz de que ronda é: a página procura a ronda e chama com ela.
-   */
-  | { de: "inspecao"; rondaId: string; inspecaoId: string };
-
-/**
- * O endereço novo de um antigo. Passa pelo montador: nada do endereço antigo é
- * copiado cru. Os antigos da lista não tinham filtro; os da ronda guardam o
- * filtro, o pavimento e a página que vierem na busca. O que vier torto cai na
- * lista ou na ronda sem janela.
- */
-export function enderecoNovoDeRondas(
-  antigo: EnderecoAntigoDeRondas,
-  parametros: Parametros = {},
-): string {
-  switch (antigo.de) {
-    case "programacao":
-      return enderecoDeRondas({ aba: "programacao" });
-    case "checklists":
-      return enderecoDeRondas({ aba: "checklists" });
-    case "planejar":
-      return enderecoDeRondas({ aba: "programacao", planejar: true });
-    case "mudar":
-      return enderecoDeRondas({ aba: "programacao", mudar: antigo.id });
-    case "distribuir":
-    case "inspecao": {
-      const { mostrar, pavimento, pagina } = lerEstadoDaRonda(parametros);
-      return enderecoDaRonda(antigo.rondaId, {
-        mostrar,
-        pavimento,
-        pagina,
-        ...(antigo.de === "distribuir"
-          ? { distribuir: true }
-          : { inspecao: antigo.inspecaoId }),
-      });
-    }
-  }
 }

@@ -9,6 +9,7 @@ import type { avisosNaoLidos } from "@/modulos/mural/consulta";
 import { enderecoDoMural } from "@/modulos/mural/endereco";
 import type { painel } from "@/modulos/painel/consulta";
 import type { oQueVence } from "@/modulos/treinamentos/consulta";
+import { enderecoDeTreinamentos } from "@/modulos/treinamentos/endereco";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { cn } from "@/ui/cn";
 import { LinkIsolado } from "@/ui/link-isolado";
@@ -250,9 +251,10 @@ export function TreinamentosVencendo({
   unidadeId?: string;
 }) {
   if (vencendo !== "falhou" && vencendo.length === 0) return null;
-  const href = unidadeId
-    ? `/treinamentos/vencimentos?lugar=u:${unidadeId}`
-    : "/treinamentos/vencimentos";
+  const href = enderecoDeTreinamentos({
+    aba: "vencimentos",
+    lugar: unidadeId ? `u:${unidadeId}` : null,
+  });
   const quantos = (s: "vencido" | "breve") =>
     vencendo === "falhou" ? 0 : vencendo.filter((c) => c.situacao === s).length;
   const vencidos = quantos("vencido");

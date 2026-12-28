@@ -113,7 +113,11 @@ describe("cookies no proxy", () => {
     for (const caminho of ["/", "/entrar", "/criar-conta", "/nao-existe"]) {
       expect(renovou(caminho), caminho).toBe(0);
     }
-    for (const caminho of ["/empresa/cargos", "/comecar", "/trocar-senha"]) {
+    for (const caminho of [
+      "/configuracoes/cargos",
+      "/comecar",
+      "/trocar-senha",
+    ]) {
       expect(renovou(caminho), caminho).toBe(1);
     }
   });

@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { acimaDe } from "./acima-de";
 import { BarraDeAcoes } from "./barra-de-acoes";
 import { BotaoIcone } from "./botao-icone";
 import {
@@ -27,7 +28,6 @@ import { useEstreito } from "./use-estreito";
 // é o servidor.
 const PRINCIPAIS = [
   "/painel",
-  "/alertas",
   "/equipamentos",
   "/rondas",
   "/nao-conformidades",
@@ -35,7 +35,6 @@ const PRINCIPAIS = [
   "/atas",
   "/mural",
   "/pessoas",
-  "/brigada",
   "/perfil",
   "/predios",
   "/configuracoes",
@@ -366,9 +365,7 @@ const LINHA =
 function PrimeiroLugarEsperando() {
   const caminho = usePathname();
   if (PRINCIPAIS.includes(caminho)) return <BotaoDoMenu />;
-  const acima =
-    caminho.replace(/\/(inspecoes|inspecionar)\/[^/]+$|\/[^/]+$/, "") ||
-    "/painel";
+  const acima = acimaDe(caminho);
   return (
     <>
       <BotaoDoMenu className="max-md:hidden" />

@@ -71,7 +71,7 @@ async function fazer<T extends { erro?: string; campos?: unknown }>(
   return resposta;
 }
 
-const AUDITORIA = [["/empresa/auditoria"], ["/configuracoes"]];
+const AUDITORIA = [["/configuracoes"]];
 
 describe("o que as exportações mandam atualizar", () => {
   it("relatório, folha e arquivo da auditoria atualizam as duas telas", async () => {

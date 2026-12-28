@@ -20,10 +20,10 @@ import { Botao } from "@/ui/botao";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { Dialogo } from "@/ui/dialogo";
 import { Etiqueta } from "@/ui/etiqueta";
+import { useFocoSalvo } from "@/ui/foco-salvo";
 import { LinkIsolado } from "@/ui/link-isolado";
+import { type Acao, MaisAcoes } from "@/ui/mais-acoes";
 import { useRecado } from "@/ui/recado";
-import { useFocoSalvo } from "../empresa/estrutura/foco";
-import { type Acao, MaisAcoes } from "../empresa/estrutura/mais-acoes";
 import { useEnvio, useRecusa } from "../use-envio";
 import { Historico } from "./[tipo]/[id]/historico-na-tela";
 import {

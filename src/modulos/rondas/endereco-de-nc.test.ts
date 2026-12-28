@@ -4,7 +4,6 @@ import {
   type EstadoDeNc,
   enderecoDeNc,
   enderecoDeNcSemCpf,
-  enderecoNovoDoDetalheDeNc,
   lerEstadoDeNc,
   NC_SEM_FILTRO,
   PAGINA_MAXIMA_DE_NC,
@@ -297,19 +296,12 @@ describe("o endereço de Não-conformidades", () => {
       expect(enderecoDeNc(lido)).toBe(endereco);
     }
   });
+});
 
-  it("o endereço antigo do detalhe abre a janela na lista", () => {
-    expect(enderecoNovoDoDetalheDeNc(ID)).toBe(`/nao-conformidades?item=${ID}`);
-    expect(enderecoNovoDoDetalheDeNc(ID.toUpperCase())).toBe(
-      `/nao-conformidades?item=${ID}`,
-    );
-    expect(
-      enderecoNovoDoDetalheDeNc(ID, { situacao: "concluida", item: OUTRO }),
-    ).toBe(`/nao-conformidades?situacao=concluida&item=${ID}`);
-    for (const torto of HOSTIS) {
-      expect(enderecoNovoDoDetalheDeNc(torto), torto).toBe(
-        "/nao-conformidades",
-      );
+describe("enderecoDeNc, com item torto", () => {
+  it("abre a lista sem janela", () => {
+    for (const torto of ["<script>", "../x?y=1", "torto", "//x"]) {
+      expect(enderecoDeNc({ item: torto }), torto).toBe("/nao-conformidades");
     }
   });
 });

@@ -143,30 +143,3 @@ export const enderecoDoCargo = (cargoId: string) =>
   ehId(cargoId)
     ? `/configuracoes/cargos/${cargoId.toLowerCase()}`
     : enderecoDeConfiguracoes({ aba: "cargos" });
-
-// Os desvios dos cinco endereços antigos.
-
-/** De `/empresa/dados`. */
-export const enderecoNovoDosDados = () => enderecoDeConfiguracoes();
-
-/** De `/empresa/cargos`. */
-export const enderecoNovoDosCargos = () =>
-  enderecoDeConfiguracoes({ aba: "cargos" });
-
-/** De `/empresa/cargos/novo?de=X`. */
-export const enderecoNovoDoCargoNovo = (parametros: Parametros = {}) =>
-  enderecoDoNovoCargo(um(parametros.de));
-
-/** De `/empresa/cargos/<id>`. */
-export const enderecoNovoDoCargo = (cargoId: string) =>
-  enderecoDoCargo(cargoId);
-
-/** De `/empresa/auditoria`, com os filtros. */
-export const enderecoNovoDaAuditoria = (
-  parametros: Parametros = {},
-  hoje: string = hojeEmBrasilia(),
-) =>
-  enderecoDeConfiguracoes(
-    lerEstadoDeConfiguracoes({ ...parametros, aba: "auditoria" }, hoje),
-    hoje,
-  );

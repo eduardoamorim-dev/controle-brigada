@@ -28,22 +28,22 @@ import { AvisoDeErro } from "@/ui/aviso";
 import { TABELA, TD, TH, TR } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
 import { cn } from "@/ui/cn";
+import { type Acao, MaisAcoes } from "@/ui/mais-acoes";
 import { useRecado } from "@/ui/recado";
 import { useEstreito } from "@/ui/use-estreito";
-import { type Acao, MaisAcoes } from "../../empresa/estrutura/mais-acoes";
+import { useEnvio } from "../../use-envio";
+import { dataCurta, TRACO } from "../situacao";
 import {
   ConfirmarArquivo as ArquivarExigencia,
   JanelaDaExigencia,
   SituacaoDaExigencia,
-} from "../../regularizacao/exigencias";
+} from "./exigencias";
 import {
   ConfirmarArquivo as ArquivarVistoria,
   JanelaDaVistoria,
   nomeDa,
   SituacaoDaVistoria,
-} from "../../regularizacao/vistorias";
-import { useEnvio } from "../../use-envio";
-import { dataCurta, TRACO } from "../situacao";
+} from "./vistorias";
 
 // As abas Exigências e Vistorias da ficha: uma tabela com os itens de todos os
 // processos do prédio, agrupados por processo. Os formulários são os mesmos da

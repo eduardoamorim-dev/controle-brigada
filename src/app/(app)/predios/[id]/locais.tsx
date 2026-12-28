@@ -23,8 +23,8 @@ import { Botao } from "@/ui/botao";
 import { cn } from "@/ui/cn";
 import { EstadoVazio } from "@/ui/estado-vazio";
 import { useItemNovo } from "@/ui/item-novo";
+import { type Acao, MaisAcoes } from "@/ui/mais-acoes";
 import { useEstreito } from "@/ui/use-estreito";
-import { type Acao, MaisAcoes } from "../../empresa/estrutura/mais-acoes";
 import {
   contarDentro,
   destinos,

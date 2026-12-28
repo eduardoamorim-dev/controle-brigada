@@ -11,7 +11,7 @@ import { AreaDeTexto } from "@/ui/area-de-texto";
 import { Campo } from "@/ui/campo";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
-import { Janela } from "../../../nao-conformidades/[id]/janelas";
+import { Janela } from "../../../nao-conformidades/janelas";
 import {
   EtiquetaDaGravidade,
   GRAVIDADE_NA_TELA,

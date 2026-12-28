@@ -79,7 +79,7 @@ describe("o que as ações de treinamento mandam atualizar", () => {
       expect([nome, resposta.erro]).toEqual([nome, undefined]);
       expect([nome, revalidadas]).toEqual([
         nome,
-        ["/treinamentos", "/pessoas", "/painel", "/alertas"],
+        ["/treinamentos", "/pessoas", "/painel"],
       ]);
       feitas.push(nome);
       return resposta;

@@ -71,7 +71,7 @@ describe("o que as ações de ata mandam atualizar", () => {
         [
           ["/atas"],
           ["/painel"],
-          ["/alertas"],
+
           ["/pessoas"],
           // O menu: o layout das telas logadas.
           ["/(app)", "layout"],

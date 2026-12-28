@@ -21,15 +21,14 @@ import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { EstadoVazio } from "@/ui/estado-vazio";
 import { SemAcesso } from "../sem-acesso";
+import { JanelaDePlanejar } from "./_planejar/janela";
+import { ondePlanejo } from "./_planejar/lugares";
 import { FaixaDeAbas } from "./faixa-de-abas";
+import { ListaDaProgramacao } from "./lista-de-programacoes";
 import { tituloDeRondas } from "./nomes-das-abas";
-import { JanelaDePlanejar } from "./planejar/janela";
-import { ondePlanejo } from "./planejar/lugares";
-import { ListaDaProgramacao } from "./programacao/lista";
 import { mesPorExtenso, nomeDoMes, repeticaoNaTela } from "./textos";
 
-// A ABA PROGRAMAÇÃO: o que se repete todo mês. É o que a página
-// `/rondas/programacao` mostrava; esse endereço agora desvia para cá. No
+// A ABA PROGRAMAÇÃO: o que se repete todo mês. No
 // computador é uma tabela; "Planejar rondas" e "Mudar" abrem em janela, pelo
 // endereço (`planejar=1`, `mudar=<id>`).
 

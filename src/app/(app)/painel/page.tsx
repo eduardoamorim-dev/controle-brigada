@@ -26,10 +26,10 @@ import { EntradaSuave } from "@/ui/entrada-suave";
 import { EstadoVazio } from "@/ui/estado-vazio";
 import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import { BotaoLerQr } from "../../_ler-qr/botao-ler-qr";
-import { Vencimentos } from "../alertas/vencimentos";
 import { avisosPorLer } from "../mural/por-ler";
+import { ondePlanejo } from "../rondas/_planejar/lugares";
 import { FiltrosNoEndereco } from "../rondas/filtros";
-import { ondePlanejo } from "../rondas/planejar/lugares";
+import { Vencimentos } from "./_vencimentos/vencimentos";
 import { AbasDoInicio } from "./abas-do-inicio";
 import {
   BlocoPedeAtencao,
@@ -172,7 +172,7 @@ async function Conteudo({ busca }: { busca: Busca }) {
       : null,
   ]);
   const hoje = hojeEmBrasilia();
-  // A mesma condição da página /rondas/planejar, para o botão não levar a uma
+  // A mesma condição da janela Planejar rondas, para o botão não levar a uma
   // recusa.
   const estrutura =
     pode(ator, "rondas.planejar") || unidadeId

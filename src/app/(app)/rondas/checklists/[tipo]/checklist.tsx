@@ -30,11 +30,11 @@ import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { cn } from "@/ui/cn";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { MaisAcoes } from "@/ui/mais-acoes";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
 import { useEstreito } from "@/ui/use-estreito";
 import { semCair } from "../../../../(acesso)/sem-rede";
-import { MaisAcoes } from "../../../empresa/estrutura/mais-acoes";
 import { apelidoDe, mudancas, valeParaNaTela } from "../nomes";
 import { DialogoDoItem } from "./item";
 

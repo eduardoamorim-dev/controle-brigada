@@ -57,7 +57,7 @@ import { SemSinalNoPavimento, usePacotes } from "../sem-sinal/no-pavimento";
 import { RegistrarSemSinal } from "../sem-sinal/registrar";
 import { useFila } from "../sem-sinal/use-guardado";
 import { diaEMes, mesPorExtenso, nomeDoMes } from "../textos";
-import { Distribuir } from "./distribuir/distribuir";
+import { Distribuir } from "./distribuir";
 import { EsperamVoce } from "./esperam";
 import { JanelaDaInspecao, type Salva } from "./janela-da-inspecao";
 

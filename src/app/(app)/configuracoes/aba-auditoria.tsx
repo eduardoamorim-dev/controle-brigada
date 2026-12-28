@@ -21,8 +21,7 @@ import { Auditoria } from "./auditoria/auditoria";
 import { FaixaDeAbas } from "./faixa-de-abas";
 import { tituloDeConfiguracoes } from "./nomes-das-abas";
 
-// A ABA AUDITORIA (o endereço `/empresa/auditoria` desvia para cá, com os
-// filtros). Os filtros chegam já lidos pelo leitor do módulo: período, datas,
+// A ABA AUDITORIA. Os filtros chegam já lidos pelo leitor do módulo: período, datas,
 // pessoa, área e ação, sem nada torto. Duas conferências dependem de quem
 // pede e ficam aqui: a área tem de ser uma das que o cargo deixa ver, e o
 // filtro Pessoa pede "ver a brigada".

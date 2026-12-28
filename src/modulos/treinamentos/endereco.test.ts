@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   enderecoDeTreinamentos,
-  enderecoNovoDosTipos,
-  enderecoNovoDosVencimentos,
   lerEstadoDeTreinamentos,
   PAGINA_MAXIMA_DE_TREINAMENTOS,
   TREINAMENTOS_NO_COMECO,
@@ -86,15 +84,15 @@ describe("o endereço dos treinamentos", () => {
     ).toEqual({ ...TREINAMENTOS_NO_COMECO, aba: "vencimentos" });
     expect(lerEstadoDeTreinamentos({ lugar: `u:${ID}` }).lugar).toBeNull();
   });
+});
 
-  it("os endereços antigos desviam", () => {
-    expect(enderecoNovoDosTipos()).toBe("/treinamentos?tipos=1");
-    expect(enderecoNovoDosVencimentos()).toBe("/treinamentos?aba=vencimentos");
-    expect(enderecoNovoDosVencimentos({ lugar: `e:${ID}` })).toBe(
-      `/treinamentos?aba=vencimentos&lugar=${encodeURIComponent(`e:${ID}`)}`,
-    );
-    expect(enderecoNovoDosVencimentos({ lugar: "torto" })).toBe(
-      "/treinamentos?aba=vencimentos",
-    );
+describe("enderecoDeTreinamentos, com lugar torto", () => {
+  it("o lugar some do endereço", () => {
+    for (const torto of ["<script>", "../x?y=1", "torto", "//x"]) {
+      expect(
+        enderecoDeTreinamentos({ aba: "vencimentos", lugar: torto }),
+        torto,
+      ).toBe("/treinamentos?aba=vencimentos");
+    }
   });
 });

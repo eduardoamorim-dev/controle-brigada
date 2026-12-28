@@ -37,11 +37,30 @@ const Contexto = createContext<MenuDoApp | null>(null);
 
 export const useMenuDoApp = () => useContext(Contexto);
 
-/** Aceso é o endereço mais longo que combina: nunca há dois. */
-export function hrefAceso(caminho: string, itens: { href: string }[]) {
+/**
+ * Aceso é o endereço mais longo que combina: nunca há dois. Item com consulta
+ * (a aba de uma página) só combina com a própria rota e com aquela aba no
+ * endereço, e então ganha do item da página.
+ */
+export function hrefAceso(
+  caminho: string,
+  itens: { href: string }[],
+  busca?: { get(nome: string): string | null },
+) {
   return itens
     .map((i) => i.href)
-    .filter((h) => caminho === h || caminho.startsWith(`${h}/`))
+    .filter((href) => {
+      const [rota, consulta] = href.split("?");
+      if (consulta === undefined) {
+        return caminho === rota || caminho.startsWith(`${rota}/`);
+      }
+      return (
+        caminho === rota &&
+        [...new URLSearchParams(consulta)].every(
+          ([nome, valor]) => busca?.get(nome) === valor,
+        )
+      );
+    })
     .sort((a, b) => b.length - a.length)[0];
 }
 

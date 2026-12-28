@@ -36,7 +36,7 @@ import {
 } from "@/ui/cabecalho-da-pagina";
 import { Campo } from "@/ui/campo";
 import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
-import { useFocoSalvo } from "../../empresa/estrutura/foco";
+import { useFocoSalvo } from "@/ui/foco-salvo";
 import { dataPorExtenso } from "../../equipamentos/textos";
 import { useAcao } from "../../treinamentos/comum";
 import {

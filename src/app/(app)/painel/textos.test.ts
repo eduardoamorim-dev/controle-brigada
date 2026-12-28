@@ -52,7 +52,7 @@ describe("o cartão Comece por aqui", () => {
       { situacao: "justificativas", total: 3, rondaId: null },
       "3 justificativas esperam você",
       "Responder",
-      "/alertas?assunto=respostas",
+      "/painel?aba=vencimentos&assunto=respostas",
     ],
     [
       { situacao: "vencidos", ...um },
@@ -94,13 +94,13 @@ describe("o cartão Comece por aqui", () => {
       { situacao: "vencendo", ...dois, primeiro: null },
       "2 equipamentos vencem em até 30 dias",
       "Ver o que vence",
-      "/alertas?assunto=prazos&quando=proximos",
+      "/painel?aba=vencimentos&assunto=prazos&quando=proximos",
     ],
     [
       { situacao: "sem_data", ...dois },
       "2 equipamentos sem data de prazo",
       "Informar datas",
-      "/alertas?assunto=prazos&quando=sem_data",
+      "/painel?aba=vencimentos&assunto=prazos&quando=sem_data",
     ],
   ];
 
@@ -109,9 +109,9 @@ describe("o cartão Comece por aqui", () => {
   });
 
   it("leva a unidade do painel para a lista", () => {
-    expect(comUnidade("/alertas", "u")).toBe("/alertas?unidade=u");
-    expect(comUnidade("/alertas?assunto=prazos", "u")).toBe(
-      "/alertas?assunto=prazos&unidade=u",
+    expect(comUnidade("/painel", "u")).toBe("/painel?unidade=u");
+    expect(comUnidade("/painel?aba=vencimentos&assunto=prazos", "u")).toBe(
+      "/painel?aba=vencimentos&assunto=prazos&unidade=u",
     );
   });
 });

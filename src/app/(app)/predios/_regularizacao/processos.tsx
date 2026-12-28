@@ -36,30 +36,30 @@ import { Botao } from "@/ui/botao";
 import { cn } from "@/ui/cn";
 import { Dialogo } from "@/ui/dialogo";
 import { Etiqueta } from "@/ui/etiqueta";
+import { type Acao, MaisAcoes } from "@/ui/mais-acoes";
 import { useEstreito } from "@/ui/use-estreito";
-import { type Acao, MaisAcoes } from "../../empresa/estrutura/mais-acoes";
+import { parametrosDaqui, useJanelaNoEndereco } from "../janela-no-endereco";
+import { DUAS_LINHAS, dataCurta, TRACO } from "../situacao";
+import type { OndeEstaATabela } from "./documentos";
 import {
   ConfirmarArquivo as ArquivarExigencia,
   Exigencias,
   JanelaDaExigencia,
   type PedidoDeExigencia,
-} from "../../regularizacao/exigencias";
-import { usePaginas } from "../../regularizacao/paginas";
-import { DesligarDocumento, LigarDocumento } from "../../regularizacao/vinculo";
-import {
-  ConfirmarArquivo as ArquivarVistoria,
-  JanelaDaVistoria,
-  type PedidoDeVistoria,
-  Vistorias,
-} from "../../regularizacao/vistorias";
-import { parametrosDaqui, useJanelaNoEndereco } from "../janela-no-endereco";
-import { DUAS_LINHAS, dataCurta, TRACO } from "../situacao";
-import type { OndeEstaATabela } from "./documentos";
+} from "./exigencias";
 import {
   ConfirmarArquivo,
   JanelaDoProcesso,
   SituacaoDoProcessoNaTela,
 } from "./janelas-do-processo";
+import { usePaginas } from "./paginas";
+import { DesligarDocumento, LigarDocumento } from "./vinculo";
+import {
+  ConfirmarArquivo as ArquivarVistoria,
+  JanelaDaVistoria,
+  type PedidoDeVistoria,
+  Vistorias,
+} from "./vistorias";
 
 type Passo = {
   o: "atualizar" | "arquivar" | "ligar" | "desligar";

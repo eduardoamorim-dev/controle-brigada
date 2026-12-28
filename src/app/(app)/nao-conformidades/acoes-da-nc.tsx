@@ -3,7 +3,7 @@
 // As seis ações de uma não-conformidade, cada uma num diálogo que abre por
 // cima da janela de detalhe (o mesmo jeito de Equipamentos). Os campos, os
 // textos e os recados são os da ficha antiga; o envio, a recusa do servidor e
-// as fotos ficam na `Janela` de `[id]/janelas.tsx`.
+// as fotos ficam na `Janela` de `janelas.tsx`.
 
 import { useState } from "react";
 import {
@@ -24,7 +24,7 @@ import { AreaDeTexto } from "@/ui/area-de-texto";
 import { Campo } from "@/ui/campo";
 import { Selecao } from "@/ui/selecao";
 import { dataPorExtenso } from "../equipamentos/textos";
-import { Janela } from "./[id]/janelas";
+import { Janela } from "./janelas";
 import type { FichaNaTela } from "./para-a-tela";
 import { GRAVIDADE_NA_TELA } from "./textos";
 
