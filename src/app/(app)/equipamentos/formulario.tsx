@@ -274,8 +274,26 @@ const DETALHES = `${FILEIRAS} p-6 [&>*]:basis-64`;
 // Os prazos vão sempre aos pares (a data que vence ao lado da que a gerou),
 // e os rótulos deles são curtos: 11 rem bastam e o par cabe no bloco estreito.
 const PARES = "repeat(auto-fit, minmax(min(100%, 11rem), 1fr))";
-/** Campo largo: ocupa a fileira toda. */
-const LINHA_TODA = "basis-full!";
+// Campo curto (número, data, código) não estica na linha inteira. Duas
+// regras cuidam do que sobraria sozinho numa fileira, sem abrir buraco:
+//
+// Em "O que é" cabem no máximo três por fileira. Com quatro campos, o
+// quarto sobrava sozinho, com a largura do bloco: os quatro últimos pedem
+// então 40% do bloco e vão dois a dois.
+const DOIS_A_DOIS = "[&>*:nth-last-child(-n+4)]:basis-[max(13rem,40%)]";
+// Com três campos, quando só cabem dois na fileira o terceiro (o código)
+// sobrava sozinho. Quem ocupa a linha então é o primeiro, que é sempre uma
+// escolha (tipo, agente, categoria) e aguenta ser larga; os dois curtos
+// dividem a de baixo. A conta: se o bloco tem menos de 41 rem (três campos
+// de 13 rem e dois vãos), a base do primeiro vira um número enorme e ele
+// toma a linha; se tem mais, a base volta a 13 rem e os três ficam iguais.
+const PRIMEIRO_NA_LINHA =
+  "[&>*:first-child]:basis-[max(13rem,(41rem_-_100%)*999)]";
+// Em "Mais detalhes" quem fica com o que sobra é o campo largo (a
+// Observação): ele divide a fileira com os campos curtos que restaram e
+// cresce sozinho. Ele pede o mesmo mínimo dos outros (16 rem): assim, onde
+// cabem dois campos por fileira, o curto que sobrou nunca fica sozinho.
+const FICA_COM_A_SOBRA = "grow-[999]!";
 
 export function FormularioDeEquipamento({
   tipo,
@@ -552,6 +570,11 @@ export function FormularioDeEquipamento({
 
   const mudar = (nome: string) => (valor: string) =>
     setValores((v) => ({ ...v, [nome]: valor }));
+  // Quantos campos há em "O que é": os do tipo, "Quantos iguais?" (só ao
+  // criar) e o código. Com três por fileira, sobra um quando são 4, 7...
+  const noOQueE =
+    campos.filter((c) => !c.detalhe).length + (editando ? 0 : 1) + 1;
+  const sobraUm = noOQueE >= 4 && noOQueE % 3 === 1;
   const dinamico = (c: CampoDoTipo) => (
     <CampoDinamico
       key={c.nome}
@@ -640,7 +663,13 @@ export function FormularioDeEquipamento({
               className={SOZINHO_OCUPA_A_LINHA}
             >
               <Bloco titulo="O que é">
-                <div className={CAMPOS}>
+                <div
+                  className={cn(
+                    CAMPOS,
+                    sobraUm && DOIS_A_DOIS,
+                    noOQueE === 3 && PRIMEIRO_NA_LINHA,
+                  )}
+                >
                   {campos.filter((c) => !c.detalhe).map(dinamico)}
                   {!editando && (
                     <Campo
@@ -790,7 +819,7 @@ export function FormularioDeEquipamento({
                       erro={erro("dado.selo") ?? erro("cada.selo")}
                     />
                   )}
-                  <div className={LINHA_TODA}>
+                  <div className={FICA_COM_A_SOBRA}>
                     <AreaDeTexto
                       rotulo="Observação"
                       rows={3}
