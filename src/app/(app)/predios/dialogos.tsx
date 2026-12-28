@@ -9,7 +9,7 @@ import type { EstadoDaEstrutura } from "@/modulos/estrutura/acoes";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { classesDoBotao } from "@/ui/classes-botao";
-import { Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
 import { useEnvio } from "../use-envio";
 
@@ -103,6 +103,9 @@ export function DialogoDeFormulario({
       ?.focus();
   }, [estado]);
 
+  // "Voltar" um passo não é sair.
+  const Fechar = pede ? Botao : BotaoQueFecha;
+
   return (
     <Dialogo
       aberto
@@ -116,11 +119,12 @@ export function DialogoDeFormulario({
       texto={pede ? undefined : texto}
       rodape={
         <>
-          <Botao
+          <Fechar
             variante="secundario"
             data-fechar={!pede || undefined}
             // "Voltar" no meio do envio mostraria a escolha antiga de algo
-            // que já está sendo gravado.
+            // que já está sendo gravado. O Cancelar volta a valer se o envio
+            // demorar demais; o "Voltar" um passo, não.
             disabled={enviando}
             onClick={() => {
               if (!pede) return aoFechar();
@@ -134,7 +138,7 @@ export function DialogoDeFormulario({
             }}
           >
             {pede ? "Voltar" : "Cancelar"}
-          </Botao>
+          </Fechar>
           <Botao type="submit" form={id} carregando={enviando}>
             {estado.confirmar ? "Mudar mesmo assim" : botao}
           </Botao>

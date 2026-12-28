@@ -95,6 +95,9 @@ export function JanelaDeAdicionar(props: Props) {
     <Formulario
       key={vez}
       {...props}
+      // Fecha já. O endereço novo espera na fila atrás de um envio sem
+      // resposta, e a janela ficaria na tela.
+      aberta={props.aberta && !limpar}
       fechando={fechando}
       aoFechar={() => {
         const mudou = feitas.current > 0;
@@ -257,194 +260,162 @@ function Formulario({
   }
 
   return (
-    <>
-      <Dialogo
-        aberto={aberta}
-        // Com algo preenchido, fechar pergunta antes: Esc e toque fora não
-        // jogam fora o que a pessoa digitou.
-        aoFechar={() => (preenchido ? setSaindo(true) : aoFechar())}
-        largura="formulario"
-        titulo="Adicionar pessoa"
-        devolverFocoA={devolverFocoA}
-        rodape={
-          caminho && (
-            <>
-              <Botao
-                variante="secundario"
-                onClick={() => (preenchido ? setSaindo(true) : aoFechar())}
-              >
-                Cancelar
-              </Botao>
-              <Botao
-                type="submit"
-                form="adicionar-pessoa"
-                carregando={envio.enviando}
-              >
-                {caminho === "email" ? "Enviar convite" : "Criar acesso"}
-              </Botao>
-            </>
-          )
-        }
-      >
-        <form
-          id="adicionar-pessoa"
-          ref={formulario}
-          // Nunca por GET: se o script falhar e o navegador enviar o
-          // formulário sozinho, o CPF não pode ir parar no endereço.
-          method="post"
-          noValidate
-          className="grid grid-cols-1 gap-5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            enviar();
-          }}
-        >
-          {podeEmail && podeCpf && (
-            <Escolha<Caminho>
-              rotulo="Como a pessoa vai entrar?"
-              valor={caminho}
-              aoMudar={(v) => {
-                setCaminho(v);
-                setErros({});
-                convite.limpar();
-                acesso.limpar();
-              }}
-              opcoes={[
-                {
-                  valor: "email",
-                  titulo: "Com e-mail",
-                  texto: "Enviamos um convite e a pessoa cria a própria senha.",
-                },
-                {
-                  valor: "cpf",
-                  titulo: "Com CPF",
-                  texto: master
-                    ? "Para quem não tem e-mail. Você entrega uma senha provisória, e ela troca no primeiro acesso."
-                    : "Para quem não tem e-mail. Depois o Master gera a senha provisória e entrega à pessoa.",
-                },
-              ]}
-            />
-          )}
-
-          {caminho && (
-            <>
-              <Campo
-                rotulo="Nome completo"
-                name="nome"
-                maxLength={120}
-                autoComplete="off"
-                value={nome}
-                onChange={(e) => setNome(e.target.value)}
-                erro={erro("nome")}
-              />
-              {caminho === "email" ? (
-                <Campo
-                  rotulo="E-mail"
-                  name="email"
-                  type="email"
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  ajuda="Se a pessoa já entra com CPF, não envie convite."
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  erro={erro("email")}
-                />
-              ) : (
-                <Campo
-                  rotulo="CPF"
-                  name="cpf"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  ajuda="A pessoa vai entrar com este número."
-                  value={cpf}
-                  onChange={(e) => setCpf(mascaraDeCpf(e.target.value))}
-                  erro={erro("cpf")}
-                />
-              )}
-              {cargos.length > 0 && (
-                <Selecao
-                  rotulo="Cargo"
-                  name="cargoId"
-                  value={cargoId}
-                  onChange={(e) => setCargoId(e.target.value)}
-                  erro={erro("cargoId")}
-                >
-                  <option value="" disabled>
-                    Escolha um cargo
-                  </option>
-                  {cargos.map((c) => (
-                    <option
-                      key={c.id}
-                      value={c.id}
-                      disabled={!podeEmAlgum(c.ondePosso)}
-                    >
-                      {c.nome}
-                      {!podeEmAlgum(c.ondePosso) &&
-                        " (tem permissões que você não tem)"}
-                    </option>
-                  ))}
-                </Selecao>
-              )}
-              {cargo && lugar.mostra && (
-                <OndeVale
-                  cargo={cargo}
-                  lugares={lugares}
-                  valor={lugar.chave}
-                  aoMudar={setEscolhido}
-                  erro={lugar.chave ? doServidor.onde : erros.onde}
-                />
-              )}
-              {cargo &&
-                Object.entries(camposDoLugar(lugar.chave)).map(
-                  ([campo, valor]) => (
-                    <input
-                      key={campo}
-                      type="hidden"
-                      name={campo}
-                      value={valor}
-                    />
-                  ),
-                )}
-              <AvisoDeErro
-                mensagem={envio.estado.erro}
-                resposta={envio.estado}
-              />
-            </>
-          )}
-          <p className="text-leitura text-apoio">
-            Tem uma lista?{" "}
-            <Link
-              href="/pessoas/adicionar-varias"
-              className="link-sublinhado inline-flex min-h-comando items-center font-medium text-tinta"
+    <Dialogo
+      aberto={aberta}
+      aoFechar={aoFechar}
+      // Com algo preenchido, fechar pergunta antes.
+      perguntaAoFechar="novo"
+      mudou={preenchido}
+      pedirSaida={saindo}
+      aoResponder={() => setSaindo(false)}
+      largura="formulario"
+      titulo="Adicionar pessoa"
+      devolverFocoA={devolverFocoA}
+      rodape={
+        caminho && (
+          <>
+            <Botao variante="secundario" data-fechar onClick={aoFechar}>
+              Cancelar
+            </Botao>
+            <Botao
+              type="submit"
+              form="adicionar-pessoa"
+              carregando={envio.enviando}
             >
-              Adicionar várias de uma vez
-            </Link>
-          </p>
-        </form>
-      </Dialogo>
-
-      <Dialogo
-        alerta
-        aberto={saindo}
-        aoFechar={() => setSaindo(false)}
-        titulo="Sair sem adicionar?"
-        texto="O que você preencheu será perdido."
+              {caminho === "email" ? "Enviar convite" : "Criar acesso"}
+            </Botao>
+          </>
+        )
+      }
+    >
+      <form
+        id="adicionar-pessoa"
+        ref={formulario}
+        // Nunca por GET: se o script falhar e o navegador enviar o
+        // formulário sozinho, o CPF não pode ir parar no endereço.
+        method="post"
+        noValidate
+        className="grid grid-cols-1 gap-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          enviar();
+        }}
       >
-        <BotoesDoDialogo>
-          <Botao
-            onClick={() => {
-              setSaindo(false);
-              aoFechar();
+        {podeEmail && podeCpf && (
+          <Escolha<Caminho>
+            rotulo="Como a pessoa vai entrar?"
+            valor={caminho}
+            aoMudar={(v) => {
+              setCaminho(v);
+              setErros({});
+              convite.limpar();
+              acesso.limpar();
             }}
+            opcoes={[
+              {
+                valor: "email",
+                titulo: "Com e-mail",
+                texto: "Enviamos um convite e a pessoa cria a própria senha.",
+              },
+              {
+                valor: "cpf",
+                titulo: "Com CPF",
+                texto: master
+                  ? "Para quem não tem e-mail. Você entrega uma senha provisória, e ela troca no primeiro acesso."
+                  : "Para quem não tem e-mail. Depois o Master gera a senha provisória e entrega à pessoa.",
+              },
+            ]}
+          />
+        )}
+
+        {caminho && (
+          <>
+            <Campo
+              rotulo="Nome completo"
+              name="nome"
+              maxLength={120}
+              autoComplete="off"
+              value={nome}
+              onChange={(e) => setNome(e.target.value)}
+              erro={erro("nome")}
+            />
+            {caminho === "email" ? (
+              <Campo
+                rotulo="E-mail"
+                name="email"
+                type="email"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                ajuda="Se a pessoa já entra com CPF, não envie convite."
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                erro={erro("email")}
+              />
+            ) : (
+              <Campo
+                rotulo="CPF"
+                name="cpf"
+                inputMode="numeric"
+                autoComplete="off"
+                ajuda="A pessoa vai entrar com este número."
+                value={cpf}
+                onChange={(e) => setCpf(mascaraDeCpf(e.target.value))}
+                erro={erro("cpf")}
+              />
+            )}
+            {cargos.length > 0 && (
+              <Selecao
+                rotulo="Cargo"
+                name="cargoId"
+                value={cargoId}
+                onChange={(e) => setCargoId(e.target.value)}
+                erro={erro("cargoId")}
+              >
+                <option value="" disabled>
+                  Escolha um cargo
+                </option>
+                {cargos.map((c) => (
+                  <option
+                    key={c.id}
+                    value={c.id}
+                    disabled={!podeEmAlgum(c.ondePosso)}
+                  >
+                    {c.nome}
+                    {!podeEmAlgum(c.ondePosso) &&
+                      " (tem permissões que você não tem)"}
+                  </option>
+                ))}
+              </Selecao>
+            )}
+            {cargo && lugar.mostra && (
+              <OndeVale
+                cargo={cargo}
+                lugares={lugares}
+                valor={lugar.chave}
+                aoMudar={setEscolhido}
+                erro={lugar.chave ? doServidor.onde : erros.onde}
+              />
+            )}
+            {cargo &&
+              Object.entries(camposDoLugar(lugar.chave)).map(
+                ([campo, valor]) => (
+                  <input key={campo} type="hidden" name={campo} value={valor} />
+                ),
+              )}
+            <AvisoDeErro mensagem={envio.estado.erro} resposta={envio.estado} />
+          </>
+        )}
+        <p className="text-leitura text-apoio">
+          Tem uma lista?{" "}
+          <Link
+            href="/pessoas/adicionar-varias"
+            className="link-sublinhado inline-flex min-h-comando items-center font-medium text-tinta"
           >
-            Sair sem adicionar
-          </Botao>
-          <Botao variante="secundario" onClick={() => setSaindo(false)}>
-            Continuar aqui
-          </Botao>
-        </BotoesDoDialogo>
-      </Dialogo>
-    </>
+            Adicionar várias de uma vez
+          </Link>
+        </p>
+      </form>
+    </Dialogo>
   );
 }

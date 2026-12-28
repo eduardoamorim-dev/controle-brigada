@@ -13,7 +13,7 @@ import {
 } from "@/modulos/regularizacao/acoes";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
-import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { Escolha } from "@/ui/escolha";
 import { useRecado } from "@/ui/recado";
 import { dataPorExtenso } from "../../equipamentos/textos";
@@ -108,9 +108,7 @@ export function LigarDocumento({
   return (
     <Dialogo
       aberto
-      aoFechar={() => {
-        if (!enviando) aoFechar();
-      }}
+      aoFechar={aoFechar}
       titulo="Ligar documento que já existe"
       perguntaAoFechar="novo"
       mudou={!!escolhido}
@@ -179,7 +177,7 @@ export function LigarDocumento({
               Ligar
             </Botao>
           )}
-          <Botao
+          <BotaoQueFecha
             variante="secundario"
             tamanho="grande"
             disabled={enviando}
@@ -187,7 +185,7 @@ export function LigarDocumento({
             onClick={aoFechar}
           >
             Cancelar
-          </Botao>
+          </BotaoQueFecha>
         </BotoesDoDialogo>
       </div>
     </Dialogo>
@@ -224,9 +222,8 @@ export function DesligarDocumento({
     <Dialogo
       alerta
       aberto
-      aoFechar={() => {
-        if (!enviando) aoFechar();
-      }}
+      aoFechar={aoFechar}
+      travaNoEnvio
       devolverFocoA={foco}
       titulo="Desligar o documento do processo?"
       texto={`${documento.nome}. O documento continua registrado, só deixa de apontar para o processo. Dá para ligar de novo.`}
@@ -256,14 +253,14 @@ export function DesligarDocumento({
         >
           Desligar
         </Botao>
-        <Botao
+        <BotaoQueFecha
           variante="secundario"
           tamanho="grande"
           disabled={enviando}
           onClick={aoFechar}
         >
           Voltar
-        </Botao>
+        </BotaoQueFecha>
       </BotoesDoDialogo>
     </Dialogo>
   );

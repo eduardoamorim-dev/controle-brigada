@@ -3,7 +3,11 @@
 import { AlertDialog, Dialog, Flex } from "@radix-ui/themes";
 import { X } from "lucide-react";
 import {
+  type ComponentProps,
+  createContext,
   type ReactNode,
+  useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -17,6 +21,15 @@ import { TEXTOS_DE_SAIDA } from "./textos-de-saida";
 
 // O tempo de saída da pergunta antes de fechar a janela de trás.
 const ESPERA_DA_PERGUNTA = 250;
+
+// Depois deste tempo seguido enviando, a janela deixa a pessoa sair: a
+// resposta pode não vir nunca.
+const ESPERA_DO_ENVIO = 15_000;
+// Folga para o endereço sem a janela valer antes de recarregar.
+const ANTES_DE_RECARREGAR = 300;
+
+// Verdadeiro dentro de uma janela cujo envio passou do tempo.
+const EnvioDemorado = createContext(false);
 
 const JANELA_ABERTA =
   "[role=dialog][data-state=open], [role=alertdialog][data-state=open]";
@@ -51,6 +64,9 @@ export function Dialogo({
   devolverFocoA,
   perguntaAoFechar,
   mudou,
+  travaNoEnvio = false,
+  pedirSaida = false,
+  aoResponder,
   children,
 }: {
   aberto: boolean;
@@ -75,6 +91,15 @@ export function Dialogo({
    * escolha em dois passos, busca que não conta), ela diz aqui.
    */
   mudou?: boolean;
+  /**
+   * Confirmação que grava: enquanto envia, não fecha. Janela com
+   * `perguntaAoFechar` já é assim.
+   */
+  travaNoEnvio?: boolean;
+  /** Pergunta a pedido da tela (o "voltar" do navegador), sem toque algum. */
+  pedirSaida?: boolean;
+  /** A pergunta de `pedirSaida` saiu da tela, com qualquer resposta. */
+  aoResponder?: () => void;
   children: ReactNode;
 }) {
   const campos = useCamposMexidos(aberto);
@@ -100,11 +125,48 @@ export function Dialogo({
   // Com o envio a caminho, a gravação segue mesmo com a janela fechada:
   // perguntar "sair sem salvar" prometeria o que não se cumpre. Quem diz que
   // está enviando é o próprio botão (`carregando`).
+  const vigia = !!perguntaAoFechar || travaNoEnvio;
   const enviando = () =>
-    !!perguntaAoFechar &&
-    !!janela.current?.querySelector("button[aria-busy=true]");
+    vigia && !!janela.current?.querySelector("button[aria-busy=true]");
+  // O botão pode mudar sem que esta peça redesenhe: quem avisa é o DOM.
+  const [no, setNo] = useState<HTMLDivElement | null>(null);
+  const [ocupada, setOcupada] = useState(false);
+  const [demorou, setDemorou] = useState(false);
+  useEffect(() => {
+    if (!no || !vigia) return;
+    const olhar = () =>
+      setOcupada(!!no.querySelector("button[aria-busy=true]"));
+    olhar();
+    const observador = new MutationObserver(olhar);
+    observador.observe(no, {
+      attributes: true,
+      attributeFilter: ["aria-busy"],
+      childList: true,
+      subtree: true,
+    });
+    return () => {
+      observador.disconnect();
+      setOcupada(false);
+    };
+  }, [no, vigia]);
+  useEffect(() => {
+    if (!ocupada) return;
+    const espera = setTimeout(() => setDemorou(true), ESPERA_DO_ENVIO);
+    return () => {
+      clearTimeout(espera);
+      setDemorou(false);
+    };
+  }, [ocupada]);
+  // Sair com o envio preso. A navegação do app fica na fila atrás dele, e a
+  // tela pode estar velha: recarregar mostra o que foi gravado.
+  const sairSemResposta = () => {
+    aoFechar();
+    setTimeout(() => window.location.reload(), ANTES_DE_RECARREGAR);
+  };
   const fechar = () => {
     if (enviando()) {
+      // Passou do tempo: sai sem pergunta, que prometeria o que não se sabe.
+      if (demorou) return sairSemResposta();
       // O toque fora tira o foco da janela, que continua aberta.
       setTimeout(() => {
         dentro()?.focus();
@@ -128,7 +190,11 @@ export function Dialogo({
 
   // O botão que envia desabilita ou some (a senha gerada toma o lugar dele) e
   // o foco cairia atrás da janela. Sem dependências: confere a cada desenho.
-  const janela = useRef<HTMLDivElement>(null);
+  const janela = useRef<HTMLDivElement | null>(null);
+  const guardar = useCallback((e: HTMLDivElement | null) => {
+    janela.current = e;
+    setNo(e);
+  }, []);
   useEffect(() => {
     const foco = document.activeElement;
     if (aberto && (foco === document.body || foco?.matches(":disabled"))) {
@@ -136,10 +202,26 @@ export function Dialogo({
     }
   });
 
+  // O pedido da tela segue as mesmas regras de quem toca em fechar.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: só o pedido novo conta
+  useEffect(() => {
+    if (!pedirSaida) return;
+    if (!enviando()) {
+      perguntar(aoFechar);
+      return;
+    }
+    // Enviando, a janela só fica: quem pede já está avançando o histórico de
+    // volta, e fechar no meio disso a faria reabrir.
+    aoResponder?.();
+  }, [pedirSaida]);
+  const responder = () => {
+    setPerguntando(false);
+    aoResponder?.();
+  };
   return (
     <P.Root open={aberto} onOpenChange={(v) => !v && fechar()}>
       <P.Content
-        ref={janela}
+        ref={guardar}
         data-janela
         size="3"
         maxWidth={LARGURAS[largura]}
@@ -183,18 +265,25 @@ export function Dialogo({
         onPointerDownCapture={campos.anotar}
         onClickCapture={(e) => {
           const botao = (e.target as Element).closest<HTMLElement>(
-            "[data-fechar]",
+            "[data-fechar], [data-sai]",
           );
           if (passa.current) {
             passa.current = false;
             return;
           }
-          if (!botao || !perguntaAoFechar) return;
+          if (!botao || !vigia) return;
           const preso = enviando();
-          if (!preso && !temMudanca()) return;
+          const pergunta =
+            botao.matches("[data-fechar]") &&
+            !!perguntaAoFechar &&
+            temMudanca();
+          if (!preso && !pergunta) return;
           e.preventDefault();
           e.stopPropagation();
-          if (preso) return;
+          if (preso) {
+            if (demorou) sairSemResposta();
+            return;
+          }
           // O botão nem sempre fecha a janela: às vezes volta um passo.
           perguntar(() => {
             passa.current = true;
@@ -230,8 +319,11 @@ export function Dialogo({
             celular, 24 no computador). Em cima e embaixo, 4, para o
             contorno de foco de um campo não ser cortado. */}
         <div className="-mx-4 -my-1 flex min-h-0 flex-col gap-4 overflow-y-auto px-4 py-1 sm:-mx-6 sm:px-6">
-          {children}
+          <EnvioDemorado.Provider value={demorou}>
+            {children}
+          </EnvioDemorado.Provider>
         </div>
+        <AvisoDeDemora demorou={demorou} />
         {rodape && (
           <Flex
             direction={{ initial: "column-reverse", sm: "row" }}
@@ -241,7 +333,9 @@ export function Dialogo({
             // Os botões ficam a 24 do conteúdo (o vão da janela dá 16).
             mt="2"
           >
-            {rodape}
+            <EnvioDemorado.Provider value={demorou}>
+              {rodape}
+            </EnvioDemorado.Provider>
           </Flex>
         )}
         {!alerta && (
@@ -260,7 +354,7 @@ export function Dialogo({
         <Dialogo
           alerta
           aberto={aberto && perguntando}
-          aoFechar={() => setPerguntando(false)}
+          aoFechar={responder}
           devolverFocoA={voltarA}
           titulo={TEXTOS_DE_SAIDA[perguntaAoFechar].titulo}
           texto={TEXTOS_DE_SAIDA[perguntaAoFechar].texto}
@@ -269,7 +363,7 @@ export function Dialogo({
             <Botao
               tamanho="grande"
               onClick={() => {
-                setPerguntando(false);
+                responder();
                 // Primeiro a pergunta sai e devolve o foco à janela; só então
                 // esta fecha, como num fechar comum, e o foco volta a quem a
                 // abriu.
@@ -278,11 +372,7 @@ export function Dialogo({
             >
               {TEXTOS_DE_SAIDA[perguntaAoFechar].sair}
             </Botao>
-            <Botao
-              variante="secundario"
-              tamanho="grande"
-              onClick={() => setPerguntando(false)}
-            >
+            <Botao variante="secundario" tamanho="grande" onClick={responder}>
               Continuar aqui
             </Botao>
           </BotoesDoDialogo>
@@ -290,6 +380,43 @@ export function Dialogo({
       )}
     </P.Root>
   );
+}
+
+// Sempre na janela, vazio, para o leitor de tela anunciar quando o texto
+// chegar. Fica entre o miolo e o rodapé, fora do que rola.
+function AvisoDeDemora({ demorou }: { demorou: boolean }) {
+  const aviso = useRef<HTMLOutputElement>(null);
+  useEffect(() => {
+    if (!demorou) return;
+    // O aviso encolhe o miolo: os botões que estão nele continuam à vista.
+    aviso.current?.parentElement
+      ?.querySelector("button[aria-busy=true]")
+      ?.parentElement?.scrollIntoView({ block: "nearest" });
+  }, [demorou]);
+  return (
+    <output
+      ref={aviso}
+      className={
+        demorou ? "shrink-0 text-leitura text-atencao wrap-anywhere" : "sr-only"
+      }
+    >
+      {demorou
+        ? "Ainda estamos salvando. Se fechar, confira depois se gravou."
+        : null}
+    </output>
+  );
+}
+
+/**
+ * Cancelar ou Voltar que desabilita durante o envio e volta a valer quando o
+ * envio passa do tempo.
+ */
+export function BotaoQueFecha({
+  disabled,
+  ...resto
+}: ComponentProps<typeof Botao>) {
+  const demorou = useContext(EnvioDemorado);
+  return <Botao data-sai disabled={disabled && !demorou} {...resto} />;
 }
 
 /** Botões do diálogo: largura toda, o primário em cima. Entre eles: 8. */

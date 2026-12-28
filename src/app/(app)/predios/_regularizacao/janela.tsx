@@ -20,7 +20,7 @@ import { AreaDeTexto } from "@/ui/area-de-texto";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
-import { Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
 import { dataPorExtenso } from "../../equipamentos/textos";
@@ -202,9 +202,7 @@ export function JanelaDoDocumento({
     <Dialogo
       aberto
       // Com o envio no ar a janela não fecha: a resposta precisa de onde aparecer.
-      aoFechar={() => {
-        if (!enviando) aoFechar();
-      }}
+      aoFechar={aoFechar}
       titulo={titulo}
       perguntaAoFechar={editando ? "edicao" : "novo"}
       devolverFocoA={aberta.foco}
@@ -409,7 +407,7 @@ export function JanelaDoDocumento({
                 ? "Registrar e substituir o anterior"
                 : "Registrar"}
           </Botao>
-          <Botao
+          <BotaoQueFecha
             variante="secundario"
             tamanho="grande"
             disabled={enviando}
@@ -417,7 +415,7 @@ export function JanelaDoDocumento({
             onClick={aoFechar}
           >
             Cancelar
-          </Botao>
+          </BotaoQueFecha>
         </div>
       </form>
     </Dialogo>

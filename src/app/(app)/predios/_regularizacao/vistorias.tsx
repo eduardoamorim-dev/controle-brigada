@@ -33,7 +33,7 @@ import { AreaDeTexto } from "@/ui/area-de-texto";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
-import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { Etiqueta } from "@/ui/etiqueta";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
@@ -136,9 +136,7 @@ export function JanelaDaVistoria({
     <Dialogo
       aberto
       // Com o envio no ar a janela não fecha: a resposta precisa de onde sair.
-      aoFechar={() => {
-        if (!enviando) aoFechar();
-      }}
+      aoFechar={aoFechar}
       titulo={inicial ? "Editar vistoria" : "Marcar vistoria"}
       perguntaAoFechar={inicial ? "edicao" : "novo"}
       texto={processo}
@@ -258,7 +256,7 @@ export function JanelaDaVistoria({
           >
             {inicial ? "Salvar" : "Marcar"}
           </Botao>
-          <Botao
+          <BotaoQueFecha
             variante="secundario"
             tamanho="grande"
             disabled={enviando}
@@ -266,7 +264,7 @@ export function JanelaDaVistoria({
             onClick={aoFechar}
           >
             Cancelar
-          </Botao>
+          </BotaoQueFecha>
         </div>
       </form>
     </Dialogo>
@@ -306,9 +304,8 @@ export function ConfirmarArquivo({
     <Dialogo
       alerta
       aberto
-      aoFechar={() => {
-        if (!enviando) aoFechar();
-      }}
+      aoFechar={aoFechar}
+      travaNoEnvio
       devolverFocoA={foco}
       titulo="Arquivar a vistoria?"
       texto={`${nomeDa(item)}. Ela sai desta lista e continua no histórico. Não dá para reativar.`}
@@ -338,14 +335,14 @@ export function ConfirmarArquivo({
         >
           Arquivar
         </Botao>
-        <Botao
+        <BotaoQueFecha
           variante="secundario"
           tamanho="grande"
           disabled={enviando}
           onClick={aoFechar}
         >
           Voltar
-        </Botao>
+        </BotaoQueFecha>
       </BotoesDoDialogo>
     </Dialogo>
   );

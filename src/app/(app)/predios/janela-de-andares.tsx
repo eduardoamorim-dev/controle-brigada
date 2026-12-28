@@ -11,7 +11,7 @@ import { useEnvio } from "../use-envio";
 import { plural } from "./arvore";
 import { CriadorDeAndares, useAndares } from "./criador-de-andares";
 import { dadosDe } from "./dialogos";
-import { type ControleDoRascunho, SairSemSalvar } from "./janela-de-edificacao";
+import type { ControleDoRascunho } from "./janela-de-edificacao";
 
 /**
  * Criar vários andares de uma vez num prédio que já existe. É a página
@@ -49,7 +49,6 @@ export function JanelaDeAndares({
 
   const sujo = Object.values(andares.campos).join() !== inicio.current;
   controle.current = { sujo, perguntar: () => setSaindo(true) };
-  const sair = () => (sujo ? setSaindo(true) : aoFechar());
 
   const quantos = andares.escolhidos.length;
   const tudoExiste =
@@ -65,86 +64,79 @@ export function JanelaDeAndares({
   }, [tentou, estado]);
 
   return (
-    <>
-      <Dialogo
-        aberto
-        aoFechar={sair}
-        devolverFocoA={foco}
-        largura="detalhe"
-        titulo="Criar vários andares"
-        texto={`Em ${edificacao.nome}. O que já existe não é criado de novo.`}
-        rodape={
-          <>
-            <Botao variante="secundario" onClick={sair}>
-              Cancelar
+    <Dialogo
+      aberto
+      aoFechar={aoFechar}
+      perguntaAoFechar="novo"
+      mudou={sujo}
+      pedirSaida={saindo}
+      aoResponder={() => setSaindo(false)}
+      devolverFocoA={foco}
+      largura="detalhe"
+      titulo="Criar vários andares"
+      texto={`Em ${edificacao.nome}. O que já existe não é criado de novo.`}
+      rodape={
+        <>
+          <Botao variante="secundario" data-fechar onClick={aoFechar}>
+            Cancelar
+          </Botao>
+          {!tudoExiste && (
+            <Botao type="submit" form="criar-andares" carregando={enviando}>
+              {quantos > 0
+                ? `Criar ${plural(quantos, "pavimento", "pavimentos")}`
+                : "Criar pavimentos"}
             </Botao>
-            {!tudoExiste && (
-              <Botao type="submit" form="criar-andares" carregando={enviando}>
-                {quantos > 0
-                  ? `Criar ${plural(quantos, "pavimento", "pavimentos")}`
-                  : "Criar pavimentos"}
-              </Botao>
-            )}
-          </>
-        }
-      >
-        <form
-          id="criar-andares"
-          ref={formulario}
-          method="post"
-          noValidate
-          className="grid grid-cols-1 gap-5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (tudoExiste) return;
-            if (!andares.valido) {
-              setTentou((v) => v + 1);
-              return;
-            }
-            enviar(
-              dadosDe({
-                edificacaoId: edificacao.id,
-                paiId: "",
-                tipo: "pavimento",
-                nomes: andares.escolhidos,
-                setores: andares.campos.setores,
-              }),
-            );
-          }}
-        >
-          <fieldset disabled={enviando} className="min-w-0">
-            <CriadorDeAndares
-              andares={andares}
-              erros={{
-                ...erros,
-                pavimentos: tudoExiste
-                  ? undefined
-                  : (doServidor ?? erros.pavimentos),
-                setores: estado.campos?.setores ?? erros.setores,
-              }}
-            />
-          </fieldset>
-          {estado.erro && (
-            <div data-aviso tabIndex={-1}>
-              <AvisoDeErro mensagem={estado.erro} resposta={estado} />
-            </div>
           )}
-          {tudoExiste && (
-            <output className="block text-leitura">
-              Todos estes pavimentos já existem.
-            </output>
-          )}
-        </form>
-      </Dialogo>
-
-      <SairSemSalvar
-        aberto={saindo}
-        aoFicar={() => setSaindo(false)}
-        aoSair={() => {
-          setSaindo(false);
-          aoFechar();
+        </>
+      }
+    >
+      <form
+        id="criar-andares"
+        ref={formulario}
+        method="post"
+        noValidate
+        className="grid grid-cols-1 gap-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (tudoExiste) return;
+          if (!andares.valido) {
+            setTentou((v) => v + 1);
+            return;
+          }
+          enviar(
+            dadosDe({
+              edificacaoId: edificacao.id,
+              paiId: "",
+              tipo: "pavimento",
+              nomes: andares.escolhidos,
+              setores: andares.campos.setores,
+            }),
+          );
         }}
-      />
-    </>
+      >
+        <fieldset disabled={enviando} className="min-w-0">
+          <CriadorDeAndares
+            andares={andares}
+            erros={{
+              ...erros,
+              pavimentos: tudoExiste
+                ? undefined
+                : (doServidor ?? erros.pavimentos),
+              setores: estado.campos?.setores ?? erros.setores,
+            }}
+          />
+        </fieldset>
+        {estado.erro && (
+          <div data-aviso tabIndex={-1}>
+            <AvisoDeErro mensagem={estado.erro} resposta={estado} />
+          </div>
+        )}
+        {tudoExiste && (
+          <output className="block text-leitura">
+            Todos estes pavimentos já existem.
+          </output>
+        )}
+      </form>
+    </Dialogo>
   );
 }

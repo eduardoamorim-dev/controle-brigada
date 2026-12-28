@@ -10,12 +10,11 @@ import { enderecoDaFicha } from "@/modulos/predios/endereco";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
-import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { Dialogo } from "@/ui/dialogo";
 import { Escolha } from "@/ui/escolha";
 import { marcarNovo } from "@/ui/item-novo";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
-import { TEXTOS_DE_SAIDA } from "@/ui/textos-de-saida";
 import { useEnvio } from "../use-envio";
 import { plural } from "./arvore";
 import { CriadorDeAndares, useAndares } from "./criador-de-andares";
@@ -84,7 +83,6 @@ export function JanelaDeEdificacao({
     tipo !== null ||
     andares.campos.setores !== "";
   controle.current = { sujo, perguntar: () => setSaindo(true) };
-  const sair = () => (sujo ? setSaindo(true) : aoFechar());
 
   const mais = tipo === "mais";
   const faltas = {
@@ -127,163 +125,125 @@ export function JanelaDeEdificacao({
   const quantos = andares.escolhidos.length;
 
   return (
-    <>
-      <Dialogo
-        aberto
-        // Com algo preenchido, fechar pergunta antes.
-        aoFechar={sair}
-        devolverFocoA={foco}
-        largura="detalhe"
-        titulo="Adicionar edificação"
-        rodape={
-          <>
-            <Botao variante="secundario" onClick={sair}>
-              Cancelar
-            </Botao>
-            <Botao
-              type="submit"
-              form="adicionar-edificacao"
-              carregando={enviando}
-            >
-              {mais && quantos > 0
-                ? `Criar com ${plural(quantos, "pavimento", "pavimentos")}`
-                : "Criar edificação"}
-            </Botao>
-          </>
-        }
-      >
-        <form
-          id="adicionar-edificacao"
-          ref={formulario}
-          method="post"
-          noValidate
-          className="grid grid-cols-1 gap-5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            salvar();
-          }}
-        >
-          <fieldset
-            disabled={enviando}
-            className="grid min-w-0 grid-cols-1 gap-5"
-          >
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-              <Campo
-                rotulo="Nome da edificação"
-                name="nome"
-                value={nome}
-                onChange={(e) => setNome(e.target.value)}
-                maxLength={120}
-                autoComplete="off"
-                ajuda="Exemplo: Prédio administrativo."
-                erro={(tentou ? faltas.nome : undefined) ?? estado.campos?.nome}
-              />
-              {unidades.length > 1 && (
-                <Selecao
-                  rotulo="Unidade"
-                  value={unidadeId}
-                  onChange={(e) => setUnidadeId(e.target.value)}
-                  erro={tentou ? faltas.unidade : undefined}
-                >
-                  <option value="" disabled>
-                    Escolha a unidade
-                  </option>
-                  {unidades.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.nome}
-                    </option>
-                  ))}
-                </Selecao>
-              )}
-            </div>
-
-            <div
-              className="grid grid-cols-1 gap-2"
-              aria-invalid={tentou && faltas.tipo ? true : undefined}
-              tabIndex={-1}
-            >
-              <Escolha
-                rotulo="Quantos pavimentos ela tem?"
-                valor={tipo}
-                aoMudar={setTipo}
-                opcoes={[
-                  {
-                    valor: "terreo",
-                    titulo: "Só o térreo",
-                    texto: "Galpão, portaria ou área aberta.",
-                  },
-                  {
-                    valor: "mais",
-                    titulo: "Mais de um",
-                    texto: "Crie todos os andares de uma vez.",
-                  },
-                ]}
-              />
-              {tentou > 0 && faltas.tipo && (
-                <p role="alert" className="text-leitura text-vencido">
-                  {faltas.tipo}
-                </p>
-              )}
-            </div>
-
-            {mais && (
-              <CriadorDeAndares
-                andares={andares}
-                erros={{
-                  ...errosDosAndares,
-                  pavimentos:
-                    estado.campos?.pavimentos ?? errosDosAndares.pavimentos,
-                  setores: estado.campos?.setores ?? errosDosAndares.setores,
-                }}
-              />
-            )}
-          </fieldset>
-          {estado.erro && (
-            <div data-aviso tabIndex={-1}>
-              <AvisoDeErro mensagem={estado.erro} resposta={estado} />
-            </div>
-          )}
-        </form>
-      </Dialogo>
-
-      <SairSemSalvar
-        aberto={saindo}
-        aoFicar={() => setSaindo(false)}
-        aoSair={() => {
-          setSaindo(false);
-          aoFechar();
-        }}
-      />
-    </>
-  );
-}
-
-/** A pergunta de quem fecha (Esc, Cancelar ou "voltar") com algo digitado. */
-export function SairSemSalvar({
-  aberto,
-  aoFicar,
-  aoSair,
-}: {
-  aberto: boolean;
-  aoFicar: () => void;
-  aoSair: () => void;
-}) {
-  return (
     <Dialogo
-      alerta
-      aberto={aberto}
-      aoFechar={aoFicar}
-      titulo={TEXTOS_DE_SAIDA.novo.titulo}
-      texto={TEXTOS_DE_SAIDA.novo.texto}
+      aberto
+      aoFechar={aoFechar}
+      perguntaAoFechar="novo"
+      mudou={sujo}
+      pedirSaida={saindo}
+      aoResponder={() => setSaindo(false)}
+      devolverFocoA={foco}
+      largura="detalhe"
+      titulo="Adicionar edificação"
+      rodape={
+        <>
+          <Botao variante="secundario" data-fechar onClick={aoFechar}>
+            Cancelar
+          </Botao>
+          <Botao
+            type="submit"
+            form="adicionar-edificacao"
+            carregando={enviando}
+          >
+            {mais && quantos > 0
+              ? `Criar com ${plural(quantos, "pavimento", "pavimentos")}`
+              : "Criar edificação"}
+          </Botao>
+        </>
+      }
     >
-      <BotoesDoDialogo>
-        <Botao tamanho="grande" onClick={aoSair}>
-          {TEXTOS_DE_SAIDA.novo.sair}
-        </Botao>
-        <Botao variante="secundario" tamanho="grande" onClick={aoFicar}>
-          Continuar aqui
-        </Botao>
-      </BotoesDoDialogo>
+      <form
+        id="adicionar-edificacao"
+        ref={formulario}
+        method="post"
+        noValidate
+        className="grid grid-cols-1 gap-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          salvar();
+        }}
+      >
+        <fieldset
+          disabled={enviando}
+          className="grid min-w-0 grid-cols-1 gap-5"
+        >
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <Campo
+              rotulo="Nome da edificação"
+              name="nome"
+              value={nome}
+              onChange={(e) => setNome(e.target.value)}
+              maxLength={120}
+              autoComplete="off"
+              ajuda="Exemplo: Prédio administrativo."
+              erro={(tentou ? faltas.nome : undefined) ?? estado.campos?.nome}
+            />
+            {unidades.length > 1 && (
+              <Selecao
+                rotulo="Unidade"
+                value={unidadeId}
+                onChange={(e) => setUnidadeId(e.target.value)}
+                erro={tentou ? faltas.unidade : undefined}
+              >
+                <option value="" disabled>
+                  Escolha a unidade
+                </option>
+                {unidades.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.nome}
+                  </option>
+                ))}
+              </Selecao>
+            )}
+          </div>
+
+          <div
+            className="grid grid-cols-1 gap-2"
+            aria-invalid={tentou && faltas.tipo ? true : undefined}
+            tabIndex={-1}
+          >
+            <Escolha
+              rotulo="Quantos pavimentos ela tem?"
+              valor={tipo}
+              aoMudar={setTipo}
+              opcoes={[
+                {
+                  valor: "terreo",
+                  titulo: "Só o térreo",
+                  texto: "Galpão, portaria ou área aberta.",
+                },
+                {
+                  valor: "mais",
+                  titulo: "Mais de um",
+                  texto: "Crie todos os andares de uma vez.",
+                },
+              ]}
+            />
+            {tentou > 0 && faltas.tipo && (
+              <p role="alert" className="text-leitura text-vencido">
+                {faltas.tipo}
+              </p>
+            )}
+          </div>
+
+          {mais && (
+            <CriadorDeAndares
+              andares={andares}
+              erros={{
+                ...errosDosAndares,
+                pavimentos:
+                  estado.campos?.pavimentos ?? errosDosAndares.pavimentos,
+                setores: estado.campos?.setores ?? errosDosAndares.setores,
+              }}
+            />
+          )}
+        </fieldset>
+        {estado.erro && (
+          <div data-aviso tabIndex={-1}>
+            <AvisoDeErro mensagem={estado.erro} resposta={estado} />
+          </div>
+        )}
+      </form>
     </Dialogo>
   );
 }
