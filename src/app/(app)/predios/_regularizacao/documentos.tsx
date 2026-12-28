@@ -241,7 +241,13 @@ export function TabelaDeDocumentos({
       ) : (
         <div
           data-moldura-da-lista
-          className="overflow-hidden rounded-cartao border border-borda bg-tela"
+          // `relative`: a moldura corta também o que é absoluto lá dentro. O
+          // texto só para leitor de tela ("Ações", na última coluna) é
+          // absoluto; sem isto escapava do corte e, no instante em que a
+          // tabela de computador aparece no celular, alargava a página
+          // inteira. Uma janela aberta pelo endereço travava a rolagem nesse
+          // instante e a página de trás ficava espremida.
+          className="relative overflow-hidden rounded-cartao border border-borda bg-tela"
         >
           {emLinhas ? (
             <ul aria-label="Documentos">
