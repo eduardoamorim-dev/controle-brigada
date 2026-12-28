@@ -167,14 +167,18 @@ export async function Vencimentos({
             {resumo.map((linha) => (
               // Cada número é um pedaço que não quebra por dentro; a linha
               // só quebra entre pedaços. O ponto do meio anda com o pedaço
-              // da frente, para nunca começar uma linha.
-              <p key={linha[0]} className="flex flex-wrap gap-x-2">
+              // da frente, para nunca começar uma linha, e leva a mesma
+              // folga dos dois lados: a linha não tem vão próprio, o espaço
+              // entre dois números é só o do ponto.
+              <p key={linha[0]} className="flex flex-wrap">
                 {linha.map((pedaco, i) => (
                   <span key={pedaco} className="whitespace-nowrap">
                     {pedaco}
                     {i < linha.length - 1 && (
                       <>
-                        <span aria-hidden="true"> ·</span>
+                        <span aria-hidden="true" className="px-2">
+                          ·
+                        </span>
                         <span className="sr-only">, </span>
                       </>
                     )}
