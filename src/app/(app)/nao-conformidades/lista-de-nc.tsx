@@ -38,6 +38,7 @@ import {
   type SituacaoDaNc,
 } from "@/modulos/rondas/regras";
 import { Aba, Abas, ListaDeAbas } from "@/ui/abas";
+import { BarraDeFiltros } from "@/ui/barra-de-filtros";
 import { TABELA, TD, TH, TR } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
 import { BotaoIcone } from "@/ui/botao-icone";
@@ -76,7 +77,7 @@ function Filtro({
   ...resto
 }: ComponentProps<"select"> & { rotulo: string }) {
   return (
-    <span className="relative inline-flex max-w-52 min-w-0">
+    <span className="relative flex min-w-0">
       <select
         aria-label={rotulo}
         className={cn(
@@ -278,6 +279,25 @@ export function ListaDeNc({
       rotulo: "comigo",
     },
   ].filter((a) => a.n > 0 || a.ligado);
+  const atalho = (a: (typeof atalhos)[number], className?: string) => (
+    <Link
+      // A chave vai no próprio botão: é por ela que a barra reconhece a casa
+      // quando o "Limpar" entra antes, e o foco fica onde estava.
+      key={a.chave}
+      href={a.ligado ? "/nao-conformidades" : enderecoDeNc({ [a.chave]: true })}
+      scroll={false}
+      aria-current={a.ligado ? "true" : undefined}
+      className={classesDoBotao({
+        variante: "secundario",
+        className: cn(
+          a.ligado && "border-tinta bg-recuado font-semibold",
+          className,
+        ),
+      })}
+    >
+      {a.n} {a.rotulo}
+    </Link>
+  );
 
   const opcoesDeGravidade = (
     <>
@@ -409,37 +429,51 @@ export function ListaDeNc({
           </ListaDeAbas>
         </Abas>
 
-        <div data-filtros className="flex flex-wrap items-center gap-2">
-          <input
-            type="search"
-            name="busca"
-            aria-label="Buscar por número, código ou problema"
-            placeholder="Buscar número, código ou problema"
-            autoComplete="off"
-            enterKeyHint="search"
-            value={busca}
-            onBlur={confirmarBusca}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                confirmarBusca();
-              }
-            }}
-            onChange={(e) => {
-              setBusca(e.target.value);
-              // Campo esvaziado: a lista não fica filtrada pelo que sumiu.
-              if (e.target.value === "" && atual.current.busca !== "")
-                ir({ busca: "" }, true);
-            }}
-            className={cn(CONTROLE, "w-full md:w-80")}
-          />
-          {estreito ? (
-            // No celular os filtros vão para uma folha, atrás deste botão.
-            <Botao variante="secundario" onClick={() => setFiltrando(true)}>
-              <ListFilter aria-hidden="true" />
-              Filtrar{ligados > 0 ? ` (${ligados})` : ""}
-            </Botao>
-          ) : (
+        {/* A barra de filtros de toda lista: a busca fica com as casas que
+            sobram, cada filtro com uma casa igual, e a linha fecha na borda.
+            No computador os atalhos entram como casas da mesma barra. */}
+        <BarraDeFiltros
+          data-filtros
+          busca={
+            <div className="flex gap-2">
+              <input
+                type="search"
+                name="busca"
+                aria-label="Buscar por número, código ou problema"
+                placeholder="Buscar número, código ou problema"
+                autoComplete="off"
+                enterKeyHint="search"
+                value={busca}
+                onBlur={confirmarBusca}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    confirmarBusca();
+                  }
+                }}
+                onChange={(e) => {
+                  setBusca(e.target.value);
+                  // Campo esvaziado: a lista não fica filtrada pelo que sumiu.
+                  if (e.target.value === "" && atual.current.busca !== "")
+                    ir({ busca: "" }, true);
+                }}
+                className={cn(CONTROLE, "w-0 flex-1")}
+              />
+              {estreito && (
+                // No celular os filtros vão para uma folha, atrás deste botão.
+                <Botao
+                  variante="secundario"
+                  className="shrink-0"
+                  onClick={() => setFiltrando(true)}
+                >
+                  <ListFilter aria-hidden="true" />
+                  Filtrar{ligados > 0 ? ` (${ligados})` : ""}
+                </Botao>
+              )}
+            </div>
+          }
+        >
+          {!estreito && (
             <>
               <Filtro
                 rotulo="Gravidade"
@@ -483,36 +517,24 @@ export function ListaDeNc({
                 </Filtro>
               )}
               {comFiltro && (
-                <Botao variante="discreto" onClick={limparFiltros}>
+                <Botao
+                  variante="secundario"
+                  className="w-full"
+                  onClick={limparFiltros}
+                >
                   Limpar
                 </Botao>
               )}
+              {atalhos.map((a) => atalho(a, "w-full"))}
             </>
           )}
-        </div>
+        </BarraDeFiltros>
 
-        {atalhos.length > 0 && (
+        {/* No celular os atalhos são uma fila de botões sob a busca. */}
+        {estreito && atalhos.length > 0 && (
           <ul data-atalhos className="flex flex-wrap gap-2">
             {atalhos.map((a) => (
-              <li key={a.chave}>
-                <Link
-                  href={
-                    a.ligado
-                      ? "/nao-conformidades"
-                      : enderecoDeNc({ [a.chave]: true })
-                  }
-                  scroll={false}
-                  aria-current={a.ligado ? "true" : undefined}
-                  className={classesDoBotao({
-                    variante: "secundario",
-                    className: a.ligado
-                      ? "border-tinta bg-recuado font-semibold"
-                      : undefined,
-                  })}
-                >
-                  {a.n} {a.rotulo}
-                </Link>
-              </li>
+              <li key={a.chave}>{atalho(a)}</li>
             ))}
           </ul>
         )}
@@ -609,7 +631,7 @@ export function ListaDeNc({
                   <th scope="col" className={cn(TH, DE_1280, "w-64")}>
                     Local
                   </th>
-                  <th scope="col" className={cn(TH, "w-44")}>
+                  <th scope="col" className={cn(TH, "w-48")}>
                     Gravidade
                   </th>
                   <th scope="col" className={cn(TH, "w-40")}>

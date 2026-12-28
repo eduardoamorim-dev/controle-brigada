@@ -74,7 +74,6 @@ async function Conteudo({ busca }: { busca: Busca }) {
         tiposParaEditar={editaTipos ? tipos : null}
       >
         <FiltrosNoEndereco
-          largura="md:max-w-[52rem]"
           filtros={[
             {
               nome: "tipo",

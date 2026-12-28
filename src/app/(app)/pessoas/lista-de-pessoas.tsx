@@ -49,6 +49,7 @@ import type { LugaresParaCargo } from "@/modulos/organizacoes/lugares";
 import { lerBusca } from "@/modulos/organograma/regras";
 import { Aba, Abas, ListaDeAbas } from "@/ui/abas";
 import { AvisoDeErro } from "@/ui/aviso";
+import { BarraDeFiltros } from "@/ui/barra-de-filtros";
 import { TABELA, TD, TH, TR } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
 import { BotaoIcone } from "@/ui/botao-icone";
@@ -137,7 +138,7 @@ function Filtro({
   return (
     // A seta é desenhada por cima, como na Selecao: a do navegador muda de
     // cara em cada sistema.
-    <span className="relative inline-flex max-w-64 min-w-0">
+    <span className="relative flex min-w-0">
       <select
         aria-label={rotulo}
         className={cn(
@@ -1177,40 +1178,70 @@ export function ListaDePessoas({
               </ListaDeAbas>
             </Abas>
 
-            <div data-filtros className="flex flex-wrap items-center gap-2">
-              <input
-                type="search"
-                name="busca"
-                aria-label="Buscar por nome"
-                placeholder="Buscar nome"
-                autoComplete="off"
-                value={texto}
-                onChange={(e) => buscar(e.target.value)}
-                className={cn(
-                  CONTROLE,
-                  "w-0 flex-1 md:w-64 md:flex-none",
-                  // No celular, com "Por lugar" e "Filtros" ao lado, a busca
-                  // encolhia demais: fica com a linha inteira.
-                  arvore && "max-sm:basis-full",
-                )}
-              />
-              {arvore && (
-                <Botao
-                  variante="secundario"
-                  onClick={(e) => abrirPorLugar(e.currentTarget)}
-                >
-                  <Network aria-hidden="true" />
-                  Por lugar
-                </Botao>
-              )}
-              {estreito ? (
-                // No celular os filtros vão para uma folha, atrás deste botão.
-                <Botao variante="secundario" onClick={() => setFiltrando(true)}>
-                  <ListFilter aria-hidden="true" />
-                  Filtros{ligados > 0 ? ` (${ligados})` : ""}
-                </Botao>
-              ) : (
+            {/* A barra de filtros de toda lista: a busca fica com as casas que sobram, cada filtro com
+                uma casa igual, e a linha fecha na borda. */}
+            <BarraDeFiltros
+              data-filtros
+              busca={
+                // Só no celular a linha quebra (a busca em cima, os botões
+                // dividindo a de baixo). Fora dele o botão nunca cai para
+                // baixo do campo: é o campo que encolhe.
+                <div className="flex gap-2 max-sm:flex-wrap">
+                  <input
+                    type="search"
+                    name="busca"
+                    aria-label="Buscar por nome"
+                    placeholder="Buscar nome"
+                    autoComplete="off"
+                    value={texto}
+                    onChange={(e) => buscar(e.target.value)}
+                    className={cn(
+                      CONTROLE,
+                      "w-0 min-w-0 flex-1",
+                      // No celular, com "Por lugar" e "Filtros" ao lado, a busca
+                      // encolhia demais: fica com a linha inteira.
+                      arvore && "max-sm:basis-full",
+                    )}
+                  />
+                  {arvore && estreito && (
+                    <Botao
+                      variante="secundario"
+                      className="shrink-0 max-sm:flex-1"
+                      onClick={(e) => abrirPorLugar(e.currentTarget)}
+                    >
+                      <Network aria-hidden="true" />
+                      Por lugar
+                    </Botao>
+                  )}
+                  {estreito && (
+                    // No celular os filtros vão para uma folha, atrás deste botão.
+                    <Botao
+                      variante="secundario"
+                      className={cn("shrink-0", arvore && "max-sm:flex-1")}
+                      onClick={() => setFiltrando(true)}
+                    >
+                      <ListFilter aria-hidden="true" />
+                      Filtros{ligados > 0 ? ` (${ligados})` : ""}
+                    </Botao>
+                  )}
+                </div>
+              }
+            >
+              {!estreito && (
                 <>
+                  {/* Fora do celular "Por lugar" tem a casa dele, do
+                      tamanho das dos filtros: colado na busca, espremia o
+                      campo quando a barra enchia. */}
+                  {arvore && (
+                    <Botao
+                      variante="secundario"
+                      className="w-full"
+                      onClick={(e) => abrirPorLugar(e.currentTarget)}
+                    >
+                      <Network aria-hidden="true" />
+                      Por lugar
+                    </Botao>
+                  )}
                   {opcoes.unidades.length > 0 && (
                     <Filtro
                       rotulo="Lugar"
@@ -1238,13 +1269,17 @@ export function ListaDePessoas({
                     <OpcoesDeSituacao />
                   </Filtro>
                   {comFiltro && (
-                    <Botao variante="discreto" onClick={limpar}>
+                    <Botao
+                      variante="secundario"
+                      className="w-full"
+                      onClick={limpar}
+                    >
                       Limpar
                     </Botao>
                   )}
                 </>
               )}
-            </div>
+            </BarraDeFiltros>
 
             {/* O recorte de "Por lugar": só quem tem cargo dado no lugar em
                 si. Fica à vista porque o filtro comum de lugar não o mostra. */}

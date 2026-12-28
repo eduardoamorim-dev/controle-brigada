@@ -26,6 +26,7 @@ import {
   enderecoDeAtas,
   SITUACOES_NO_ENDERECO,
 } from "@/modulos/atas/endereco";
+import { BarraDeFiltros } from "@/ui/barra-de-filtros";
 import { TABELA, TD, TH, TR } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
 import { BotaoIcone } from "@/ui/botao-icone";
@@ -65,7 +66,7 @@ function Filtro({
   ...resto
 }: ComponentProps<"select"> & { rotulo: string }) {
   return (
-    <span className="relative inline-flex max-w-64 min-w-0">
+    <span className="relative flex min-w-0">
       <select
         aria-label={rotulo}
         className={cn(
@@ -228,7 +229,9 @@ export function ListaDeAtas({
         }
       />
       <div data-atas className="@container/atas mt-4 grid grid-cols-1 gap-4">
-        <div data-filtros className="flex flex-wrap items-center gap-2">
+        {/* A barra de filtros de toda lista: sem busca, os filtros repartem
+            a largura em casas iguais. */}
+        <BarraDeFiltros data-filtros>
           {estreito ? (
             // No celular os filtros vão para uma folha, atrás deste botão.
             <Botao variante="secundario" onClick={() => setFiltrando(true)}>
@@ -254,13 +257,17 @@ export function ListaDeAtas({
                 </Filtro>
               )}
               {ligados > 0 && (
-                <Botao variante="discreto" onClick={limparFiltros}>
+                <Botao
+                  variante="secundario"
+                  className="w-full"
+                  onClick={limparFiltros}
+                >
                   Limpar
                 </Botao>
               )}
             </>
           )}
-        </div>
+        </BarraDeFiltros>
         <output className="sr-only">
           {indo ? "Procurando…" : quantas(total, "ata")}
         </output>

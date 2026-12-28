@@ -29,8 +29,8 @@ import { TABELA, TH, TR } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { classesDoBotao } from "@/ui/classes-botao";
-import { cn } from "@/ui/cn";
 import { EstadoVazio } from "@/ui/estado-vazio";
+import { useEstreito } from "@/ui/use-estreito";
 import { type Abre, Detalhes } from "./detalhes";
 import { Exportar } from "./exportar";
 import { Filtros } from "./filtros";
@@ -70,17 +70,6 @@ const CELULA =
 // qualquer densidade e com qualquer tamanho de letra.
 const CAMPO_DA_BUSCA =
   "min-h-comando w-0 min-w-0 flex-1 rounded-controle border border-borda-controle bg-tela px-3 text-leitura text-tinta transition-colors duration-150 hover:border-apoio";
-
-// Quanto os filtros pedem para ficar na linha da busca: três seletores de
-// 10rem e o "Limpar filtros". Se não couber ao lado da busca, o grupo inteiro
-// desce para a linha de baixo. Com quatro seletores a medida é a mesma dos
-// três (o quarto, Ação, vai para a segunda linha do grupo): a barra não pula
-// quando a pessoa escolhe uma área. As medidas são as da grade em filtros.tsx.
-const LARGURA_DOS_FILTROS: Record<number, string> = {
-  2: "md:basis-[30rem]",
-  3: "md:basis-[41rem]",
-  4: "md:basis-[41rem]",
-};
 
 export function Auditoria({
   titulo,
@@ -132,6 +121,7 @@ export function Auditoria({
   const [datasEm, setDatasEm] = useState<string>();
   const fecharDatas = () => setDatasEm(undefined);
   const painel = useId();
+  const estreito = useEstreito();
   const idDaBusca = useId();
   const lista = useRef<HTMLDivElement>(null);
   const formulario = useRef<HTMLFormElement>(null);
@@ -291,98 +281,87 @@ export function Auditoria({
               registros dessas áreas não aparecem aqui.
             </p>
           )}
-          {/* UMA barra: a busca e os filtros lado a lado quando cabem. Cada
-              grupo tem o rótulo em cima e o controle embaixo, com a mesma
-              letra e o mesmo vão, então os rótulos ficam numa linha e os
-              controles em outra. */}
-          <div className="flex flex-wrap items-start gap-x-3 gap-y-4">
-            <search className="min-w-0 max-md:w-full md:w-80 md:shrink-0">
-              <form
-                ref={formulario}
-                key={chave}
-                onSubmit={enviar}
-                className="grid grid-cols-1 gap-2"
-              >
-                <label
-                  htmlFor={idDaBusca}
-                  className="text-sm font-medium text-tinta"
-                >
-                  Código, número ou nome
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    id={idDaBusca}
-                    name="busca"
-                    type="search"
-                    enterKeyHint="search"
-                    maxLength={80}
-                    aria-describedby={`${idDaBusca}-ajuda`}
-                    className={CAMPO_DA_BUSCA}
-                  />
-                  <Botao
-                    type="submit"
-                    variante="secundario"
-                    tamanho="campo"
-                    carregando={buscando}
-                    className="shrink-0"
+          {/* UMA barra, a de toda lista: a busca fica com as casas que
+              sobram e cada seletor com uma casa igual; a linha fecha na
+              borda. Todo grupo tem o rótulo em cima e o controle embaixo,
+              com a mesma letra e o mesmo vão. */}
+          <Filtros
+            painel={painel}
+            aberto={!estreito || filtrar}
+            busca={
+              <div className="grid grid-cols-1 gap-3">
+                <search>
+                  <form
+                    ref={formulario}
+                    key={chave}
+                    onSubmit={enviar}
+                    className="grid grid-cols-1 gap-2"
                   >
-                    Buscar
+                    <label
+                      htmlFor={idDaBusca}
+                      className="text-sm font-medium text-tinta"
+                    >
+                      Código, número ou nome
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id={idDaBusca}
+                        name="busca"
+                        type="search"
+                        enterKeyHint="search"
+                        maxLength={80}
+                        aria-describedby={`${idDaBusca}-ajuda`}
+                        className={CAMPO_DA_BUSCA}
+                      />
+                      <Botao
+                        type="submit"
+                        variante="secundario"
+                        tamanho="campo"
+                        carregando={buscando}
+                        className="shrink-0"
+                      >
+                        Buscar
+                      </Botao>
+                    </div>
+                    <p
+                      id={`${idDaBusca}-ajuda`}
+                      className="text-leitura text-apoio"
+                    >
+                      Exemplos: EXT-014, 12, Carlos, 2º andar
+                    </p>
+                    <AvisoDeErro
+                      mensagem={erroDaBusca?.texto}
+                      resposta={erroDaBusca?.vez}
+                    />
+                  </form>
+                </search>
+                {estreito && (
+                  <Botao
+                    variante="secundario"
+                    tamanho="grande"
+                    aria-expanded={filtrar}
+                    aria-controls={painel}
+                    onClick={() => setFiltrar((f) => !f)}
+                    className="w-full"
+                  >
+                    <SlidersHorizontal
+                      className="size-5 shrink-0"
+                      aria-hidden="true"
+                    />
+                    Filtrar{ativos > 0 ? ` (${ativos})` : ""}
                   </Botao>
-                </div>
-                <p
-                  id={`${idDaBusca}-ajuda`}
-                  className="text-leitura text-apoio"
-                >
-                  Exemplos: EXT-014, 12, Carlos, 2º andar
-                </p>
-                <AvisoDeErro
-                  mensagem={erroDaBusca?.texto}
-                  resposta={erroDaBusca?.vez}
-                />
-              </form>
-            </search>
-            <div className="w-full md:hidden">
-              <Botao
-                variante="secundario"
-                tamanho="grande"
-                aria-expanded={filtrar}
-                aria-controls={painel}
-                onClick={() => setFiltrar((f) => !f)}
-                className="w-full"
-              >
-                <SlidersHorizontal
-                  className="size-5 shrink-0"
-                  aria-hidden="true"
-                />
-                Filtrar{ativos > 0 ? ` (${ativos})` : ""}
-              </Botao>
-            </div>
-            {/* É um contêiner: os filtros se arrumam pela largura que
-                receberam aqui, e não pela da tela. */}
-            <div
-              id={painel}
-              className={cn(
-                "@container min-w-0 grow-[3] max-md:w-full",
-                LARGURA_DOS_FILTROS[
-                  2 + (inicial.pessoas ? 1 : 0) + (filtros.area ? 1 : 0)
-                ],
-                !filtrar && "max-md:hidden",
-              )}
-            >
-              <Filtros
-                filtros={filtros}
-                areas={inicial.areas}
-                acoes={acoes}
-                pessoas={inicial.pessoas}
-                desdeOComeco={tudo}
-                escolhendo={datasEm === chave}
-                aoEscolherDatas={(abrir) =>
-                  setDatasEm(abrir ? chave : undefined)
-                }
-                aoMudar={limparBusca}
-              />
-            </div>
-          </div>
+                )}
+              </div>
+            }
+            filtros={filtros}
+            areas={inicial.areas}
+            acoes={acoes}
+            pessoas={inicial.pessoas}
+            desdeOComeco={tudo}
+            escolhendo={datasEm === chave}
+            aoEscolherDatas={(abrir) => setDatasEm(abrir ? chave : undefined)}
+            aoMudar={limparBusca}
+          />
           {busca && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <p className="text-corpo">Buscando {periodoEmTexto(periodo)}.</p>
