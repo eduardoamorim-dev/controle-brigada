@@ -17,6 +17,7 @@ import { Botao } from "./botao";
 import { BotaoIcone } from "./botao-icone";
 import { useCamposMexidos } from "./campos-mexidos";
 import { cn } from "./cn";
+import { janelasAbertas } from "./janelas-abertas";
 import { useSegurarVoltarDaJanela } from "./segurar-saida";
 import { TEXTOS_DE_SAIDA } from "./textos-de-saida";
 
@@ -36,9 +37,6 @@ const EnvioDemorado = createContext(false);
 const AvisoNoMiolo = createContext<
   { texto: string; assumir: () => () => void } | undefined
 >(undefined);
-
-const JANELA_ABERTA =
-  "[role=dialog][data-state=open], [role=alertdialog][data-state=open]";
 
 // Larguras no computador: 448 para confirmar, 512 para formulário (shadcn e
 // Documenso) e 768 para detalhe com mais conteúdo (a janela média do cal.com).
@@ -302,7 +300,7 @@ export function Dialogo({
           // A exceção é a pergunta de "sair sem salvar", que devolve o
           // foco a um campo da janela que continua aberta.
           const alvo = devolverFocoA ?? origem.current;
-          const abertas = [...document.querySelectorAll(JANELA_ABERTA)];
+          const abertas = janelasAbertas();
           const alvoNaAberta = abertas.some((j) => j.contains(alvo));
           if (abertas.length > 0 && !alvoNaAberta) {
             e.preventDefault();

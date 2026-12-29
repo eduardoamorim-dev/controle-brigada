@@ -17,6 +17,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { janelasAbertas } from "./janelas-abertas";
 
 type Guarda = (ir: () => void) => void;
 
@@ -220,7 +221,7 @@ export function useSegurarSaida(
         document.addEventListener("keydown", voltouAMexer, true);
         sair();
       };
-      const aberto = document.querySelector(
+      const [aberto] = janelasAbertas(
         "[role=menu][data-state=open], [role=dialog][data-state=open]",
       );
       if (!aberto) return ultima.current(ir);

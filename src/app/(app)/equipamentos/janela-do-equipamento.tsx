@@ -21,6 +21,7 @@ import { classesDoBotao } from "@/ui/classes-botao";
 import { Dialogo } from "@/ui/dialogo";
 import { Etiqueta } from "@/ui/etiqueta";
 import { useFocoSalvo } from "@/ui/foco-salvo";
+import { janelasAbertas } from "@/ui/janelas-abertas";
 import { LinkIsolado } from "@/ui/link-isolado";
 import { type Acao, MaisAcoes } from "@/ui/mais-acoes";
 import { useRecado } from "@/ui/recado";
@@ -60,8 +61,6 @@ import { DA_TELA, descrever, enderecoDe, valorDoCampo } from "./tipos";
 // encontrado" (o id não existe ou a pessoa não alcança o prédio dele).
 
 const CARTAO = "rounded-cartao border border-borda";
-const JANELA_ABERTA =
-  "[role=dialog][data-state=open], [role=alertdialog][data-state=open]";
 const NAO_ENCONTRADO =
   "Este equipamento não existe mais ou você não tem acesso a ele.";
 
@@ -177,7 +176,7 @@ function Aberta({
       const moldura = corpo.current?.closest("[data-janela]");
       if (!volta?.isConnected || !moldura) return;
       // A de dentro ainda está aberta: a saída dela chama de novo.
-      if (document.querySelectorAll(JANELA_ABERTA).length > 1) return;
+      if (janelasAbertas().length > 1) return;
       const ativo = document.activeElement;
       if (ativo === moldura || ativo === document.body) {
         quemAbriu.current = null;

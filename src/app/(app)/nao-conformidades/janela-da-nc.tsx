@@ -23,6 +23,7 @@ import type { Gravidade, SituacaoDaNc } from "@/modulos/rondas/regras";
 import { Botao } from "@/ui/botao";
 import { Dialogo } from "@/ui/dialogo";
 import { ImagemDaFoto } from "@/ui/foto";
+import { janelasAbertas } from "@/ui/janelas-abertas";
 import { type Acao, MaisAcoes } from "@/ui/mais-acoes";
 import { MarcaDesenhada } from "@/ui/marca-desenhada";
 import { useRecado } from "@/ui/recado";
@@ -40,8 +41,6 @@ import {
 } from "./acoes-da-nc";
 import { EtiquetaDaGravidade, SITUACAO_NA_TELA } from "./textos";
 
-const JANELA_ABERTA =
-  "[role=dialog][data-state=open], [role=alertdialog][data-state=open]";
 const NAO_ENCONTRADA =
   "Esta não-conformidade não existe mais ou você não tem acesso a ela.";
 
@@ -175,7 +174,7 @@ function Aberta({
       const moldura = corpo.current?.closest("[data-janela]");
       if (!volta?.isConnected || !moldura) return;
       // A de dentro ainda está aberta: a saída dela chama de novo.
-      if (document.querySelectorAll(JANELA_ABERTA).length > 1) return;
+      if (janelasAbertas().length > 1) return;
       const ativo = document.activeElement;
       if (ativo === moldura || ativo === document.body) {
         quemAbriu.current = null;
