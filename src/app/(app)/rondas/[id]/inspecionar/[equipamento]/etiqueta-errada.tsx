@@ -10,6 +10,7 @@ import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { BotaoQueFecha, BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { EscolherFoto, ListaDeFotos } from "@/ui/foto";
+import { Travavel } from "@/ui/travavel";
 import { useUmPorVez } from "@/ui/um-por-vez";
 import { semCair } from "../../../../../(acesso)/sem-rede";
 import { useFotos } from "../../../use-fotos";
@@ -77,17 +78,48 @@ export function EtiquetaErrada(p: Props) {
       Ver a lista
     </Botao>
   );
-  // Voltar um passo no meio do envio tiraria o botão que espera, e a janela
-  // deixaria de estar travada. Passado o tempo, o toque nele sai da janela.
   const voltar = (
     <BotaoQueFecha
       variante="secundario"
       tamanho="grande"
-      disabled={enviando}
       onClick={() => setPasso("opcoes")}
     >
       Voltar
     </BotaoQueFecha>
+  );
+  // Os botões do passo com formulário ficam no rodapé, fora do que rola.
+  const botoesDaFoto = (
+    <>
+      {/* Voltar um passo no meio do envio tiraria o botão que espera, e a
+          janela deixaria de estar travada. Passado o tempo, o botão reacende e
+          o toque nele SAI da janela: o nome muda junto. Durante o envio o
+          texto segue o próprio botão (apagado: "Voltar"; aceso: "Fechar"). */}
+      <BotaoQueFecha
+        variante="secundario"
+        disabled={enviando}
+        onClick={() => setPasso("opcoes")}
+      >
+        {enviando ? (
+          <>
+            <span className="hidden [button:disabled>&]:inline">Voltar</span>
+            <span className="[button:disabled>&]:hidden">Fechar</span>
+          </>
+        ) : (
+          "Voltar"
+        )}
+      </BotaoQueFecha>
+      <Botao
+        carregando={enviando}
+        disabled={subindo}
+        onClick={perdida ? () => fotos.tentar(perdida.chave) : enviar}
+      >
+        {perdida
+          ? "Enviar a foto de novo"
+          : subindo
+            ? "Enviando a foto…"
+            : "Enviar o aviso"}
+      </Botao>
+    </>
   );
 
   return (
@@ -98,6 +130,7 @@ export function EtiquetaErrada(p: Props) {
       aoFechar={p.aoFechar}
       devolverFocoA={p.foco}
       titulo={TITULOS[passo]}
+      rodape={passo === "foto" ? botoesDaFoto : undefined}
     >
       {passo === "opcoes" && (
         <BotoesDoDialogo>
@@ -132,53 +165,41 @@ export function EtiquetaErrada(p: Props) {
           <p className="text-leitura">
             Fotografe o equipamento com a etiqueta {p.codigo}.
           </p>
-          <ListaDeFotos
-            fotos={fotos.fotos}
-            descricao={`Foto do equipamento com a etiqueta ${p.codigo}`}
-            aoRemover={fotos.remover}
-            aoTentar={fotos.tentar}
-          />
-          {fotos.fotos.length === 0 && (
-            <div className="grid grid-cols-1 gap-3">
-              <EscolherFoto
-                rotulo="Tirar foto"
-                variante="secundario"
-                ocupado={fotos.preparando === GRUPO}
-                aoEscolher={(a, g) => fotos.adicionar(GRUPO, a, g)}
-              />
-              <EscolherFoto
-                rotulo="Escolher uma foto"
-                daGaleria
-                aoEscolher={(a, g) => fotos.adicionar(GRUPO, a, g)}
-              />
-            </div>
-          )}
-          <AreaDeTexto
-            rotulo="Observação (opcional)"
-            rows={3}
-            maxLength={500}
-            value={observacao}
-            onChange={(e) => setObservacao(e.target.value)}
-          />
+          {/* Com o aviso a caminho, a foto e o texto já foram: nada muda. */}
+          <Travavel travado={enviando} className="grid grid-cols-1 gap-4">
+            <ListaDeFotos
+              fotos={fotos.fotos}
+              descricao={`Foto do equipamento com a etiqueta ${p.codigo}`}
+              aoRemover={fotos.remover}
+              aoTentar={fotos.tentar}
+            />
+            {fotos.fotos.length === 0 && (
+              <div className="grid grid-cols-1 gap-3">
+                <EscolherFoto
+                  rotulo="Tirar foto"
+                  variante="secundario"
+                  ocupado={fotos.preparando === GRUPO}
+                  aoEscolher={(a, g) => fotos.adicionar(GRUPO, a, g)}
+                />
+                <EscolherFoto
+                  rotulo="Escolher uma foto"
+                  daGaleria
+                  aoEscolher={(a, g) => fotos.adicionar(GRUPO, a, g)}
+                />
+              </div>
+            )}
+            <AreaDeTexto
+              rotulo="Observação (opcional)"
+              rows={3}
+              maxLength={500}
+              value={observacao}
+              onChange={(e) => setObservacao(e.target.value)}
+            />
+          </Travavel>
           <AvisoDeErro
             mensagem={fotos.recusa?.mensagem ?? falha?.texto}
             resposta={falha?.vez}
           />
-          <BotoesDoDialogo>
-            <Botao
-              tamanho="grande"
-              carregando={enviando}
-              disabled={subindo}
-              onClick={perdida ? () => fotos.tentar(perdida.chave) : enviar}
-            >
-              {perdida
-                ? "Enviar a foto de novo"
-                : subindo
-                  ? "Enviando a foto…"
-                  : "Enviar o aviso"}
-            </Botao>
-            {voltar}
-          </BotoesDoDialogo>
         </>
       )}
 

@@ -17,7 +17,7 @@ import { AreaDeTexto } from "@/ui/area-de-texto";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
-import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
 import { dataPorExtenso } from "../../equipamentos/textos";
 import { Respostas } from "../[id]/inspecionar/[equipamento]/respostas";
@@ -78,6 +78,10 @@ type Respondendo = {
   respostas: Record<string, Dada>;
   observacao: string;
 };
+
+// Na linha do computador o botão não encolhe sozinho (o Themes trava), e um
+// rótulo longo empurrava o "Voltar à lista" para fora da janela.
+const PRINCIPAL = "sm:min-w-0 sm:shrink!";
 
 export function ModoSemSinal({
   pacote,
@@ -149,6 +153,18 @@ export function ModoSemSinal({
         aoFechar={aoFechar}
         titulo={`Sem sinal: ${pavimento}`}
         texto={`Guardado até ${quando(pacote.valeAte)}.`}
+        rodape={
+          // A chave separa este botão do "Voltar à lista" da outra janela:
+          // sem ela o foco ficaria nele e um Enter a mais fecharia tudo.
+          <BotaoQueFecha
+            key="fechar"
+            variante="secundario"
+            data-fechar
+            onClick={aoFechar}
+          >
+            Fechar
+          </BotaoQueFecha>
+        }
       >
         <div className="grid grid-cols-1 gap-3 text-leitura">
           <output className="block rounded-controle bg-atencao-suave px-3 py-3 text-atencao">
@@ -205,11 +221,6 @@ export function ModoSemSinal({
             <p>Não há equipamento seu para inspecionar neste pavimento.</p>
           )}
         </div>
-        <BotoesDoDialogo>
-          <Botao variante="secundario" tamanho="grande" onClick={aoFechar}>
-            Fechar
-          </Botao>
-        </BotoesDoDialogo>
       </Dialogo>
     );
   }
@@ -405,6 +416,35 @@ export function ModoSemSinal({
       ]
         .filter(Boolean)
         .join(" · ")}
+      // Os botões ficam no rodapé da janela, fora do que rola.
+      rodape={
+        <>
+          <BotaoQueFecha
+            key="voltar"
+            variante="secundario"
+            data-fechar
+            disabled={guardando}
+            onClick={voltar}
+          >
+            Voltar à lista
+          </BotaoQueFecha>
+          {reprovado ? (
+            !semSessao && (
+              <Botao className={PRINCIPAL} onClick={guardarRascunhoDaqui}>
+                Guardar como rascunho neste aparelho
+              </Botao>
+            )
+          ) : (
+            <Botao
+              className={PRINCIPAL}
+              carregando={guardando}
+              onClick={() => void concluir()}
+            >
+              Concluir e guardar para enviar
+            </Botao>
+          )}
+        </>
+      }
     >
       <div className="grid grid-cols-1 gap-6 text-leitura">
         {itens.map((item, n) => {
@@ -480,31 +520,6 @@ export function ModoSemSinal({
         />
         <AvisoDeErro mensagem={falha?.texto} resposta={falha} />
       </div>
-      <BotoesDoDialogo>
-        {reprovado ? (
-          !semSessao && (
-            <Botao tamanho="grande" onClick={guardarRascunhoDaqui}>
-              Guardar como rascunho neste aparelho
-            </Botao>
-          )
-        ) : (
-          <Botao
-            tamanho="grande"
-            carregando={guardando}
-            onClick={() => void concluir()}
-          >
-            Concluir e guardar para enviar
-          </Botao>
-        )}
-        <Botao
-          variante="secundario"
-          tamanho="grande"
-          disabled={guardando}
-          onClick={voltar}
-        >
-          Voltar à lista
-        </Botao>
-      </BotoesDoDialogo>
     </Dialogo>
   );
 }

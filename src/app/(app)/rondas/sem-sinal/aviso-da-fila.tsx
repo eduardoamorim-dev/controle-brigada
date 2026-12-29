@@ -13,7 +13,7 @@ import type { RecusaDaFila } from "@/modulos/rondas/pacote";
 import { AreaDeTexto } from "@/ui/area-de-texto";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
-import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
 import { chaveDoRascunho, guardarRascunho, type Rascunho } from "../rascunho";
 import { mesPorExtenso } from "../textos";
@@ -501,6 +501,12 @@ function Guardadas({
       aoFechar={aoFechar}
       titulo="Guardadas neste aparelho"
       texto="Ainda não foram salvas no sistema. Ficam aqui até serem enviadas ou até você decidir."
+      // Os botões de cada inspeção ficam junto dela; o da janela, no rodapé.
+      rodape={
+        <BotaoQueFecha variante="secundario" data-fechar onClick={aoFechar}>
+          Fechar
+        </BotaoQueFecha>
+      }
     >
       <AvisoDeErro mensagem={falha} />
       <ul className="divide-y divide-borda border-y border-borda">
@@ -638,11 +644,6 @@ function Guardadas({
           );
         })}
       </ul>
-      <BotoesDoDialogo>
-        <Botao variante="secundario" tamanho="grande" onClick={aoFechar}>
-          Fechar
-        </Botao>
-      </BotoesDoDialogo>
     </Dialogo>
   );
 }
