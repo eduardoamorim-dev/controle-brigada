@@ -188,6 +188,25 @@ function Justificada({ j }: { j: Justificativa }) {
         perguntaAoFechar="edicao"
         titulo={`Recusar a justificativa de ${j.codigo}?`}
         texto="O equipamento volta a faltar, com o seu recado."
+        // Os botões ficam no rodapé da janela, fora do que rola.
+        rodape={
+          <>
+            <BotaoQueFecha
+              variante="secundario"
+              disabled={enviando === "recusar"}
+              data-fechar
+              onClick={fechar}
+            >
+              Voltar
+            </BotaoQueFecha>
+            <Botao
+              carregando={enviando === "recusar"}
+              onClick={() => responder(false)}
+            >
+              Recusar
+            </Botao>
+          </>
+        }
       >
         <AreaDeTexto
           rotulo="O que falta fazer?"
@@ -197,23 +216,6 @@ function Justificada({ j }: { j: Justificativa }) {
           onChange={(e) => setTexto(e.target.value)}
         />
         <AvisoDeErro mensagem={falha?.texto} resposta={falha?.vez} />
-        <BotoesDoDialogo>
-          <Botao
-            tamanho="grande"
-            carregando={enviando === "recusar"}
-            onClick={() => responder(false)}
-          >
-            Recusar
-          </Botao>
-          <Botao
-            variante="secundario"
-            tamanho="grande"
-            data-fechar
-            onClick={fechar}
-          >
-            Voltar
-          </Botao>
-        </BotoesDoDialogo>
       </Dialogo>
     </li>
   );

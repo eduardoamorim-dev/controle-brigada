@@ -11,7 +11,7 @@
 // O aviso mora só no estado desta janela: fechou, some.
 
 import { Archive, Pencil } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   abrirAviso,
   arquivarAviso,
@@ -295,6 +295,8 @@ function Aberto({
     aoArquivar();
   });
 
+  const idDaEdicao = useId();
+  const [salvando, setSalvando] = useState(false);
   const cuido = aviso.leituras !== null;
   // Recusou e a releitura resolveu: o recado explica por que o texto mudou.
   const resolveu = relido && !ler.enviando && !faltaLer;
@@ -309,8 +311,27 @@ function Aberto({
         titulo="Editar aviso"
         perguntaAoFechar="edicao"
         devolverFocoA={devolverFocoA}
+        // Os botões ficam no rodapé da janela, fora do que rola: continuam à
+        // vista no celular. O de enviar acha o formulário pelo id.
+        rodape={
+          <>
+            <BotaoQueFecha
+              variante="secundario"
+              disabled={salvando}
+              data-fechar
+              onClick={() => aoEditar(false)}
+            >
+              Cancelar
+            </BotaoQueFecha>
+            <Botao type="submit" form={idDaEdicao} carregando={salvando}>
+              Salvar
+            </Botao>
+          </>
+        }
       >
         <FormularioDeAviso
+          id={idDaEdicao}
+          aoEnviando={setSalvando}
           opcoes={edicao.opcoes}
           hoje={edicao.hoje}
           editado={{
@@ -326,7 +347,6 @@ function Aberto({
             edificacaoId: aviso.edificacaoId ?? null,
             lugar: aviso.lugar,
           }}
-          aoCancelar={() => aoEditar(false)}
           aoDarCerto={() => {
             // O texto salvo vem do servidor, não do formulário.
             reler();

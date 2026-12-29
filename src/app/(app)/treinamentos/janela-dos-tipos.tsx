@@ -1,13 +1,13 @@
 "use client";
 
 import { Archive, ArchiveRestore, Pencil, Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { criarTipo, editarTipo } from "@/modulos/treinamentos/acoes";
 import type { tiposDeTreinamento } from "@/modulos/treinamentos/consulta";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
-import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, Dialogo } from "@/ui/dialogo";
 import { useAcao } from "./comum";
 import { meses } from "./textos";
 
@@ -17,8 +17,22 @@ export type Tipo = Awaited<ReturnType<typeof tiposDeTreinamento>>[number];
 const validadeDe = (texto: string) =>
   texto.trim() === "" ? null : Number(texto);
 
-/** Criar e editar são um passo da mesma janela, nunca outra por cima. */
-function Formulario({ tipo, aoVoltar }: { tipo?: Tipo; aoVoltar: () => void }) {
+/**
+ * Criar e editar são um passo da mesma janela, nunca outra por cima. Os
+ * botões ficam no rodapé da janela: o de enviar acha este formulário pelo
+ * `id`, e `aoEnviando` (o `set` de um estado) diz quando ele espera.
+ */
+function Formulario({
+  tipo,
+  id,
+  aoEnviando,
+  aoVoltar,
+}: {
+  tipo?: Tipo;
+  id: string;
+  aoEnviando: (enviando: boolean) => void;
+  aoVoltar: () => void;
+}) {
   const [nome, setNome] = useState(tipo?.nome ?? "");
   const [validade, setValidade] = useState(
     tipo ? String(tipo.validadeMeses ?? "") : "12",
@@ -27,6 +41,10 @@ function Formulario({ tipo, aoVoltar }: { tipo?: Tipo; aoVoltar: () => void }) {
   const editar = useAcao(editarTipo, aoVoltar);
   const { estado, enviando } = tipo ? editar : criar;
   const erros = estado.campos ?? {};
+  useEffect(() => {
+    aoEnviando(enviando);
+    return () => aoEnviando(false);
+  }, [enviando, aoEnviando]);
   const formulario = useRef<HTMLFormElement>(null);
   // O passo troca o miolo da janela: o foco vai ao primeiro campo.
   useEffect(() => {
@@ -42,6 +60,7 @@ function Formulario({ tipo, aoVoltar }: { tipo?: Tipo; aoVoltar: () => void }) {
   }, [estado]);
   return (
     <form
+      id={id}
       ref={formulario}
       noValidate
       className="grid grid-cols-1 gap-4"
@@ -76,19 +95,6 @@ function Formulario({ tipo, aoVoltar }: { tipo?: Tipo; aoVoltar: () => void }) {
         erro={erros.validadeMeses}
         onChange={(e) => setValidade(e.target.value)}
       />
-      <BotoesDoDialogo>
-        <Botao type="submit" tamanho="grande" carregando={enviando}>
-          {tipo ? "Salvar" : "Criar tipo"}
-        </Botao>
-        <Botao
-          variante="secundario"
-          tamanho="grande"
-          data-fechar
-          onClick={aoVoltar}
-        >
-          Cancelar
-        </Botao>
-      </BotoesDoDialogo>
     </form>
   );
 }
@@ -170,6 +176,8 @@ export function JanelaDosTipos({
 }) {
   // Sem passo, a lista; `novo` ou o id do tipo, o formulário.
   const [passo, setPasso] = useState<string>();
+  const idDoFormulario = useId();
+  const [enviando, setEnviando] = useState(false);
   const editando = tipos.find((t) => t.id === passo);
   const lista = useRef<HTMLDivElement>(null);
   const veioDe = useRef<string>(undefined);
@@ -206,10 +214,31 @@ export function JanelaDosTipos({
           ? "A validade nova vale para os treinamentos criados daqui em diante."
           : undefined
       }
+      // Os botões do passo ficam no rodapé da janela, fora do que rola. O de
+      // enviar acha o formulário pelo id. Na lista não há rodapé.
+      rodape={
+        passo === "novo" || editando ? (
+          <>
+            <BotaoQueFecha
+              variante="secundario"
+              disabled={enviando}
+              data-fechar
+              onClick={() => setPasso(undefined)}
+            >
+              Cancelar
+            </BotaoQueFecha>
+            <Botao type="submit" form={idDoFormulario} carregando={enviando}>
+              {editando ? "Salvar" : "Criar tipo"}
+            </Botao>
+          </>
+        ) : undefined
+      }
     >
       {passo === "novo" || editando ? (
         <Formulario
           key={passo}
+          id={idDoFormulario}
+          aoEnviando={setEnviando}
           tipo={editando}
           aoVoltar={() => setPasso(undefined)}
         />

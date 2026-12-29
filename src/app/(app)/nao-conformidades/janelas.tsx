@@ -3,7 +3,7 @@
 import { type ReactNode, useState } from "react";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
-import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, Dialogo } from "@/ui/dialogo";
 import { EscolherFoto, ListaDeFotos } from "@/ui/foto";
 import { useUmPorVez } from "@/ui/um-por-vez";
 import { semCair } from "../../(acesso)/sem-rede";
@@ -73,6 +73,34 @@ export function Janela({
       mudou={fotos.fotos.length > 0 || Boolean(fotos.preparando) || undefined}
       texto={texto}
       devolverFocoA={devolverFocoA}
+      // Os botões ficam no rodapé da janela, fora do que rola: continuam à
+      // vista com o miolo comprido, no celular e com a letra grande.
+      rodape={
+        <>
+          <BotaoQueFecha
+            variante="secundario"
+            disabled={enviando}
+            data-fechar
+            onClick={aoFechar}
+          >
+            Cancelar
+          </BotaoQueFecha>
+          {perdidas.length > 0 ? (
+            // Seguir sem ela seria perder a foto sem a pessoa saber.
+            <Botao
+              onClick={() => {
+                for (const f of perdidas) fotos.tentar(f.chave);
+              }}
+            >
+              Enviar a foto de novo
+            </Botao>
+          ) : (
+            <Botao carregando={enviando} disabled={subindo} onClick={mandar}>
+              {subindo ? "Enviando a foto…" : botao}
+            </Botao>
+          )}
+        </>
+      }
     >
       {children(campos)}
       {comFotos && (
@@ -121,36 +149,6 @@ export function Janela({
             : undefined
         }
       />
-      <BotoesDoDialogo>
-        {perdidas.length > 0 ? (
-          // Seguir sem ela seria perder a foto sem a pessoa saber.
-          <Botao
-            tamanho="grande"
-            onClick={() => {
-              for (const f of perdidas) fotos.tentar(f.chave);
-            }}
-          >
-            Enviar a foto de novo
-          </Botao>
-        ) : (
-          <Botao
-            tamanho="grande"
-            carregando={enviando}
-            disabled={subindo}
-            onClick={mandar}
-          >
-            {subindo ? "Enviando a foto…" : botao}
-          </Botao>
-        )}
-        <Botao
-          variante="secundario"
-          tamanho="grande"
-          data-fechar
-          onClick={aoFechar}
-        >
-          Cancelar
-        </Botao>
-      </BotoesDoDialogo>
     </Dialogo>
   );
 }

@@ -7,7 +7,7 @@ import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
 import { cn } from "@/ui/cn";
-import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { Dialogo } from "@/ui/dialogo";
 import { Selecao } from "@/ui/selecao";
 import { filtrarArvore, linhasVisiveis, trilha } from "./arvore-de-locais";
 
@@ -291,6 +291,26 @@ export function EscolherLocal({
       aoFechar={aoFechar}
       devolverFocoA={foco}
       titulo="Escolher o local"
+      // Os botões ficam no rodapé da janela: a árvore é que rola.
+      rodape={
+        <>
+          <Botao variante="secundario" onClick={aoFechar}>
+            Cancelar
+          </Botao>
+          <Botao
+            onClick={() => {
+              if (!valor) {
+                setTentativa((n) => n + 1);
+                return setFalta("Escolha o local.");
+              }
+              aoUsar(valor);
+              aoFechar();
+            }}
+          >
+            Usar este local
+          </Botao>
+        </>
+      }
     >
       <ArvoreDeLocais
         edificacoes={edificacoes}
@@ -302,24 +322,6 @@ export function EscolherLocal({
         }}
       />
       <AvisoDeErro mensagem={falta} resposta={tentativa} />
-      <BotoesDoDialogo>
-        <Botao
-          tamanho="grande"
-          onClick={() => {
-            if (!valor) {
-              setTentativa((n) => n + 1);
-              return setFalta("Escolha o local.");
-            }
-            aoUsar(valor);
-            aoFechar();
-          }}
-        >
-          Usar este local
-        </Botao>
-        <Botao variante="secundario" tamanho="grande" onClick={aoFechar}>
-          Cancelar
-        </Botao>
-      </BotoesDoDialogo>
     </Dialogo>
   );
 }

@@ -5,13 +5,14 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
 } from "react";
 import type { EstadoDeEquipamentos } from "@/modulos/equipamentos/acoes";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
-import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
 import { ficouSemResposta } from "../../(acesso)/sem-rede";
 import { useEnvio } from "../use-envio";
@@ -208,6 +209,7 @@ export function DialogoDeEquipamento({
       ? releitura.frase
       : estado.erro;
 
+  const idDoFormulario = useId();
   return (
     <Dialogo
       alerta={perigo}
@@ -217,8 +219,33 @@ export function DialogoDeEquipamento({
       titulo={titulo}
       perguntaAoFechar="edicao"
       texto={texto}
+      // Os botões ficam no rodapé da janela, fora do que rola: continuam à
+      // vista com o miolo comprido, no celular e com a letra grande.
+      // O de enviar acha o formulário pelo id.
+      rodape={
+        <>
+          <BotaoQueFecha
+            variante="secundario"
+            disabled={enviando || relendo}
+            data-fechar
+            onClick={aoFechar}
+          >
+            Cancelar
+          </BotaoQueFecha>
+          <Botao
+            type="submit"
+            form={idDoFormulario}
+            variante={perigo ? "perigo" : "primario"}
+            carregando={enviando || relendo}
+          >
+            {icone}
+            {botao}
+          </Botao>
+        </>
+      }
     >
       <form
+        id={idDoFormulario}
         ref={formulario}
         noValidate
         className="grid grid-cols-1 gap-4"
@@ -240,26 +267,6 @@ export function DialogoDeEquipamento({
             {children(erros, estado)}
           </fieldset>
         )}
-        <BotoesDoDialogo>
-          <Botao
-            type="submit"
-            variante={perigo ? "perigo" : "primario"}
-            tamanho="grande"
-            carregando={enviando || relendo}
-          >
-            {icone}
-            {botao}
-          </Botao>
-          <Botao
-            type="button"
-            variante="secundario"
-            tamanho="grande"
-            data-fechar
-            onClick={aoFechar}
-          >
-            Cancelar
-          </Botao>
-        </BotoesDoDialogo>
       </form>
     </Dialogo>
   );

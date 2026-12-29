@@ -8,7 +8,7 @@ import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { Caixa } from "@/ui/caixa";
 import { Campo } from "@/ui/campo";
-import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, Dialogo } from "@/ui/dialogo";
 import { useUmPorVez } from "@/ui/um-por-vez";
 import { marcadosDe, NOME_DO_CAMPO, nomeDoValor } from "../nomes";
 
@@ -79,6 +79,23 @@ export function DialogoDoItem({
       titulo={novo ? "Adicionar item" : "Editar item"}
       perguntaAoFechar={novo ? "novo" : "edicao"}
       devolverFocoA={devolverFocoA}
+      // Os botões ficam no rodapé da janela, fora do que rola: continuam à
+      // vista com o miolo comprido, no celular e com a letra grande.
+      rodape={
+        <>
+          <BotaoQueFecha
+            variante="secundario"
+            disabled={enviando}
+            data-fechar
+            onClick={aoFechar}
+          >
+            Cancelar
+          </BotaoQueFecha>
+          <Botao carregando={enviando} onClick={salvar}>
+            {novo ? "Adicionar item" : "Salvar item"}
+          </Botao>
+        </>
+      }
     >
       <AreaDeTexto
         rotulo="Pergunta"
@@ -143,19 +160,6 @@ export function DialogoDoItem({
         </div>
       )}
       <AvisoDeErro mensagem={falha?.texto} resposta={falha?.vez} />
-      <BotoesDoDialogo>
-        <Botao tamanho="grande" carregando={enviando} onClick={salvar}>
-          {novo ? "Adicionar item" : "Salvar item"}
-        </Botao>
-        <Botao
-          variante="secundario"
-          tamanho="grande"
-          data-fechar
-          onClick={aoFechar}
-        >
-          Cancelar
-        </Botao>
-      </BotoesDoDialogo>
     </Dialogo>
   );
 }

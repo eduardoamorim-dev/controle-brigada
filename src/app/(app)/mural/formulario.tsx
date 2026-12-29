@@ -10,9 +10,7 @@ import {
 } from "@/modulos/mural/regras";
 import { AreaDeTexto } from "@/ui/area-de-texto";
 import { AvisoDeErro } from "@/ui/aviso";
-import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
-import { BotoesDoDialogo } from "@/ui/dialogo";
 import { Selecao } from "@/ui/selecao";
 import { useChave } from "../equipamentos/dialogo";
 import { useAcao } from "../treinamentos/comum";
@@ -40,20 +38,24 @@ const PRIORIDADE: Record<Prioridade, string> = {
 
 /**
  * O formulário de um aviso, novo ou editado, para caber no corpo de uma
- * janela: os botões vêm no fim, e quem o abre diz o que fazer ao cancelar e
- * ao dar certo.
+ * janela. Os botões ficam no rodapé da janela, com quem o abre: o de enviar
+ * acha este formulário pelo `id`, e `aoEnviando` diz quando ele espera.
  */
 export function FormularioDeAviso({
   opcoes,
   hoje,
   editado,
-  aoCancelar,
+  id,
+  aoEnviando,
   aoDarCerto,
 }: {
   opcoes: Opcoes;
   hoje: string;
   editado?: AvisoEditado;
-  aoCancelar: () => void;
+  /** O `form` do botão de enviar, que fica no rodapé da janela. */
+  id: string;
+  /** Passe o `set` de um estado: precisa ser a mesma função sempre. */
+  aoEnviando: (enviando: boolean) => void;
   /** Com o id do aviso publicado ou salvo. */
   aoDarCerto: (id: string) => void;
 }) {
@@ -92,6 +94,10 @@ export function FormularioDeAviso({
   });
   const { estado, enviando } = editado ? editar : criar;
   const erros = estado.campos ?? {};
+  useEffect(() => {
+    aoEnviando(enviando);
+    return () => aoEnviando(false);
+  }, [enviando, aoEnviando]);
 
   const formulario = useRef<HTMLFormElement>(null);
   const focarErro = () =>
@@ -99,7 +105,7 @@ export function FormularioDeAviso({
       const f = formulario.current;
       (
         f?.querySelector<HTMLElement>("[aria-invalid=true]") ??
-        f?.querySelector<HTMLElement>("[type=submit]")
+        document.querySelector<HTMLElement>(`button[form="${id}"]`)
       )?.focus();
     });
   // biome-ignore lint/correctness/useExhaustiveDependencies: roda a cada resposta
@@ -135,6 +141,7 @@ export function FormularioDeAviso({
 
   return (
     <form
+      id={id}
       ref={formulario}
       noValidate
       className="grid grid-cols-1 gap-4"
@@ -224,20 +231,6 @@ export function FormularioDeAviso({
           />
         </div>
       </fieldset>
-      <BotoesDoDialogo>
-        <Botao type="submit" tamanho="grande" carregando={enviando}>
-          {editado ? "Salvar" : "Publicar aviso"}
-        </Botao>
-        <Botao
-          type="button"
-          variante="secundario"
-          tamanho="grande"
-          data-fechar
-          onClick={aoCancelar}
-        >
-          Cancelar
-        </Botao>
-      </BotoesDoDialogo>
     </form>
   );
 }

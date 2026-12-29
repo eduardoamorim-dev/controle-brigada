@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   useEffect,
+  useId,
   useOptimistic,
   useRef,
   useState,
@@ -23,7 +24,7 @@ import { Botao } from "@/ui/botao";
 import { BotaoIcone } from "@/ui/botao-icone";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { cn } from "@/ui/cn";
-import { Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, Dialogo } from "@/ui/dialogo";
 import { useEstreito } from "@/ui/use-estreito";
 import { useLargura } from "@/ui/use-largura";
 import { FormularioDeAviso, type Opcoes } from "./formulario";
@@ -215,6 +216,8 @@ export function ListaDoMural({
   // A JANELA NOVO AVISO. Abre na hora do clique; os lugares em que a pessoa
   // publica chegam com a página (o `novo=1` do endereço).
   const [novo, verNovo] = useState(estado.novo);
+  const idDoNovo = useId();
+  const [publicando, setPublicando] = useState(false);
   const [novoDoEndereco, setNovoDoEndereco] = useState(estado.novo);
   const origemDoNovo = useRef<HTMLElement | null>(null);
   if (novoDoEndereco !== estado.novo) {
@@ -636,12 +639,36 @@ export function ListaDoMural({
           titulo="Novo aviso"
           perguntaAoFechar="novo"
           devolverFocoA={origemDoNovo.current}
+          // Os botões ficam no rodapé da janela, fora do que rola: continuam à
+          // vista no celular. O de enviar acha o formulário pelo id.
+          rodape={
+            <>
+              <BotaoQueFecha
+                variante="secundario"
+                disabled={publicando}
+                data-fechar
+                onClick={fecharNovo}
+              >
+                Cancelar
+              </BotaoQueFecha>
+              <Botao
+                type="submit"
+                form={idDoNovo}
+                carregando={publicando}
+                // Sem as opções de lugar o formulário ainda não chegou.
+                disabled={!opcoes}
+              >
+                Publicar aviso
+              </Botao>
+            </>
+          }
         >
           {opcoes ? (
             <FormularioDeAviso
+              id={idDoNovo}
+              aoEnviando={setPublicando}
               opcoes={opcoes}
               hoje={hoje}
-              aoCancelar={fecharNovo}
               aoDarCerto={depoisDePublicar}
             />
           ) : (

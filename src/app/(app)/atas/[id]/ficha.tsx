@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   assinarAta,
   cancelarAta,
@@ -147,6 +147,7 @@ function JanelaDeRetificacao({
   const solta =
     estado.erro ??
     Object.entries(erros).find(([c]) => c !== "titulo" && c !== "texto")?.[1];
+  const idDoFormulario = useId();
   return (
     <Dialogo
       aberto
@@ -157,8 +158,27 @@ function JanelaDeRetificacao({
       titulo="Retificar a ata"
       perguntaAoFechar="edicao"
       texto="O texto assinado não é reescrito: nasce uma versão nova, as assinaturas de agora ficam marcadas como da versão anterior e todos assinam de novo."
+      // Os botões ficam no rodapé da janela, fora do que rola: continuam à
+      // vista com o miolo comprido, no celular e com a letra grande.
+      // O de enviar acha o formulário pelo id.
+      rodape={
+        <>
+          <BotaoQueFecha
+            variante="secundario"
+            disabled={enviando}
+            data-fechar
+            onClick={aoFechar}
+          >
+            Cancelar
+          </BotaoQueFecha>
+          <Botao type="submit" form={idDoFormulario} carregando={enviando}>
+            Publicar retificação
+          </Botao>
+        </>
+      }
     >
       <form
+        id={idDoFormulario}
         noValidate
         className="grid grid-cols-1 gap-4"
         onSubmit={(e) => {
@@ -189,19 +209,6 @@ function JanelaDeRetificacao({
             onChange={(e) => setTexto(e.target.value)}
           />
         </fieldset>
-        <BotoesDoDialogo>
-          <Botao type="submit" tamanho="grande" carregando={enviando}>
-            Publicar retificação
-          </Botao>
-          <Botao
-            variante="secundario"
-            tamanho="grande"
-            data-fechar
-            onClick={aoFechar}
-          >
-            Cancelar
-          </Botao>
-        </BotoesDoDialogo>
       </form>
     </Dialogo>
   );
@@ -249,6 +256,35 @@ function JanelaDeParticipantes({
         [...marcadas].some((id) => !antes.has(id))
       }
       texto="Quem já assinou não sai da ata."
+      // Os botões ficam no rodapé da janela, fora do que rola: continuam à
+      // vista com o miolo comprido, no celular e com a letra grande.
+      rodape={
+        <>
+          <BotaoQueFecha
+            variante="secundario"
+            disabled={enviando}
+            data-fechar
+            onClick={aoFechar}
+          >
+            Cancelar
+          </BotaoQueFecha>
+          <Botao
+            carregando={enviando}
+            onClick={() =>
+              mandar(
+                {
+                  id: ficha.id,
+                  entram: [...marcadas].filter((id) => !antes.has(id)),
+                  saem: [...antes].filter((id) => !marcadas.has(id)),
+                },
+                ficha.id,
+              )
+            }
+          >
+            Salvar lista
+          </Botao>
+        </>
+      }
     >
       <AvisoDeErro mensagem={recusa} resposta={estado} />
       <fieldset disabled={enviando} className="min-w-0">
@@ -259,32 +295,6 @@ function JanelaDeParticipantes({
           aoMudar={setMarcadas}
         />
       </fieldset>
-      <BotoesDoDialogo>
-        <Botao
-          tamanho="grande"
-          carregando={enviando}
-          onClick={() =>
-            mandar(
-              {
-                id: ficha.id,
-                entram: [...marcadas].filter((id) => !antes.has(id)),
-                saem: [...antes].filter((id) => !marcadas.has(id)),
-              },
-              ficha.id,
-            )
-          }
-        >
-          Salvar lista
-        </Botao>
-        <Botao
-          variante="secundario"
-          tamanho="grande"
-          data-fechar
-          onClick={aoFechar}
-        >
-          Cancelar
-        </Botao>
-      </BotoesDoDialogo>
     </Dialogo>
   );
 }

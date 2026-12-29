@@ -10,7 +10,7 @@ import type { CargoDaPessoa, Pessoa } from "@/modulos/organizacoes/pessoas";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { Caixa } from "@/ui/caixa";
-import { BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
 import { useEnvio } from "../use-envio";
@@ -257,6 +257,29 @@ export function MudarCargos({
             ? "Marque um ou mais. A mudança vale na hora."
             : `Você dá e tira cargos em ${juntar(alcanceDe(lugares))}. A mudança vale na hora.`
       }
+      // Os botões ficam no rodapé da janela, fora do que rola: continuam à
+      // vista com o miolo comprido, no celular e com a letra grande.
+      rodape={
+        <>
+          <BotaoQueFecha
+            variante="secundario"
+            disabled={enviando}
+            data-fechar
+            onClick={aoFechar}
+          >
+            {nada ? "Fechar" : "Cancelar"}
+          </BotaoQueFecha>
+          {!nada && (
+            <Botao
+              carregando={enviando}
+              disabled={semNenhum}
+              onClick={() => salvar()}
+            >
+              Salvar cargos
+            </Botao>
+          )}
+        </>
+      }
     >
       <AvisoDeErro mensagem={recusa} resposta={estado} />
       <div className="divide-y divide-linha">
@@ -305,7 +328,10 @@ export function MudarCargos({
                 </p>
               )}
               {comCampo && !coberto && !alheio && (
-                <fieldset className="min-w-0 pb-2 pl-9">
+                // `relative`: o texto só para leitor de tela (sr-only) é
+                // absoluto e, sem um pai posicionado aqui, ficava preso à
+                // janela: ela ganhava uma rolagem própria além da do miolo.
+                <fieldset className="relative min-w-0 pb-2 pl-9">
                   <legend className="text-corpo font-medium">
                     Onde vale
                     <span className="sr-only"> o cargo {nome}</span>
@@ -406,26 +432,6 @@ export function MudarCargos({
         <Aviso>Toda pessoa precisa de pelo menos um cargo. Escolha um.</Aviso>
       )}
       {tentou && semLugar && <Aviso>{ESCOLHA_ONDE}</Aviso>}
-      <BotoesDoDialogo>
-        {!nada && (
-          <Botao
-            tamanho="grande"
-            carregando={enviando}
-            disabled={semNenhum}
-            onClick={() => salvar()}
-          >
-            Salvar cargos
-          </Botao>
-        )}
-        <Botao
-          variante="secundario"
-          tamanho="grande"
-          data-fechar
-          onClick={aoFechar}
-        >
-          {nada ? "Fechar" : "Cancelar"}
-        </Botao>
-      </BotoesDoDialogo>
     </Dialogo>
   );
 }
@@ -469,6 +475,40 @@ export function MudarCargoDoConvite({
       titulo={`Cargo de ${pessoa.nome}`}
       perguntaAoFechar="edicao"
       texto="É com este cargo que a pessoa entra quando aceitar o convite."
+      // Os botões ficam no rodapé da janela, fora do que rola: continuam à
+      // vista com o miolo comprido, no celular e com a letra grande.
+      rodape={
+        <>
+          <BotaoQueFecha
+            variante="secundario"
+            disabled={enviando}
+            data-fechar
+            onClick={aoFechar}
+          >
+            Cancelar
+          </BotaoQueFecha>
+          {!preso && (
+            <Botao
+              carregando={enviando}
+              disabled={!cargoId}
+              onClick={() => {
+                setTentou(true);
+                if (!lugar.chave) return;
+                const dados = new FormData();
+                dados.set("conviteId", pessoa.id);
+                dados.set("cargoId", cargoId);
+                // Sempre os dois: sem eles, o convite ficaria onde está.
+                const campos = camposDoLugar(lugar.chave);
+                dados.set("unidadeId", campos.unidadeId);
+                dados.set("edificacaoId", campos.edificacaoId);
+                enviar(dados);
+              }}
+            >
+              Salvar cargo
+            </Botao>
+          )}
+        </>
+      }
     >
       <AvisoDeErro mensagem={recusa} resposta={estado} />
       <Selecao
@@ -498,37 +538,6 @@ export function MudarCargoDoConvite({
         />
       )}
       {preso && <p className="text-corpo text-texto-suave">{SEM_PERMISSAO}</p>}
-      <BotoesDoDialogo>
-        {!preso && (
-          <Botao
-            tamanho="grande"
-            carregando={enviando}
-            disabled={!cargoId}
-            onClick={() => {
-              setTentou(true);
-              if (!lugar.chave) return;
-              const dados = new FormData();
-              dados.set("conviteId", pessoa.id);
-              dados.set("cargoId", cargoId);
-              // Sempre os dois: sem eles, o convite ficaria onde está.
-              const campos = camposDoLugar(lugar.chave);
-              dados.set("unidadeId", campos.unidadeId);
-              dados.set("edificacaoId", campos.edificacaoId);
-              enviar(dados);
-            }}
-          >
-            Salvar cargo
-          </Botao>
-        )}
-        <Botao
-          variante="secundario"
-          tamanho="grande"
-          data-fechar
-          onClick={aoFechar}
-        >
-          Cancelar
-        </Botao>
-      </BotoesDoDialogo>
     </Dialogo>
   );
 }

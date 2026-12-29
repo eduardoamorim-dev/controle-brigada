@@ -148,6 +148,35 @@ function JanelaDeParticipantes({
           ? "O treinamento está fechado: quem sair perde a validade que ele deu."
           : undefined
       }
+      // Os botões ficam no rodapé da janela, fora do que rola: continuam à
+      // vista com o miolo comprido, no celular e com a letra grande.
+      rodape={
+        <>
+          <BotaoQueFecha
+            variante="secundario"
+            disabled={enviando}
+            data-fechar
+            onClick={aoFechar}
+          >
+            Cancelar
+          </BotaoQueFecha>
+          <Botao
+            carregando={enviando}
+            onClick={() =>
+              mandar(
+                {
+                  id: ficha.id,
+                  entram: [...marcadas].filter((id) => !antes.has(id)),
+                  saem: [...antes].filter((id) => !marcadas.has(id)),
+                },
+                ficha.id,
+              )
+            }
+          >
+            Salvar lista
+          </Botao>
+        </>
+      }
     >
       <AvisoDeErro mensagem={recusa} resposta={estado} />
       {semVerBrigada && <p className="text-corpo text-atencao">{SO_A_SI}</p>}
@@ -159,32 +188,6 @@ function JanelaDeParticipantes({
           aoMudar={setMarcadas}
         />
       </fieldset>
-      <BotoesDoDialogo>
-        <Botao
-          tamanho="grande"
-          carregando={enviando}
-          onClick={() =>
-            mandar(
-              {
-                id: ficha.id,
-                entram: [...marcadas].filter((id) => !antes.has(id)),
-                saem: [...antes].filter((id) => !marcadas.has(id)),
-              },
-              ficha.id,
-            )
-          }
-        >
-          Salvar lista
-        </Botao>
-        <Botao
-          variante="secundario"
-          tamanho="grande"
-          data-fechar
-          onClick={aoFechar}
-        >
-          Cancelar
-        </Botao>
-      </BotoesDoDialogo>
     </Dialogo>
   );
 }
