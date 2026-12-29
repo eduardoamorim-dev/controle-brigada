@@ -1,7 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useLayoutEffect, useRef, useState, useTransition } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { distribuir } from "@/modulos/rondas/acoes";
 import type { telaDeDistribuicao } from "@/modulos/rondas/consulta";
 import { AvisoDeErro } from "@/ui/aviso";
@@ -15,7 +14,7 @@ import { Selecao } from "@/ui/selecao";
 import { TEXTOS_DE_SAIDA } from "@/ui/textos-de-saida";
 import { useUmPorVez } from "@/ui/um-por-vez";
 import { semCair } from "../../../(acesso)/sem-rede";
-import { useJanelaNoEndereco } from "../janela-no-endereco";
+import { useJanelaNoEndereco, useRenascer } from "../janela-no-endereco";
 import { mesPorExtenso } from "../textos";
 
 type Tela = NonNullable<Awaited<ReturnType<typeof telaDeDistribuicao>>>;
@@ -24,45 +23,12 @@ type Predio = Tela["edificacoes"][number];
 // O tempo de saída da pergunta antes de o histórico andar (o da `Dialogo`).
 const ESPERA_DA_PERGUNTA = 250;
 
-/** A entrada de trás no histórico, onde o navegador deixa ver. */
-function entradaDeTras(): string | null {
-  const nav = (
-    window as unknown as {
-      navigation?: {
-        currentEntry?: { index: number } | null;
-        entries?: () => { url: string | null }[];
-      };
-    }
-  ).navigation;
-  const indice = nav?.currentEntry?.index;
-  if (!nav?.entries || indice === undefined || indice < 1) return null;
-  const url = nav.entries()[indice - 1]?.url;
-  if (!url) return null;
-  const lida = new URL(url);
-  return lida.origin === window.location.origin
-    ? lida.pathname + lida.search
-    : null;
-}
-
 /** Quem está sendo escolhido: um pavimento, ou o prédio inteiro. */
 type Escolhendo = { predio: Predio; pavimentos: string[]; titulo: string };
 
-// O aviso do navegador de que a entrada do histórico trocou (API de
-// navegação): vale para o voltar, o avançar e para o endereço novo do app.
-type TrocaDeEntrada = {
-  addEventListener(tipo: "currententrychange", ouvinte: () => void): void;
-  removeEventListener(tipo: "currententrychange", ouvinte: () => void): void;
-};
-
 /**
- * A janela "Distribuir a ronda", sobre a página da ronda.
- *
- * Fechada, a janela sai da tela na hora e o endereço acompanha logo depois;
- * em geral a página a desmonta em seguida. Mas quem toca em "Distribuir" (ou
- * no avançar do navegador) antes disso pega esta mesma peça ainda montada, e
- * fechada: o endereço pedia a janela e nada abria até recarregar a página.
- * Por isso a peça fechada ouve o endereço: pedida de novo, nasce uma janela
- * nova (`vez`), e, se a anterior gravou, só depois de o servidor reler.
+ * A janela "Distribuir a ronda", sobre a página da ronda. Pedida de novo
+ * logo depois de fechar, nasce uma janela nova (ver `useRenascer`).
  */
 export function Distribuir({
   tela,
@@ -72,42 +38,7 @@ export function Distribuir({
   /** O endereço da ronda sem a janela. */
   fechado: string;
 }) {
-  const router = useRouter();
-  const [vez, setVez] = useState(0);
-  const [relendo, reler] = useTransition();
-  // O que a janela fechada deixou: se gravou, e como parar de ouvir.
-  const fechada = useRef<{ gravou: boolean; largar: () => void }>(undefined);
-  const fechou = (gravou: boolean) => {
-    fechada.current?.largar();
-    const nav = (window as unknown as { navigation?: TrocaDeEntrada })
-      .navigation;
-    const aoTrocar = () => {
-      // O primeiro aviso é o do próprio fechar, para a ronda sem a janela.
-      if (!new URLSearchParams(window.location.search).has("distribuir")) {
-        return;
-      }
-      largar();
-      fechada.current = undefined;
-      setVez((v) => v + 1);
-      // A janela nova só aparece com o que o servidor releu: aberta antes,
-      // mostraria a distribuição de antes de salvar.
-      if (gravou) reler(() => router.refresh());
-    };
-    const largar = () =>
-      nav?.removeEventListener("currententrychange", aoTrocar);
-    nav?.addEventListener("currententrychange", aoTrocar);
-    fechada.current = { gravou, largar };
-  };
-  // O caminho comum: a página desmonta a janela fechada. Se ela gravou, a
-  // ronda de trás está velha (de quem é cada pavimento mudou) e o servidor
-  // relê, mas só agora, com a janela já fora da tela.
-  useLayoutEffect(
-    () => () => {
-      fechada.current?.largar();
-      if (fechada.current?.gravou) setTimeout(() => router.refresh());
-    },
-    [router],
-  );
+  const { vez, relendo, fechou } = useRenascer(["distribuir"]);
   if (relendo) return null;
   return <Janela key={vez} tela={tela} fechado={fechado} fechou={fechou} />;
 }
@@ -139,19 +70,9 @@ function Janela({
     recado("Distribuição salva.");
     setAberta(false);
     fechou(true);
-    // A ronda sem a janela já está atrás no histórico: volta-se a ela, em
-    // vez de trocar a entrada da janela por outra igual. Trocando, sobrava
-    // uma entrada, e o primeiro "voltar" ficava na mesma ronda. Quem relê a
-    // ronda de trás é `Distribuir`, quando esta janela sai.
-    if (navigator.onLine && entradaDeTras() === fechado) {
-      // Sem o passe, a janela (ainda com o que foi mudado) tomaria este
-      // passo pelo voltar da pessoa e perguntaria.
-      passe();
-      window.history.back();
-      return;
-    }
-    // Chegou pelo link da janela (ou o navegador não mostra o histórico):
-    // troca a entrada de agora pela ronda sem a janela.
+    // Volta à ronda sem a janela, que já está atrás no histórico (ou troca
+    // a entrada, para quem chegou pelo link). Quem relê a ronda de trás é
+    // `useRenascer`, quando esta janela sai.
     janela.fechar(fechado, { gravou: true });
   };
   const recado = useRecado();
@@ -202,7 +123,7 @@ function Janela({
       marcadas.some((id) => !antes.includes(id))
     );
   };
-  const passe = useSegurarVoltarDaJanela(aberta && Boolean(escolhendo), {
+  useSegurarVoltarDaJanela(aberta && Boolean(escolhendo), {
     haOQuePerder: () => mexidos.size > 0 || marcouOutras(),
     // Dá para chegar aqui com o salvar ainda a caminho: aí o voltar só
     // segura, porque a gravação segue de qualquer jeito.
@@ -339,6 +260,9 @@ function Janela({
                     variante="discreto"
                     className="max-md:-ml-4 max-md:self-start"
                     tamanho="grande"
+                    // Com o salvar a caminho, o segundo passo não abre: o que
+                    // fosse marcado ali se perderia quando a janela fechasse.
+                    disabled={enviando}
                     onClick={(e) =>
                       escolher(
                         {
@@ -387,6 +311,7 @@ function Janela({
                       <Selecao
                         rotulo={`Quem faz ${p.pavimento}`}
                         value={escolhidas.length > 0 ? "definidas" : "livre"}
+                        disabled={enviando}
                         onChange={(e) => {
                           if (e.target.value === "definidas") abrir(e.target);
                           else {
@@ -414,6 +339,7 @@ function Janela({
                           <Botao
                             variante="secundario"
                             tamanho="grande"
+                            disabled={enviando}
                             onClick={(e) => abrir(e.currentTarget)}
                           >
                             Escolher pessoas

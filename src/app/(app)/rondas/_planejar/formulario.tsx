@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { DO_TIPO, TIPOS, type Tipo } from "@/modulos/equipamentos/regras";
 import {
@@ -24,7 +23,7 @@ import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
 import { useUmPorVez } from "@/ui/um-por-vez";
 import { semCair } from "../../../(acesso)/sem-rede";
-import { useJanelaNoEndereco } from "../janela-no-endereco";
+import { useJanelaNoEndereco, useRenascer } from "../janela-no-endereco";
 import { mesPorExtenso, nomeDoMes, repeticaoNaTela } from "../textos";
 import type { UnidadeParaPlanejar } from "./lugares";
 
@@ -48,14 +47,7 @@ const aviso =
  * os mesmos. Quem decide abrir é o endereço (`planejar=1`, `mudar=<id>`) e
  * quem lê os lugares é o servidor (`planejar/janela.tsx`).
  */
-export function FormularioDeRonda({
-  unidades,
-  programados,
-  hoje,
-  mudando,
-  de,
-  fechado,
-}: {
+type Dados = {
   unidades: UnidadeParaPlanejar[];
   /** "unidadeId:tipo" do que já se repete. */
   programados: string[];
@@ -66,14 +58,35 @@ export function FormularioDeRonda({
   de?: string;
   /** O endereço da mesma tela sem a janela. */
   fechado: string;
+};
+
+export function FormularioDeRonda(dados: Dados) {
+  // Pedida de novo logo depois de fechar, nasce uma janela nova, e, se a
+  // anterior gravou, já com o que o servidor releu (ver `useRenascer`).
+  const { vez, relendo, fechou } = useRenascer(["planejar", "mudar"]);
+  if (relendo) return null;
+  return <Formulario key={vez} {...dados} fechou={fechou} />;
+}
+
+function Formulario({
+  unidades,
+  programados,
+  hoje,
+  mudando,
+  de,
+  fechado,
+  fechou,
+}: Dados & {
+  /** A janela saiu da tela; `gravou` diz se a tela de trás ficou velha. */
+  fechou: (gravou: boolean) => void;
 }) {
-  const router = useRouter();
   const recado = useRecado();
   const janela = useJanelaNoEndereco();
   // A janela sai da tela na hora; o endereço acompanha logo depois.
   const [aberta, setAberta] = useState(true);
   const fechar = () => {
     setAberta(false);
+    fechou(false);
     janela.fechar(fechado);
   };
   const jaTem = new Set(programados);
@@ -172,6 +185,7 @@ export function FormularioDeRonda({
     if (mudando) {
       recado("Programação salva.");
       setAberta(false);
+      fechou(true);
       janela.fechar(enderecoDeRondas({ aba: "programacao" }), { gravou: true });
       return;
     }
@@ -185,13 +199,16 @@ export function FormularioDeRonda({
           : `${n} rondas criadas.`,
     );
     setAberta(false);
-    // Troca a entrada da janela: voltar não reabre o formulário já enviado.
-    router.replace(
+    fechou(true);
+    // Voltar não reabre o formulário já enviado: se a lista para onde se vai
+    // já é a entrada de trás, volta-se a ela; senão, troca-se a da janela.
+    janela.fechar(
       quem === "definir" && n > 0
         ? enderecoDeRondas({
             distribuir: { unidadeId, tipos: escolhidos },
           })
         : "/rondas",
+      { gravou: true },
     );
   });
 

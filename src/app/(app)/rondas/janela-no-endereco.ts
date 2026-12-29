@@ -1,6 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useLayoutEffect, useRef, useState, useTransition } from "react";
+import { useSegurarVoltarDaJanela } from "@/ui/segurar-saida";
 
 // AS JANELAS DE RONDAS MORAM NO ENDEREÇO (`planejar=1`, `mudar=<id>`,
 // `inspecao=<id>`, `distribuir=1`): a janela tem link, e quem lê o que ela
@@ -11,6 +13,11 @@ import { useRouter } from "next/navigation";
 // vezes pela mesma tela. Só quando não há essa entrada atrás (a pessoa chegou
 // pelo link da janela, ou a janela gravou e a tela de trás ficou velha) é que
 // fechar troca a entrada de agora pela tela sem a janela.
+//
+// DEPOIS DE GRAVAR vale o mesmo: se a tela para onde se vai já é a entrada de
+// trás, volta-se a ela. Trocar a entrada da janela por outra igual à de trás
+// deixava uma sobrando, e o primeiro "voltar" ficava na mesma tela. A tela de
+// trás está velha, e quem pede ao servidor que releia é `useRenascer`.
 
 /** O endereço com a janela que este navegador acabou de empurrar. */
 let empurrado: string | null = null;
@@ -37,8 +44,77 @@ function anterior(): string | null {
     : null;
 }
 
+// O aviso do navegador de que a entrada do histórico trocou (API de
+// navegação): vale para o voltar, o avançar e para o endereço novo do app.
+type TrocaDeEntrada = {
+  addEventListener(tipo: "currententrychange", ouvinte: () => void): void;
+  removeEventListener(tipo: "currententrychange", ouvinte: () => void): void;
+};
+
+/**
+ * A JANELA FECHADA QUE É PEDIDA DE NOVO. Fechada, a janela sai da tela na
+ * hora e o endereço acompanha logo depois; em geral a página a desmonta em
+ * seguida. Mas quem toca de novo no botão que a abre (ou no avançar do
+ * navegador) antes disso pega a mesma peça ainda montada, e fechada: o
+ * endereço pedia a janela e nada abria até recarregar a página.
+ *
+ * Por isso a peça fechada ouve o endereço. Pedida de novo (o endereço volta
+ * a trazer um dos `parametros`), nasce uma janela nova: a tela usa `vez`
+ * como `key` da janela e não a desenha enquanto `relendo`. Se a anterior
+ * gravou, a nova só aparece depois de o servidor reler: aberta antes,
+ * mostraria o que havia antes de salvar.
+ *
+ * A janela avisa por `fechou(gravou)` ANTES de mexer no endereço.
+ */
+export function useRenascer(parametros: readonly string[]) {
+  const router = useRouter();
+  const [vez, setVez] = useState(0);
+  const [relendo, reler] = useTransition();
+  // Os nomes mudam a cada desenho; quem ouve o navegador usa os últimos.
+  const nomes = useRef(parametros);
+  nomes.current = parametros;
+  // O que a janela fechada deixou: se gravou, e como parar de ouvir.
+  const fechada = useRef<{ gravou: boolean; largar: () => void }>(undefined);
+  const fechou = (gravou: boolean) => {
+    fechada.current?.largar();
+    const nav = (window as unknown as { navigation?: TrocaDeEntrada })
+      .navigation;
+    const aoTrocar = () => {
+      // O primeiro aviso é o do próprio fechar, para a tela sem a janela.
+      const busca = new URLSearchParams(window.location.search);
+      if (!nomes.current.some((n) => busca.has(n))) return;
+      largar();
+      fechada.current = undefined;
+      setVez((v) => v + 1);
+      if (gravou) reler(() => router.refresh());
+    };
+    const largar = () =>
+      nav?.removeEventListener("currententrychange", aoTrocar);
+    nav?.addEventListener("currententrychange", aoTrocar);
+    fechada.current = { gravou, largar };
+  };
+  // O caminho comum: a página desmonta a janela fechada. Se ela gravou, a
+  // tela de trás está velha e o servidor relê, mas só agora, com a janela já
+  // fora da tela. Relendo antes, a janela não chegava a desmontar.
+  useLayoutEffect(
+    () => () => {
+      fechada.current?.largar();
+      if (fechada.current?.gravou) setTimeout(() => router.refresh());
+    },
+    [router],
+  );
+  return { vez, relendo, fechou };
+}
+
 export function useJanelaNoEndereco() {
   const router = useRouter();
+  // Só o passe: a janela que gravou ainda tem campos mudados, e sem ele a
+  // `Dialogo` tomaria o passo para trás pelo voltar da pessoa e perguntaria.
+  const passe = useSegurarVoltarDaJanela(false, {
+    haOQuePerder: () => false,
+    enviando: () => false,
+    perguntar: () => {},
+  });
   return {
     /** Para o `onClick` de um link que abre a janela. */
     anotar: (endereco: string) => {
@@ -49,8 +125,8 @@ export function useJanelaNoEndereco() {
       router.push(endereco, { scroll: false });
     },
     /**
-     * `fechado` é o endereço da mesma tela sem a janela. Com `gravou`, a tela
-     * de trás está velha: troca-se a entrada, e o servidor relê.
+     * `fechado` é o endereço da mesma tela sem a janela. Com `gravou`, é o
+     * endereço para onde se vai depois de gravar, que pode ser outra tela.
      */
     fechar: (fechado: string, { gravou = false } = {}) => {
       const atras = empurrado === aqui() || anterior() === fechado;
@@ -62,6 +138,15 @@ export function useJanelaNoEndereco() {
       // Sem conexão, trocar de endereço derruba a página: a janela já saiu
       // da tela, e o endereço se acerta na próxima navegação.
       if (!navigator.onLine) return;
+      // Só com a entrada de trás à vista e igual ao destino: `empurrado` diz
+      // que há uma entrada atrás, não que ela é a tela para onde se vai.
+      if (gravou && anterior() === fechado) {
+        passe();
+        window.history.back();
+        return;
+      }
+      // Chegou pelo link da janela, o destino é outra tela, ou o navegador
+      // não mostra o histórico: troca a entrada de agora.
       router.replace(fechado, { scroll: false });
     },
   };
