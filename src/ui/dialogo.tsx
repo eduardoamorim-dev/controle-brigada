@@ -17,6 +17,7 @@ import { Botao } from "./botao";
 import { BotaoIcone } from "./botao-icone";
 import { useCamposMexidos } from "./campos-mexidos";
 import { cn } from "./cn";
+import { useSegurarVoltarDaJanela } from "./segurar-saida";
 import { TEXTOS_DE_SAIDA } from "./textos-de-saida";
 
 // O tempo de saída da pergunta antes de fechar a janela de trás.
@@ -142,6 +143,28 @@ export function Dialogo({
   const vigia = !!perguntaAoFechar || travaNoEnvio;
   const enviando = () =>
     vigia && !!janela.current?.querySelector("button[aria-busy=true]");
+  // O "voltar" do navegador e o fechar da aba seguem as regras do X: nada
+  // mudado, passam; algo mudado, a mesma pergunta; enviando, a janela fica.
+  // A tela que cuida do próprio voltar (`pedirSaida`, com `aoResponder`)
+  // fica só com o aviso da aba: duas guardas no mesmo passo perguntariam
+  // em dobro.
+  const passeParaFechar = useSegurarVoltarDaJanela(
+    aberto && !!perguntaAoFechar,
+    {
+      haOQuePerder: temMudanca,
+      enviando,
+      perguntar,
+      soAba: !!aoResponder,
+    },
+  );
+  // A janela que mora no endereço fecha andando o histórico para trás: com
+  // o passe, esse passo não é tomado pelo voltar da pessoa.
+  const fecharDeVez = () => {
+    // Só a janela com formulário: a que não tem não anda o histórico, e o
+    // passe calaria por um instante a guarda da página de baixo.
+    if (perguntaAoFechar) passeParaFechar();
+    aoFechar();
+  };
   // O botão pode mudar sem que esta peça redesenhe: quem avisa é o DOM.
   const [no, setNo] = useState<HTMLDivElement | null>(null);
   const [ocupada, setOcupada] = useState(false);
@@ -179,7 +202,7 @@ export function Dialogo({
   // Sair com o envio preso. A navegação do app fica na fila atrás dele, e a
   // tela pode estar velha: recarregar mostra o que foi gravado.
   const sairSemResposta = () => {
-    aoFechar();
+    fecharDeVez();
     setTimeout(() => window.location.reload(), ANTES_DE_RECARREGAR);
   };
   useEffect(() => {
@@ -212,8 +235,8 @@ export function Dialogo({
       });
       return;
     }
-    if (perguntaAoFechar && temMudanca()) perguntar(aoFechar);
-    else aoFechar();
+    if (perguntaAoFechar && temMudanca()) perguntar(fecharDeVez);
+    else fecharDeVez();
   };
   const P = alerta ? AlertDialog : Dialog;
   const origem = useRef<HTMLElement | null>(null);
@@ -242,7 +265,7 @@ export function Dialogo({
   useEffect(() => {
     if (!pedirSaida) return;
     if (!enviando()) {
-      perguntar(aoFechar);
+      perguntar(fecharDeVez);
       return;
     }
     // Enviando, a janela só fica: quem pede já está avançando o histórico de
@@ -322,6 +345,7 @@ export function Dialogo({
           }
           // O botão nem sempre fecha a janela: às vezes volta um passo.
           perguntar(() => {
+            passeParaFechar();
             passa.current = true;
             botao.click();
             // Botão que não reagiu não deixa o passe armado.

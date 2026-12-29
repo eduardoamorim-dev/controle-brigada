@@ -10,6 +10,10 @@
 // - fechar ou recarregar a aba, em que só o navegador pode perguntar, com o
 //   aviso dele (`beforeunload`).
 // Nada é empilhado no histórico: depois de salvar não sobra "voltar" a mais.
+//
+// A janela com formulário (`Dialogo` com `perguntaAoFechar`) segura essas duas
+// mesmas saídas por `useSegurarVoltarDaJanela`, com a pergunta dela. Janela e
+// página combinam aqui quem responde, para a pessoa ouvir uma pergunta só.
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
@@ -46,6 +50,117 @@ const navegacao = () =>
   (window as unknown as { navigation?: Navegacao }).navigation;
 
 let guarda: Guarda | undefined;
+
+// As janelas abertas que seguram o voltar, a de cima por último.
+type JanelaQueSegura = { haOQuePerder(): boolean; enviando(): boolean };
+const janelas: JanelaQueSegura[] = [];
+/** A janela mais de cima com algo a perder (ou enviando): é ela que responde. */
+const janelaQueResponde = () =>
+  [...janelas].reverse().find((j) => j.haOQuePerder() || j.enviando());
+// A pessoa confirmou a saída na pergunta de uma janela: o passo que vem a
+// seguir passa por todo mundo, também pela página de baixo.
+let janelaConfirmou = false;
+const VALIDADE_DO_PASSE = 1000;
+/**
+ * A janela vai fechar de propósito (a pessoa confirmou, ou tocou em fechar
+ * sem nada mudado). A que mora no endereço fecha andando o histórico para
+ * trás: sem este passe, esse passo seria tomado pelo voltar da pessoa. Vale
+ * até a pessoa mexer na página de novo, e por pouco tempo: o passo da janela
+ * vem na hora, e um passe esquecido deixaria o próximo voltar da pessoa sair
+ * sem pergunta de um formulário por baixo.
+ */
+function confirmarSaidaDaJanela() {
+  if (janelaConfirmou) return;
+  janelaConfirmou = true;
+  const voltouAMexer = () => {
+    janelaConfirmou = false;
+    clearTimeout(prazo);
+    document.removeEventListener("pointerdown", voltouAMexer, true);
+    document.removeEventListener("keydown", voltouAMexer, true);
+  };
+  const prazo = setTimeout(voltouAMexer, VALIDADE_DO_PASSE);
+  // Depois do toque em curso: é ele mesmo que confirma a saída.
+  setTimeout(() => {
+    if (!janelaConfirmou) return;
+    document.addEventListener("pointerdown", voltouAMexer, true);
+    document.addEventListener("keydown", voltouAMexer, true);
+  });
+}
+
+/**
+ * A janela com formulário segura o "voltar" do navegador e o fechar da aba,
+ * pelas mesmas regras de `useSegurarSaida`: nada mudado, o passo segue; algo
+ * mudado, o passo é cancelado e `perguntar` abre a pergunta da janela, com o
+ * que fazer se a pessoa confirmar; enviando, só segura.
+ *
+ * Devolve o passe que a janela dá antes de fechar de propósito.
+ */
+export function useSegurarVoltarDaJanela(
+  ativa: boolean,
+  janela: JanelaQueSegura & {
+    perguntar(sair: () => void): void;
+    /**
+     * A tela cuida do próprio "voltar" (as que moram no endereço e pedem a
+     * pergunta por conta própria): aqui fica só o aviso de fechar a aba.
+     */
+    soAba?: boolean;
+  },
+) {
+  // As funções mudam a cada desenho; quem ouve o navegador usa as últimas.
+  const ultima = useRef(janela);
+  ultima.current = janela;
+  const soAba = janela.soAba ?? false;
+
+  useEffect(() => {
+    if (!ativa) return;
+    const eu: JanelaQueSegura = {
+      haOQuePerder: () => ultima.current.haOQuePerder(),
+      enviando: () => ultima.current.enviando(),
+    };
+
+    // Só com algo mudado, como na página. Duas janelas (ou janela e página)
+    // pedindo o aviso dão um aviso só: é o navegador quem mostra.
+    const aoDescarregar = (e: BeforeUnloadEvent) => {
+      if (!janelaConfirmou && eu.haOQuePerder()) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", aoDescarregar);
+    if (soAba) {
+      return () => window.removeEventListener("beforeunload", aoDescarregar);
+    }
+
+    janelas.push(eu);
+    const nav = navegacao();
+    const aoAndar = (e: PassoNoHistorico) => {
+      // As mesmas portas de `useSegurarSaida`, pelos mesmos motivos.
+      if (e.navigationType !== "traverse" || !e.cancelable) return;
+      if (e.hashChange || janelaConfirmou) return;
+      if (e.destination.url === window.location.href) return;
+      // Outra janela por cima responde; limpa, esta deixa o passo seguir (a
+      // página de baixo, se tiver o que perder, responde).
+      if (!nav || janelaQueResponde() !== eu) return;
+      e.preventDefault();
+      if (eu.enviando()) return;
+      const chave = e.destination.key;
+      setTimeout(() =>
+        ultima.current.perguntar(() => {
+          confirmarSaidaDaJanela();
+          const ida = nav.traverseTo(chave);
+          ida.committed.catch(() => {});
+          ida.finished.catch(() => {});
+        }),
+      );
+    };
+    nav?.addEventListener("navigate", aoAndar);
+
+    return () => {
+      janelas.splice(janelas.indexOf(eu), 1);
+      window.removeEventListener("beforeunload", aoDescarregar);
+      nav?.removeEventListener("navigate", aoAndar);
+    };
+  }, [ativa, soAba]);
+
+  return confirmarSaidaDaJanela;
+}
 
 // A gaveta leva este tempo para sair e devolver o foco.
 const ESPERA_DO_FECHO = 350;
@@ -152,7 +267,7 @@ export function useSegurarSaida(
     // FECHAR OU RECARREGAR A ABA. O navegador mostra o aviso dele, e só com
     // algo por salvar: este ouvinte só existe enquanto `sujo`.
     const aoDescarregar = (e: BeforeUnloadEvent) => {
-      if (!confirmada) e.preventDefault();
+      if (!confirmada && !janelaConfirmou) e.preventDefault();
     };
     window.addEventListener("beforeunload", aoDescarregar);
 
@@ -174,6 +289,9 @@ export function useSegurarSaida(
       // `history.back()`: tomar esse passo pelo voltar da pessoa abria a
       // pergunta sozinha.
       if (e.destination.url === window.location.href) return;
+      // Uma janela por cima com algo a perder responde no lugar da página,
+      // e a saída confirmada nela vale aqui: a pessoa ouve uma pergunta só.
+      if (janelaConfirmou || janelaQueResponde()) return;
       if (!nav) return;
       e.preventDefault();
       // Com o envio a caminho a gravação segue de qualquer jeito: perguntar
