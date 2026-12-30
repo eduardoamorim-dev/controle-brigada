@@ -84,6 +84,7 @@ Peça: `CabecalhoDaPagina`. Título à esquerda; à direita, nesta ordem: "⋯",
 - `caminho` diz o nível de cima; ele aparece na barra de cima, e no celular vira a seta de voltar.
 - O cabeçalho rola com a página. Título de 24, sem subtítulo.
 - **No celular** o principal desce para baixo do título, na largura toda, e o secundário entra no "⋯".
+- **Exceção: ficha em que o principal muda com a aba** (a do prédio). No celular ele fica embaixo do seletor ou da fileira de abas, na largura toda, como primeira coisa da aba. Acima, ele some ou aparece conforme a aba, e o controle anda debaixo do dedo. "Celular" é o corte do `max-md:` e do `useEstreito()`: menos de `48rem` (768 px na letra 16, 960 na letra 20).
 - Carregando: `CabecalhoEsperando`. Tela de erro ou de "não encontrada": `CabecalhoDeEstado`.
 
 ### 4.3 Abas

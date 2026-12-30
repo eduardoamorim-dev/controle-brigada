@@ -42,7 +42,8 @@ import {
   type AcaoDoCabecalho,
   CabecalhoDaPagina,
 } from "@/ui/cabecalho-da-pagina";
-import { classesDoBotao } from "@/ui/classes-botao";
+import { classesDoBotao, PRINCIPAL_NO_CABECALHO } from "@/ui/classes-botao";
+import { cn } from "@/ui/cn";
 import { Etiqueta } from "@/ui/etiqueta";
 import { useFocoSalvo } from "@/ui/foco-salvo";
 import { FAIXA_DE_NUMEROS, Numero } from "@/ui/numero";
@@ -253,6 +254,14 @@ export function FichaDoPredio({
         : false;
 
   const documento = regularizacao?.documento;
+  const principal = nosLocais
+    ? {
+        rotulo: "Adicionar locais",
+        icone: <Plus aria-hidden="true" />,
+        cria: true,
+        fazer: (foco: HTMLElement | null) => setPedido({ onde: "", foco }),
+      }
+    : registrar;
 
   return (
     <>
@@ -261,15 +270,14 @@ export function FichaDoPredio({
         caminho={[{ href: enderecoDePredios(), rotulo: "Prédios" }]}
         nomeDoMenu={`Mais ações de ${edificacao.nome}`}
         mais={mais.filter((a) => a !== false)}
+        // No celular ele sai daqui e vai para baixo das abas (ver o corpo).
         primario={
-          nosLocais
-            ? {
-                rotulo: "Adicionar locais",
-                icone: <Plus aria-hidden="true" />,
-                cria: true,
-                fazer: (foco) => setPedido({ onde: "", foco }),
-              }
-            : registrar
+          principal && (
+            <Principal
+              acao={principal}
+              className={cn(PRINCIPAL_NO_CABECALHO, "max-md:hidden")}
+            />
+          )
         }
         secundario={
           nosLocais && {
@@ -279,7 +287,7 @@ export function FichaDoPredio({
           }
         }
       />
-      <div className="@container/main flex flex-col gap-4 pt-4 md:gap-6 md:pt-6">
+      <div className="@container/main flex flex-col gap-4 md:gap-6">
         {/* Onde fica e como está: unidade, AVCB e, se for o caso, arquivada. */}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <p className="text-apoio wrap-anywhere">
@@ -327,6 +335,13 @@ export function FichaDoPredio({
         {(() => {
           // No celular, mais de quatro abas viram um seletor.
           const seletor = estreito && abas.length > 4;
+          // O principal muda com a aba: no celular fica logo abaixo das abas,
+          // e assim elas não sobem nem descem quando ele some ou aparece.
+          // Quem escolhe qual dos dois aparece é o CSS: o servidor não sabe a
+          // largura, e o botão nascia em cima e pulava para baixo.
+          const doCelular = principal && (
+            <Principal acao={principal} className="min-h-12 w-full md:hidden" />
+          );
           const corpo = (
             <div
               ref={corpoDaAba}
@@ -420,6 +435,7 @@ export function FichaDoPredio({
                     </option>
                   ))}
                 </Selecao>
+                {doCelular}
                 {corpo}
               </>
             );
@@ -433,7 +449,10 @@ export function FichaDoPredio({
                   </Aba>
                 ))}
               </ListaDeAbas>
-              <PainelDeAba valor={aba}>{corpo}</PainelDeAba>
+              <PainelDeAba valor={aba}>
+                {doCelular}
+                {corpo}
+              </PainelDeAba>
             </Abas>
           );
         })()}
@@ -508,6 +527,39 @@ export function FichaDoPredio({
         />
       )}
     </>
+  );
+}
+
+/**
+ * O botão principal da ficha, o mesmo que o cabeçalho desenharia, num dos
+ * dois lugares em que ele fica.
+ */
+function Principal({
+  acao,
+  className,
+}: {
+  acao: {
+    rotulo: string;
+    icone: ReactNode;
+    fazer: (foco: HTMLElement | null) => void;
+  };
+  className: string;
+}) {
+  return (
+    <button
+      type="button"
+      className={classesDoBotao({
+        variante: "primario",
+        tamanho: "medio",
+        className,
+      })}
+      onClick={(e) => acao.fazer(e.currentTarget)}
+    >
+      <span className="contents [&>svg]:size-5 [&>svg]:shrink-0">
+        {acao.icone}
+      </span>
+      <span>{acao.rotulo}</span>
+    </button>
   );
 }
 
