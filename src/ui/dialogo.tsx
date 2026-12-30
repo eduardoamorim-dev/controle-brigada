@@ -143,6 +143,8 @@ export function Dialogo({
   // Depois do toque fora o foco cai no corpo da página: então vale o último
   // lugar da janela em que ele esteve, para o que se digita não se perder.
   const ultimo = useRef<HTMLElement | null>(null);
+  // A última coisa que a pessoa fez na janela foi apertar Tab.
+  const porTab = useRef(false);
   const dentro = () =>
     [document.activeElement as HTMLElement | null, ultimo.current].find((e) =>
       janela.current?.contains(e),
@@ -339,10 +341,29 @@ export function Dialogo({
           campos.anotar(e);
           if (e.target !== janela.current) {
             ultimo.current = e.target as HTMLElement;
+            // Foco que chegou pelo Tab vem inteiro para a vista. O navegador
+            // sozinho traz só a linha do cursor de um campo de texto, e a
+            // volta do último controle para o primeiro (feita pelo Radix)
+            // foca sem rolar: o foco ficava num botão fora da tela.
+            // "nearest": quem já está inteiro à vista não se mexe.
+            if (porTab.current) {
+              (e.target as HTMLElement).scrollIntoView({
+                block: "nearest",
+                inline: "nearest",
+              });
+            }
           }
         }}
-        onKeyDownCapture={campos.anotar}
-        onPointerDownCapture={campos.anotar}
+        onKeyDownCapture={(e) => {
+          campos.anotar(e);
+          porTab.current = e.key === "Tab";
+        }}
+        // Só o teclado rola: no toque e no clique, mexer no controle entre
+        // o apertar e o soltar faria o toque cair em outro lugar.
+        onPointerDownCapture={(e) => {
+          campos.anotar(e);
+          porTab.current = false;
+        }}
         onClickCapture={(e) => {
           const botao = (e.target as Element).closest<HTMLElement>(
             "[data-fechar], [data-sai]",
