@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { mover, voltarAoUso } from "@/modulos/equipamentos/acoes";
 import type { Item } from "@/modulos/equipamentos/consulta";
 import { AvisoDeErro } from "@/ui/aviso";
@@ -65,9 +65,13 @@ export function DialogoDeMover({
   });
   const [referencia, setReferencia] = useState("");
   const [tentou, setTentou] = useState(0);
+  // A frase "Hoje está em:" fica no miolo; a janela aponta para ela, para o
+  // leitor de tela a dizer ao abrir, junto do título.
+  const lugarDeHoje = useId();
   return (
     <DialogoDeEquipamento
       {...janela}
+      descritaPor={um ? lugarDeHoje : undefined}
       // Na lista única o lote pode juntar tipos: aí o título não nomeia um.
       titulo={`Mover ${
         um
@@ -114,7 +118,7 @@ export function DialogoDeMover({
                 caminho comprido toma oito linhas na letra de 20 e, lá em
                 cima, deixava o miolo com 10 px e as opções cobertas. */}
             {um && (
-              <p className="text-apoio wrap-anywhere">
+              <p id={lugarDeHoje} className="text-apoio wrap-anywhere">
                 Hoje está em: {caminhoDe(um, comUnidade)}.
               </p>
             )}

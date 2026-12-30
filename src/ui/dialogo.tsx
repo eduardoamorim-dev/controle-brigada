@@ -61,6 +61,7 @@ export function Dialogo({
   aoFechar,
   titulo,
   texto,
+  descritaPor,
   alerta = false,
   largura = "confirmacao",
   apoio,
@@ -81,6 +82,12 @@ export function Dialogo({
   aoFechar: () => void;
   titulo: string;
   texto?: string;
+  /**
+   * O id de um texto do miolo que descreve a janela, para quando a frase não
+   * cabe no cabeçalho (que é preso) e por isso não vem em `texto`. Com
+   * `texto`, vale ele.
+   */
+  descritaPor?: string;
   alerta?: boolean;
   largura?: keyof typeof LARGURAS;
   /** Fica ao lado do título: a etiqueta de situação, por exemplo. */
@@ -298,7 +305,7 @@ export function Dialogo({
         className="[&_:is([data-fechar],[data-sai])[aria-disabled=true]]:cursor-wait [&_:is([data-fechar],[data-sai])[aria-disabled=true]]:opacity-50"
         size="3"
         maxWidth={LARGURAS[largura]}
-        {...(texto ? {} : { "aria-describedby": undefined })}
+        {...(texto ? {} : { "aria-describedby": descritaPor })}
         // O AlertDialog só foca um AlertDialog.Cancel, que não usamos:
         // sem isto o foco fica atrás da janela. Vai para a janela, e
         // não para um botão: um Enter a mais não confirma nada.

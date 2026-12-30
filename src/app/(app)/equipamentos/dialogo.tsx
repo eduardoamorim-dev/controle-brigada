@@ -74,6 +74,7 @@ const SEM_PERMISSAO = "Você não tem permissão para fazer isso.";
 export function DialogoDeEquipamento({
   titulo,
   texto,
+  descritaPor,
   botao,
   icone,
   perigo = false,
@@ -94,6 +95,8 @@ export function DialogoDeEquipamento({
 }: {
   titulo: string;
   texto?: string;
+  /** O id de um texto do miolo que descreve a janela (ver `Dialogo`). */
+  descritaPor?: string;
   botao: string;
   icone?: ReactNode;
   perigo?: boolean;
@@ -219,6 +222,7 @@ export function DialogoDeEquipamento({
       titulo={titulo}
       perguntaAoFechar="edicao"
       texto={texto}
+      descritaPor={descritaPor}
       // Os botões ficam no rodapé da janela, fora do que rola: continuam à
       // vista com o miolo comprido, no celular e com a letra grande.
       // O de enviar acha o formulário pelo id.
