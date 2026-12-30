@@ -47,6 +47,21 @@ const LARGURAS = {
 } as const;
 
 /**
+ * As paradas do Tab dentro da janela, na ordem do documento: o que aceita
+ * foco pelo teclado, está habilitado e aparece. É a mesma conta da trava do
+ * Radix, que não a empresta.
+ */
+function paradasDoTab(janela: HTMLElement): HTMLElement[] {
+  return [...janela.querySelectorAll<HTMLElement>("*")].filter(
+    (e) =>
+      e.tabIndex >= 0 &&
+      !e.matches(":disabled, input[type=hidden]") &&
+      e.getClientRects().length > 0 &&
+      getComputedStyle(e).visibility !== "hidden",
+  );
+}
+
+/**
  * Janela por cima da página. Abaixo de 640 é uma FOLHA DE BAIXO: sobe do
  * rodapé, ocupa a largura toda, tem teto de 80% da altura, rola por dentro e
  * traz a alça. De 640 para cima é a janela centrada. `alerta` é para
@@ -357,6 +372,39 @@ export function Dialogo({
         onKeyDownCapture={(e) => {
           campos.anotar(e);
           porTab.current = e.key === "Tab";
+          // SHIFT+TAB SEM NINGUÉM ANTES. A trava do Radix só dá a volta
+          // quando o foco está no primeiro controle da lista dela. Com o foco
+          // na própria janela (ela abre assim quando o conteúdo chega depois)
+          // ou numa opção de grupo (para o Radix o primeiro é a caixa do
+          // grupo, e não a opção), o navegador levava o foco para a página
+          // de trás, coberta pelo véu, ou ele ficava preso. Aqui a volta é
+          // feita à mão: não havendo parada antes, o foco vai para a última.
+          const alvo = e.target as HTMLElement;
+          const estaJanela = janela.current;
+          if (
+            e.key !== "Tab" ||
+            !e.shiftKey ||
+            e.altKey ||
+            e.ctrlKey ||
+            e.metaKey ||
+            !estaJanela ||
+            // Tecla de uma janela aberta por cima: quem cuida é ela.
+            alvo.closest("[data-janela]") !== estaJanela
+          ) {
+            return;
+          }
+          const paradas = paradasDoTab(estaJanela);
+          // A caixa em volta do alvo (a do grupo de opções) não conta como
+          // parada anterior: o foco nela volta para a própria opção.
+          const haAntes = paradas.some(
+            (p) =>
+              !p.contains(alvo) &&
+              p.compareDocumentPosition(alvo) &
+                Node.DOCUMENT_POSITION_FOLLOWING,
+          );
+          if (haAntes) return;
+          e.preventDefault();
+          paradas.at(-1)?.focus({ preventScroll: true });
         }}
         // Só o teclado rola: no toque e no clique, mexer no controle entre
         // o apertar e o soltar faria o toque cair em outro lugar.
