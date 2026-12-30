@@ -26,7 +26,7 @@ import { dataPorExtenso } from "../../equipamentos/textos";
 import { Respostas } from "../[id]/inspecionar/[equipamento]/respostas";
 import {
   apagarRascunho,
-  apagarTodosOsRascunhos,
+  apagarRascunhosDe,
   chaveDoRascunho,
   type Dada,
   guardarRascunho,
@@ -158,25 +158,34 @@ export function ModoSemSinal({
   // A CONTA SAIU EM OUTRA ABA. Esta janela não fala com o servidor e seguiria
   // aberta, guardando rascunho (e fila) em nome de quem já saiu: é o caso do
   // "Sair mesmo assim", em que o aparelho não deixou apagar o pacote e por
-  // isso a janela não some sozinha. Daqui em diante nada mais é gravado, o
-  // que foi gravado no meio-tempo sai, e a aba vai para a entrada, como a
-  // que pediu para sair. Na página sem sessão não há conta aberta nem
+  // isso a janela não some sozinha. Daqui em diante nada mais é gravado, e a
+  // janela diz o que houve. Na página sem sessão não há conta aberta nem
   // rascunho: ali quem manda é a marca do aparelho.
+  //
+  // "agora": o recado chegou com a janela aberta. O que esta pessoa gravou
+  // no meio-tempo sai (só os rascunhos DELA: outra conta pode entrar em
+  // seguida), e a aba vai para a entrada, como a que pediu para sair.
+  // "antes": a conta já tinha saído quando a janela abriu, numa aba parada.
+  // Aqui nada se apaga (quem saiu já apagou na hora, e o que há agora pode
+  // ser de quem entrou depois) e a aba não sai do lugar sozinha: sem rede,
+  // ir para a entrada trocaria esta página pela tela de erro do navegador.
   const contaSaiu = useRef(false);
-  const [saiu, setSaiu] = useState(false);
+  const [saiu, setSaiu] = useState<"agora" | "antes">();
   useEffect(() => {
     if (semSessao) return;
-    return aoSairEmOutraAba(() => {
+    return aoSairEmOutraAba((aoVivo) => {
       contaSaiu.current = true;
-      apagarTodosOsRascunhos();
-      setSaiu(true);
+      if (aoVivo) apagarRascunhosDe(usuarioId);
+      setSaiu(aoVivo ? "agora" : "antes");
     });
-  }, [semSessao]);
+  }, [semSessao, usuarioId]);
   // Só depois de redesenhar: a janela larga antes o aviso de "sair da
   // página?" do navegador (`seguraAba`), que aqui seguraria a aba de uma
-  // conta que já não está aberta.
+  // conta que já não está aberta. Sem rede a aba fica: a janela explica.
   useEffect(() => {
-    if (saiu) window.location.assign("/entrar");
+    if (saiu === "agora" && navigator.onLine) {
+      window.location.assign("/entrar");
+    }
   }, [saiu]);
 
   /** Grava o rascunho do que está na tela; diz se o aparelho guardou. */
@@ -294,6 +303,41 @@ export function ModoSemSinal({
       observacao: antigo?.observacao ?? "",
     });
   };
+
+  // A conta saiu: no lugar das perguntas, o que houve e o caminho de volta.
+  if (saiu) {
+    return (
+      <Dialogo
+        aberto
+        aoFechar={aoFechar}
+        titulo="Esta conta saiu neste aparelho"
+        texto="Por isso esta página não guarda mais nada. Entre de novo para continuar a inspeção."
+      >
+        <BotoesDoDialogo>
+          {!conectado && (
+            <p className="text-atencao">
+              Sem conexão: entre de novo quando tiver sinal.
+            </p>
+          )}
+          <Botao
+            tamanho="grande"
+            disabled={!conectado}
+            // Navegação inteira, de propósito: a sessão acabou.
+            onClick={() => window.location.assign("/entrar")}
+          >
+            Entrar de novo
+          </Botao>
+          <BotaoQueFecha
+            variante="secundario"
+            tamanho="grande"
+            onClick={aoFechar}
+          >
+            Fechar
+          </BotaoQueFecha>
+        </BotoesDoDialogo>
+      </Dialogo>
+    );
+  }
 
   if (!em) {
     return (
@@ -550,7 +594,7 @@ export function ModoSemSinal({
         if (!guardando) voltar();
       }}
       // Recarregar ou fechar a aba no meio perderia o que não foi guardado.
-      seguraAba={!saiu && (respondendoAlgo || soNaMemoria)}
+      seguraAba={respondendoAlgo || soNaMemoria}
       titulo={equipamento.codigo}
       texto={[
         equipamento.endereco.at(-1),

@@ -1,21 +1,20 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState } from "react";
 import {
   aceitarConvite,
   type EstadoDoFormulario,
   entrarEAceitarConvite,
-  sairSemRedirecionar,
 } from "@/modulos/identidade/acoes";
 import { TAMANHO_MINIMO_DA_SENHA } from "@/modulos/identidade/regra-da-senha";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao, BotaoEnviar } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
 import { LinkIsolado } from "@/ui/link-isolado";
-import { apagarTodosOsRascunhos } from "../../(app)/rondas/rascunho";
 import { AvisoFocado } from "../aviso-focado";
 import { Cabecalho } from "../cabecalho";
 import { semCair, useFocoNoRetorno } from "../sem-rede";
+import { useSair } from "../use-sair";
 import type { DadosDoConvite } from "./convite";
 
 const inicial: EstadoDoFormulario = {};
@@ -74,8 +73,17 @@ export function Formulario({
 }) {
   const modo = dados.modo as Modo;
   const tela = TELAS[modo];
-  const [saindo, setSaindo] = useState(false);
-  const [falhaAoSair, setFalhaAoSair] = useState<string>();
+  // "Sair e continuar" sai como o Sair de Começar: tira do aparelho o que a
+  // conta de agora guardou para usar sem sinal, pergunta se o aparelho não
+  // deixar, e avisa as outras abas. Com a sessão encerrada, a tela pergunta
+  // de novo ao servidor o que mostrar. Se essa pergunta falhar, a tela
+  // continua aqui e o botão volta.
+  const {
+    sair: sairEContinuar,
+    saindo,
+    falha: falhaAoSair,
+    pergunta,
+  } = useSair(() => aoPerguntar());
 
   const [estado, acao, enviando] = useActionState(
     async (anterior: EstadoDoFormulario, formulario: FormData) => {
@@ -106,24 +114,6 @@ export function Formulario({
     inicial,
   );
   const { formulario } = useFocoNoRetorno(estado);
-
-  async function sairEContinuar() {
-    setSaindo(true);
-    setFalhaAoSair(undefined);
-    const r = await semCair<EstadoDoFormulario>(async () => {
-      await sairSemRedirecionar();
-      return {};
-    });
-    if (r.erro) {
-      setFalhaAoSair(r.erro);
-      setSaindo(false);
-      return;
-    }
-    apagarTodosOsRascunhos();
-    await aoPerguntar();
-    // Se a pergunta falhar, a tela continua aqui: o botão precisa voltar.
-    setSaindo(false);
-  }
 
   const cabecalho = <Cabecalho titulo="Aceitar convite" texto={tela.texto} />;
   const erro = enviando ? undefined : (estado.erro ?? falhaAoSair ?? falha);
@@ -160,6 +150,7 @@ export function Formulario({
               {tela.botao}
             </Botao>
             <LinkIsolado href="/painel">Voltar ao painel</LinkIsolado>
+            {pergunta}
           </div>
         ) : (
           <form

@@ -32,6 +32,7 @@ import {
 } from "./guarda";
 import { apagarMarca, apagarMarcaDeOutraConta } from "./marca-do-aparelho";
 import { destinoDaRecusa, fraseDaSuspensa } from "./recusa";
+import { contaAberta } from "./saida-da-conta";
 import { useConectado, useFila } from "./use-guardado";
 
 // Espera crescente entre as tentativas sem resposta.
@@ -117,6 +118,10 @@ export function AvisoDaFila({
   // O Sair precisa saber de quem é o que apaga.
   useEffect(() => {
     definirConta(chaveLocal);
+    // Há conta aberta nesta aba: uma saída ouvida antes já não vale aqui, e
+    // as outras abas desta mesma conta (paradas numa página antiga) voltam a
+    // valer. A aba de outra conta não se mexe.
+    contaAberta(chaveLocal);
     // Uma conta por aparelho, a última que entrou: a marca de outra some.
     apagarMarcaDeOutraConta(chaveLocal);
     // E o pacote de outra conta sai do aparelho na hora, não só quando vence.

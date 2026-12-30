@@ -37,6 +37,7 @@ import {
   temGuarda,
 } from "./rondas/sem-sinal/guarda";
 import { apagarMarca } from "./rondas/sem-sinal/marca-do-aparelho";
+import { NaoDeixouApagar } from "./rondas/sem-sinal/nao-deixou-apagar";
 import { avisarQueAContaSaiu } from "./rondas/sem-sinal/saida-da-conta";
 
 /** Quanto o Sair espera o aparelho apagar o que guardou (ms). */
@@ -220,35 +221,17 @@ export function ProvedorDaSaida({ children }: { children: ReactNode }) {
           </Botao>
         </BotoesDoDialogo>
       </Dialogo>
-      <Dialogo
-        alerta
+      <NaoDeixouApagar
         aberto={ficou}
         aoFechar={() => setFicou(false)}
+        aoSair={() => {
+          setFicou(false);
+          sair(undefined, true);
+        }}
+        saindo={saindo}
+        ficar="Continuar no sistema"
         devolverFocoA={volta}
-        titulo="Este aparelho não deixou apagar as inspeções guardadas"
-        texto="Você ainda não saiu. O que foi guardado para usar sem sinal continua neste aparelho. Se sair mesmo assim, limpe os dados deste site nas configurações do navegador antes de deixar o aparelho com outra pessoa."
-      >
-        <BotoesDoDialogo>
-          <Botao
-            variante="secundario"
-            tamanho="grande"
-            onClick={() => setFicou(false)}
-          >
-            Continuar no sistema
-          </Botao>
-          <Botao
-            variante="perigo"
-            tamanho="grande"
-            carregando={saindo}
-            onClick={() => {
-              setFicou(false);
-              sair(undefined, true);
-            }}
-          >
-            Sair mesmo assim
-          </Botao>
-        </BotoesDoDialogo>
-      </Dialogo>
+      />
       <Dialogo
         alerta
         aberto={pendentes !== undefined}

@@ -24,33 +24,33 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("o que sai do aparelho antes de encerrar", () => {
-  it("a marca primeiro, depois os pacotes", async () => {
-    await limparAparelho();
+  it("a marca primeiro, depois os pacotes; diz que ficou limpo", async () => {
+    await expect(limparAparelho()).resolves.toBe(true);
     expect(falso.ordem).toEqual(["marca", "pacotes"]);
   });
 
-  it("aparelho sem guarda: só a marca, sem erro", async () => {
+  it("aparelho sem guarda: só a marca, e está limpo", async () => {
     falso.guarda.mockReturnValue(false);
-    await limparAparelho();
+    await expect(limparAparelho()).resolves.toBe(true);
     expect(falso.ordem).toEqual(["marca"]);
   });
 
-  it("apagar que dá erro não segura o Sair", async () => {
+  it("apagar que dá erro: a marca sai, e a resposta é que não limpou", async () => {
     falso.apagar.mockRejectedValue(new Error("bloqueado"));
-    await expect(limparAparelho()).resolves.toBeUndefined();
+    await expect(limparAparelho()).resolves.toBe(false);
     expect(falso.ordem).toEqual(["marca"]);
   });
 
-  it("aparelho que não responde: segue depois do prazo", async () => {
+  it("aparelho que não responde: depois do prazo, não limpou", async () => {
     vi.useFakeTimers();
     falso.apagar.mockReturnValue(new Promise(() => {}));
-    let saiu = false;
-    void limparAparelho().then(() => {
-      saiu = true;
+    let limpou: boolean | undefined;
+    void limparAparelho().then((r) => {
+      limpou = r;
     });
     await vi.advanceTimersByTimeAsync(PRAZO_PARA_APAGAR - 1);
-    expect(saiu).toBe(false);
+    expect(limpou).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1);
-    expect(saiu).toBe(true);
+    expect(limpou).toBe(false);
   });
 });

@@ -1,13 +1,9 @@
 "use client";
 
 import { LogOut } from "lucide-react";
-import { useState, useTransition } from "react";
-import { sairSemRedirecionar } from "@/modulos/identidade/acoes";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
-import { apagarTodosOsRascunhos } from "../../(app)/rondas/rascunho";
-import { semCair } from "../sem-rede";
-import { limparAparelho } from "./limpar-aparelho";
+import { useSair } from "../use-sair";
 
 export function BotaoSair({
   variante,
@@ -15,28 +11,16 @@ export function BotaoSair({
   /** Onde a tela já tem a ação principal, o Sair é o secundário. */
   variante?: "secundario";
 }) {
-  const [saindo, iniciar] = useTransition();
-  const [falha, setFalha] = useState<string>();
-
-  const sair = () =>
-    iniciar(async () => {
-      setFalha(undefined);
-      await limparAparelho();
-      const { erro } = await semCair<{ erro?: string }>(async () => {
-        await sairSemRedirecionar();
-        return {};
-      });
-      // Recarrega a página inteira, para nada da sessão ficar na memória.
-      if (erro) setFalha(`Você ainda não saiu. ${erro}`);
-      else {
-        apagarTodosOsRascunhos();
-        window.location.assign("/entrar");
-      }
-    });
+  const { sair, saindo, falha, pergunta } = useSair(() => {
+    // Recarrega a página inteira, para nada da sessão ficar na memória.
+    window.location.assign("/entrar");
+    // Não termina: o botão segue girando até a entrada abrir.
+    return new Promise<void>(() => {});
+  });
 
   return (
     <div className="grid grid-cols-1 gap-4">
-      <AvisoDeErro mensagem={falha} />
+      <AvisoDeErro mensagem={falha && `Você ainda não saiu. ${falha}`} />
       <Botao
         variante={variante}
         tamanho="grande"
@@ -47,6 +31,7 @@ export function BotaoSair({
         <LogOut className="size-5 shrink-0" aria-hidden="true" />
         Sair
       </Botao>
+      {pergunta}
     </div>
   );
 }
