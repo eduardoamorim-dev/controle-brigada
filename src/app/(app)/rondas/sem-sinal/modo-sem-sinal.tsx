@@ -7,7 +7,7 @@
 // servidor: nada de ação, de sessão nem de leitura do banco.
 
 import { CircleAlert } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PedidoDeInspecao } from "@/modulos/rondas/inspecao";
 import type {
   EquipamentoDoPacote,
@@ -197,6 +197,21 @@ export function ModoSemSinal({
       window.location.assign("/entrar");
     }
   }, [saiu]);
+  // A conta saiu com a janela já aberta e rolada: o conteúdo troca na mesma
+  // janela, e a rolagem antiga deixaria o título novo acima da tela. Volta ao
+  // topo tudo o que rola em volta do texto (o miolo e, em tela baixa, a
+  // janela inteira). O foco não muda.
+  const textoDaSaida = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!saiu) return;
+    for (
+      let e = textoDaSaida.current?.parentElement;
+      e && e !== document.body;
+      e = e.parentElement
+    ) {
+      if (e.scrollTop) e.scrollTop = 0;
+    }
+  }, [saiu]);
 
   /** Grava o rascunho do que está na tela; diz se o aparelho guardou. */
   const guardarRascunhoDe = ({
@@ -359,7 +374,10 @@ export function ModoSemSinal({
           </div>
         }
       >
-        <div className="grid grid-cols-1 gap-2 text-leitura wrap-anywhere">
+        <div
+          ref={textoDaSaida}
+          className="grid grid-cols-1 gap-2 text-leitura wrap-anywhere"
+        >
           {perdeu && (
             <p>As respostas que estavam pela metade foram apagadas ao sair.</p>
           )}

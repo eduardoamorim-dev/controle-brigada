@@ -33,6 +33,7 @@ import {
   useTrilha,
 } from "@/ui/menu-do-app";
 import { BotaoLerQr } from "../_ler-qr/botao-ler-qr";
+import { naoLidos } from "./nao-lidos";
 
 const icones = {
   painel: LayoutDashboard,
@@ -189,8 +190,10 @@ export function Navegacao({ grupos }: { grupos: GrupoDoMenu[] }) {
                       </span>
                       {!!porLer && (
                         <span className="ml-auto rounded-2xl bg-avencer-fundo px-2 text-leitura font-medium tabular-nums text-avencer recolhido:sr-only">
-                          {porLer}
-                          <span className="sr-only"> não lidos</span>
+                          {/* O número é o que se vê; o leitor de tela ouve a
+                              frase inteira, com o singular certo. */}
+                          <span aria-hidden="true">{porLer}</span>
+                          <span className="sr-only">{naoLidos(porLer)}</span>
                         </span>
                       )}
                     </Link>
@@ -278,7 +281,7 @@ export function BarraDeBaixo({
         </span>
         <span>
           {rotulo}
-          {!!porLer && <span className="sr-only">, {porLer} não lidos</span>}
+          {!!porLer && <span className="sr-only">, {naoLidos(porLer)}</span>}
         </span>
       </Link>
     );
@@ -314,7 +317,7 @@ export function BarraDeBaixo({
           Mais
           {!!saiNoAperto?.porLer && (
             <span className="sr-only hidden max-[17em]:block">
-              , {saiNoAperto.porLer} não lidos em {saiNoAperto.rotulo}
+              , {naoLidos(saiNoAperto.porLer)} em {saiNoAperto.rotulo}
             </span>
           )}
         </span>

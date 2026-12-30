@@ -319,7 +319,10 @@ export function Dialogo({
       <P.Content
         ref={guardar}
         data-janela
-        className="[&_:is([data-fechar],[data-sai])[aria-disabled=true]]:cursor-wait [&_:is([data-fechar],[data-sai])[aria-disabled=true]]:opacity-50"
+        // `scroll-py-1`: em tela baixa quem rola é a janela inteira, e o
+        // controle trazido à vista pelo Tab encostava na beirada, com o
+        // contorno de foco cortado. São 4 de folga, como o miolo já tem.
+        className="scroll-py-1 [&_:is([data-fechar],[data-sai])[aria-disabled=true]]:cursor-wait [&_:is([data-fechar],[data-sai])[aria-disabled=true]]:opacity-50"
         size="3"
         maxWidth={LARGURAS[largura]}
         {...(texto ? {} : { "aria-describedby": descritaPor })}
