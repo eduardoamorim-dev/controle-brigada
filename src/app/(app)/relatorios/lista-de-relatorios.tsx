@@ -8,13 +8,19 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import type { Relatorio } from "@/modulos/relatorios/tipos";
 import { TABELA, TD, TH, TR } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { cn } from "@/ui/cn";
-import { useEstreito } from "@/ui/use-estreito";
+import { useDuasFormas } from "@/ui/use-estreito";
 import { RELATORIO } from "./catalogo";
 import { enderecoDeRelatorios } from "./endereco";
 import {
@@ -37,7 +43,6 @@ export function ListaDeRelatorios({
   edificacoes: EdificacaoDoRelatorio[];
 }) {
   const router = useRouter();
-  const estreito = useEstreito();
   const [, transicao] = useTransition();
 
   // A JANELA. Abre na hora do clique e empurra uma entrada no histórico;
@@ -57,10 +62,16 @@ export function ListaDeRelatorios({
   // nenhuma: sem isto o foco cairia no corpo da página.
   useEffect(() => {
     if (!naJanela || origem?.dataset.relatorioLink === naJanela) return;
+    // Enquanto as duas formas da lista estão na página há dois nomes do
+    // mesmo relatório: vale o que está à vista (o escondido não tem caixa e
+    // some logo depois; o foco devolvido a ele se perderia).
+    const nomes = document.querySelectorAll<HTMLElement>(
+      `[data-relatorio-link="${naJanela}"]`,
+    );
     setOrigem(
-      document.querySelector<HTMLElement>(
-        `[data-relatorio-link="${naJanela}"]`,
-      ),
+      [...nomes].find((nome) => nome.getClientRects().length > 0) ??
+        nomes[0] ??
+        null,
     );
   }, [naJanela, origem]);
   const pelaTela = useRef(false);
@@ -153,72 +164,12 @@ export function ListaDeRelatorios({
           data-moldura-da-lista
           className="overflow-hidden rounded-cartao border border-borda bg-tela"
         >
-          {estreito ? (
-            // No celular: o título, a descrição e o botão.
-            <ul aria-label="Relatórios">
-              {quais.map((qual) => (
-                <li
-                  key={qual}
-                  data-linha={qual}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-b border-borda px-4 py-3 last:border-b-0"
-                >
-                  {linkDe(
-                    qual,
-                    "flex min-h-comando items-center rounded-md font-medium",
-                  )}
-                  <span className="row-span-2">{gerar(qual)}</span>
-                  <span className="text-apoio wrap-anywhere">
-                    {RELATORIO[qual].texto}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <table className={TABELA}>
-              <caption className="sr-only">Relatórios</caption>
-              <thead>
-                <tr>
-                  <th scope="col" className={cn(TH, "w-72")}>
-                    Relatório
-                  </th>
-                  <th scope="col" className={TH}>
-                    O que traz
-                  </th>
-                  <th scope="col" className={cn(TH, "w-28")}>
-                    <span className="sr-only">Ação</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {quais.map((qual) => (
-                  <tr
-                    key={qual}
-                    data-linha={qual}
-                    className={cn(TR, "cursor-pointer")}
-                    // A linha inteira abre a janela.
-                    onClick={(e) => {
-                      if ((e.target as HTMLElement).closest("button, a"))
-                        return;
-                      abrir(
-                        qual,
-                        e.currentTarget.querySelector<HTMLElement>(
-                          "[data-relatorio-link]",
-                        ),
-                      );
-                    }}
-                  >
-                    <td className={cn(TD, "py-2")}>
-                      {linkDe(qual, cn(QUEBRA, "rounded-md font-medium"))}
-                    </td>
-                    <td className={cn(TD, "py-2")}>
-                      <span className={QUEBRA}>{RELATORIO[qual].texto}</span>
-                    </td>
-                    <td className={cn(TD, "py-1 text-right")}>{gerar(qual)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+          <FormasDaLista
+            quais={quais}
+            linkDe={linkDe}
+            gerar={gerar}
+            abrir={abrir}
+          />
         </div>
       </div>
 
@@ -231,6 +182,104 @@ export function ListaDeRelatorios({
           devolverFocoA={origem}
           edificacoes={edificacoes}
         />
+      )}
+    </>
+  );
+}
+
+/**
+ * A lista nas suas duas formas: linhas com botão no celular, tabela no
+ * computador. O servidor não sabe a largura; se desenhasse só a tabela, o
+ * celular a receberia espremida (uma letra por linha) até a página responder.
+ * Então vêm as duas e o CSS esconde uma; depois sobra só uma.
+ *
+ * Fica num componente próprio de propósito: quando a largura passa a ser
+ * conhecida, só ele é refeito. Com o gancho na `ListaDeRelatorios`, a janela
+ * de quem chegou pelo link (`?relatorio=`) era refeita junto, bem na hora em
+ * que está montando, e o foco caía sempre na moldura dela em vez do primeiro
+ * campo (medido em 1366: 3 de 3; aqui, como numa tela de uma forma só).
+ */
+function FormasDaLista({
+  quais,
+  linkDe,
+  gerar,
+  abrir,
+}: {
+  quais: Relatorio[];
+  linkDe: (qual: Relatorio, classe: string) => ReactNode;
+  gerar: (qual: Relatorio) => ReactNode;
+  abrir: (qual: Relatorio, foco: HTMLElement | null) => void;
+}) {
+  const { celular, mesa, soNoCelular, soNaMesa } = useDuasFormas();
+  return (
+    <>
+      {/* Cada forma no seu próprio lugar: a que fica não é refeita
+          quando a outra sai (ver `useDuasFormas`). */}
+      {celular && (
+        // No celular: o título, a descrição e o botão.
+        <ul aria-label="Relatórios" className={soNoCelular}>
+          {quais.map((qual) => (
+            <li
+              key={qual}
+              data-linha={qual}
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-b border-borda px-4 py-3 last:border-b-0"
+            >
+              {linkDe(
+                qual,
+                "flex min-h-comando items-center rounded-md font-medium",
+              )}
+              <span className="row-span-2">{gerar(qual)}</span>
+              <span className="text-apoio wrap-anywhere">
+                {RELATORIO[qual].texto}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {mesa && (
+        <table className={cn(TABELA, soNaMesa)}>
+          <caption className="sr-only">Relatórios</caption>
+          <thead>
+            <tr>
+              <th scope="col" className={cn(TH, "w-72")}>
+                Relatório
+              </th>
+              <th scope="col" className={TH}>
+                O que traz
+              </th>
+              <th scope="col" className={cn(TH, "w-28")}>
+                <span className="sr-only">Ação</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {quais.map((qual) => (
+              <tr
+                key={qual}
+                data-linha={qual}
+                className={cn(TR, "cursor-pointer")}
+                // A linha inteira abre a janela.
+                onClick={(e) => {
+                  if ((e.target as HTMLElement).closest("button, a")) return;
+                  abrir(
+                    qual,
+                    e.currentTarget.querySelector<HTMLElement>(
+                      "[data-relatorio-link]",
+                    ),
+                  );
+                }}
+              >
+                <td className={cn(TD, "py-2")}>
+                  {linkDe(qual, cn(QUEBRA, "rounded-md font-medium"))}
+                </td>
+                <td className={cn(TD, "py-2")}>
+                  <span className={QUEBRA}>{RELATORIO[qual].texto}</span>
+                </td>
+                <td className={cn(TD, "py-1 text-right")}>{gerar(qual)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </>
   );
