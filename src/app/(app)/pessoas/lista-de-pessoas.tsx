@@ -425,13 +425,16 @@ function Linha({
           type="button"
           data-abre
           onClick={() => abrirPessoa(pessoa, nome.current)}
-          className="grid min-h-16 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 px-4 py-2 text-left hover:bg-recuado"
+          className="grid min-h-16 min-w-0 flex-1 grid-cols-1 content-center px-4 py-2 text-left hover:bg-recuado"
         >
-          {/* O nome leva a linha inteira; quem encolhe ao lado da etiqueta
-              é o cargo, que se lê inteiro na janela. */}
-          <span className="col-span-2 truncate font-medium">{pessoa.nome}</span>
+          {/* Cada coisa na sua linha: o nome, o cargo com o alcance, e a
+              etiqueta embaixo. Ao lado da etiqueta, no celular, sobrava só
+              "Brigadista · …" do cargo. */}
+          <span className="truncate font-medium">{pessoa.nome}</span>
           <span className="truncate text-leitura text-apoio">{segunda}</span>
-          {etiqueta ?? <span />}
+          {etiqueta && (
+            <span className="mt-1 justify-self-start">{etiqueta}</span>
+          )}
         </button>
         {menu && <span className="shrink-0 pr-1">{menu}</span>}
       </li>

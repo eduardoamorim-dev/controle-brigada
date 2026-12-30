@@ -339,7 +339,10 @@ function Aberta({
         }
       >
         <div ref={corpo} data-nc={ficha.id} className="flex flex-col gap-4">
-          <p className="text-apoio wrap-anywhere">
+          {/* Fica a 8 do que vem embaixo, e não a 16 (`-mb-2`): é a legenda
+              do título, logo acima. Em 1366x768 os 16 faziam o miolo rolar
+              3 px com uma foto e um endereço de uma linha. */}
+          <p className="-mb-2 text-apoio wrap-anywhere">
             {equipamento.codigo}
             {abertura ? ` · Aberta em ${quando(abertura.em).slice(0, 10)}` : ""}
           </p>

@@ -74,7 +74,9 @@ export function TabelaDeRondas({ linhas }: { linhas: LinhaDeRonda[] }) {
                 Seus pavimentos
               </th>
             )}
-            <th scope="col" className={`${TH} w-12 @5xl/rondas:w-40`}>
+            {/* 176: "Continuar ronda" na letra de 16, a seta e o recuo da
+                célula. Com 160 o texto saía 12 px da caixa do link. */}
+            <th scope="col" className={`${TH} w-12 @5xl/rondas:w-44`}>
               <span className="sr-only">Abrir</span>
             </th>
           </tr>
