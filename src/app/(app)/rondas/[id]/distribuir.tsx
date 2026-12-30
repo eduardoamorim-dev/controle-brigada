@@ -258,7 +258,9 @@ function Janela({
                 {predio.pavimentos.length > 1 && (
                   <Botao
                     variante="discreto"
-                    className="max-md:-ml-4 max-md:self-start"
+                    // No celular o botão vai para baixo do título: recua o seu
+                    // próprio respiro (12), para o texto começar onde o título.
+                    className="max-md:-ml-3 max-md:self-start"
                     tamanho="grande"
                     // Com o salvar a caminho, o segundo passo não abre: o que
                     // fosse marcado ali se perderia quando a janela fechasse.
@@ -357,6 +359,8 @@ function Janela({
             <Caixa
               rotulo="Fazer igual nas outras rondas deste mês"
               marcada={nasOutras}
+              // Com o salvar a caminho o pedido já saiu: marcar agora não valeria.
+              travada={enviando}
               aoMudar={setNasOutras}
             />
           )}

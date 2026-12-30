@@ -1,6 +1,5 @@
 import { ClipboardCheck, Plus } from "lucide-react";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { DO_TIPO, type Tipo } from "@/modulos/equipamentos/regras";
 import { estruturaDaEmpresa } from "@/modulos/estrutura/consulta";
@@ -19,12 +18,14 @@ import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { EstadoVazio } from "@/ui/estado-vazio";
 import { BotaoLerQr } from "../../_ler-qr/botao-ler-qr";
+import Carregando from "../loading";
 import { SemAcesso } from "../sem-acesso";
 import { JanelaDePlanejar } from "./_planejar/janela";
 import { ondePlanejo } from "./_planejar/lugares";
 import { FaixaDeAbas } from "./faixa-de-abas";
 import { FiltrosNoEndereco } from "./filtros";
 import { tituloDeRondas } from "./nomes-das-abas";
+import { SeguirPara } from "./seguir-para";
 import { type LinhaDeRonda, TabelaDeRondas } from "./tabela-de-rondas";
 import { diaEMes, EtiquetaDaRonda, mesPorExtenso, nomeDoMes } from "./textos";
 
@@ -60,7 +61,16 @@ export async function AbaRondas({
         passagem.tipos.includes(r.tipo as Tipo),
     );
   if (distribuirNa && pode(ator, "rondas.distribuir")) {
-    redirect(enderecoDaRonda(distribuirNa.id, { distribuir: true }));
+    // No navegador, e não por redirecionamento do servidor: ver `SeguirPara`.
+    // Enquanto a ronda não chega, a mesma espera de qualquer tela.
+    return (
+      <>
+        <SeguirPara
+          endereco={enderecoDaRonda(distribuirNa.id, { distribuir: true })}
+        />
+        <Carregando />
+      </>
+    );
   }
 
   const unidades = [...new Map(rondas.map((r) => [r.unidadeId, r.unidade]))];

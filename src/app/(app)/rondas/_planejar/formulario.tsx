@@ -21,6 +21,7 @@ import { Dialogo } from "@/ui/dialogo";
 import { Escolha } from "@/ui/escolha";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
+import { Travavel } from "@/ui/travavel";
 import { useUmPorVez } from "@/ui/um-por-vez";
 import { semCair } from "../../../(acesso)/sem-rede";
 import { useJanelaNoEndereco, useRenascer } from "../janela-no-endereco";
@@ -282,8 +283,13 @@ function Formulario({
       }
     >
       {/* Duas colunas na janela (uma só na folha do celular): o que e onde
-          de um lado, quando e quem do outro. */}
-      <div className="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2">
+          de um lado, quando e quem do outro. Com o salvar a caminho os campos
+          não respondem: o que fosse mudado ali não iria no pedido e se
+          perderia, sem aviso, quando a janela fechasse. */}
+      <Travavel
+        travado={enviando}
+        className="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2"
+      >
         <div className="grid grid-cols-1 content-start gap-6">
           {!mudando && (
             <fieldset ref={tiposNaTela} tabIndex={-1}>
@@ -320,6 +326,7 @@ function Formulario({
           {!mudando && unidades.length > 1 && (
             <Selecao
               rotulo="Unidade"
+              disabled={enviando}
               value={unidadeId}
               erro={erro("unidadeId")}
               onChange={(e) => {
@@ -345,6 +352,7 @@ function Formulario({
           <div className="grid grid-cols-1 gap-3">
             <Selecao
               rotulo="Repetir"
+              disabled={enviando}
               value={repeticao}
               erro={erro("repeticao")}
               onChange={(e) => setRepeticao(Number(e.target.value))}
@@ -365,6 +373,7 @@ function Formulario({
 
           <Selecao
             rotulo="Fazer até"
+            disabled={enviando}
             value={dia ?? ""}
             erro={erro("dia")}
             onChange={(e) =>
@@ -386,6 +395,7 @@ function Formulario({
           ) : (
             <Selecao
               rotulo="Primeira ronda"
+              disabled={enviando}
               value={comeco}
               erro={erro("comecaEm")}
               onChange={(e) => setComecaEm(Number(e.target.value))}
@@ -422,7 +432,7 @@ function Formulario({
             ]}
           />
         </div>
-      </div>
+      </Travavel>
       <AvisoDeErro
         mensagem={recusa && !recusa.campo ? recusa.texto : undefined}
         resposta={recusa?.vez}
