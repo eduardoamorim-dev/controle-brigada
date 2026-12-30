@@ -25,6 +25,10 @@ type Grupo = { rotulo?: string; opcoes: Opcao[] };
 const VAZIO = "__vazio__";
 const paraDentro = (v: string) => (v === "" ? VAZIO : v);
 const paraFora = (v: string) => (v === VAZIO ? "" : v);
+// A opção em branco que abre o `<select>` de espera (ver `lendo`, na
+// `Selecao`): sem ela o navegador mostraria a primeira opção quando o valor
+// não está entre as opções, e "Todos" com o filtro valendo seria mentira.
+const NENHUMA = "__nenhuma__";
 
 const textoDe = (filhos: ReactNode): string =>
   Children.toArray(filhos)
@@ -231,7 +235,37 @@ export function Selecao({
           // contexto.
           onPointerDown={naoAbrirTravado}
           {...(resto as ComponentProps<typeof Select.Trigger>)}
-        />
+        >
+          {/* O texto da caixa vai escrito aqui, e não deixado para o Radix:
+              ele só copia o texto do item escolhido depois que a página
+              carrega no navegador, e até lá a caixa vinha vazia do servidor.
+              Com o texto como filho, ele já vem no HTML e nada pisca. É o
+              mesmo texto do item, então carregado fica igual. */}
+          {lendo ? (
+            // Opções vindas de um componente: no servidor ainda não dá para
+            // saber o texto de cada uma (só se lê depois de desenhadas). Um
+            // `<select>` comum, sem moldura, já vem do servidor mostrando a
+            // opção escolhida; é ele que aparece até a página carregar, e
+            // sai antes da primeira pintura, quando as opções são lidas.
+            // `inert`: é só o texto, não recebe foco nem clique nem é lido
+            // como um segundo seletor. `field-sizing: content`: ocupa a
+            // largura da opção escolhida, como o texto que vem depois, e não
+            // a da opção mais comprida da lista; sem isso a caixa que se
+            // ajusta ao conteúdo mudaria de largura ao carregar.
+            <select
+              inert
+              aria-hidden="true"
+              tabIndex={-1}
+              defaultValue={atual}
+              className="m-0 max-w-full appearance-none text-ellipsis border-0 bg-transparent p-0 align-top opacity-100 outline-none [color:inherit] [cursor:inherit] [field-sizing:content] [font:inherit] [letter-spacing:inherit]"
+            >
+              <option value={NENHUMA} />
+              {children}
+            </select>
+          ) : (
+            escolhida?.rotulo
+          )}
+        </Select.Trigger>
         <Select.Content
           position="popper"
           className="max-w-[min(40rem,calc(100vw-2rem))]"
