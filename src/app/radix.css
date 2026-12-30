@@ -367,6 +367,25 @@
       border-radius: var(--radius-4) var(--radius-4) 0 0;
     }
   }
+  /* Folha em tela baixa (menos de 30rem de altura: 480 na letra de 16, 600 na
+     de 20; é o mesmo corte em que a busca presa das janelas se solta). Ali o
+     título e os botões, somados, tomam quase a folha toda: o miolo ficava com
+     10 px e sobrava controle cortado sem rolagem que chegasse nele. Então a
+     folha usa a altura quase toda e quem rola é ela, inteira: título, miolo
+     e botões sobem juntos e nada encolhe. O rodapé não fica preso de
+     propósito: na letra de 20 ele toma metade da folha e cobre o campo em
+     que a pessoa digita. O corte não sobe além disso: num celular de 640 de
+     altura com letra grande ainda cabe prender título e botões, e rolando
+     tudo o botão que conclui sairia da vista. */
+  @media (width < 40rem) and (height < 30rem) {
+    .rt-BaseDialogContent[data-janela] {
+      max-height: calc(100dvh - var(--space-4));
+      overflow-y: auto;
+    }
+    .rt-BaseDialogContent[data-janela] > * {
+      flex-shrink: 0;
+    }
+  }
   @media (width < 40rem) and (prefers-reduced-motion: no-preference) {
     .rt-BaseDialogContent[data-janela]:where([data-state="open"]) {
       animation-name: folha-sobe;

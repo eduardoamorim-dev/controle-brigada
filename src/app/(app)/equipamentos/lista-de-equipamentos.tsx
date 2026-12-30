@@ -1562,14 +1562,19 @@ export function ListaDeEquipamentos({
                   <th scope="col" className={TH}>
                     Local
                   </th>
-                  <Ordenavel
-                    coluna="predio"
-                    ordem={estado.ordem}
-                    aoOrdenar={ordenar}
-                    className={cn(DE_1280, "w-48")}
-                  >
-                    Prédio
-                  </Ordenavel>
+                  {/* Em lista de um prédio só a coluna repetiria o mesmo
+                      nome em todas as linhas: a largura dela fica para o
+                      Local. */}
+                  {!umPredio && (
+                    <Ordenavel
+                      coluna="predio"
+                      ordem={estado.ordem}
+                      aoOrdenar={ordenar}
+                      className={cn(DE_1280, "w-48")}
+                    >
+                      Prédio
+                    </Ordenavel>
+                  )}
                   {/* 168: o selo mais largo sozinho na célula ("Manutenção",
                       133 na letra de 16) cabe com folga. Os 24 a mais saem
                       da coluna Tipo, e não de Local, que está no limite. */}
@@ -1731,9 +1736,11 @@ export function ListaDeEquipamentos({
                             </>
                           )}
                         </td>
-                        <td className={cn(TD, DE_1280, "truncate")}>
-                          {item.edificacao.nome}
-                        </td>
+                        {!umPredio && (
+                          <td className={cn(TD, DE_1280, "truncate")}>
+                            {item.edificacao.nome}
+                          </td>
+                        )}
                         <td className={TD}>
                           <SituacaoDaLinha item={item} />
                         </td>

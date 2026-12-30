@@ -76,7 +76,6 @@ export function DialogoDeMover({
             ? contar(itens[0].tipo, itens.length)
             : contarEquipamentos(itens.length)
       }`}
-      texto={um ? `Hoje está em: ${caminhoDe(um, comUnidade)}.` : undefined}
       aoFicarVelho={aoFicarVelho}
       botao="Mover"
       acao={mover}
@@ -111,6 +110,14 @@ export function DialogoDeMover({
         const falta = daTela ?? erros.localId;
         return (
           <>
+            {/* Fica no miolo, que rola, e não no cabeçalho, que é preso: um
+                caminho comprido toma oito linhas na letra de 20 e, lá em
+                cima, deixava o miolo com 10 px e as opções cobertas. */}
+            {um && (
+              <p className="text-apoio wrap-anywhere">
+                Hoje está em: {caminhoDe(um, comUnidade)}.
+              </p>
+            )}
             {aviso && <p className="text-corpo text-atencao">{aviso}</p>}
             <div
               aria-invalid={falta ? true : undefined}
