@@ -43,7 +43,6 @@ import { EstadoVazio } from "@/ui/estado-vazio";
 import { LimparAoSair } from "@/ui/limpar-ao-sair";
 import { MarcaDesenhada } from "@/ui/marca-desenhada";
 import { useRecado } from "@/ui/recado";
-import { useEstreito } from "@/ui/use-estreito";
 import { BotaoLerQr } from "../../../_ler-qr/botao-ler-qr";
 import { semCair } from "../../../(acesso)/sem-rede";
 import { FiltrosNoEndereco } from "../filtros";
@@ -176,7 +175,6 @@ export function Ronda({
     distribuir: false,
   });
   const faltam = tela.total - tela.resolvidos;
-  const estreito = useEstreito();
 
   // A ronda aberta tem ações que dependem do que está no aparelho: é ela que
   // chama a moldura, com o que vai na linha de título.
@@ -188,43 +186,32 @@ export function Ronda({
       <CabecalhoDaPagina
         titulo={nome}
         caminho={[{ href: "/rondas", rotulo: "Rondas" }]}
-        primario={acoes?.principal}
-        // "Distribuir" fica à vista no computador e no "⋯" no celular.
+        // "Distribuir" fica à vista no computador e no "⋯" no celular. Vai
+        // descrito em dados, e não como botão pronto: assim é o cabeçalho que
+        // escolhe a forma, e as duas já vêm no HTML do servidor (o CSS esconde
+        // uma). Escolhida aqui pela largura, a forma só se acertava depois de
+        // a página responder: no celular nascia o botão e ele virava "⋯".
         secundario={
-          <>
-            {podeDistribuir && tela.aberta && !estreito && (
-              <Link
-                href={enderecoDaRonda(tela.id, {
+          podeDistribuir && tela.aberta
+            ? {
+                rotulo: "Distribuir",
+                icone: <UsersRound aria-hidden="true" />,
+                href: enderecoDaRonda(tela.id, {
                   ...estado,
                   inspecao: null,
                   distribuir: true,
-                })}
-                className={classesDoBotao({
-                  variante: "secundario",
-                  className: "shrink-0 whitespace-nowrap",
-                })}
-              >
-                <UsersRound aria-hidden="true" />
-                Distribuir
-              </Link>
-            )}
-            {acoes?.outra}
-          </>
+                }),
+              }
+            : undefined
         }
-        mais={
-          estreito && podeDistribuir && tela.aberta
-            ? [
-                {
-                  rotulo: "Distribuir",
-                  icone: <UsersRound aria-hidden="true" />,
-                  href: enderecoDaRonda(tela.id, {
-                    ...estado,
-                    inspecao: null,
-                    distribuir: true,
-                  }),
-                },
-              ]
-            : []
+        // A outra ação da ronda (ler o QR ou inspecionar o próximo) é um
+        // botão pronto e segue no mesmo lugar: depois de "Distribuir" e antes
+        // do principal.
+        primario={
+          <>
+            {acoes?.outra}
+            {acoes?.principal}
+          </>
         }
       />
       <p className="mt-6 text-leitura text-apoio wrap-anywhere">

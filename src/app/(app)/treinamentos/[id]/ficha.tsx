@@ -20,7 +20,7 @@ import { cn } from "@/ui/cn";
 import { BotaoQueFecha, BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { EscolherPessoas, type PessoaDaLista } from "@/ui/escolher-pessoas";
 import { useFocoSalvo } from "@/ui/foco-salvo";
-import { useEstreito } from "@/ui/use-estreito";
+import { useDuasFormas } from "@/ui/use-estreito";
 import { dataPorExtenso } from "../../equipamentos/textos";
 import { useRecusa } from "../../use-envio";
 import { useAcao } from "../comum";
@@ -204,7 +204,11 @@ export function Ficha({
   hoje: string;
 }) {
   const router = useRouter();
-  const estreito = useEstreito();
+  // A lista de presença tem duas formas: linhas no celular, tabela no
+  // computador. O servidor não sabe a largura; vêm as duas, o CSS esconde uma,
+  // e depois de a página responder sobra só uma. Com uma só, o celular
+  // recebia a tabela e ela virava linhas depois.
+  const { celular, mesa, soNoCelular, soNaMesa } = useDuasFormas();
   // Fechar, cancelar ou confirmar tira o botão que tinha o foco.
   useFocoSalvo(ficha);
   const [janela, setJanela] = useState<Janela>();
@@ -435,8 +439,10 @@ export function Ficha({
           )}
           {lista.length > 0 && (
             <div className="overflow-hidden rounded-cartao border border-borda bg-tela">
-              {estreito ? (
-                <ul aria-label="Lista de presença">
+              {/* Cada forma no seu próprio lugar: a que fica não é refeita
+                  quando a outra sai (ver `useDuasFormas`). */}
+              {celular && (
+                <ul aria-label="Lista de presença" className={soNoCelular}>
                   {lista.map((p) => (
                     <li
                       key={p.membroId}
@@ -453,8 +459,9 @@ export function Ficha({
                     </li>
                   ))}
                 </ul>
-              ) : (
-                <table className={TABELA}>
+              )}
+              {mesa && (
+                <table className={cn(TABELA, soNaMesa)}>
                   <caption className="sr-only">Lista de presença</caption>
                   <thead>
                     <tr>
