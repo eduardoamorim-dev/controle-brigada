@@ -3,6 +3,7 @@ import {
   abertaHaTempoDemais,
   apagarMarca,
   apagarMarcaDeOutraConta,
+  apagarMarcaDestaConta,
   DIAS_COM_A_PAGINA_ABERTA,
   lerMarca,
   porMarca,
@@ -79,6 +80,25 @@ describe("a marca do aparelho", () => {
     expect(lerMarca(AGORA, g)).not.toBeNull();
     apagarMarcaDeOutraConta("b", AGORA, g);
     expect(lerMarca(AGORA, g)).toBeNull();
+  });
+
+  it("a página de conta anterior apaga a marca dela, nunca a de quem entrou depois", () => {
+    // A marca ainda é desta página: some.
+    const g = gaveta();
+    porMarca({ chaveLocal: "a", usuarioId: "u1", ate: amanha }, AGORA, g);
+    apagarMarcaDestaConta("a", AGORA, g);
+    expect(lerMarca(AGORA, g)).toBeNull();
+    // A outra conta entrou e guardou um pavimento: a marca é dela, e fica.
+    porMarca({ chaveLocal: "b", usuarioId: "u2", ate: amanha }, AGORA, g);
+    apagarMarcaDestaConta("a", AGORA, g);
+    expect(lerMarca(AGORA, g)).toEqual({
+      chaveLocal: "b",
+      usuarioId: "u2",
+      ate: amanha,
+    });
+    // Sem marca e sem gaveta, nada quebra.
+    apagarMarcaDestaConta("a", AGORA, gaveta());
+    apagarMarcaDestaConta("a", AGORA, undefined);
   });
 
   it("apagar tira a marca, e sem gaveta nada quebra", () => {

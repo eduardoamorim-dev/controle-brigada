@@ -115,6 +115,22 @@ export function apagarMarcaDeOutraConta(
 }
 
 /**
+ * Esta página descobriu que a sessão já não é da conta dela (a fila foi
+ * recusada com "outra conta"). Se a marca do aparelho ainda é a DESTA página,
+ * ela some: o aparelho não abre mais sem rede em nome de quem não está
+ * aberto. Se a marca já é de outra conta, é de quem entrou depois e guardou
+ * um pavimento: fica, porque é por ela que a página sem internet se guia.
+ */
+export function apagarMarcaDestaConta(
+  chaveLocal: string,
+  agora = Date.now(),
+  onde = gaveta(),
+) {
+  const marca = lerMarca(agora, onde);
+  if (marca && marca.chaveLocal === chaveLocal) apagarMarca(onde);
+}
+
+/**
  * Quantos dias a página sem sessão trabalha aberta sem ser recarregada. Uma
  * aba que nunca fecha fica na versão em que abriu, e um conserto na página
  * não chega a ela. O service worker tem o mesmo prazo para a cópia guardada.

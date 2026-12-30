@@ -66,7 +66,9 @@ export function BotaoLerQr({
             aoSairDaTela(() => setFoco(botao));
           }}
           className={cn(
-            "flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-controle bg-principal text-leitura font-medium text-sobre-principal",
+            // `flex-auto` e sem quebra: no modo apertado da barra (navegacao.tsx)
+            // o botão fica do tamanho de "Ler QR" mais a parte dele da sobra.
+            "flex h-12 min-w-0 flex-auto flex-col items-center justify-center gap-0.5 whitespace-nowrap rounded-controle bg-principal text-leitura font-medium text-sobre-principal",
             className,
           )}
         >

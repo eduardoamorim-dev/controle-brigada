@@ -32,7 +32,10 @@ import {
   temGuarda,
   tirarDaFila,
 } from "./guarda";
-import { apagarMarca, apagarMarcaDeOutraConta } from "./marca-do-aparelho";
+import {
+  apagarMarcaDeOutraConta,
+  apagarMarcaDestaConta,
+} from "./marca-do-aparelho";
 import { destinoDaRecusa, fraseDaSuspensa } from "./recusa";
 import { conferirContaAberta, lembraUmaSaida } from "./saida-da-conta";
 import { useConectado, useFila } from "./use-guardado";
@@ -310,8 +313,10 @@ export function AvisoDaFila({
           // continua pendente, para a dona enviar quando entrar.
           parada.current = true;
           setPausa("outra");
-          // A sessão desta página não é da conta marcada neste aparelho.
-          apagarMarca();
+          // A sessão já não é desta página. Só a marca DESTA conta some: a
+          // de quem entrou depois e guardou um pavimento fica (é por ela
+          // que a página sem internet se guia).
+          apagarMarcaDestaConta(chaveLocal);
           return;
         }
         // Outra inspeção já vale: o pacote não oferece o equipamento de novo.

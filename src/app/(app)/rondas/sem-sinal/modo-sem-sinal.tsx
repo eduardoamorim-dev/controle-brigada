@@ -330,10 +330,13 @@ export function ModoSemSinal({
           {perdeu && (
             <p>As respostas que estavam pela metade foram apagadas ao sair.</p>
           )}
-          {/* Esta janela só existe com o pacote no aparelho. */}
+          {/* Esta janela só existe com o pacote no aparelho. Sem conexão, o
+              convite de entrar de novo fica só na frase de baixo: dito duas
+              vezes, não cabia no celular pequeno com a letra grande. */}
           <p>
-            O pavimento continua guardado neste aparelho. Entre de novo para{" "}
-            {perdeu ? "inspecionar" : "continuar a inspeção"}.
+            O pavimento continua guardado neste aparelho.
+            {conectado &&
+              ` Entre de novo para ${perdeu ? "inspecionar" : "continuar a inspeção"}.`}
           </p>
         </div>
         <BotoesDoDialogo>
@@ -342,21 +345,26 @@ export function ModoSemSinal({
               Sem conexão: entre de novo quando tiver sinal.
             </p>
           )}
-          <Botao
-            tamanho="grande"
-            disabled={!conectado}
-            // Navegação inteira, de propósito: a sessão acabou.
-            onClick={() => window.location.assign("/entrar")}
-          >
-            Entrar de novo
-          </Botao>
-          <BotaoQueFecha
-            variante="secundario"
-            tamanho="grande"
-            onClick={aoFechar}
-          >
-            Fechar
-          </BotaoQueFecha>
+          {/* Lado a lado quando cabem, um embaixo do outro quando não: em
+              360x640 com a letra 20 e sem conexão, empilhados, o "Fechar"
+              ficava abaixo do pé da tela. */}
+          <div className="flex flex-wrap gap-2 *:flex-auto">
+            <Botao
+              tamanho="grande"
+              disabled={!conectado}
+              // Navegação inteira, de propósito: a sessão acabou.
+              onClick={() => window.location.assign("/entrar")}
+            >
+              Entrar de novo
+            </Botao>
+            <BotaoQueFecha
+              variante="secundario"
+              tamanho="grande"
+              onClick={aoFechar}
+            >
+              Fechar
+            </BotaoQueFecha>
+          </div>
         </BotoesDoDialogo>
       </Dialogo>
     );

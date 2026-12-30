@@ -213,14 +213,25 @@ export function Navegacao({ grupos }: { grupos: GrupoDoMenu[] }) {
 // cortado não vale.
 const NA_BARRA = ["/painel", "/rondas", "/mural", "/atas"];
 
+// `flex-auto` só vale no modo apertado da barra (ver BarraDeBaixo): cada
+// destino fica do tamanho do nome mais uma parte igual da sobra.
 const DESTINO =
-  "flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-controle text-leitura text-apoio aria-[current=page]:font-medium aria-[current=page]:text-tinta";
+  "flex h-12 min-w-0 flex-auto flex-col items-center justify-center gap-0.5 rounded-controle text-leitura text-apoio aria-[current=page]:font-medium aria-[current=page]:text-tinta";
 
 /**
  * Barra de baixo do celular (abaixo de 768): 64 mais a área segura, presa no
  * pé. Os destinos saem do menu que o servidor já filtrou por permissão; nada
  * aqui decide acesso. É a única coisa presa no pé. Some na tela inteira da
  * inspeção (globals.css) e na tela que não pode ser deixada sem aviso.
+ *
+ * DOIS MODOS, pela largura medida em letras (`em` em consulta de mídia é a
+ * letra que a pessoa escolheu no navegador). Com espaço (22em ou mais: 352 px
+ * na letra 16), colunas iguais. Apertado (letra grande ou tela estreita),
+ * colunas iguais deixavam "Ler QR" sem margem nenhuma e "Rondas" maior que a
+ * própria coluna, enquanto "Mais" tinha sobra: aí cada destino fica do
+ * tamanho do nome e a sobra é repartida por igual, sem diminuir a letra.
+ * Onde nem assim cabe (320 com a letra 26), o nome que passa da beirada é
+ * cortado ali, em vez de fazer a página inteira rolar de lado.
  */
 export function BarraDeBaixo({
   grupos,
@@ -270,7 +281,7 @@ export function BarraDeBaixo({
     <nav
       aria-label="Atalhos"
       data-barra-de-baixo
-      className="sticky bottom-0 z-10 grid shrink-0 auto-cols-fr grid-flow-col items-center gap-1 border-t border-borda bg-tela px-2 pb-[env(safe-area-inset-bottom)] min-h-[calc(4rem+env(safe-area-inset-bottom))] md:hidden"
+      className="sticky bottom-0 z-10 flex shrink-0 items-center overflow-x-clip border-t border-borda bg-tela px-0.5 pb-[env(safe-area-inset-bottom)] min-[22em]:grid min-[22em]:auto-cols-fr min-[22em]:grid-flow-col min-[22em]:gap-1 min-[22em]:px-2 min-h-[calc(4rem+env(safe-area-inset-bottom))] md:hidden"
     >
       {antes.map(destino)}
       {leQr && <BotaoLerQr naBarra />}
