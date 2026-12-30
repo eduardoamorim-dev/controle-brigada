@@ -27,15 +27,24 @@ export function Respostas({
             aria-pressed={minha}
             onClick={() => aoResponder(r)}
             className={cn(
-              "flex min-h-16 select-none items-center gap-3 rounded-controle px-4 py-2 text-left text-leitura font-semibold",
+              "flex min-h-[4.25rem] select-none items-center gap-3 rounded-controle px-4 py-2 text-left text-leitura font-semibold",
               "motion-safe:transition-[scale] motion-safe:active:scale-[0.97]",
-              minha ? "border-4" : "border-2",
+              // Marcar não muda o tamanho, para os botões não fugirem do
+              // dedo: a borda grossa sai do respiro, e a altura mínima já
+              // cabe "Sua resposta" na linha de baixo (tela estreita).
+              minha
+                ? "border-4 px-[calc(1rem-2px)] py-[calc(0.5rem-2px)]"
+                : "border-2",
               cor,
             )}
           >
             <Icone className="size-6 shrink-0" aria-hidden="true" />
-            <span className="min-w-0 flex-1">{rotulo}</span>
-            {minha && <span className="text-leitura">Sua resposta</span>}
+            {/* Sem largura para os dois, "Sua resposta" desce, em vez de
+                quebrar a palavra da resposta. */}
+            <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
+              <span>{rotulo}</span>
+              {minha && <span className="text-leitura">Sua resposta</span>}
+            </span>
           </button>
         );
       })}

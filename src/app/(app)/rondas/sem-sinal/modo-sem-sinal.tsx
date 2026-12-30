@@ -18,8 +18,10 @@ import { AreaDeTexto } from "@/ui/area-de-texto";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
-import { BotaoQueFecha, Dialogo } from "@/ui/dialogo";
+import { BotaoQueFecha, BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
+import { useSegurarVoltarDaJanela } from "@/ui/segurar-saida";
+import { TEXTOS_DE_SAIDA } from "@/ui/textos-de-saida";
 import { dataPorExtenso } from "../../equipamentos/textos";
 import { Respostas } from "../[id]/inspecionar/[equipamento]/respostas";
 import {
@@ -82,6 +84,8 @@ type Respondendo = {
   comecouEm: string;
   respostas: Record<string, Dada>;
   observacao: string;
+  /** A pessoa mudou alguma coisa desde que abriu. */
+  mexeu?: boolean;
 };
 
 // Na linha do computador o botão não encolhe sozinho (o Themes trava), e um
@@ -143,11 +147,72 @@ export function ModoSemSinal({
       .map((i) => i.equipamentoId),
   );
   const venceu = Date.parse(pacote.valeAte) < Date.now();
+
   const soNaMemoria = Object.keys(memoria).length > 0;
   const respondendoAlgo = Boolean(
     em && (Object.keys(em.respostas).length > 0 || em.observacao),
   );
 
+  /** Grava o rascunho do que está na tela; diz se o aparelho guardou. */
+  const guardarRascunhoDe = ({
+    equipamento,
+    respostas,
+    observacao,
+    comecouEm,
+  }: Respondendo) => {
+    const chave = chaveDe(equipamento.id);
+    const antigo = lerRascunho(chave);
+    // Nada respondido nem escrito (a pessoa apagou o que digitou): não sobra
+    // "pela metade" vazio. Foto tirada na tela com sinal fica.
+    if (
+      Object.keys(respostas).length === 0 &&
+      !observacao &&
+      !antigo?.fotos.length
+    ) {
+      apagarRascunho(chave);
+      return true;
+    }
+    const salvoEm = Date.now();
+    guardarRascunho(chave, {
+      codigo: equipamento.codigo,
+      inspecaoId: antigo?.inspecaoId ?? crypto.randomUUID(),
+      comecouEm: antigo?.comecouEm ?? comecouEm,
+      checklistVersao: pacote.checklistVersao,
+      equipamentoVersao: equipamento.versao,
+      itens: itensDe(pacote, equipamento),
+      respostas,
+      fotos: antigo?.fotos ?? [],
+      codigoLido: antigo?.codigoLido,
+      motivoDeRefazer: antigo?.motivoDeRefazer,
+      observacao,
+      salvoEm,
+    });
+    // Confere: o aparelho pode estar sem espaço e não ter guardado.
+    return lerRascunho(chave)?.salvoEm === salvoEm;
+  };
+
+  // Com sessão, cada mudança vira rascunho na hora, como na tela com sinal:
+  // o voltar do navegador, um link ou a aba derrubada não levam as respostas.
+  // Sem sessão não há rascunho.
+  const [naoGuardou, setNaoGuardou] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: grava quando a inspeção muda, e não a cada desenho.
+  useEffect(() => {
+    if (semSessao || !em?.mexeu) return;
+    setNaoGuardou(!guardarRascunhoDe(em));
+  }, [em, semSessao]);
+
+  // O que não deu para guardar (aqui ou em outro equipamento, na memória) se
+  // perderia no voltar do navegador: aí ele pergunta, uma vez.
+  const [sairPara, setSairPara] = useState<() => void>();
+  useSegurarVoltarDaJanela(
+    Boolean(em) &&
+      (soNaMemoria || (respondendoAlgo && (semSessao || naoGuardou))),
+    {
+      haOQuePerder: () => true,
+      enviando: () => false,
+      perguntar: (sair) => setSairPara(() => sair),
+    },
+  );
   useEffect(() => {
     if (!acabouDeVoltar) return;
     const espera = setTimeout(() => setAcabouDeVoltar(false), TOQUE_REPETIDO);
@@ -175,6 +240,7 @@ export function ModoSemSinal({
 
   const paraALista = () => {
     setFalha(undefined);
+    setNaoGuardou(false);
     setEm(undefined);
     setAcabouDeVoltar(true);
   };
@@ -296,6 +362,7 @@ export function ModoSemSinal({
       (e) =>
         e && {
           ...e,
+          mexeu: true,
           respostas: {
             ...e.respostas,
             [itemId]: { ...e.respostas[itemId], ...mudanca } as Dada,
@@ -308,26 +375,7 @@ export function ModoSemSinal({
    * retoma. Se já havia um (começado com sinal, talvez com foto enviada), o id
    * da inspeção, o começo e as fotos dele continuam.
    */
-  const guardarDaqui = () => {
-    const chave = chaveDe(equipamento.id);
-    const antigo = lerRascunho(chave);
-    guardarRascunho(chave, {
-      codigo: equipamento.codigo,
-      inspecaoId: antigo?.inspecaoId ?? crypto.randomUUID(),
-      comecouEm: antigo?.comecouEm ?? em.comecouEm,
-      checklistVersao: pacote.checklistVersao,
-      equipamentoVersao: equipamento.versao,
-      itens,
-      respostas: em.respostas,
-      fotos: antigo?.fotos ?? [],
-      codigoLido: antigo?.codigoLido,
-      motivoDeRefazer: antigo?.motivoDeRefazer,
-      observacao: em.observacao,
-      salvoEm: Date.now(),
-    });
-    // Confere: o aparelho pode estar sem espaço e não ter guardado.
-    return lerRascunho(chave)?.salvoEm !== antigo?.salvoEm;
-  };
+  const guardarDaqui = () => guardarRascunhoDe(em);
 
   /** Voltar à lista não joga fora o que já foi respondido. */
   const voltar = () => {
@@ -626,7 +674,7 @@ export function ModoSemSinal({
           maxLength={500}
           value={em.observacao}
           onChange={(e) =>
-            setEm((x) => x && { ...x, observacao: e.target.value })
+            setEm((x) => x && { ...x, mexeu: true, observacao: e.target.value })
           }
         />
         <AvisoDeErro
@@ -634,6 +682,32 @@ export function ModoSemSinal({
           resposta={falha}
         />
       </div>
+      <Dialogo
+        alerta
+        aberto={Boolean(sairPara)}
+        aoFechar={() => setSairPara(undefined)}
+        titulo={TEXTOS_DE_SAIDA.edicao.titulo}
+        texto={TEXTOS_DE_SAIDA.edicao.texto}
+      >
+        <BotoesDoDialogo>
+          <Botao
+            tamanho="grande"
+            onClick={() => {
+              setSairPara(undefined);
+              sairPara?.();
+            }}
+          >
+            {TEXTOS_DE_SAIDA.edicao.sair}
+          </Botao>
+          <Botao
+            variante="secundario"
+            tamanho="grande"
+            onClick={() => setSairPara(undefined)}
+          >
+            Continuar aqui
+          </Botao>
+        </BotoesDoDialogo>
+      </Dialogo>
     </Dialogo>
   );
 }

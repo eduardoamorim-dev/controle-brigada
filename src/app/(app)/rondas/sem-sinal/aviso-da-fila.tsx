@@ -24,6 +24,7 @@ import {
   esperaConfirmacao,
   lerFila,
   limparVencidos,
+  marcarInspecionado,
   mudarNaFila,
   type NaFila,
   temGuarda,
@@ -197,6 +198,12 @@ export function AvisoDaFila({
         falhas.current = 0;
         setSemResposta(false);
         if ("feito" in resposta) {
+          // O pacote primeiro, e sem depender dele: se não der para gravar (sem
+          // espaço), a inspeção enviada sai da fila do mesmo jeito.
+          await marcarInspecionado(
+            proxima.rondaId,
+            proxima.equipamentoId,
+          ).catch(() => {});
           await tirarDaFila(proxima.id);
           recado(`${resposta.feito.codigo} enviado e salvo.`);
           continue;
@@ -218,6 +225,13 @@ export function AvisoDaFila({
           // A sessão desta página não é da conta marcada neste aparelho.
           apagarMarca();
           return;
+        }
+        // Outra inspeção já vale: o pacote não oferece o equipamento de novo.
+        if (resposta.recusa === "ja_inspecionado") {
+          await marcarInspecionado(
+            proxima.rondaId,
+            proxima.equipamentoId,
+          ).catch(() => {});
         }
         // Recusada: fica na fila, marcada, até a pessoa decidir.
         await mudarNaFila(proxima.id, {

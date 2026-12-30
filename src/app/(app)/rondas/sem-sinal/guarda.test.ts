@@ -1,5 +1,32 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { deOutraConta, temGuarda } from "./guarda";
+import type { PacoteDoPavimento } from "@/modulos/rondas/pacote";
+import { comoInspecionado, deOutraConta, temGuarda } from "./guarda";
+
+describe("equipamento já enviado sai do que o pacote oferece", () => {
+  const pacote = {
+    ronda: { id: "r1" },
+    equipamentos: [
+      { id: "a", jaInspecionado: false },
+      { id: "b", jaInspecionado: false },
+    ],
+  } as unknown as PacoteDoPavimento;
+
+  it("marca só o equipamento enviado, sem mexer no original", () => {
+    const novo = comoInspecionado(pacote, "r1", "a");
+    expect(novo?.equipamentos.map((e) => e.jaInspecionado)).toEqual([
+      true,
+      false,
+    ]);
+    expect(pacote.equipamentos[0].jaInspecionado).toBe(false);
+  });
+
+  it("outra ronda, outro equipamento ou já marcado: nada a gravar", () => {
+    expect(comoInspecionado(pacote, "r2", "a")).toBeUndefined();
+    expect(comoInspecionado(pacote, "r1", "z")).toBeUndefined();
+    const marcado = comoInspecionado(pacote, "r1", "a") as PacoteDoPavimento;
+    expect(comoInspecionado(marcado, "r1", "a")).toBeUndefined();
+  });
+});
 
 describe("pacote de outra conta", () => {
   it("o da própria conta fica", () => {

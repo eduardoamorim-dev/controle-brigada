@@ -48,6 +48,7 @@ import {
   type Rascunho,
   rascunhoDeOutraRonda,
 } from "../../../rascunho";
+import { marcarInspecionado } from "../../../sem-sinal/guarda";
 import { urlDaFoto, useFotos } from "../../../use-fotos";
 import { EtiquetaErrada } from "./etiqueta-errada";
 import { Moldura } from "./moldura";
@@ -512,6 +513,11 @@ export function Inspecionar({
     const feito = "feito" in resposta ? resposta.feito : undefined;
     // Salvou: continua travado até a tela sair.
     if (!feito) setSalvando(false);
+    // Gravada (por esta tela ou por outra pessoa): o pacote sem sinal deste
+    // aparelho não oferece o equipamento de novo.
+    if (feito || resposta.campos?.ja_inspecionado) {
+      void marcarInspecionado(destino, equipamento.id).catch(() => {});
+    }
     if (feito) {
       const n = feito.naoConformidades.length;
       terminar(

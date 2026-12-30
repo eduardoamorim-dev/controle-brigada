@@ -214,6 +214,54 @@ export async function pacotesDaRonda(chaveLocal: string, rondaId: string) {
   );
 }
 
+/**
+ * O pacote com este equipamento dado como inspecionado, ou `undefined` se não
+ * há o que mudar nele.
+ */
+export function comoInspecionado(
+  pacote: PacoteDoPavimento,
+  rondaId: string,
+  equipamentoId: string,
+): PacoteDoPavimento | undefined {
+  const falta = (e: PacoteDoPavimento["equipamentos"][number]) =>
+    e.id === equipamentoId && !e.jaInspecionado;
+  if (pacote.ronda.id !== rondaId || !pacote.equipamentos.some(falta)) return;
+  return {
+    ...pacote,
+    equipamentos: pacote.equipamentos.map((e) =>
+      falta(e) ? { ...e, jaInspecionado: true } : e,
+    ),
+  };
+}
+
+/**
+ * O servidor tem a inspeção deste equipamento: o pacote guardado deixa de
+ * oferecê-lo, sem esperar o "Guardar de novo". Vale para todo pacote da ronda
+ * neste aparelho, de qualquer conta: a inspeção é do equipamento.
+ */
+export async function marcarInspecionado(
+  rondaId: string,
+  equipamentoId: string,
+) {
+  const b = await banco();
+  await new Promise<void>((certo, errado) => {
+    const tx = b.transaction([PACOTES], "readwrite");
+    const cursor = tx.objectStore(PACOTES).openCursor();
+    cursor.onsuccess = () => {
+      const c = cursor.result;
+      if (!c) return;
+      const guardado = c.value as PacoteGuardado;
+      const pacote = comoInspecionado(guardado.pacote, rondaId, equipamentoId);
+      if (pacote) c.update({ ...guardado, pacote });
+      c.continue();
+    };
+    tx.oncomplete = () => certo();
+    tx.onerror = () => errado(tx.error);
+    tx.onabort = () => errado(tx.error ?? new Error("interrompido"));
+  });
+  avisar();
+}
+
 export async function porNaFila(item: NaFila) {
   // `add`, e não `put`: o mesmo id nunca troca de conteúdo.
   await transacao("readwrite", (l) => l.fila.add(item));
