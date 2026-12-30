@@ -220,51 +220,92 @@ describe("página aberta há tempo demais", () => {
   });
 });
 
-describe("a marca só volta na primeira leitura da página", () => {
+describe("a marca só volta na primeira leitura depois do servidor", () => {
   const conta = { chaveLocal: "a", usuarioId: "u1" };
   const pacote = {
     chaveLocal: "a",
     valeAte: new Date(AGORA + 3_600_000).toISOString(),
   };
+  // O que o servidor mandou para a página: um objeto por resposta.
+  const carga = { id: "ronda" };
 
   it("a página abre com pacote válido desta conta: a marca volta", () => {
     const g = gaveta();
-    const naAbertura = reporMarcaNaAbertura(conta);
-    expect(naAbertura([pacote], false, AGORA, g)).toBe(true);
+    expect(
+      reporMarcaNaAbertura(
+        new WeakSet(),
+        carga,
+        conta,
+        [pacote],
+        false,
+        AGORA,
+        g,
+      ),
+    ).toBe(true);
     expect(lerMarca(AGORA, g)?.chaveLocal).toBe("a");
   });
 
   it("a releitura de uma aba parada não repõe a marca", () => {
     const g = gaveta();
-    const naAbertura = reporMarcaNaAbertura(conta);
-    naAbertura([pacote], false, AGORA, g);
+    const vez = new WeakSet<object>();
+    reporMarcaNaAbertura(vez, carga, conta, [pacote], false, AGORA, g);
     // A sessão acabou sem Sair e outra conta entrou sem guardar nada: a
     // marca da conta antiga saiu. A aba parada relê os pacotes.
     apagarMarca(g);
-    expect(naAbertura([pacote], false, AGORA, g)).toBe(false);
+    expect(
+      reporMarcaNaAbertura(vez, carga, conta, [pacote], false, AGORA, g),
+    ).toBe(false);
     expect(lerMarca(AGORA, g)).toBeNull();
+  });
+
+  it("voltar pelo histórico (a mesma página, os mesmos dados) não repõe", () => {
+    const g = gaveta();
+    // A lembrança mora fora da página: montada de novo com os mesmos dados,
+    // ela acha a vez já gasta.
+    const vez = new WeakSet<object>();
+    reporMarcaNaAbertura(vez, carga, conta, [pacote], false, AGORA, g);
+    apagarMarca(g);
+    const paginaMontadaDeNovo = () =>
+      reporMarcaNaAbertura(vez, carga, conta, [pacote], false, AGORA, g);
+    expect(paginaMontadaDeNovo()).toBe(false);
+    expect(paginaMontadaDeNovo()).toBe(false);
+    expect(lerMarca(AGORA, g)).toBeNull();
+  });
+
+  it("o servidor respondeu de novo (abriu a ronda outra vez): a vez recomeça", () => {
+    const g = gaveta();
+    const vez = new WeakSet<object>();
+    reporMarcaNaAbertura(vez, carga, conta, [], false, AGORA, g);
+    // Mesmo conteúdo, outro objeto: é outra resposta do servidor.
+    const outraCarga = { id: "ronda" };
+    expect(
+      reporMarcaNaAbertura(vez, outraCarga, conta, [pacote], false, AGORA, g),
+    ).toBe(true);
+    expect(lerMarca(AGORA, g)?.chaveLocal).toBe("a");
   });
 
   it("o pacote que chega depois da primeira leitura não marca por aqui", () => {
     const g = gaveta();
-    const naAbertura = reporMarcaNaAbertura(conta);
-    expect(naAbertura([], false, AGORA, g)).toBe(false);
+    const vez = new WeakSet<object>();
+    expect(reporMarcaNaAbertura(vez, carga, conta, [], false, AGORA, g)).toBe(
+      false,
+    );
     // Quem marca é o guardar; a releitura que vem em seguida não.
-    expect(naAbertura([pacote], false, AGORA, g)).toBe(false);
+    expect(
+      reporMarcaNaAbertura(vez, carga, conta, [pacote], false, AGORA, g),
+    ).toBe(false);
     expect(lerMarca(AGORA, g)).toBeNull();
   });
 
   it("a aba que lembra uma saída não marca, nem na releitura seguinte", () => {
     const g = gaveta();
-    const naAbertura = reporMarcaNaAbertura(conta);
-    expect(naAbertura([pacote], true, AGORA, g)).toBe(false);
-    expect(naAbertura([pacote], false, AGORA, g)).toBe(false);
+    const vez = new WeakSet<object>();
+    expect(
+      reporMarcaNaAbertura(vez, carga, conta, [pacote], true, AGORA, g),
+    ).toBe(false);
+    expect(
+      reporMarcaNaAbertura(vez, carga, conta, [pacote], false, AGORA, g),
+    ).toBe(false);
     expect(lerMarca(AGORA, g)).toBeNull();
-  });
-
-  it("cada abertura da página tem a sua vez", () => {
-    const g = gaveta();
-    reporMarcaNaAbertura(conta)([], false, AGORA, g);
-    expect(reporMarcaNaAbertura(conta)([pacote], false, AGORA, g)).toBe(true);
   });
 });

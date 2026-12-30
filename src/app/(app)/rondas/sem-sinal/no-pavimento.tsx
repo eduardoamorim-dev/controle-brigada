@@ -30,15 +30,23 @@ import { useConectado } from "./use-guardado";
 /**
  * Os pacotes desta conta para a ronda, por pavimento, relidos a cada mudança.
  *
- * Na primeira leitura (a página acabou de abrir), a marca do aparelho volta
- * se há pavimento válido desta conta guardado: quem saiu sem o aparelho
- * deixar apagar e entrou de novo vê o pavimento como guardado, e a página sem
- * internet tem de abri-lo. Nas releituras não: ver `reporMarcaNaAbertura`.
+ * Na primeira leitura depois de cada resposta do servidor, a marca do
+ * aparelho volta se há pavimento válido desta conta guardado: quem saiu sem
+ * o aparelho deixar apagar e entrou de novo vê o pavimento como guardado, e a
+ * página sem internet tem de abri-lo. Nas releituras e na volta pelo
+ * histórico, não: ver `reporMarcaNaAbertura`. `carga` é o objeto de dados que
+ * o servidor mandou para a página (o mesmo enquanto ela não é pedida de novo).
  */
+// Fora do componente, e não num `useRef`: na volta pelo histórico o Next
+// monta a página de novo, com os dados que tinha guardado, e a vez não pode
+// recomeçar ali. Ver `reporMarcaNaAbertura`.
+const cargasComAVezGasta = new WeakSet<object>();
+
 export function usePacotes(
   chaveLocal: string,
   rondaId: string,
   usuarioId: string,
+  carga: object,
 ) {
   const [pacotes, setPacotes] = useState(
     () => new Map<string, PacoteDoPavimento>(),
@@ -46,13 +54,18 @@ export function usePacotes(
   useEffect(() => {
     if (!temGuarda()) return;
     let vivo = true;
-    const naAbertura = reporMarcaNaAbertura({ chaveLocal, usuarioId });
     const ler = () =>
       pacotesDaRonda(chaveLocal, rondaId)
         .then((p) => {
           if (!vivo) return;
           setPacotes(p);
-          naAbertura(p.values(), lembraUmaSaida());
+          reporMarcaNaAbertura(
+            cargasComAVezGasta,
+            carga,
+            { chaveLocal, usuarioId },
+            p.values(),
+            lembraUmaSaida(),
+          );
         })
         .catch(() => {});
     void ler();
@@ -61,7 +74,7 @@ export function usePacotes(
       vivo = false;
       parar();
     };
-  }, [chaveLocal, rondaId, usuarioId]);
+  }, [chaveLocal, rondaId, usuarioId, carga]);
   return pacotes;
 }
 

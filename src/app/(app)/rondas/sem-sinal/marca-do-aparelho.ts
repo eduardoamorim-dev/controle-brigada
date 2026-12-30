@@ -203,11 +203,23 @@ export function abertaHaTempoDemais(abertaEm: number, agora: number): boolean {
 }
 
 /**
- * `reporMarca` só na PRIMEIRA leitura dos pacotes de uma página aberta, nunca
- * nas releituras. Uma aba parada relê os pacotes quando outra aba mexe na
- * guarda; se a sessão dela acabou sem Sair e outra conta entrou no aparelho
- * sem guardar nada, a releitura reporia a marca da conta antiga. Na abertura
- * a página acabou de vir do servidor com a conta certa; depois, não se sabe.
+ * `reporMarca` só na PRIMEIRA leitura dos pacotes depois de cada resposta do
+ * servidor, nunca nas releituras. A resposta do servidor é a prova de que a
+ * conta desta página é a que está aberta; depois dela, não se sabe.
+ *
+ * Dois caminhos reliam sem perguntar ao servidor, e repunham a marca de uma
+ * conta cuja sessão acabou sem Sair, com outra conta já aberta no aparelho:
+ * a aba parada, que relê quando outra aba mexe na guarda; e a volta pelo
+ * histórico, em que o Next mostra de novo a página que tinha guardado
+ * escondida e religa os efeitos dela, com os mesmos dados de antes.
+ *
+ * `carga` é o objeto de dados que o servidor mandou: o mesmo objeto enquanto
+ * a página não é pedida de novo, um objeto novo a cada resposta. `gastas`
+ * lembra as cargas cuja vez já foi usada, e mora FORA do componente: na volta
+ * pelo histórico o Next monta a página de novo (estado e `useRef` nascem do
+ * zero, medido) com a carga que tinha guardado. A mesma carga não marca duas
+ * vezes; abrir a ronda de novo, ou recarregar, traz outra, e a vez recomeça.
+ * `WeakSet`: a carga que o Next larga some daqui sozinha.
  *
  * O pacote que só chega depois da primeira leitura (a pessoa guarda o
  * pavimento com a página aberta) não precisa disto: quem marca é o guardar.
@@ -215,20 +227,17 @@ export function abertaHaTempoDemais(abertaEm: number, agora: number): boolean {
  * `lembraSaida`: a aba lembra uma saída, e ali a página pode ser de uma conta
  * que já não está aberta. Não marca, e a vez se gasta do mesmo jeito.
  */
-export function reporMarcaNaAbertura(conta: {
-  chaveLocal: string;
-  usuarioId: string;
-}) {
-  let primeira = true;
-  return (
-    pacotes: Iterable<{ chaveLocal: string; valeAte: string }>,
-    lembraSaida: boolean,
-    agora = Date.now(),
-    onde = gaveta(),
-  ): boolean => {
-    if (!primeira) return false;
-    primeira = false;
-    if (lembraSaida) return false;
-    return reporMarca(conta, pacotes, agora, onde);
-  };
+export function reporMarcaNaAbertura(
+  gastas: WeakSet<object>,
+  carga: object,
+  conta: { chaveLocal: string; usuarioId: string },
+  pacotes: Iterable<{ chaveLocal: string; valeAte: string }>,
+  lembraSaida: boolean,
+  agora = Date.now(),
+  onde = gaveta(),
+): boolean {
+  if (gastas.has(carga)) return false;
+  gastas.add(carga);
+  if (lembraSaida) return false;
+  return reporMarca(conta, pacotes, agora, onde);
 }

@@ -97,6 +97,27 @@ function manterAVista(campo: HTMLInputElement, comeco: () => HTMLElement) {
   return largar;
 }
 
+/**
+ * O aviso de erro que vem antes do campo. No Entrar ele fica dentro do
+ * formulário; no Convite, acima dele, fora. Sem achar o de fora, a página
+ * mostrava o campo e só o fim do aviso: o começo, que diz o que houve, ficava
+ * acima da tela.
+ */
+function avisoAntesDoCampo(
+  formulario: HTMLFormElement | null,
+  campo: HTMLElement,
+) {
+  const dentro = formulario?.querySelector<HTMLElement>("[role=alert]");
+  if (dentro) return dentro;
+  return [...document.querySelectorAll<HTMLElement>("main [role=alert]")]
+    .filter(
+      (aviso) =>
+        aviso.getClientRects().length > 0 &&
+        aviso.compareDocumentPosition(campo) & Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    .pop();
+}
+
 /** O campo de digitar do formulário que está com o foco, se houver. */
 function campoComOFoco(formulario: HTMLFormElement | null) {
   const campo = document.activeElement;
@@ -154,7 +175,7 @@ export function useCampoAVista(
     return manterAVista(
       campo,
       () =>
-        formulario.current?.querySelector<HTMLElement>("[role=alert]") ??
+        avisoAntesDoCampo(formulario.current, campo) ??
         campo.labels?.[0] ??
         campo,
     );
