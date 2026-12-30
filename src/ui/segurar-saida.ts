@@ -70,7 +70,7 @@ const VALIDADE_DO_PASSE = 1000;
  * vem na hora, e um passe esquecido deixaria o próximo voltar da pessoa sair
  * sem pergunta de um formulário por baixo.
  */
-function confirmarSaidaDaJanela() {
+export function confirmarSaidaDaJanela() {
   if (janelaConfirmou) return;
   janelaConfirmou = true;
   const voltouAMexer = () => {

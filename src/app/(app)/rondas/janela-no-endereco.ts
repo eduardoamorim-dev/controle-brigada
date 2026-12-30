@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useLayoutEffect, useRef, useState, useTransition } from "react";
-import { useSegurarVoltarDaJanela } from "@/ui/segurar-saida";
+import { confirmarSaidaDaJanela } from "@/ui/segurar-saida";
 
 // AS JANELAS DE RONDAS MORAM NO ENDEREÇO (`planejar=1`, `mudar=<id>`,
 // `inspecao=<id>`, `distribuir=1`): a janela tem link, e quem lê o que ela
@@ -85,8 +85,14 @@ export function useRenascer(parametros: readonly string[]) {
       if (!nomes.current.some((n) => busca.has(n))) return;
       largar();
       fechada.current = undefined;
-      setVez((v) => v + 1);
-      if (gravou) reler(() => router.refresh());
+      // O navegador avisa no instante em que o endereço muda, e o Next muda
+      // o endereço no meio de um desenho do React (num `useInsertionEffect`),
+      // onde não se pode mudar estado: o React acusa erro. A mudança espera
+      // esse desenho terminar.
+      queueMicrotask(() => {
+        setVez((v) => v + 1);
+        if (gravou) reler(() => router.refresh());
+      });
     };
     const largar = () =>
       nav?.removeEventListener("currententrychange", aoTrocar);
@@ -108,13 +114,6 @@ export function useRenascer(parametros: readonly string[]) {
 
 export function useJanelaNoEndereco() {
   const router = useRouter();
-  // Só o passe: a janela que gravou ainda tem campos mudados, e sem ele a
-  // `Dialogo` tomaria o passo para trás pelo voltar da pessoa e perguntaria.
-  const passe = useSegurarVoltarDaJanela(false, {
-    haOQuePerder: () => false,
-    enviando: () => false,
-    perguntar: () => {},
-  });
   return {
     /** Para o `onClick` de um link que abre a janela. */
     anotar: (endereco: string) => {
@@ -141,7 +140,9 @@ export function useJanelaNoEndereco() {
       // Só com a entrada de trás à vista e igual ao destino: `empurrado` diz
       // que há uma entrada atrás, não que ela é a tela para onde se vai.
       if (gravou && anterior() === fechado) {
-        passe();
+        // A janela que gravou ainda tem campos mudados: sem o passe, a
+        // `Dialogo` tomaria este passo pelo voltar da pessoa e perguntaria.
+        confirmarSaidaDaJanela();
         window.history.back();
         return;
       }
