@@ -46,6 +46,10 @@ const LARGURAS = {
   detalhe: "48rem",
 } as const;
 
+// Campos em que o Tab anda por partes antes de sair (dia, mês, ano, hora).
+const DE_VARIAS_PARTES =
+  "input:is([type=date], [type=time], [type=datetime-local], [type=month], [type=week])";
+
 /**
  * As paradas do Tab dentro da janela, na ordem do documento: o que aceita
  * foco pelo teclado, está habilitado e aparece. É a mesma conta da trava do
@@ -375,6 +379,9 @@ export function Dialogo({
         onKeyDownCapture={(e) => {
           campos.anotar(e);
           porTab.current = e.key === "Tab";
+          // A marca liga a folga de rolagem do miolo só para quem anda pelo
+          // Tab (ver a `div` do miolo).
+          e.currentTarget.toggleAttribute("data-por-tab", porTab.current);
           // SHIFT+TAB SEM NINGUÉM ANTES. A trava do Radix só dá a volta
           // quando o foco está no primeiro controle da lista dela. Com o foco
           // na própria janela (ela abre assim quando o conteúdo chega depois)
@@ -406,14 +413,36 @@ export function Dialogo({
                 Node.DOCUMENT_POSITION_FOLLOWING,
           );
           if (haAntes) return;
+          const ultima = paradas.at(-1);
+          // CAMPO DE VÁRIAS PARTES (a data: dia, mês e ano). O Shift+Tab
+          // dentro dele volta uma parte, e só da primeira é que sai do campo.
+          // Daqui não dá para saber em qual parte o foco está: o navegador
+          // faz o que sabe, e a volta só acontece se o campo perdeu o foco.
+          // A tecla não segue adiante, senão a trava do Radix dá a volta ela
+          // mesma, do mês direto para o último controle.
+          if (alvo.matches(DE_VARIAS_PARTES)) {
+            e.stopPropagation();
+            let saiu = false;
+            const anotar = () => {
+              saiu = true;
+            };
+            alvo.addEventListener("blur", anotar, { once: true });
+            // O navegador move o foco logo depois da tecla, antes deste prazo.
+            setTimeout(() => {
+              alvo.removeEventListener("blur", anotar);
+              if (saiu) ultima?.focus({ preventScroll: true });
+            }, 0);
+            return;
+          }
           e.preventDefault();
-          paradas.at(-1)?.focus({ preventScroll: true });
+          ultima?.focus({ preventScroll: true });
         }}
         // Só o teclado rola: no toque e no clique, mexer no controle entre
         // o apertar e o soltar faria o toque cair em outro lugar.
         onPointerDownCapture={(e) => {
           campos.anotar(e);
           porTab.current = false;
+          e.currentTarget.removeAttribute("data-por-tab");
         }}
         onClickCapture={(e) => {
           const botao = (e.target as Element).closest<HTMLElement>(
@@ -484,8 +513,12 @@ export function Dialogo({
             ficam presos. Margem negativa e recuo iguais: a barra de rolagem
             encosta na borda da janela e o conteúdo continua no recuo (16 no
             celular, 24 no computador). Em cima e embaixo, 4, para o
-            contorno de foco de um campo não ser cortado. */}
-        <div className="-mx-4 -my-1 flex min-h-0 flex-col gap-4 overflow-y-auto px-4 py-1 sm:-mx-6 sm:px-6">
+            contorno de foco de um campo não ser cortado; e a mesma folga
+            na rolagem, para o controle que o Tab traz à vista parar a esses
+            4 da beirada em vez de encostar nela. Só pelo Tab (a marca
+            `data-por-tab` da janela): no toque, a linha meio escondida que a
+            pessoa tocou andaria 4 a mais debaixo do dedo. */}
+        <div className="-mx-4 -my-1 flex min-h-0 flex-col in-data-por-tab:scroll-py-1 gap-4 overflow-y-auto px-4 py-1 sm:-mx-6 sm:px-6">
           <EnvioDemorado.Provider value={demorou}>
             <AvisoNoMiolo.Provider
               value={vigia ? { texto: avisoDeDemora, assumir } : undefined}
