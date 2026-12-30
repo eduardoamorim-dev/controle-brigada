@@ -325,6 +325,39 @@ export function ModoSemSinal({
         aoFechar={aoFechar}
         titulo="Esta conta saiu neste aparelho"
         texto="Por isso esta página não guarda mais nada."
+        // Os botões moram no pé da janela, fora do miolo: em 320x640 com a
+        // letra 20 o texto não cabe inteiro, e aí quem rola é só ele, com
+        // "Entrar de novo" e "Fechar" sempre à vista. `w-full` e `-mt-2`:
+        // a largura inteira e a mesma distância do texto que tinham no miolo.
+        rodape={
+          <div className="-mt-2 grid w-full grid-cols-1 gap-2">
+            {!conectado && (
+              <p className="text-atencao">
+                Sem conexão: entre de novo quando tiver sinal.
+              </p>
+            )}
+            {/* Lado a lado quando cabem, um embaixo do outro quando não: em
+                360x640 com a letra 20 e sem conexão, empilhados, o "Fechar"
+                ficava abaixo do pé da tela. */}
+            <div className="flex flex-wrap gap-2 *:flex-auto">
+              <Botao
+                tamanho="grande"
+                disabled={!conectado}
+                // Navegação inteira, de propósito: a sessão acabou.
+                onClick={() => window.location.assign("/entrar")}
+              >
+                Entrar de novo
+              </Botao>
+              <BotaoQueFecha
+                variante="secundario"
+                tamanho="grande"
+                onClick={aoFechar}
+              >
+                Fechar
+              </BotaoQueFecha>
+            </div>
+          </div>
+        }
       >
         <div className="grid grid-cols-1 gap-2 text-leitura wrap-anywhere">
           {perdeu && (
@@ -339,33 +372,6 @@ export function ModoSemSinal({
               ` Entre de novo para ${perdeu ? "inspecionar" : "continuar a inspeção"}.`}
           </p>
         </div>
-        <BotoesDoDialogo>
-          {!conectado && (
-            <p className="text-atencao">
-              Sem conexão: entre de novo quando tiver sinal.
-            </p>
-          )}
-          {/* Lado a lado quando cabem, um embaixo do outro quando não: em
-              360x640 com a letra 20 e sem conexão, empilhados, o "Fechar"
-              ficava abaixo do pé da tela. */}
-          <div className="flex flex-wrap gap-2 *:flex-auto">
-            <Botao
-              tamanho="grande"
-              disabled={!conectado}
-              // Navegação inteira, de propósito: a sessão acabou.
-              onClick={() => window.location.assign("/entrar")}
-            >
-              Entrar de novo
-            </Botao>
-            <BotaoQueFecha
-              variante="secundario"
-              tamanho="grande"
-              onClick={aoFechar}
-            >
-              Fechar
-            </BotaoQueFecha>
-          </div>
-        </BotoesDoDialogo>
       </Dialogo>
     );
   }

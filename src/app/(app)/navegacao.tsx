@@ -208,8 +208,8 @@ export function Navegacao({ grupos }: { grupos: GrupoDoMenu[] }) {
 // O que a barra de baixo do celular mostra, nesta ordem, se a pessoa tiver o
 // item no menu: no máximo três, mais o "Mais", que abre o menu inteiro. No
 // meio vai o "Ler QR", o gesto principal de quem faz ronda, para quem o
-// servidor disser que lê (ver layout.tsx). Só
-// entram nomes curtos: em 360 de largura cada destino tem 86 px, e nome
+// servidor disser que lê (ver layout.tsx). Só entram nomes curtos: com a
+// letra 16 em 360 de largura cada um dos cinco lugares tem 65 px, e nome
 // cortado não vale.
 const NA_BARRA = ["/painel", "/rondas", "/mural", "/atas"];
 
@@ -230,8 +230,13 @@ const DESTINO =
  * colunas iguais deixavam "Ler QR" sem margem nenhuma e "Rondas" maior que a
  * própria coluna, enquanto "Mais" tinha sobra: aí cada destino fica do
  * tamanho do nome e a sobra é repartida por igual, sem diminuir a letra.
- * Onde nem assim cabe (320 com a letra 26), o nome que passa da beirada é
- * cortado ali, em vez de fazer a página inteira rolar de lado.
+ *
+ * UM DESTINO A MENOS quando nem assim os cinco nomes cabem com folga: abaixo
+ * de 17em de largura (320 com a letra 20; 320, 360 e 390 com a letra 26) o
+ * terceiro destino sai da barra. Ele continua no menu, a um toque em "Mais",
+ * e o ponto de "por ler" dele passa para o "Mais".
+ * "Ler QR" nunca sai: é a ação do meio. Com quatro lugares os nomes já cabem
+ * nessas telas, então a barra de quem não lê QR fica como está.
  */
 export function BarraDeBaixo({
   grupos,
@@ -252,14 +257,17 @@ export function BarraDeBaixo({
   // Com o leitor, ele fica no meio: dois destinos antes, o resto depois.
   const antes = leQr ? destinos.slice(0, 2) : destinos;
   const depois = leQr ? destinos.slice(2) : [];
-  const destino = ({ href, rotulo, icone, porLer }: ItemDeMenu) => {
+  // Com cinco lugares, o destino depois do "Ler QR" é o que sai no aperto.
+  const saiNoAperto = leQr && destinos.length === 3 ? destinos[2] : undefined;
+  const destino = (item: ItemDeMenu) => {
+    const { href, rotulo, icone, porLer } = item;
     const Icone = icones[icone];
     return (
       <Link
         key={href}
         href={href}
         aria-current={href === aceso ? "page" : undefined}
-        className={DESTINO}
+        className={cn(DESTINO, item === saiNoAperto && "max-[17em]:hidden")}
       >
         <span className="relative">
           <Icone className="size-5" aria-hidden="true" />
@@ -292,8 +300,24 @@ export function BarraDeBaixo({
         className={DESTINO}
         onClick={(e) => menu?.abrir(e.currentTarget)}
       >
-        <IconeDeMenu className="size-5" aria-hidden="true" />
-        Mais
+        <span className="relative">
+          <IconeDeMenu className="size-5" aria-hidden="true" />
+          {!!saiNoAperto?.porLer && (
+            // O destino que saiu da barra levaria o ponto de "por ler" junto,
+            // e o aviso só seria visto abrindo o menu. Então o ponto vem
+            // para o "Mais", só onde o destino saiu (abaixo de 17em): nunca
+            // há dois pontos pelo mesmo aviso.
+            <span className="absolute -top-0.5 -right-1 hidden size-2 rounded-full bg-avencer max-[17em]:block" />
+          )}
+        </span>
+        <span>
+          Mais
+          {!!saiNoAperto?.porLer && (
+            <span className="sr-only hidden max-[17em]:block">
+              , {saiNoAperto.porLer} não lidos em {saiNoAperto.rotulo}
+            </span>
+          )}
+        </span>
       </button>
     </nav>
   );
