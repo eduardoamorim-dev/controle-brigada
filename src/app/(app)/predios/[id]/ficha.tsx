@@ -314,12 +314,15 @@ export function FichaDoPredio({
               (unidade.arquivada ? (
                 <Link
                   href={enderecoDePredios({ arquivados: true })}
-                  className={classesDoBotao({})}
+                  className={classesDoBotao({
+                    className: "max-md:justify-self-stretch",
+                  })}
                 >
                   Ver a unidade
                 </Link>
               ) : (
                 <Botao
+                  className="max-md:justify-self-stretch"
                   carregando={reativar.enviando}
                   onClick={(e) => {
                     antesDeReativar(e.currentTarget);
@@ -333,8 +336,11 @@ export function FichaDoPredio({
         )}
 
         {(() => {
-          // No celular, mais de quatro abas viram um seletor.
-          const seletor = estreito && abas.length > 4;
+          // No celular, mais de quatro abas viram um seletor. As duas formas
+          // são desenhadas e o CSS esconde uma: o servidor não sabe a largura,
+          // e trocar uma pela outra depois de carregar empurrava o que vem
+          // embaixo, fechava a lista já aberta e refazia o corpo da aba.
+          const muitas = abas.length > 4;
           // O principal muda com a aba: no celular fica logo abaixo das abas,
           // e assim elas não sobem nem descem quando ele some ou aparece.
           // Quem escolhe qual dos dois aparece é o CSS: o servidor não sabe a
@@ -421,35 +427,33 @@ export function FichaDoPredio({
               )}
             </div>
           );
-          if (seletor) {
-            return (
-              <>
-                <Selecao
-                  rotulo="Parte da ficha"
-                  value={aba}
-                  onChange={(e) => trocarDeAba(e.target.value as AbaDaFicha)}
-                >
-                  {abas.map((a) => (
-                    <option key={a} value={a}>
-                      {NOME_DA_ABA[a]}
-                    </option>
-                  ))}
-                </Selecao>
-                {doCelular}
-                {corpo}
-              </>
-            );
-          }
           return (
             <Abas valor={aba} aoMudar={(v) => trocarDeAba(v as AbaDaFicha)}>
-              <ListaDeAbas rotulo="Partes da ficha do prédio">
-                {abas.map((a) => (
-                  <Aba key={a} valor={a}>
-                    {NOME_DA_ABA[a]}
-                  </Aba>
-                ))}
-              </ListaDeAbas>
-              <PainelDeAba valor={aba}>
+              {muitas && (
+                <div className="md:hidden">
+                  <Selecao
+                    rotulo="Parte da ficha"
+                    value={aba}
+                    onChange={(e) => trocarDeAba(e.target.value as AbaDaFicha)}
+                  >
+                    {abas.map((a) => (
+                      <option key={a} value={a}>
+                        {NOME_DA_ABA[a]}
+                      </option>
+                    ))}
+                  </Selecao>
+                </div>
+              )}
+              <div className={cn(muitas && "max-md:hidden")}>
+                <ListaDeAbas rotulo="Partes da ficha do prédio">
+                  {abas.map((a) => (
+                    <Aba key={a} valor={a}>
+                      {NOME_DA_ABA[a]}
+                    </Aba>
+                  ))}
+                </ListaDeAbas>
+              </div>
+              <PainelDeAba valor={aba} semPapel={muitas && estreito}>
                 {doCelular}
                 {corpo}
               </PainelDeAba>
@@ -531,6 +535,21 @@ export function FichaDoPredio({
 }
 
 /**
+ * O principal existe duas vezes, e o CSS mostra um. Quem abriu uma janela por
+ * um deles e girou o aparelho volta, ao fechar, a um botão escondido, que não
+ * recebe foco: aqui o pedido passa para o par que está à vista.
+ */
+function devolverFocoAoQueAparece(botao: HTMLButtonElement | null) {
+  if (!botao) return;
+  botao.focus = (opcoes) => {
+    const aVista = [
+      ...document.querySelectorAll<HTMLElement>("[data-principal]"),
+    ].find((b) => b.getClientRects().length > 0);
+    HTMLElement.prototype.focus.call(aVista ?? botao, opcoes);
+  };
+}
+
+/**
  * O botão principal da ficha, o mesmo que o cabeçalho desenharia, num dos
  * dois lugares em que ele fica.
  */
@@ -548,6 +567,8 @@ function Principal({
   return (
     <button
       type="button"
+      data-principal
+      ref={devolverFocoAoQueAparece}
       className={classesDoBotao({
         variante: "primario",
         tamanho: "medio",

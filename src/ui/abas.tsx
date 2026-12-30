@@ -131,13 +131,27 @@ export function Aba({
 
 export function PainelDeAba({
   valor,
+  semPapel = false,
   children,
 }: {
   valor: string;
+  /**
+   * Para quando a fileira está escondida e outro controle faz o papel dela: a
+   * caixa deixa de ser "painel da aba" (sem nome e fora do Tab), sem que o
+   * conteúdo seja desenhado de novo.
+   */
+  semPapel?: boolean;
   children: ReactNode;
 }) {
   return (
-    <Tabs.Content value={valor}>
+    <Tabs.Content
+      value={valor}
+      {...(semPapel && {
+        role: undefined,
+        tabIndex: undefined,
+        "aria-labelledby": undefined,
+      })}
+    >
       {/* O vão é desta caixa, e não da aba: a aba fechada some inteira. */}
       <div className="flex flex-col gap-4 pt-4 md:gap-6">{children}</div>
     </Tabs.Content>
