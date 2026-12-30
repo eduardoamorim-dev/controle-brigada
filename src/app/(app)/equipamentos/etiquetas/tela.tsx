@@ -32,8 +32,22 @@ import {
   porFolha,
   Rotulo,
 } from "./folha";
+import { COOKIE_DO_PAPEL } from "./papel-guardado";
 
 const PAPEL_GUARDADO = "brigada:papel";
+// O mesmo papel vai também num cookie (`COOKIE_DO_PAPEL`): o servidor não lê
+// o que está guardado no aparelho, e sem isto a tela nascia com o papel comum
+// e trocava depois de carregar (o seletor, as medidas, "Começar na etiqueta"
+// e a prévia).
+const ePapel = (v: string | null | undefined): v is NomeDoPapel =>
+  !!v && Object.hasOwn(PAPEIS, v);
+function guardarPapel(papel: NomeDoPapel) {
+  try {
+    localStorage.setItem(PAPEL_GUARDADO, papel);
+  } catch {}
+  // biome-ignore lint/suspicious/noDocumentCookie: a Cookie Store API não existe em todo navegador que atendemos.
+  document.cookie = `${COOKIE_DO_PAPEL}=${papel}; path=/; max-age=31536000; SameSite=Lax`;
+}
 
 export function CabecalhoDasEtiquetas({
   primario,
@@ -89,7 +103,10 @@ export function TelaDeImpressao({
   impressao,
   empresa,
   filtros,
+  papelGuardado,
 }: {
+  /** O papel que o aparelho lembra, lido do cookie pelo servidor. */
+  papelGuardado?: string;
   /**
    * O que escolhe as etiquetas: os filtros do endereço ou, vindo da lista,
    * "N escolhidos". Mora no bloco "O que imprimir", junto da contagem.
@@ -102,7 +119,9 @@ export function TelaDeImpressao({
   impressao: "liberada" | "teste" | "bloqueada";
   empresa: string;
 }) {
-  const [papel, setPapel] = useState<NomeDoPapel>("comum");
+  const [papel, setPapel] = useState<NomeDoPapel>(
+    ePapel(papelGuardado) ? papelGuardado : "comum",
+  );
   const [inicio, setInicio] = useState(1);
   const [comEmpresa, setComEmpresa] = useState(false);
   const [fora, setFora] = useState(() => new Set<string>());
@@ -137,11 +156,16 @@ export function TelaDeImpressao({
   const nome = comEmpresa ? empresa : undefined;
   const teste = impressao === "teste";
 
-  // O aparelho lembra o papel.
+  // O aparelho lembra o papel. Quem o escolheu antes de existir o cookie só o
+  // tem guardado no aparelho: vale ele, e o cookie passa a existir para a
+  // tela nascer certa da próxima vez.
   useEffect(() => {
     try {
       const guardado = localStorage.getItem(PAPEL_GUARDADO);
-      if (guardado && guardado in PAPEIS) setPapel(guardado as NomeDoPapel);
+      if (ePapel(guardado)) {
+        setPapel(guardado);
+        guardarPapel(guardado);
+      }
     } catch {}
   }, []);
 
@@ -422,9 +446,7 @@ export function TelaDeImpressao({
                   const novo = e.target.value as NomeDoPapel;
                   setPapel(novo);
                   setInicio(1);
-                  try {
-                    localStorage.setItem(PAPEL_GUARDADO, novo);
-                  } catch {}
+                  guardarPapel(novo);
                 }}
               >
                 {Object.entries(PAPEIS).map(([valor, p]) => (
@@ -467,12 +489,27 @@ export function TelaDeImpressao({
               <h3 id="previa" className="font-semibold">
                 Prévia
               </h3>
-              <div ref={caixa} className="w-full min-w-0 overflow-hidden">
+              {/* `@container`: enquanto a largura não foi medida, quem
+                  encolhe a prévia é o CSS, pela largura desta caixa. */}
+              <div
+                ref={caixa}
+                className="@container w-full min-w-0 overflow-hidden"
+              >
                 {saem[0] ? (
                   // Sempre no claro: é papel.
                   <div
                     className="papel w-fit border border-borda"
-                    style={{ zoom: escala }}
+                    // Medida, vale a conta de sempre. Antes disso (no HTML do
+                    // servidor e até a página responder) a mesma conta em
+                    // CSS: largura da caixa sobre a do papel, no máximo 1. A
+                    // divisão de comprimentos sai por tan(atan2()). Sem isto
+                    // a prévia nascia inteira e encolhia depois no celular,
+                    // empurrando o que vem abaixo.
+                    style={{
+                      zoom: largura
+                        ? escala
+                        : `min(1, tan(atan2(100cqw, ${escolhido.largura}mm + ${BORDA}px)))`,
+                    }}
                   >
                     <Rotulo
                       etiqueta={saem[0]}

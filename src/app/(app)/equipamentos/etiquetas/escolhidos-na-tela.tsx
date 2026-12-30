@@ -13,7 +13,14 @@ import { CabecalhoDasEtiquetas, TelaDeImpressao } from "./tela";
 
 type Dados = Awaited<ReturnType<typeof etiquetasDosEscolhidos>>;
 
-export function EscolhidosNaTela({ empresa }: { empresa: string }) {
+export function EscolhidosNaTela({
+  empresa,
+  papelGuardado,
+}: {
+  empresa: string;
+  /** O papel que o aparelho lembra, lido do cookie pelo servidor. */
+  papelGuardado?: string;
+}) {
   const router = useRouter();
   const [dados, setDados] = useState<Dados>();
   const [falhou, setFalhou] = useState(false);
@@ -67,7 +74,12 @@ export function EscolhidosNaTela({ empresa }: { empresa: string }) {
   );
   if (dados.itens.length > 0) {
     return (
-      <TelaDeImpressao {...dados} empresa={empresa} filtros={escolhidos} />
+      <TelaDeImpressao
+        {...dados}
+        empresa={empresa}
+        filtros={escolhidos}
+        papelGuardado={papelGuardado}
+      />
     );
   }
   return semImpressao(
