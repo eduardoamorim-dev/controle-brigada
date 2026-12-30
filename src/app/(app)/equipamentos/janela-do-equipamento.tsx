@@ -374,13 +374,19 @@ function Aberta({
             <div className="grid justify-items-start gap-3">
               <AvisoDeErro mensagem={acoes.recusa} resposta={acoes.resposta} />
               {ficha.manutencao && (
-                <Etiqueta tom="neutra" icone={Wrench}>
-                  {`Em manutenção desde ${dataPorExtenso(ficha.manutencao.desde)}${
-                    ficha.manutencao.empresa
-                      ? `, com ${ficha.manutencao.empresa}`
-                      : ""
-                  }`}
-                </Etiqueta>
+                <>
+                  <Etiqueta tom="neutra" icone={Wrench}>
+                    {`Em manutenção desde ${dataPorExtenso(ficha.manutencao.desde)}`}
+                  </Etiqueta>
+                  {/* A empresa fica fora da etiqueta, como o motivo da
+                      retirada logo abaixo: com ela dentro, a etiqueta
+                      quebrava em duas linhas no celular. */}
+                  {ficha.manutencao.empresa && (
+                    <p className="wrap-anywhere">
+                      Com {ficha.manutencao.empresa}
+                    </p>
+                  )}
+                </>
               )}
               {ficha.retirada && (
                 <>

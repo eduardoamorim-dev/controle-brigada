@@ -45,7 +45,12 @@ type Linha = Resultado["itens"][number];
 // rola de lado, e o nome da ata fica com a largura que precisa. A largura que
 // conta é a da própria lista (o menu lateral toma um pedaço da tela). Sem as
 // colunas, o que elas mostram desce para a segunda linha do nome.
-const DE_1280 = "hidden @7xl/atas:table-cell";
+// Onde, Assinaturas e Você só entram com 1440 de conteúdo (90 rem), e não no
+// corte @7xl (1232): com elas as colunas de largura fixa somam 1056, e num
+// computador de 1366 com o menu recolhido sobravam 178 para a coluna Ata, com
+// o título em cinco linhas. Abaixo disso o que elas mostram segue na segunda
+// linha do nome, que usa o mesmo corte.
+const DE_1280 = "hidden @[90rem]/atas:table-cell";
 
 // A célula do nome da ata quebra a linha: o título é uma frase, e a lista de
 // antes o mostrava inteiro. Não parte do `TD` do molde, que fixa a altura e
@@ -375,7 +380,7 @@ export function ListaDeAtas({
                           {/* Sem as colunas, o lugar, as assinaturas e o
                               "Você…" descem para cá, inteiros: a linha quebra
                               em vez de cortar. */}
-                          <span className="block pb-1 text-base text-apoio @7xl/atas:hidden">
+                          <span className="block pb-1 text-base text-apoio @[90rem]/atas:hidden">
                             {[lugar, assinaturas, voce]
                               .filter(Boolean)
                               .join(" · ")}

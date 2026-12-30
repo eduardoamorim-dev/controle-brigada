@@ -9,6 +9,7 @@ import {
   FileUp,
   FireExtinguisher,
   ListFilter,
+  type LucideIcon,
   Plus,
   Printer,
   Wrench,
@@ -205,6 +206,22 @@ function useLocais(edificacaoId: string | null) {
   return { prontos, opcoes: prontos ? plano(locais.arvore, 0) : [] };
 }
 
+/** O ícone que acompanha a etiqueta do prazo, com o nome na dica. */
+function MarcaAoLado({
+  nome,
+  icone: Icone,
+}: {
+  nome: string;
+  icone: LucideIcon;
+}) {
+  return (
+    <span title={nome} className="flex shrink-0 text-apoio">
+      <Icone className="size-4" aria-hidden="true" />
+      <span className="sr-only">{nome}</span>
+    </span>
+  );
+}
+
 /** A situação da linha: a do pior prazo e, junto, a do próprio equipamento. */
 function SituacaoDaLinha({ item }: { item: Linha }) {
   const prazo = item.prazos.find((p) => p.situacao === item.pior);
@@ -226,13 +243,11 @@ function SituacaoDaLinha({ item }: { item: Linha }) {
       )}
       {item.situacao === "manutencao" &&
         (item.pior ? (
-          // Ao lado da etiqueta do prazo só cabe o ícone: a palavra vai na
-          // dica e para o leitor de tela.
-          <span title="Em manutenção" className="shrink-0">
-            <Etiqueta tom="neutra" icone={Wrench}>
-              <span className="sr-only">Em manutenção</span>
-            </Etiqueta>
-          </span>
+          // Ao lado da etiqueta do prazo só cabe o ícone, e solto, sem a
+          // caixa de etiqueta: com ela, "Sem data" e o ícone pediam 149 e a
+          // célula tem 136, e a etiqueta do prazo quebrava em duas linhas. A
+          // palavra vai na dica e para o leitor de tela.
+          <MarcaAoLado nome="Em manutenção" icone={Wrench} />
         ) : (
           <span title="Em manutenção">
             <Etiqueta tom="neutra" icone={Wrench}>
@@ -240,11 +255,15 @@ function SituacaoDaLinha({ item }: { item: Linha }) {
             </Etiqueta>
           </span>
         ))}
-      {item.situacao === "retirado" && (
-        <Etiqueta tom="neutra" icone={FireExtinguisher}>
-          Fora de uso
-        </Etiqueta>
-      )}
+      {item.situacao === "retirado" &&
+        (item.pior ? (
+          // Como a manutenção: as duas etiquetas lado a lado não cabem.
+          <MarcaAoLado nome="Fora de uso" icone={FireExtinguisher} />
+        ) : (
+          <Etiqueta tom="neutra" icone={FireExtinguisher}>
+            Fora de uso
+          </Etiqueta>
+        ))}
       {!item.pior && item.situacao === "em_uso" && <Traco quer="sem prazo" />}
     </span>
   );
@@ -1473,8 +1492,10 @@ export function ListaDeEquipamentos({
                         </span>
                       )}
                       <span className="truncate text-leitura text-apoio">
+                        {/* O local primeiro: o nome do prédio é comprido e,
+                            na frente, não deixava o andar aparecer. */}
+                        {localDe(item) && `${localDe(item)} · `}
                         {item.edificacao.nome}
-                        {localDe(item) && ` · ${localDe(item)}`}
                       </span>
                     </Link>
                     {/* Uma ação na linha mudaria quem está marcado sem a barra saber. */}
@@ -1655,16 +1676,29 @@ export function ListaDeEquipamentos({
                             .filter(Boolean)
                             .join(" · ")}
                         >
-                          {/* Sem a coluna Prédio, o prédio vem aqui na frente. */}
-                          <span className="@7xl/equipamentos:hidden">
-                            {item.edificacao.nome}
-                            {local && " · "}
-                          </span>
-                          {local || (
+                          {/* O andar, o setor e a referência vêm na primeira
+                              linha: é o que a pessoa lê para achar o
+                              equipamento. Sem a coluna Prédio, o prédio desce
+                              para a segunda linha; na frente, o nome dele
+                              tomava a célula e o andar nunca aparecia. Com
+                              duas linhas, 4 de respiro em cima e embaixo. */}
+                          {local ? (
+                            <span className="block truncate pt-1 @7xl/equipamentos:pt-0">
+                              {local}
+                            </span>
+                          ) : (
                             <span className="hidden @7xl/equipamentos:inline">
                               <Traco quer="sem local detalhado" />
                             </span>
                           )}
+                          <span
+                            className={cn(
+                              "block truncate @7xl/equipamentos:hidden",
+                              local && "pb-1 text-apoio",
+                            )}
+                          >
+                            {item.edificacao.nome}
+                          </span>
                         </td>
                         <td className={cn(TD, DE_1280, "truncate")}>
                           {item.edificacao.nome}
