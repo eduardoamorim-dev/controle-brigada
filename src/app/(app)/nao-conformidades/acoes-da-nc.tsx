@@ -182,7 +182,7 @@ function Porque({
         value={valor}
         onChange={(e) => aoMudar(e.target.value)}
       />
-      <p className="text-right text-sm text-apoio tabular-nums">
+      <p className="text-right text-leitura text-apoio tabular-nums">
         {valor.length} de {maximo}
       </p>
     </div>

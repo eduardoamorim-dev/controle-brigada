@@ -190,7 +190,8 @@ export function Turmas({
                 {comVoce && (
                   <th className={cn(TH, comBotao ? "w-60" : "w-48")}>Você</th>
                 )}
-                <th className={cn(TH, "w-36")}>Situação</th>
+                {/* 160: "Cancelado" na letra de 16 pede 120 e cabe inteiro. */}
+                <th className={cn(TH, "w-40")}>Situação</th>
               </tr>
             </thead>
             <tbody>

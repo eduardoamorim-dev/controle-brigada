@@ -433,7 +433,12 @@ export function BlocoRondas({
                     </span>
                     {/* O prazo e a situação de cada ronda, como na tela
                         antiga: "Fazer até" e quantos dias faltam. */}
-                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-leitura text-apoio">
+                    {/* Quem decide se o selo fica ao lado é a largura do
+                        bloco, e não o texto de cada selo: senão, na mesma
+                        lista, um descia e outro não. Só fica ao lado quando
+                        cabe o mais longo ("Atrasada há 12 dias", que pede
+                        528 de bloco): a partir de 544 (34 rem). */}
+                    <span className="flex flex-col items-start gap-1 text-leitura text-apoio @[34rem]/bloco:flex-row @[34rem]/bloco:items-center @[34rem]/bloco:gap-2">
                       Fazer até {diaEMes(r.fazerAte)}
                       <EtiquetaDaRonda
                         situacao={r.situacao}

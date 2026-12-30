@@ -84,11 +84,14 @@ function Familias({ atual }: { atual: Tipo }) {
     }
     router.push(`/rondas/checklists/${apelido}`);
   };
-  // Quem decide é a largura do conteúdo, e não a da tela: com o menu lateral
-  // aberto, seis abas só cabem a partir de 960.
+  // Quem decide é a largura do conteúdo, e não a da tela. Na letra de 16 as
+  // seis abas pedem 1098 de largura, e por isso só aparecem a partir de 1104
+  // (69 rem); na densidade compacta a letra é de 14, elas pedem 985 e aparecem
+  // a partir de 992 (62 rem). Abaixo disso fica a lista de escolha: uma
+  // fileira de abas que rola de lado esconderia o último tipo.
   return (
     <div className="@container/familias">
-      <div className="max-w-sm @[60rem]/familias:hidden">
+      <div className="not-compacta:@[69rem]/familias:hidden compacta:@[62rem]/familias:hidden">
         <Selecao
           rotulo="Tipo de equipamento"
           value={apelidoDe(atual)}
@@ -101,7 +104,7 @@ function Familias({ atual }: { atual: Tipo }) {
           ))}
         </Selecao>
       </div>
-      <div className="@max-[60rem]/familias:hidden">
+      <div className="not-compacta:@max-[69rem]/familias:hidden compacta:@max-[62rem]/familias:hidden">
         <Abas valor={apelidoDe(atual)} aoMudar={ir}>
           <ListaDeAbas rotulo="Tipo de equipamento">
             {TIPOS.map((t) => (

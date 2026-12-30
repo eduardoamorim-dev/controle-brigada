@@ -120,7 +120,12 @@ const NOMES_DAS_ABAS: [AbaDePessoas, string][] = [
 // Colunas que só aparecem com espaço: a tabela nunca rola de lado. A largura
 // que conta é a da própria lista (o menu lateral toma um pedaço da tela).
 const DE_1024 = "hidden @5xl/pessoas:table-cell";
-const DE_1280 = "hidden @7xl/pessoas:table-cell";
+// E-mail ou CPF, Validade e Pendência só entram com 1520 de lista (95 rem), e
+// não no corte @7xl (1232): com elas as colunas de largura fixa somam 1296,
+// mais do que a lista tem num computador de 1366 com o menu recolhido, e aí
+// a coluna Nome sumia e a de ações ficava cortada. Com 1520 o nome tem 220
+// ou mais.
+const DE_1280 = "hidden @[95rem]/pessoas:table-cell";
 
 // O campo de busca da barra de filtros: como o Campo, sem o rótulo em cima
 // (quem não vê lê o `aria-label`). Os seletores ao lado são a `Selecao` com

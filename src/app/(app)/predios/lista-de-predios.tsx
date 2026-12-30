@@ -161,17 +161,20 @@ function LinhaDoPredio({
         <Link
           href={ficha}
           data-abre
-          className="grid min-h-16 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 px-4 py-2 hover:bg-recuado"
+          className="grid min-h-16 min-w-0 flex-1 grid-cols-1 content-center px-4 py-2 hover:bg-recuado"
         >
           <span className="line-clamp-2 font-medium wrap-anywhere">
             {e.nome}
           </span>
-          {e.regularizacao ? (
-            <EtiquetaDoAvcb situacao={e.regularizacao.situacao} />
-          ) : (
-            <span />
+          {/* A etiqueta fica na última linha, sozinha (`order-last`): ao lado
+              do nome, com a letra de 16, ela tomava a largura e o nome ficava
+              cortado no celular. */}
+          {e.regularizacao && (
+            <span className="order-last mt-1 justify-self-start">
+              <EtiquetaDoAvcb situacao={e.regularizacao.situacao} />
+            </span>
           )}
-          <span className="col-span-2 text-leitura text-apoio">
+          <span className="text-leitura text-apoio">
             {resumo(e.totais)}
             {e.equipamentos &&
               ` · ${plural(e.equipamentos.vencido, "vencido", "vencidos")}`}
@@ -567,7 +570,7 @@ export function ListaDePredios({
   const tituloDaUnidade = (u: UnidadeDaLista) => (
     <div className="flex min-h-fileira items-center gap-2 bg-recuado pr-1 pl-4">
       <span className="min-w-0 truncate font-medium">{u.nome}</span>
-      <span className="shrink-0 text-sm text-apoio tabular-nums">
+      <span className="shrink-0 text-leitura text-apoio tabular-nums">
         {plural(edificacoesDe(u).length, "prédio", "prédios")}
       </span>
       <span className="ml-auto shrink-0">
@@ -729,9 +732,10 @@ export function ListaDePredios({
                             )}
                             {colunas.regularizacao && (
                               <>
-                                {/* 192: a etiqueta mais longa ("Sem
-                                    vencimento") cabe numa linha. */}
-                                <th className={cn(TH, "w-48")}>AVCB ou CLCB</th>
+                                {/* 208: a etiqueta mais longa ("Sem
+                                    vencimento"), na letra de 16, cabe numa
+                                    linha. */}
+                                <th className={cn(TH, "w-52")}>AVCB ou CLCB</th>
                                 {colunas.detalhes !== false && (
                                   <th
                                     className={cn(

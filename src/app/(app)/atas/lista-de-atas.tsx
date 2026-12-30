@@ -271,13 +271,18 @@ export function ListaDeAtas({
                       // Sem busca antecipada: cada linha leria uma ata.
                       prefetch={false}
                       data-ata
-                      className="-mx-4 grid min-h-14 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 gap-y-1 px-4 hover:bg-recuado"
+                      className="-mx-4 grid min-h-14 grid-cols-1 content-center gap-y-1 px-4 hover:bg-recuado"
                     >
                       <span className="font-medium wrap-anywhere">
                         {nomeDaAta(a.numero, a.titulo)}
                       </span>
-                      <EtiquetaDaAta situacao={a.situacao} />
-                      <span className="col-span-2 text-base text-apoio wrap-anywhere">
+                      {/* A etiqueta fica na última linha, sozinha (`order-last`): ao
+                          lado do nome, com a letra de 16, ela tomava a largura e
+                          o nome ficava cortado no celular. */}
+                      <span className="order-last justify-self-start">
+                        <EtiquetaDaAta situacao={a.situacao} />
+                      </span>
+                      <span className="text-base text-apoio wrap-anywhere">
                         {[
                           dataPorExtenso(a.data),
                           a.lugar ?? "Empresa inteira",
@@ -317,7 +322,8 @@ export function ListaDeAtas({
                       Você
                     </th>
                   )}
-                  <th scope="col" className={cn(TH, "w-36")}>
+                  {/* 160: "Cancelada" na letra de 16 pede 120 e cabe inteira. */}
+                  <th scope="col" className={cn(TH, "w-40")}>
                     Situação
                   </th>
                   {comAcao && (

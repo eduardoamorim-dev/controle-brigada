@@ -105,7 +105,7 @@ export function Sino({ quantos }: { quantos?: number | null }) {
     >
       <Bell className="size-5" aria-hidden="true" />
       {!!quantos && (
-        <span className="rounded-2xl bg-avencer-fundo px-2 text-sm font-medium tabular-nums text-avencer">
+        <span className="rounded-2xl bg-avencer-fundo px-2 text-leitura font-medium tabular-nums text-avencer">
           {quantos > 99 ? "99+" : quantos}
         </span>
       )}

@@ -281,13 +281,16 @@ function Ordenavel({
       }
       className={cn(TH, direita && "text-right", className)}
     >
-      {/* A margem negativa alinha o TEXTO do botão com o texto da célula. */}
+      {/* A margem negativa alinha o TEXTO do botão com o texto da célula. Ela
+          põe 8 do botão para fora da área de texto, e por isso o limite de
+          largura é a célula mais 8: com `max-w-full` o nome perdia esses 8 e
+          ganhava reticências antes da hora. */}
       <button
         type="button"
         data-ordena={coluna}
         onClick={() => aoOrdenar(coluna)}
         className={cn(
-          "inline-flex h-8 max-w-full items-center gap-1 rounded-md px-2 align-middle hover:text-tinta",
+          "inline-flex h-8 max-w-[calc(100%+0.5rem)] items-center gap-1 rounded-md px-2 align-middle hover:text-tinta",
           direita ? "-mr-2 flex-row-reverse" : "-ml-2",
           ativa && "text-tinta",
         )}
@@ -1451,20 +1454,25 @@ export function ListaDeEquipamentos({
                       onClick={aoClicarNoItem(item)}
                       data-codigo
                       className={cn(
-                        "grid min-h-16 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 py-2 pr-4 hover:bg-recuado",
+                        "grid min-h-16 min-w-0 flex-1 grid-cols-1 content-center py-2 pr-4 hover:bg-recuado",
                         selecionando ? "pl-0" : "pl-4",
                       )}
                     >
                       <span className="truncate font-medium">
                         {item.codigo} · {nomeDoTipo(item.tipo)}
                       </span>
-                      <SituacaoDaLinha item={item} />
+                      {/* A etiqueta fica na última linha, sozinha (`order-last`): ao
+                          lado do nome, com a letra de 16, ela tomava a largura e
+                          o nome ficava cortado no celular. */}
+                      <span className="order-last mt-1 justify-self-start">
+                        <SituacaoDaLinha item={item} />
+                      </span>
                       {descrever(item.tipo, item.atributos) && (
-                        <span className="col-span-2 truncate text-leitura">
+                        <span className="truncate text-leitura">
                           {descrever(item.tipo, item.atributos)}
                         </span>
                       )}
-                      <span className="col-span-2 truncate text-leitura text-apoio">
+                      <span className="truncate text-leitura text-apoio">
                         {item.edificacao.nome}
                         {localDe(item) && ` · ${localDe(item)}`}
                       </span>
@@ -1504,7 +1512,7 @@ export function ListaDeEquipamentos({
                     coluna="tipo"
                     ordem={estado.ordem}
                     aoOrdenar={ordenar}
-                    className={cn(DE_1024, "w-56 @7xl/equipamentos:w-64")}
+                    className={cn(DE_1024, "w-50 @7xl/equipamentos:w-54")}
                   >
                     Tipo
                   </Ordenavel>
@@ -1519,7 +1527,10 @@ export function ListaDeEquipamentos({
                   >
                     Prédio
                   </Ordenavel>
-                  <th scope="col" className={cn(TH, "w-36")}>
+                  {/* 168: o selo mais largo sozinho na célula ("Manutenção",
+                      133 na letra de 16) cabe com folga. Os 24 a mais saem
+                      da coluna Tipo, e não de Local, que está no limite. */}
+                  <th scope="col" className={cn(TH, "w-42")}>
                     Situação
                   </th>
                   <Ordenavel
@@ -1527,7 +1538,11 @@ export function ListaDeEquipamentos({
                     ordem={estado.ordem}
                     aoOrdenar={ordenar}
                     direita
-                    className="w-36"
+                    // 152 aqui e 164 em "Última inspeção": o nome da coluna na
+                    // letra de 16 cabe sem reticências (eram 144 e 160). Os 12
+                    // a mais saem da coluna Local; por isso a coluna Tipo
+                    // é mais estreita (200; 216 em @7xl).
+                    className="w-38"
                   >
                     Próximo prazo
                   </Ordenavel>
@@ -1537,7 +1552,7 @@ export function ListaDeEquipamentos({
                       ordem={estado.ordem}
                       aoOrdenar={ordenar}
                       direita
-                      className={cn(DE_1024, "w-40")}
+                      className={cn(DE_1024, "w-41")}
                     >
                       Última inspeção
                     </Ordenavel>

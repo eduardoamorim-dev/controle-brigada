@@ -70,7 +70,7 @@ function Avatar({ nome, className }: { nome: string; className?: string }) {
     <span
       aria-hidden="true"
       className={cn(
-        "flex size-8 shrink-0 items-center justify-center rounded-full bg-borda text-sm font-medium text-tinta",
+        "flex size-8 shrink-0 items-center justify-center rounded-full bg-borda text-leitura font-medium text-tinta",
         className,
       )}
     >
@@ -327,7 +327,7 @@ export function MenuDaConta({
               </span>
               <span
                 title={cargos}
-                className="truncate text-sm text-discreto [@media(height<54rem)]:sr-only"
+                className="truncate text-leitura text-discreto [@media(height<54rem)]:sr-only"
               >
                 {cargos}
               </span>

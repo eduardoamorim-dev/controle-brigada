@@ -58,7 +58,12 @@ type Linha = Resultado["itens"][number];
 // Colunas que só aparecem com espaço: a tabela nunca rola de lado. A largura
 // que conta é a da própria lista (o menu lateral toma um pedaço da tela).
 const DE_1024 = "hidden @5xl/ncs:table-cell";
-const DE_1280 = "hidden @7xl/ncs:table-cell";
+// Equipamento e Local só entram com 1440 de conteúdo (90 rem), e não no corte
+// @7xl (1232): as colunas de largura fixa somam 1200, e num computador de
+// 1366 com o menu recolhido sobravam 34 para a coluna Problema, que sumia.
+// Com 1440 ela fica com 238 ou mais. Abaixo disso o equipamento e o local
+// seguem na segunda linha da célula do problema, que usa o mesmo corte.
+const DE_1280 = "hidden @[90rem]/ncs:table-cell";
 
 // O campo de busca da barra de filtros: como o Campo, sem o rótulo em cima
 // (quem não vê lê o `aria-label`). Os seletores ao lado são a `Selecao` com
@@ -556,15 +561,20 @@ export function ListaDeNc({
                       scroll={false}
                       onClick={aoClicarNoItem(n)}
                       data-problema
-                      className="grid min-h-16 grid-cols-[minmax(0,1fr)_auto] content-center items-center gap-x-3 gap-y-1 px-4 py-2 hover:bg-recuado"
+                      className="grid min-h-16 grid-cols-1 content-center gap-y-1 px-4 py-2 hover:bg-recuado"
                     >
                       <span className="line-clamp-2 font-medium wrap-anywhere">
                         {n.titulo}
                       </span>
-                      <EtiquetaDaGravidade
-                        gravidade={n.gravidade as Gravidade}
-                      />
-                      <span className="col-span-2 text-base text-apoio wrap-anywhere">
+                      {/* A etiqueta fica na última linha, sozinha (`order-last`): ao
+                          lado do nome, com a letra de 16, ela tomava a largura e
+                          o nome ficava cortado no celular. */}
+                      <span className="order-last justify-self-start">
+                        <EtiquetaDaGravidade
+                          gravidade={n.gravidade as Gravidade}
+                        />
+                      </span>
+                      <span className="text-base text-apoio wrap-anywhere">
                         Nº {n.numero} · {n.codigo} ·{" "}
                         {SITUACAO_NA_TELA[n.situacao as SituacaoDaNc]}
                         {n.prazo && (
@@ -584,7 +594,7 @@ export function ListaDeNc({
                       {/* O local, como na tela de antes. O tipo e o
                           responsável ficam na janela. */}
                       {localDe(n) && (
-                        <span className="col-span-2 text-base text-apoio wrap-anywhere">
+                        <span className="text-base text-apoio wrap-anywhere">
                           {localDe(n)}
                         </span>
                       )}
@@ -610,7 +620,8 @@ export function ListaDeNc({
                   <th scope="col" className={cn(TH, DE_1280, "w-64")}>
                     Local
                   </th>
-                  <th scope="col" className={cn(TH, "w-48")}>
+                  {/* 208: "Gravidade média" na letra de 16 cabe numa linha. */}
+                  <th scope="col" className={cn(TH, "w-52")}>
                     Gravidade
                   </th>
                   <th scope="col" className={cn(TH, "w-40")}>
@@ -673,7 +684,7 @@ export function ListaDeNc({
                           {/* Sem as colunas, o equipamento e o local descem
                               para cá, inteiros: a linha quebra em vez de
                               cortar. */}
-                          <span className="block pb-1.5 text-base whitespace-normal text-apoio wrap-anywhere @7xl/ncs:hidden">
+                          <span className="block pb-1.5 text-base whitespace-normal text-apoio wrap-anywhere @[90rem]/ncs:hidden">
                             {n.codigo} · {tipoDe(n)}
                             {local && " · "}
                             {local}

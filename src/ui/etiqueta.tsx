@@ -14,7 +14,8 @@ const tons = {
 /**
  * Situação de um item. Sempre três sinais juntos: ícone, cor e palavra; quem
  * não distingue as cores lê pela forma e pelo texto. É o `Badge` do Radix
- * Themes no tamanho 3: letra de 14, 28 de altura. Não muda com a densidade.
+ * Themes no tamanho 3, com a letra de leitura (16; 14 na compacta) e 28 de
+ * altura (radix.css).
  * Em coluna estreita o texto quebra DENTRO dela (radix.css).
  */
 export function Etiqueta({

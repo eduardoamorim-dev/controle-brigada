@@ -144,7 +144,7 @@ export function Navegacao({ grupos }: { grupos: GrupoDoMenu[] }) {
             <>
               <p
                 id={`${base}-${titulo}`}
-                className="flex h-6 items-center px-2 text-sm leading-6 font-medium text-discreto recolhido:hidden"
+                className="flex h-6 items-center px-2 text-leitura leading-6 font-medium text-discreto recolhido:hidden"
               >
                 {titulo}
               </p>
@@ -188,7 +188,7 @@ export function Navegacao({ grupos }: { grupos: GrupoDoMenu[] }) {
                         {rotulo}
                       </span>
                       {!!porLer && (
-                        <span className="ml-auto rounded-2xl bg-avencer-fundo px-2 text-sm font-medium tabular-nums text-avencer recolhido:sr-only">
+                        <span className="ml-auto rounded-2xl bg-avencer-fundo px-2 text-leitura font-medium tabular-nums text-avencer recolhido:sr-only">
                           {porLer}
                           <span className="sr-only"> não lidos</span>
                         </span>
@@ -214,7 +214,7 @@ export function Navegacao({ grupos }: { grupos: GrupoDoMenu[] }) {
 const NA_BARRA = ["/painel", "/rondas", "/mural", "/atas"];
 
 const DESTINO =
-  "flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-controle text-sm text-apoio aria-[current=page]:font-medium aria-[current=page]:text-tinta";
+  "flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-controle text-leitura text-apoio aria-[current=page]:font-medium aria-[current=page]:text-tinta";
 
 /**
  * Barra de baixo do celular (abaixo de 768): 64 mais a área segura, presa no

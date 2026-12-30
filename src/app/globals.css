@@ -241,10 +241,10 @@
 
 @theme {
   --breakpoint-2xl: initial;
-  /* Letra de leitura tem 16 ou mais: texto, rótulo de campo, rótulo de dado,
-     segunda linha de item, legenda e ajuda. A de 14 (text-sm) vale só para
-     marca pequena: cabeçalho de coluna, etiqueta, aba, contador e a barra de
-     baixo do celular. A de 12 não existe. */
+  /* Toda letra tem 16 ou mais, marca pequena também (selo, aba, cabeçalho de
+     coluna, contador, barra de baixo do celular). A de 14 só existe na
+     densidade compacta, que a pessoa escolhe no computador, e a de 12 não
+     existe. `text-sm` não se usa: a letra é `text-leitura`. */
   --text-xs: initial;
 
   --spacing-toque: 3rem;

@@ -198,6 +198,9 @@
     /* O vão entre o ícone e o texto que a etiqueta sempre teve: com os 8 px
        do Themes ela ficava 2 px mais larga e saía da coluna estreita. */
     gap: 0.375rem;
+    /* Letra de leitura (16; 14 na compacta), como todo texto: o tamanho 3 do
+       Themes traz 14. A entrelinha de 20 fica, e com ela os 28 de altura. */
+    font-size: var(--font-size-3);
   }
 
   /* No toque (a mesma largura em que o controle passa a 48) o bloco tem 16
@@ -219,6 +222,25 @@
   .rt-TabsRoot {
     min-width: 0;
   }
+  /* O nome da aba e o contador dela na letra de leitura (16; 14 na
+     compacta): o tamanho 2 do Themes traz 14. A altura da fileira não muda. */
+  .rt-BaseTabList:where(.rt-r-size-2) {
+    font-size: var(--font-size-3);
+    line-height: var(--line-height-3);
+  }
+  /* No celular a aba tem 4 de recuo por fora e 4 por dentro (as medidas do
+     tamanho 1 do Themes), e não 8 e 8: com a letra de 16, três abas ("Rondas",
+     "Programação", "Checklists") passavam 14 px de uma tela de 360, as de
+     Configurações passavam 13 de uma de 390, e a fileira rolava de lado.
+     Entre um nome e outro ficam 16, e a aba segue com 48 de altura para o
+     dedo. São medidas da fileira porque o nome à vista e a cópia escondida
+     dele, que dá a largura da aba, leem as mesmas. */
+  @media (width < 40rem) {
+    .rt-BaseTabList:where(.rt-r-size-2) {
+      --tab-padding-x: var(--space-1);
+      --tab-inner-padding-x: var(--space-1);
+    }
+  }
   /* A ponta da fileira em que há mais abas escondidas esmaece: é o aviso de
      que ela rola, já que a barra de rolagem não aparece. Quem marca as
      pontas é a peça (src/ui/abas.tsx). */
@@ -238,10 +260,10 @@
     );
   }
 
-  /* ---------- Dica: letra de 14 (vem em 12). */
+  /* ---------- Dica: letra de leitura (vem em 12). */
   .rt-TooltipText {
-    font-size: var(--font-size-2);
-    line-height: var(--line-height-2);
+    font-size: var(--font-size-3);
+    line-height: var(--line-height-3);
   }
   .rt-TooltipContent {
     z-index: 50;
@@ -280,7 +302,7 @@
   }
 
   /* ---------- Tabela: linha da densidade (40 ou 36), recuo de 16 dos lados,
-     cabeçalho em 14 e peso 500, tudo centrado na altura. Em cima e embaixo
+     cabeçalho na letra de leitura e peso 500, tudo centrado na altura. Em cima e embaixo
      o recuo é zero: a linha que traz um botão de 40 continua com 40, como
      era (com 4 de cada lado ela ia a 48 e a lista inteira crescia). */
   .rt-TableRoot:where(.rt-r-size-3) {
@@ -294,8 +316,8 @@
     line-height: var(--line-height-3);
   }
   .rt-TableColumnHeaderCell {
-    font-size: var(--font-size-2);
-    line-height: var(--line-height-2);
+    font-size: var(--font-size-3);
+    line-height: var(--line-height-3);
     font-weight: 500;
     color: var(--gray-11);
     text-align: left;

@@ -66,7 +66,7 @@ export function BotaoLerQr({
             aoSairDaTela(() => setFoco(botao));
           }}
           className={cn(
-            "flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-controle bg-principal text-sm font-medium text-sobre-principal",
+            "flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-controle bg-principal text-leitura font-medium text-sobre-principal",
             className,
           )}
         >
