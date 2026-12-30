@@ -18,7 +18,7 @@ import Carregando from "../../loading";
 import { FiltrosNoEndereco } from "../../rondas/filtros";
 import { SemAcesso } from "../../sem-acesso";
 import { EscolhidosNaTela } from "./escolhidos-na-tela";
-import { COOKIE_DO_PAPEL } from "./papel-guardado";
+import { COOKIE_DO_PAPEL, ePapel } from "./papel-guardado";
 import { CabecalhoDasEtiquetas, TelaDeImpressao } from "./tela";
 
 export const metadata: Metadata = { title: "Imprimir etiquetas" };
@@ -41,9 +41,11 @@ async function Conteudo({ busca }: { busca: Busca }) {
   };
   const cabecalho = <CabecalhoDasEtiquetas />;
   // O papel que o aparelho lembra (preferência de tela, não é dado de
-  // empresa): com ele a tela já nasce com o papel certo. Quem confere se o
-  // valor é um papel de verdade é a tela.
-  const papelGuardado = (await cookies()).get(COOKIE_DO_PAPEL)?.value;
+  // empresa): com ele a tela já nasce com o papel certo. O cookie é texto que
+  // o navegador manda: só segue adiante se for um papel da lista; qualquer
+  // outra coisa é como não ter cookie, e a tela nasce com o papel comum.
+  const doCookie = (await cookies()).get(COOKIE_DO_PAPEL)?.value;
+  const papelGuardado = ePapel(doCookie) ? doCookie : undefined;
   if (um("escolhidos")) {
     return (
       <EntradaSuave>

@@ -9,6 +9,7 @@ import { Botao } from "@/ui/botao";
 import { LinkIsolado } from "@/ui/link-isolado";
 import Carregando from "../../loading";
 import { lerEscolhidos } from "./escolhidos";
+import type { NomeDoPapel } from "./folha";
 import { CabecalhoDasEtiquetas, TelaDeImpressao } from "./tela";
 
 type Dados = Awaited<ReturnType<typeof etiquetasDosEscolhidos>>;
@@ -18,8 +19,8 @@ export function EscolhidosNaTela({
   papelGuardado,
 }: {
   empresa: string;
-  /** O papel que o aparelho lembra, lido do cookie pelo servidor. */
-  papelGuardado?: string;
+  /** O papel que o aparelho lembra, lido do cookie e conferido pelo servidor. */
+  papelGuardado?: NomeDoPapel;
 }) {
   const router = useRouter();
   const [dados, setDados] = useState<Dados>();

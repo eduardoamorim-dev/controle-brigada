@@ -32,15 +32,13 @@ import {
   porFolha,
   Rotulo,
 } from "./folha";
-import { COOKIE_DO_PAPEL } from "./papel-guardado";
+import { COOKIE_DO_PAPEL, ePapel } from "./papel-guardado";
 
 const PAPEL_GUARDADO = "brigada:papel";
 // O mesmo papel vai também num cookie (`COOKIE_DO_PAPEL`): o servidor não lê
 // o que está guardado no aparelho, e sem isto a tela nascia com o papel comum
 // e trocava depois de carregar (o seletor, as medidas, "Começar na etiqueta"
 // e a prévia).
-const ePapel = (v: string | null | undefined): v is NomeDoPapel =>
-  !!v && Object.hasOwn(PAPEIS, v);
 function guardarPapel(papel: NomeDoPapel) {
   try {
     localStorage.setItem(PAPEL_GUARDADO, papel);
@@ -105,8 +103,8 @@ export function TelaDeImpressao({
   filtros,
   papelGuardado,
 }: {
-  /** O papel que o aparelho lembra, lido do cookie pelo servidor. */
-  papelGuardado?: string;
+  /** O papel que o aparelho lembra, lido do cookie e conferido pelo servidor. */
+  papelGuardado?: NomeDoPapel;
   /**
    * O que escolhe as etiquetas: os filtros do endereço ou, vindo da lista,
    * "N escolhidos". Mora no bloco "O que imprimir", junto da contagem.
@@ -119,9 +117,7 @@ export function TelaDeImpressao({
   impressao: "liberada" | "teste" | "bloqueada";
   empresa: string;
 }) {
-  const [papel, setPapel] = useState<NomeDoPapel>(
-    ePapel(papelGuardado) ? papelGuardado : "comum",
-  );
+  const [papel, setPapel] = useState<NomeDoPapel>(papelGuardado ?? "comum");
   const [inicio, setInicio] = useState(1);
   const [comEmpresa, setComEmpresa] = useState(false);
   const [fora, setFora] = useState(() => new Set<string>());
