@@ -189,7 +189,11 @@ export function Selecao({
   const indisponivel = atual !== "" && !escolhida && !lendo;
 
   return (
-    <Flex direction="column" gap="2" minWidth="0">
+    // `relative`: o Radix põe ao lado do botão um <select> escondido, de 1 px
+    // e `absolute`, para o formulário. Sem um bloco posicionado por perto ele
+    // se prendia à janela inteira: não rolava com o miolo e contava como
+    // conteúdo além do pé da folha (116 px no Novo aviso com letra de 20).
+    <Flex direction="column" gap="2" minWidth="0" position="relative">
       {!semRotulo && (
         <label htmlFor={id} className="text-corpo font-medium">
           {rotulo}
