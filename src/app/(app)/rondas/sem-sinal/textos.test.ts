@@ -1,5 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { avisoDeFechar, avisoDoModo, ENDERECO_SEM_SINAL } from "./textos";
+import {
+  avisoDeFechar,
+  avisoDoModo,
+  ENDERECO_SEM_SINAL,
+  oQueFalta,
+} from "./textos";
+
+describe("o que falta numa pergunta", () => {
+  it("sem resposta, falta a resposta", () => {
+    expect(oQueFalta(undefined, false)).toBe("resposta");
+  });
+
+  it("não se aplica em item crítico pede o motivo, de 3 letras ou mais", () => {
+    for (const porque of [undefined, "", "  ab  "]) {
+      expect(oQueFalta({ resposta: "nao_se_aplica", porque }, true)).toBe(
+        "porque",
+      );
+    }
+    expect(
+      oQueFalta({ resposta: "nao_se_aplica", porque: "não há" }, true),
+    ).toBeUndefined();
+  });
+
+  it("respondida não falta nada", () => {
+    expect(oQueFalta({ resposta: "conforme" }, true)).toBeUndefined();
+    expect(oQueFalta({ resposta: "nao_se_aplica" }, false)).toBeUndefined();
+  });
+});
 
 describe("o que a janela sem sinal diz", () => {
   it("na página sem sessão nunca afirma que há ou não há conexão", () => {

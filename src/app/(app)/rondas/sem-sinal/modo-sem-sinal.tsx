@@ -6,7 +6,8 @@
 // abre sem rede. Por isso este arquivo e o que ele importa NÃO falam com o
 // servidor: nada de ação, de sessão nem de leitura do banco.
 
-import { useState } from "react";
+import { CircleAlert } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { PedidoDeInspecao } from "@/modulos/rondas/inspecao";
 import type {
   EquipamentoDoPacote,
@@ -30,7 +31,7 @@ import {
   lerRascunho,
 } from "../rascunho";
 import { type NaFila, porNaFila } from "./guarda";
-import { avisoDeFechar, avisoDoModo } from "./textos";
+import { avisoDeFechar, avisoDoModo, oQueFalta } from "./textos";
 
 export const quando = (iso: string) =>
   new Intl.DateTimeFormat("pt-BR", {
@@ -71,6 +72,10 @@ function itensDe(
   });
 }
 
+// Logo depois de a lista voltar, o "Fechar" está onde estava o "Voltar à
+// lista": um segundo toque em seguida não pode fechar a janela.
+const TOQUE_REPETIDO = 600;
+
 type Respondendo = {
   equipamento: EquipamentoDoPacote;
   /** Quando a pessoa abriu este equipamento, na hora do aparelho. */
@@ -110,9 +115,20 @@ export function ModoSemSinal({
 }) {
   const recado = useRecado();
   const [em, setEm] = useState<Respondendo>();
-  const [falha, setFalha] = useState<{ texto: string }>();
+  const [falha, setFalha] = useState<{
+    texto: string;
+    /** Na recusa por pergunta em aberto: a primeira delas. */
+    noItem?: string;
+    /** E o que faltava em cada uma na hora do toque. */
+    pendentes?: Record<string, "resposta" | "porque">;
+  }>();
+  const onde = useRef<HTMLDivElement>(null);
+  const [acabouDeVoltar, setAcabouDeVoltar] = useState(false);
   const [guardando, setGuardando] = useState(false);
-  /** Na página sem sessão: o que ficou pela metade, só na memória. */
+  /**
+   * O que ficou pela metade e só existe na memória: tudo, na página sem
+   * sessão; na da ronda, o que o aparelho não deixou guardar.
+   */
   const [memoria, setMemoria] = useState<
     Record<string, { respostas: Record<string, Dada>; observacao: string }>
   >({});
@@ -127,13 +143,51 @@ export function ModoSemSinal({
       .map((i) => i.equipamentoId),
   );
   const venceu = Date.parse(pacote.valeAte) < Date.now();
+  const soNaMemoria = Object.keys(memoria).length > 0;
+  const respondendoAlgo = Boolean(
+    em && (Object.keys(em.respostas).length > 0 || em.observacao),
+  );
+
+  useEffect(() => {
+    if (!acabouDeVoltar) return;
+    const espera = setTimeout(() => setAcabouDeVoltar(false), TOQUE_REPETIDO);
+    return () => clearTimeout(espera);
+  }, [acabouDeVoltar]);
+
+  // Concluir com pergunta em aberto: leva a pessoa até ela. Cada toque cria um
+  // `falha` novo, e a tela volta lá. Salto direto, sem deslizar.
+  useEffect(() => {
+    if (!falha?.noItem || !onde.current) return;
+    onde.current.scrollIntoView({ block: "start" });
+    const alvo =
+      onde.current.querySelector<HTMLElement>("input") ??
+      onde.current.querySelector<HTMLElement>("fieldset");
+    alvo?.focus({ preventScroll: true });
+    // O aviso ainda está abrindo, e ao crescer empurra o campo do motivo. Em
+    // tela baixa, rola o que faltar para o campo ficar inteiro.
+    if (alvo?.tagName !== "INPUT") return;
+    const depois = setTimeout(
+      () => alvo.scrollIntoView({ block: "nearest" }),
+      400,
+    );
+    return () => clearTimeout(depois);
+  }, [falha]);
+
+  const paraALista = () => {
+    setFalha(undefined);
+    setEm(undefined);
+    setAcabouDeVoltar(true);
+  };
+  const fecharALista = () => {
+    if (!acabouDeVoltar) aoFechar();
+  };
 
   const abrir = (equipamento: EquipamentoDoPacote) => {
     // O que ficou pela metade neste aparelho volta, menos as fotos. Na página
     // sem sessão não se lê rascunho: só o que esta visita deixou na memória.
-    const antigo = semSessao
-      ? memoria[equipamento.id]
-      : lerRascunho(chaveDe(equipamento.id));
+    const antigo =
+      memoria[equipamento.id] ??
+      (semSessao ? undefined : lerRascunho(chaveDe(equipamento.id)));
     const valem = new Set(equipamento.itemIds);
     setFalha(undefined);
     setEm({
@@ -150,7 +204,11 @@ export function ModoSemSinal({
     return (
       <Dialogo
         aberto
-        aoFechar={aoFechar}
+        aoFechar={fecharALista}
+        // Com inspeção pela metade só na memória, fechar pergunta antes (e o
+        // voltar do navegador e o fechar da aba também).
+        perguntaAoFechar={soNaMemoria ? "edicao" : undefined}
+        mudou={soNaMemoria}
         titulo={`Sem sinal: ${pavimento}`}
         texto={`Guardado até ${quando(pacote.valeAte)}.`}
         rodape={
@@ -160,7 +218,9 @@ export function ModoSemSinal({
             key="fechar"
             variante="secundario"
             data-fechar
-            onClick={aoFechar}
+            // Sem toque por um instante: nem a pergunta deve abrir sozinha.
+            className={acabouDeVoltar ? "pointer-events-none" : undefined}
+            onClick={fecharALista}
           >
             Fechar
           </BotaoQueFecha>
@@ -184,11 +244,10 @@ export function ModoSemSinal({
                   ? "Já inspecionado nesta ronda"
                   : e.justificado
                     ? "Sem acesso, já justificado"
-                    : semSessao
-                      ? memoria[e.id]
-                        ? "Pela metade, só enquanto esta página estiver aberta"
-                        : undefined
-                      : rascunhos.has(e.id) || lerRascunho(chaveDe(e.id))
+                    : memoria[e.id]
+                      ? "Pela metade, só enquanto esta página estiver aberta"
+                      : !semSessao &&
+                          (rascunhos.has(e.id) || lerRascunho(chaveDe(e.id)))
                         ? "Pela metade neste aparelho"
                         : undefined;
               const fechado =
@@ -198,7 +257,7 @@ export function ModoSemSinal({
                   <button
                     type="button"
                     disabled={fechado}
-                    onClick={() => abrir(e)}
+                    onClick={() => !acabouDeVoltar && abrir(e)}
                     className="flex min-h-14 w-full flex-col items-start justify-center py-3 text-left wrap-anywhere disabled:text-apoio"
                   >
                     <span className="text-leitura font-semibold">
@@ -227,15 +286,8 @@ export function ModoSemSinal({
 
   const { equipamento } = em;
   const itens = itensDe(pacote, equipamento);
-  const falta = itens.find((i) => {
-    const d = em.respostas[i.id];
-    if (!d) return true;
-    return (
-      d.resposta === "nao_se_aplica" &&
-      i.critico &&
-      (d.porque ?? "").trim().length < 3
-    );
-  });
+  const pendencia = (i: ItemDaTela) => oQueFalta(em.respostas[i.id], i.critico);
+  const falta = itens.find(pendencia);
   const reprovado = itens.some(
     (i) => em.respostas[i.id]?.resposta === "nao_conforme",
   );
@@ -279,22 +331,22 @@ export function ModoSemSinal({
 
   /** Voltar à lista não joga fora o que já foi respondido. */
   const voltar = () => {
-    if (semSessao) {
-      // Sem rascunho: fica só na memória desta página.
-      setMemoria((m) => ({
-        ...m,
-        [equipamento.id]: {
-          respostas: em.respostas,
-          observacao: em.observacao,
-        },
-      }));
-    } else if (Object.keys(em.respostas).length > 0 || em.observacao) {
-      if (guardarDaqui()) {
-        setRascunhos((x) => new Set(x).add(equipamento.id));
-      }
-    }
-    setFalha(undefined);
-    setEm(undefined);
+    // Sem sessão não há rascunho; com sessão, o aparelho pode não deixar
+    // guardar. Nos dois casos fica na memória desta janela.
+    const guardou = !semSessao && respondendoAlgo && guardarDaqui();
+    if (guardou) setRascunhos((x) => new Set(x).add(equipamento.id));
+    setMemoria(({ [equipamento.id]: _, ...resto }) =>
+      respondendoAlgo && !guardou
+        ? {
+            ...resto,
+            [equipamento.id]: {
+              respostas: em.respostas,
+              observacao: em.observacao,
+            },
+          }
+        : resto,
+    );
+    paraALista();
   };
 
   /** Item reprovado pede foto, e foto só com sinal: fica o rascunho. */
@@ -307,16 +359,26 @@ export function ModoSemSinal({
       return;
     }
     setRascunhos((x) => new Set(x).add(equipamento.id));
+    setMemoria(({ [equipamento.id]: _, ...resto }) => resto);
     recado(
       `${equipamento.codigo}: rascunho guardado neste aparelho. Termine com sinal, com a foto.`,
     );
-    setEm(undefined);
+    paraALista();
   };
 
   const concluir = async () => {
     if (guardando) return;
     if (falta) {
-      setFalha({ texto: "Responda todas as perguntas." });
+      setFalha({
+        texto: "Responda todas as perguntas.",
+        noItem: falta.id,
+        pendentes: Object.fromEntries(
+          itens.flatMap((i) => {
+            const p = pendencia(i);
+            return p ? [[i.id, p]] : [];
+          }),
+        ),
+      });
       return;
     }
     if (Date.parse(pacote.valeAte) < Date.now()) {
@@ -387,8 +449,8 @@ export function ModoSemSinal({
       return;
     }
     setGuardando(false);
+    setMemoria(({ [equipamento.id]: _, ...resto }) => resto);
     if (semSessao) {
-      setMemoria(({ [equipamento.id]: _, ...resto }) => resto);
       recado(
         `${equipamento.codigo} guardada neste aparelho. Só é enviada depois que a pessoa dona da conta entrar e confirmar.`,
       );
@@ -398,7 +460,7 @@ export function ModoSemSinal({
         `${equipamento.codigo} guardada neste aparelho. Ainda não foi enviada.`,
       );
     }
-    setEm(undefined);
+    paraALista();
   };
 
   return (
@@ -408,6 +470,8 @@ export function ModoSemSinal({
       aoFechar={() => {
         if (!guardando) voltar();
       }}
+      // Recarregar ou fechar a aba no meio perderia o que não foi guardado.
+      seguraAba={respondendoAlgo || soNaMemoria}
       titulo={equipamento.codigo}
       texto={[
         equipamento.endereco.at(-1),
@@ -450,63 +514,110 @@ export function ModoSemSinal({
         {itens.map((item, n) => {
           const dada = em.respostas[item.id];
           const aberta = equipamento.abertas.find((a) => a.itemId === item.id);
+          const pende = pendencia(item);
+          // O aviso geral aparece junto da primeira em aberto, onde a tela
+          // parou. O lugar dele e o espaço da marca ficam como estavam na
+          // recusa: se mudassem ao responder, o botão fugiria do dedo.
+          const aqui = falha?.noItem === item.id;
+          const noMotivo = falha?.pendentes?.[item.id] === "porque";
+          const aviso = aqui && (
+            // Falta de motivo: a frase curta, numa linha só, para o aviso, o
+            // rótulo e o campo caberem juntos em tela baixa com letra grande.
+            <AvisoDeErro
+              mensagem={noMotivo ? "Falta o motivo." : falha.texto}
+              resposta={falha}
+            />
+          );
+          const marca = (texto: string, some = false) => (
+            <span
+              className={`flex items-center gap-2 text-critico ${some ? "invisible" : ""}`}
+            >
+              <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
+              {texto}
+            </span>
+          );
           return (
-            <fieldset key={item.id} className="grid grid-cols-1 gap-3">
-              <legend className="text-leitura font-semibold wrap-anywhere">
-                {n + 1} de {itens.length}. {item.pergunta}
-              </legend>
-              {item.comoVerificar && (
-                <p className="text-apoio wrap-anywhere">{item.comoVerificar}</p>
-              )}
-              {"venceEm" in item && (
-                <p>
-                  {item.venceEm
-                    ? `No cadastro: vence em ${dataPorExtenso(item.venceEm)}.`
-                    : "No cadastro: sem data."}
-                </p>
-              )}
-              {aberta && (
-                <p className="text-atencao">
-                  Já há a não-conformidade nº {aberta.numero} aberta neste item.
-                </p>
-              )}
-              <Respostas
-                dada={dada?.resposta}
-                aoResponder={(resposta: Resposta) =>
-                  responder(item.id, { resposta })
-                }
-              />
-              {dada?.resposta === "nao_se_aplica" && item.critico && (
-                <Campo
-                  rotulo="Por que não se aplica?"
-                  name={`porque-${item.id}`}
-                  autoComplete="off"
-                  maxLength={200}
-                  value={dada.porque ?? ""}
-                  onChange={(e) =>
-                    responder(item.id, { porque: e.target.value })
+            <div
+              key={item.id}
+              ref={aqui && !noMotivo ? onde : undefined}
+              className="grid grid-cols-1 gap-3"
+            >
+              {!noMotivo && aviso}
+              <fieldset tabIndex={-1} className="grid grid-cols-1 gap-3">
+                <legend className="text-leitura font-semibold wrap-anywhere">
+                  {falha?.pendentes?.[item.id] === "resposta" &&
+                    marca("Falta responder.", Boolean(dada))}
+                  {n + 1} de {itens.length}. {item.pergunta}
+                </legend>
+                {item.comoVerificar && (
+                  <p className="text-apoio wrap-anywhere">
+                    {item.comoVerificar}
+                  </p>
+                )}
+                {"venceEm" in item && (
+                  <p>
+                    {item.venceEm
+                      ? `No cadastro: vence em ${dataPorExtenso(item.venceEm)}.`
+                      : "No cadastro: sem data."}
+                  </p>
+                )}
+                {aberta && (
+                  <p className="text-atencao">
+                    Já há a não-conformidade nº {aberta.numero} aberta neste
+                    item.
+                  </p>
+                )}
+                <Respostas
+                  dada={dada?.resposta}
+                  aoResponder={(resposta: Resposta) =>
+                    responder(item.id, { resposta })
                   }
                 />
-              )}
-              {dada?.resposta === "nao_conforme" && (
-                <>
-                  <p className="rounded-controle bg-atencao-suave px-3 py-3 text-atencao">
-                    {semSessao
-                      ? "Item reprovado pede foto e só se registra com sinal, na página da ronda, com a conta de quem inspeciona. Aqui não dá para guardar esta inspeção."
-                      : "Item reprovado pede foto, e a foto só é enviada com sinal. Esta inspeção fica como rascunho neste aparelho: termine quando tiver sinal."}
-                  </p>
-                  <AreaDeTexto
-                    rotulo="O que você viu (opcional)"
-                    rows={3}
-                    maxLength={500}
-                    value={dada.observacao ?? ""}
-                    onChange={(e) =>
-                      responder(item.id, { observacao: e.target.value })
-                    }
-                  />
-                </>
-              )}
-            </fieldset>
+                {dada?.resposta === "nao_se_aplica" && (
+                  // Aqui o que falta é o motivo: a tela vai a ele, e não ao
+                  // alto da pergunta.
+                  <div
+                    ref={aqui && noMotivo ? onde : undefined}
+                    className="grid grid-cols-1 gap-3 empty:hidden"
+                  >
+                    {noMotivo && aviso}
+                    {noMotivo &&
+                      !aqui &&
+                      marca("Falta o motivo.", pende !== "porque")}
+                    {item.critico && (
+                      <Campo
+                        rotulo="Por que não se aplica?"
+                        name={`porque-${item.id}`}
+                        autoComplete="off"
+                        maxLength={200}
+                        value={dada.porque ?? ""}
+                        onChange={(e) =>
+                          responder(item.id, { porque: e.target.value })
+                        }
+                      />
+                    )}
+                  </div>
+                )}
+                {dada?.resposta === "nao_conforme" && (
+                  <>
+                    <p className="rounded-controle bg-atencao-suave px-3 py-3 text-atencao">
+                      {semSessao
+                        ? "Item reprovado pede foto e só se registra com sinal, na página da ronda, com a conta de quem inspeciona. Aqui não dá para guardar esta inspeção."
+                        : "Item reprovado pede foto, e a foto só é enviada com sinal. Esta inspeção fica como rascunho neste aparelho: termine quando tiver sinal."}
+                    </p>
+                    <AreaDeTexto
+                      rotulo="O que você viu (opcional)"
+                      rows={3}
+                      maxLength={500}
+                      value={dada.observacao ?? ""}
+                      onChange={(e) =>
+                        responder(item.id, { observacao: e.target.value })
+                      }
+                    />
+                  </>
+                )}
+              </fieldset>
+            </div>
           );
         })}
         <AreaDeTexto
@@ -518,7 +629,10 @@ export function ModoSemSinal({
             setEm((x) => x && { ...x, observacao: e.target.value })
           }
         />
-        <AvisoDeErro mensagem={falha?.texto} resposta={falha} />
+        <AvisoDeErro
+          mensagem={falha?.noItem ? undefined : falha?.texto}
+          resposta={falha}
+        />
       </div>
     </Dialogo>
   );

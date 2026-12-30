@@ -1,6 +1,25 @@
 // As frases da ronda sem sinal que mudam conforme o que se SABE. Ficam aqui,
 // fora das telas, para terem teste: a tela não pode afirmar o que não sabe.
 
+/**
+ * O que falta numa pergunta para a inspeção poder ser concluída. `resposta`:
+ * nenhuma marcada. `porque`: "não se aplica" num item crítico sem o motivo.
+ */
+export function oQueFalta(
+  dada: { resposta: string; porque?: string } | undefined,
+  critico: boolean,
+): "resposta" | "porque" | undefined {
+  if (!dada) return "resposta";
+  if (
+    dada.resposta === "nao_se_aplica" &&
+    critico &&
+    (dada.porque ?? "").trim().length < 3
+  ) {
+    return "porque";
+  }
+  return undefined;
+}
+
 /** O endereço que abre sem internet, quando o aparelho o guardou. */
 export const ENDERECO_SEM_SINAL = "/rondas/sem-sinal";
 
