@@ -266,7 +266,7 @@ export function TabelaDeDocumentos({
                       {nomeDoDocumento(d)}
                     </span>
                     <SituacaoDoDocumentoNaTela d={d} hoje={hoje} />
-                    <span className="text-sm text-apoio wrap-anywhere">
+                    <span className="text-leitura text-apoio wrap-anywhere">
                       {[
                         daLista && predio(d),
                         d.venceEm && `Vence em ${dataCurta(d.venceEm)}`,
@@ -275,12 +275,12 @@ export function TabelaDeDocumentos({
                         .join(" · ")}
                     </span>
                     {d.substituidoPor && (
-                      <span className="text-sm text-apoio wrap-anywhere">
+                      <span className="text-leitura text-apoio wrap-anywhere">
                         Substituído por {d.substituidoPor.nome}
                       </span>
                     )}
                     {d.processo && (
-                      <span className="text-sm text-apoio wrap-anywhere">
+                      <span className="text-leitura text-apoio wrap-anywhere">
                         {origemNoProcesso(d.processo)}
                       </span>
                     )}
@@ -342,13 +342,13 @@ export function TabelaDeDocumentos({
                     <td className={cn(TD, "py-1")}>
                       {nomeQueAbre(d)}
                       {d.substituidoPor && (
-                        <span className="block text-sm whitespace-normal text-apoio wrap-anywhere">
+                        <span className="block text-leitura whitespace-normal text-apoio wrap-anywhere">
                           Substituído por {d.substituidoPor.nome}
                         </span>
                       )}
                       {/* A coluna Processo some na tabela estreita. */}
                       {d.processo && (
-                        <span className="block text-sm whitespace-normal text-apoio wrap-anywhere @min-[61rem]/documentos:hidden">
+                        <span className="block text-leitura whitespace-normal text-apoio wrap-anywhere @min-[61rem]/documentos:hidden">
                           {origemNoProcesso(d.processo)}
                         </span>
                       )}
@@ -395,7 +395,7 @@ export function TabelaDeDocumentos({
             </table>
           )}
           <div className="flex flex-wrap items-center gap-3 border-t border-borda px-4 py-2">
-            <span className="text-sm text-apoio">
+            <span className="text-leitura text-apoio">
               {total === 1 ? "1 documento" : `${total} documentos`}
             </span>
             {haMais && (

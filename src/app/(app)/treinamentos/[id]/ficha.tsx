@@ -342,7 +342,7 @@ export function Ficha({
           <dl className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] gap-4">
             {dados.map(([nome, valor]) => (
               <div key={nome} className="min-w-0">
-                <dt className="text-sm text-apoio">{nome}</dt>
+                <dt className="text-leitura text-apoio">{nome}</dt>
                 <dd className="wrap-anywhere">{valor}</dd>
               </div>
             ))}

@@ -272,7 +272,7 @@ export function TabelaDeProcessos({
                   >
                     <span className="font-medium">{nome(p)}</span>
                     {marcas(p)}
-                    <span className="text-sm text-apoio wrap-anywhere">
+                    <span className="text-leitura text-apoio wrap-anywhere">
                       {[
                         daLista && predio(p),
                         p.protocolo && `Protocolo ${p.protocolo}`,
@@ -403,7 +403,7 @@ export function TabelaDeProcessos({
             </table>
           )}
           <div className="flex flex-wrap items-center gap-3 border-t border-borda px-4 py-2">
-            <span className="text-sm text-apoio">
+            <span className="text-leitura text-apoio">
               {total === 1 ? "1 processo" : `${total} processos`}
             </span>
             {haMais && (
@@ -448,7 +448,7 @@ export function TabelaDeProcessos({
               ] as const
             ).map(([rotulo, valor]) => (
               <div key={rotulo} className="min-w-0">
-                <dt className="text-sm text-apoio">{rotulo}</dt>
+                <dt className="text-leitura text-apoio">{rotulo}</dt>
                 <dd className="wrap-anywhere">{valor ?? TRACO}</dd>
               </div>
             ))}

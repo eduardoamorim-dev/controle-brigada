@@ -114,7 +114,7 @@ function Linha({ tipo, aoEditar }: { tipo: Tipo; aoEditar: () => void }) {
     <li className="flex flex-wrap items-center justify-between gap-2 border-b border-borda py-3 last:border-b-0">
       <div className="min-w-0 flex-1 basis-40 wrap-anywhere">
         <p className="font-medium">{tipo.nome}</p>
-        <p className="text-sm text-apoio">
+        <p className="text-leitura text-apoio">
           {meses(tipo.validadeMeses)}
           {tipo.arquivado ? " · Arquivado" : ""}
         </p>

@@ -1460,11 +1460,11 @@ export function ListaDeEquipamentos({
                       </span>
                       <SituacaoDaLinha item={item} />
                       {descrever(item.tipo, item.atributos) && (
-                        <span className="col-span-2 truncate text-sm">
+                        <span className="col-span-2 truncate text-leitura">
                           {descrever(item.tipo, item.atributos)}
                         </span>
                       )}
-                      <span className="col-span-2 truncate text-sm text-apoio">
+                      <span className="col-span-2 truncate text-leitura text-apoio">
                         {item.edificacao.nome}
                         {localDe(item) && ` · ${localDe(item)}`}
                       </span>
@@ -1619,7 +1619,7 @@ export function ListaDeEquipamentos({
                           <span
                             className={cn(
                               ATE_1024,
-                              "block truncate pb-1.5 text-sm text-apoio",
+                              "block truncate pb-1.5 text-leitura text-apoio",
                             )}
                           >
                             {tipoPorExtenso(item)}
@@ -1708,7 +1708,7 @@ export function ListaDeEquipamentos({
           )}
           <div
             data-rodape-da-lista
-            className="flex items-center justify-between gap-4 border-t border-borda px-4 py-2 text-sm"
+            className="flex items-center justify-between gap-4 border-t border-borda px-4 py-2 text-leitura"
           >
             <span className="text-apoio tabular-nums">
               {dados.total === 0

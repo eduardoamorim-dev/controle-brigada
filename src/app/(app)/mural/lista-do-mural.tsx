@@ -583,7 +583,7 @@ export function ListaDoMural({
 
           <div
             data-rodape-da-lista
-            className="flex items-center justify-between gap-4 border-t border-borda px-4 py-2 text-sm"
+            className="flex items-center justify-between gap-4 border-t border-borda px-4 py-2 text-leitura"
           >
             <span className="text-apoio tabular-nums">
               {total === 0

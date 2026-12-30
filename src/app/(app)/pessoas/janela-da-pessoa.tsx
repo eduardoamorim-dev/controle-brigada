@@ -59,7 +59,7 @@ const NAO_ENCONTRADA =
 function Dado({ nome, children }: { nome: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-sm text-apoio">{nome}</dt>
+      <dt className="text-leitura text-apoio">{nome}</dt>
       <dd className="wrap-anywhere">{children}</dd>
     </div>
   );
@@ -96,7 +96,7 @@ function DadosDaLista({ pessoa }: { pessoa: PessoaNaLista }) {
           aqui que se lê inteiro o que a coluna da lista cortou. */}
       {!pessoa.temFicha && (
         <div className="min-w-0 sm:col-span-2">
-          <dt className="text-sm text-apoio">Cargo</dt>
+          <dt className="text-leitura text-apoio">Cargo</dt>
           {semCargo(pessoa) && <dd>Sem cargo</dd>}
           {porCargo.map((c) => (
             <dd key={c.nome} className="wrap-anywhere">

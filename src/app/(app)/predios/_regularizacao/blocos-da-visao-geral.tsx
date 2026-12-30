@@ -19,7 +19,7 @@ import { SituacaoDoProcessoNaTela } from "./janelas-do-processo";
 // linha leva à aba correspondente, já com a janela aberta.
 
 const VER_TODOS =
-  "link-sublinhado inline-flex min-h-comando shrink-0 items-center text-sm";
+  "link-sublinhado inline-flex min-h-comando shrink-0 items-center text-leitura";
 const LINK = "inline-flex min-h-comando max-w-full items-center font-medium";
 // Quem manda é a largura do bloco, não a da janela: ao lado de outro, no
 // computador, ele também pode ser estreito. Estreito, cada item ocupa duas
@@ -65,7 +65,7 @@ export function OQueVence({
                   <span className="font-medium wrap-anywhere">
                     {nomeDoDocumento(d)}
                   </span>
-                  <span className="flex flex-wrap items-center gap-2 text-sm text-apoio">
+                  <span className="flex flex-wrap items-center gap-2 text-leitura text-apoio">
                     <PrazoDoDocumento d={d} />
                     <span>Vence em {dataCurta(d.venceEm)}</span>
                   </span>
@@ -163,7 +163,7 @@ export function ProcessosEmAndamento({
                   <span className="font-medium">
                     {TIPOS_DE_PROCESSO[p.tipo]}
                   </span>
-                  <span className="flex flex-wrap items-center gap-2 text-sm text-apoio">
+                  <span className="flex flex-wrap items-center gap-2 text-leitura text-apoio">
                     <SituacaoDoProcessoNaTela p={p} />
                     {p.protocolo && (
                       <span className="wrap-anywhere">

@@ -520,7 +520,7 @@ function Par({
 }) {
   return (
     <div className="min-w-0">
-      <dt className="text-sm text-apoio">{rotulo}</dt>
+      <dt className="text-leitura text-apoio">{rotulo}</dt>
       <dd className="wrap-anywhere">{children}</dd>
     </div>
   );

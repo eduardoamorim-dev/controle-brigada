@@ -23,12 +23,14 @@ export function Numero({
       data-numero
       className="@container/card flex min-w-0 flex-col gap-2 rounded-cartao border border-borda bg-tela p-4 transition-colors hover:bg-recuado md:p-6"
     >
-      <span className="w-full text-sm text-apoio">{rotulo}</span>
+      <span className="w-full text-leitura text-apoio">{rotulo}</span>
       <span className="w-full truncate text-xl font-semibold tabular-nums @[9rem]/card:text-2xl @[250px]/card:text-3xl">
         {valor}
       </span>
       {contexto && (
-        <span className="mt-auto w-full text-sm text-apoio">{contexto}</span>
+        <span className="mt-auto w-full text-leitura text-apoio">
+          {contexto}
+        </span>
       )}
     </Link>
   );

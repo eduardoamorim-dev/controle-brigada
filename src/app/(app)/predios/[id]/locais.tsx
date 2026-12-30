@@ -122,7 +122,7 @@ function LinhaDoLocal({
       >
         <div className="grid min-h-14 min-w-0 flex-1 content-center">
           {nome}
-          <span className={cn("truncate pl-5 text-sm text-apoio", recuo)}>
+          <span className={cn("truncate pl-5 text-leitura text-apoio", recuo)}>
             <span className="pl-5">
               {rotuloDoTipo(no.tipo)} · {dentroDe(no)}
             </span>

@@ -420,7 +420,7 @@ export function Checklist({
                   <div className="grid min-w-0 flex-1 grid-cols-1 gap-1 wrap-anywhere">
                     <p className="font-semibold">{item.pergunta}</p>
                     {item.comoVerificar && <p>{item.comoVerificar}</p>}
-                    <p className="text-sm text-apoio">
+                    <p className="text-leitura text-apoio">
                       {item.critico ? "Crítico" : "Comum"} · Vale para:{" "}
                       {valeParaNaTela(item, tipo)}
                     </p>
@@ -476,7 +476,7 @@ export function Checklist({
                     <td className={CELULA}>
                       <p className="font-medium">{item.pergunta}</p>
                       {item.comoVerificar && (
-                        <p className="text-sm text-apoio">
+                        <p className="text-leitura text-apoio">
                           {item.comoVerificar}
                         </p>
                       )}

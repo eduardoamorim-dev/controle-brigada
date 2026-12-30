@@ -246,7 +246,7 @@ export function Turmas({
           </table>
         )}
         <div className="flex flex-wrap items-center gap-3 border-t border-borda px-4 py-2">
-          <span className="text-sm text-apoio">
+          <span className="text-leitura text-apoio">
             {total === 1 ? "1 treinamento" : `${total} treinamentos`}
           </span>
           {(anterior || proxima) && (

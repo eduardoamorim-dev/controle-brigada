@@ -308,7 +308,10 @@ export function BlocoPedeAtencao({
                     </p>
                   )}
                   {p.lugar && (
-                    <p className="truncate text-sm text-apoio" title={p.lugar}>
+                    <p
+                      className="truncate text-leitura text-apoio"
+                      title={p.lugar}
+                    >
                       {p.lugar}
                     </p>
                   )}
@@ -430,7 +433,7 @@ export function BlocoRondas({
                     </span>
                     {/* O prazo e a situação de cada ronda, como na tela
                         antiga: "Fazer até" e quantos dias faltam. */}
-                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-apoio">
+                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-leitura text-apoio">
                       Fazer até {diaEMes(r.fazerAte)}
                       <EtiquetaDaRonda
                         situacao={r.situacao}
@@ -610,7 +613,7 @@ export function BlocoPorPredio({
                     barra e o total descem para cá e quebram de linha quando
                     não cabem lado a lado, sem cortar nada. */}
                 {temRegularizacao && (r || e) && (
-                  <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-normal text-apoio @md/bloco:hidden">
+                  <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-leitura font-normal text-apoio @md/bloco:hidden">
                     {r && (
                       <Etiqueta tom={r.tom} icone={r.icone}>
                         {r.texto}
@@ -688,7 +691,7 @@ export function BlocoProximosMeses({
   return (
     <Bloco
       titulo="Próximos meses"
-      acao={<span className="text-sm text-apoio">prazos que vencem</span>}
+      acao={<span className="text-leitura text-apoio">prazos que vencem</span>}
     >
       {meses === "falhou" ? (
         <Falhou />

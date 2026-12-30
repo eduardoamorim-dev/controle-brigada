@@ -49,7 +49,7 @@ export function JanelaDeLeitura({
       <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
         {pares.map(([rotulo, valor]) => (
           <div key={rotulo} className="min-w-0">
-            <dt className="text-sm text-apoio">{rotulo}</dt>
+            <dt className="text-leitura text-apoio">{rotulo}</dt>
             <dd className="whitespace-pre-line wrap-anywhere">{valor}</dd>
           </div>
         ))}

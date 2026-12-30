@@ -227,7 +227,7 @@ function BlocoQueAbre({
           <span className="min-w-0">
             <span className="block text-base font-semibold">{titulo}</span>
             {texto && (
-              <span className="block text-sm font-normal text-apoio">
+              <span className="block text-leitura font-normal text-apoio">
                 {texto}
               </span>
             )}

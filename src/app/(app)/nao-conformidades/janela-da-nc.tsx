@@ -375,7 +375,7 @@ function Aberta({
                   .filter(([, v]) => v)
                   .map(([nome, valor]) => (
                     <div key={nome}>
-                      <dt className="text-sm text-apoio">{nome}</dt>
+                      <dt className="text-leitura text-apoio">{nome}</dt>
                       <dd className="font-medium">{valor}</dd>
                     </div>
                   ))}
@@ -415,7 +415,7 @@ function Aberta({
                     className="flex flex-col gap-1 border-b border-borda py-3 wrap-anywhere"
                   >
                     <p className="font-medium">{FRASES[a.acao] ?? a.acao}</p>
-                    <p className="text-sm text-apoio">
+                    <p className="text-leitura text-apoio">
                       {quando(a.em)}
                       {a.autor ? ` · ${a.autor}` : ""}
                     </p>

@@ -497,7 +497,7 @@ function Aberta({
                         : "min-w-0"
                     }
                   >
-                    <dt className="text-sm text-apoio">{rotulo}</dt>
+                    <dt className="text-leitura text-apoio">{rotulo}</dt>
                     <dd className="whitespace-pre-line wrap-anywhere">
                       {valor}
                     </dd>

@@ -430,7 +430,7 @@ function Linha({
           {/* O nome leva a linha inteira; quem encolhe ao lado da etiqueta
               é o cargo, que se lê inteiro na janela. */}
           <span className="col-span-2 truncate font-medium">{pessoa.nome}</span>
-          <span className="truncate text-sm text-apoio">{segunda}</span>
+          <span className="truncate text-leitura text-apoio">{segunda}</span>
           {etiqueta ?? <span />}
         </button>
         {menu && <span className="shrink-0 pr-1">{menu}</span>}
@@ -1406,7 +1406,7 @@ export function ListaDePessoas({
               )}
               <div
                 data-rodape-da-lista
-                className="flex items-center justify-between gap-4 border-t border-borda px-4 py-2 text-sm"
+                className="flex items-center justify-between gap-4 border-t border-borda px-4 py-2 text-leitura"
               >
                 <span className="text-apoio tabular-nums">
                   {total === 0

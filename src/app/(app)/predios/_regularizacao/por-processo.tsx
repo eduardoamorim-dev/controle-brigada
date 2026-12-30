@@ -242,7 +242,7 @@ export function PorProcesso({
                                 emAberto={emAberto(g)}
                               />
                               {x.observacao && (
-                                <span className="text-sm whitespace-pre-wrap text-apoio">
+                                <span className="text-leitura whitespace-pre-wrap text-apoio">
                                   {x.observacao}
                                 </span>
                               )}

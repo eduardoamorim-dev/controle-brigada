@@ -134,7 +134,7 @@ export async function AbaChecklists({ abas }: { abas: AbaDeRondas[] }) {
                   </Link>
                   {/* Quebra a linha em vez de cortar: "Mudado por … em …" não
                     cabe em 390 e o cartão antigo mostrava inteiro. */}
-                  <p className="text-sm text-apoio wrap-anywhere">
+                  <p className="text-leitura text-apoio wrap-anywhere">
                     {l.itens} {l.itens === 1 ? "item" : "itens"}, {l.criticos}{" "}
                     {l.criticos === 1 ? "crítico" : "críticos"} · {l.versao}
                   </p>

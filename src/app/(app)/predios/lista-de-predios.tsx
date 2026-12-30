@@ -171,7 +171,7 @@ function LinhaDoPredio({
           ) : (
             <span />
           )}
-          <span className="col-span-2 text-sm text-apoio">
+          <span className="col-span-2 text-leitura text-apoio">
             {resumo(e.totais)}
             {e.equipamentos &&
               ` · ${plural(e.equipamentos.vencido, "vencido", "vencidos")}`}
@@ -304,7 +304,7 @@ export function LinhaArquivada({
     >
       <div className="min-w-[min(12rem,100%)] flex-1 wrap-anywhere">
         <p className="font-medium">{item.nome}</p>
-        <p className="text-sm text-apoio">
+        <p className="text-leitura text-apoio">
           {[item.onde, item.dentro].filter(Boolean).join(" · ")}
         </p>
       </div>
