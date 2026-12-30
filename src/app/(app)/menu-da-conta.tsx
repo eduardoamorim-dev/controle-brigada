@@ -37,6 +37,7 @@ import {
   temGuarda,
 } from "./rondas/sem-sinal/guarda";
 import { apagarMarca } from "./rondas/sem-sinal/marca-do-aparelho";
+import { avisarQueAContaSaiu } from "./rondas/sem-sinal/saida-da-conta";
 
 /** Quanto o Sair espera o aparelho apagar o que guardou (ms). */
 const PRAZO_PARA_APAGAR = 3000;
@@ -163,6 +164,9 @@ export function ProvedorDaSaida({ children }: { children: ReactNode }) {
         }
         setFalha(erro);
       } else {
+        // As outras abas param de guardar em nome de quem saiu (a janela sem
+        // sinal não fala com o servidor e não descobriria sozinha).
+        avisarQueAContaSaiu();
         apagarTodosOsRascunhos();
         window.location.assign("/entrar");
       }

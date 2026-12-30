@@ -49,8 +49,27 @@ function trazerParaAVista(aviso: HTMLElement) {
       folga(estilo.scrollPaddingBottom),
   };
   const c = campo?.getBoundingClientRect();
-  // Só segura a rolagem um campo de digitar, que role junto com o aviso e
-  // esteja inteiro à vista. Botão com o foco não segura: ali a pessoa não
+  // O aviso que abre ACIMA do campo o empurra para baixo, às vezes para fora
+  // da tela (a senha, em Entrar, na tela pequena com a letra grande). Cabendo
+  // os dois na vista, a rolagem leva os dois: o que falta para o conjunto
+  // encostar na borda mais próxima.
+  if (c && campo?.matches(CAMPO_DE_DIGITAR) && quemRola.contains(campo)) {
+    const a = aviso.getBoundingClientRect();
+    const topo = Math.min(a.top, c.top);
+    const pe = Math.max(a.bottom, c.bottom);
+    if (pe - topo <= vista.bottom - vista.top) {
+      const rola =
+        topo < vista.top
+          ? topo - vista.top
+          : pe > vista.bottom
+            ? pe - vista.bottom
+            : 0;
+      if (rola !== 0) quemRola.scrollBy({ top: rola, behavior });
+      return false;
+    }
+  }
+  // Não cabendo os dois: só segura a rolagem um campo de digitar, que role
+  // junto com o aviso e esteja inteiro à vista. Botão com o foco não segura: ali a pessoa não
   // perde o que digita, e o aviso é a resposta ao toque dela.
   if (
     !c ||

@@ -59,6 +59,11 @@ type Dados = {
   de?: string;
   /** O endereço da mesma tela sem a janela. */
   fechado: string;
+  /**
+   * Quem planeja também distribui (`rondas.distribuir`). Só então, depois de
+   * criar "por pavimento", a tela segue para distribuir a ronda nova.
+   */
+  podeDistribuir?: boolean;
 };
 
 export function FormularioDeRonda(dados: Dados) {
@@ -76,6 +81,7 @@ function Formulario({
   mudando,
   de,
   fechado,
+  podeDistribuir = false,
   fechou,
 }: Dados & {
   /** A janela saiu da tela; `gravou` diz se a tela de trás ficou velha. */
@@ -203,8 +209,11 @@ function Formulario({
     fechou(true);
     // Voltar não reabre o formulário já enviado: se a lista para onde se vai
     // já é a entrada de trás, volta-se a ela; senão, troca-se a da janela.
+    // O endereço da passagem (que leva a distribuir) só para quem distribui:
+    // os outros ficariam na lista com esse endereço, numa entrada a mais, e
+    // o primeiro "voltar" cairia na mesma lista outra vez.
     janela.fechar(
-      quem === "definir" && n > 0
+      quem === "definir" && n > 0 && podeDistribuir
         ? enderecoDeRondas({
             distribuir: { unidadeId, tipos: escolhidos },
           })

@@ -26,6 +26,7 @@ import { dataPorExtenso } from "../../equipamentos/textos";
 import { Respostas } from "../[id]/inspecionar/[equipamento]/respostas";
 import {
   apagarRascunho,
+  apagarTodosOsRascunhos,
   chaveDoRascunho,
   type Dada,
   guardarRascunho,
@@ -33,6 +34,7 @@ import {
   lerRascunho,
 } from "../rascunho";
 import { type NaFila, porNaFila } from "./guarda";
+import { aoSairEmOutraAba } from "./saida-da-conta";
 import { avisoDeFechar, avisoDoModo, oQueFalta } from "./textos";
 
 export const quando = (iso: string) =>
@@ -153,6 +155,30 @@ export function ModoSemSinal({
     em && (Object.keys(em.respostas).length > 0 || em.observacao),
   );
 
+  // A CONTA SAIU EM OUTRA ABA. Esta janela não fala com o servidor e seguiria
+  // aberta, guardando rascunho (e fila) em nome de quem já saiu: é o caso do
+  // "Sair mesmo assim", em que o aparelho não deixou apagar o pacote e por
+  // isso a janela não some sozinha. Daqui em diante nada mais é gravado, o
+  // que foi gravado no meio-tempo sai, e a aba vai para a entrada, como a
+  // que pediu para sair. Na página sem sessão não há conta aberta nem
+  // rascunho: ali quem manda é a marca do aparelho.
+  const contaSaiu = useRef(false);
+  const [saiu, setSaiu] = useState(false);
+  useEffect(() => {
+    if (semSessao) return;
+    return aoSairEmOutraAba(() => {
+      contaSaiu.current = true;
+      apagarTodosOsRascunhos();
+      setSaiu(true);
+    });
+  }, [semSessao]);
+  // Só depois de redesenhar: a janela larga antes o aviso de "sair da
+  // página?" do navegador (`seguraAba`), que aqui seguraria a aba de uma
+  // conta que já não está aberta.
+  useEffect(() => {
+    if (saiu) window.location.assign("/entrar");
+  }, [saiu]);
+
   /** Grava o rascunho do que está na tela; diz se o aparelho guardou. */
   const guardarRascunhoDe = ({
     equipamento,
@@ -160,6 +186,8 @@ export function ModoSemSinal({
     observacao,
     comecouEm,
   }: Respondendo) => {
+    // Depois da saída nada é guardado; a resposta é "não guardou".
+    if (contaSaiu.current) return false;
     const chave = chaveDe(equipamento.id);
     const antigo = lerRascunho(chave);
     // Nada respondido nem escrito (a pessoa apagou o que digitou): não sobra
@@ -205,7 +233,8 @@ export function ModoSemSinal({
   // perderia no voltar do navegador: aí ele pergunta, uma vez.
   const [sairPara, setSairPara] = useState<() => void>();
   useSegurarVoltarDaJanela(
-    Boolean(em) &&
+    !saiu &&
+      Boolean(em) &&
       (soNaMemoria || (respondendoAlgo && (semSessao || naoGuardou))),
     {
       haOQuePerder: () => true,
@@ -415,7 +444,9 @@ export function ModoSemSinal({
   };
 
   const concluir = async () => {
-    if (guardando) return;
+    // A conta saiu em outra aba e a entrada ainda não abriu (rede lenta): o
+    // toque em "Concluir" nesse intervalo não põe nada na fila de quem saiu.
+    if (guardando || contaSaiu.current) return;
     if (falta) {
       setFalha({
         texto: "Responda todas as perguntas.",
@@ -519,7 +550,7 @@ export function ModoSemSinal({
         if (!guardando) voltar();
       }}
       // Recarregar ou fechar a aba no meio perderia o que não foi guardado.
-      seguraAba={respondendoAlgo || soNaMemoria}
+      seguraAba={!saiu && (respondendoAlgo || soNaMemoria)}
       titulo={equipamento.codigo}
       texto={[
         equipamento.endereco.at(-1),

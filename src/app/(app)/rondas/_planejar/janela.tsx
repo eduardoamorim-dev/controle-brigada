@@ -66,6 +66,7 @@ export async function JanelaDePlanejar({ estado }: { estado: EstadoDeRondas }) {
         programados={programadas.map((p) => `${p.unidadeId}:${p.tipo}`)}
         hoje={hojeDasRondas()}
         fechado={fechado}
+        podeDistribuir={pode(ator, "rondas.distribuir")}
       />
     </LimparAoSair>
   );
