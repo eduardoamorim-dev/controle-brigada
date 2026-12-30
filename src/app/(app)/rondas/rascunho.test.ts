@@ -4,6 +4,8 @@ import {
   apagarTodosOsRascunhos,
   chaveDoRascunho,
   completa,
+  contarRascunhosDe,
+  donosDosRascunhos,
   type ItemDaTela,
   primeiroPendente,
   type Rascunho,
@@ -98,6 +100,18 @@ describe("apagar rascunhos ao sair", () => {
     const dados = gavetaFalsa([de("ana", "e1"), de("ana2", "e1")]);
     apagarRascunhosDe("ana");
     expect([...dados.keys()]).toEqual([de("ana2", "e1")]);
+  });
+
+  it("diz de quem são os rascunhos do aparelho, e quantos são de cada um", () => {
+    gavetaFalsa([
+      de("ana", "e1"),
+      de("ana", "e2"),
+      de("bia", "e1"),
+      "outra-coisa-do-site",
+    ]);
+    expect(donosDosRascunhos()).toEqual(["ana", "bia"]);
+    expect(contarRascunhosDe("ana")).toBe(2);
+    expect(contarRascunhosDe("an")).toBe(0);
   });
 
   it("ao sair da conta saem todos, e só os rascunhos", () => {

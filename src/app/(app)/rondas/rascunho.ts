@@ -160,6 +160,54 @@ export function pelaMetade(usuarioId: string, rondaId: string) {
   return achados;
 }
 
+// QUEM OLHA OS RASCUNHOS SUMIREM. A página da ronda diz "ficou pela metade,
+// suas respostas estão neste aparelho" pelo que leu ao abrir. Quando a conta
+// sai (nesta aba ou em outra) os rascunhos somem, e a frase viraria mentira.
+// Outra aba mexendo no aparelho chega pelo evento `storage` do navegador;
+// o que esta mesma aba apaga é dito aqui, porque o evento não volta para ela.
+const olhando = new Set<() => void>();
+const dizerQueMudou = () => {
+  for (const ouvinte of [...olhando]) ouvinte();
+};
+
+/** Chama `ouvinte` quando rascunhos somem do aparelho. Devolve como parar. */
+export function aoSumiremRascunhos(ouvinte: () => void) {
+  olhando.add(ouvinte);
+  const deOutraAba = (e: StorageEvent) => {
+    // `key` vazio é o aparelho inteiro limpo de uma vez.
+    if (e.key === null || (e.key.startsWith(PREFIXO) && e.newValue === null)) {
+      ouvinte();
+    }
+  };
+  window.addEventListener("storage", deOutraAba);
+  return () => {
+    olhando.delete(ouvinte);
+    window.removeEventListener("storage", deOutraAba);
+  };
+}
+
+/** De quem são os rascunhos que há no aparelho (os ids, sem repetir). */
+export function donosDosRascunhos() {
+  try {
+    return [
+      ...new Set(
+        chaves(PREFIXO).map((c) => c.slice(PREFIXO.length).split(":")[0]),
+      ),
+    ];
+  } catch {
+    return [];
+  }
+}
+
+/** Quantos rascunhos desta pessoa há no aparelho. */
+export function contarRascunhosDe(usuarioId: string) {
+  try {
+    return chaves(`${PREFIXO}${usuarioId}:`).length;
+  } catch {
+    return 0;
+  }
+}
+
 /**
  * Os rascunhos de UMA pessoa. É o que apaga a aba que ouviu a saída de outra
  * aba: ela sabe de quem é, e não pode levar junto os de quem entrou depois.
@@ -170,6 +218,7 @@ export function apagarRascunhosDe(usuarioId: string) {
       localStorage.removeItem(chave);
     }
   } catch {}
+  dizerQueMudou();
 }
 
 /** Ao sair da conta, nada do que foi respondido fica no aparelho. */
@@ -177,4 +226,5 @@ export function apagarTodosOsRascunhos() {
   try {
     for (const chave of chaves(PREFIXO)) localStorage.removeItem(chave);
   } catch {}
+  dizerQueMudou();
 }

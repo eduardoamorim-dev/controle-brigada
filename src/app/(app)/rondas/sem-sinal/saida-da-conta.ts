@@ -8,6 +8,9 @@
 //   "saiu":   a sessão encerrou numa aba. As outras LEMBRAM disso: a janela
 //             sem sinal aberta depois (o pacote pode ter ficado no aparelho,
 //             quando ele não deixa apagar) fica sabendo ao começar a ouvir.
+//             Leva de quem eram os rascunhos que a saída apaga (só os ids,
+//             que já estão no aparelho): a janela diz à pessoa, sem chutar,
+//             que as respostas pela metade dela foram apagadas.
 //   "entrou": a área logada abriu numa aba, com a chave da conta (um texto
 //             opaco, por pessoa e empresa; nada de nome ou e-mail). A aba
 //             que é DA MESMA conta esquece a saída: a pessoa saiu e entrou
@@ -16,13 +19,15 @@
 //
 // A lembrança mora na memória da página e some quando ela recarrega.
 
+import { donosDosRascunhos } from "../rascunho";
+
 const CANAL = "brigada:saida-da-conta";
 
 /** Esta aba, enquanto a página não recarrega: ela não ouve a si mesma. */
 const ESTA_ABA = Math.random().toString(36).slice(2);
 
 type Recado =
-  | { tipo: "saiu"; de: string }
+  | { tipo: "saiu"; de: string; apagou?: string[] }
   | { tipo: "entrou"; de: string; chave: string };
 
 /**
@@ -32,6 +37,10 @@ type Recado =
 type Ouvinte = (aoVivo: boolean) => void;
 
 let saiu = false;
+/** A cada saída ouvida: quem confere a sessão sabe se outra chegou no meio. */
+let saidasOuvidas = 0;
+/** De quem eram os rascunhos apagados pelas saídas que esta aba lembra. */
+const apagouDe = new Set<string>();
 /** De que conta é esta aba: a última que abriu a área logada aqui. */
 let contaDestaAba: string | undefined;
 const ouvintes = new Set<Ouvinte>();
@@ -47,9 +56,11 @@ function ligar() {
       if (!recado || recado.de === ESTA_ABA) return;
       if (recado.tipo === "saiu") {
         saiu = true;
+        saidasOuvidas++;
+        for (const dono of recado.apagou ?? []) apagouDe.add(dono);
         for (const ouvinte of [...ouvintes]) ouvinte(true);
       } else if (recado.tipo === "entrou" && recado.chave === contaDestaAba) {
-        saiu = false;
+        esquecer();
       }
     };
     // Fora do navegador (nos testes), o ouvido não segura o processo aberto.
@@ -57,6 +68,11 @@ function ligar() {
   } catch {
     // Sem canal: as abas ficam como eram antes de existir o recado.
   }
+}
+
+function esquecer() {
+  saiu = false;
+  apagouDe.clear();
 }
 
 function dizer(recado: Recado) {
@@ -72,9 +88,17 @@ function dizer(recado: Recado) {
 // recado pode chegar antes dela.
 if (typeof window !== "undefined") ligar();
 
-/** A conta saiu nesta aba: as outras ficam sabendo. */
+/**
+ * A conta saiu nesta aba: as outras ficam sabendo. Chame ANTES de apagar os
+ * rascunhos: o recado leva de quem eles eram.
+ */
 export function avisarQueAContaSaiu() {
-  dizer({ tipo: "saiu", de: ESTA_ABA });
+  dizer({ tipo: "saiu", de: ESTA_ABA, apagou: donosDosRascunhos() });
+}
+
+/** A saída que esta aba lembra apagou rascunhos desta pessoa? */
+export function saidaApagouRascunhosDe(usuarioId: string) {
+  return saiu && apagouDe.has(usuarioId);
 }
 
 /**
@@ -84,8 +108,38 @@ export function avisarQueAContaSaiu() {
  */
 export function contaAberta(chaveLocal: string) {
   contaDestaAba = chaveLocal;
-  saiu = false;
+  esquecer();
   dizer({ tipo: "entrou", de: ESTA_ABA, chave: chaveLocal });
+}
+
+/**
+ * O que a área logada chama ao abrir. "A área logada abriu" não quer dizer
+ * "há sessão": depois de sair, o voltar do navegador redesenha a página
+ * antiga sem perguntar nada ao servidor. Por isso, se esta aba LEMBRA uma
+ * saída, só esquece depois de o servidor dizer que há sessão (`haSessao`
+ * devolve `true`). Com "não" ou "não sei" (sem rede não dá para perguntar)
+ * a saída continua valendo: é o lado seguro, a janela sem sinal não grava em
+ * nome de quem saiu e nenhum "entrou" vai para as outras abas. Sem saída
+ * lembrada não há o que conferir, e nenhum pedido é feito.
+ *
+ * Devolve se a conta ficou dada por aberta.
+ */
+export async function contaAbertaSeHaSessao(
+  chaveLocal: string,
+  haSessao: () => Promise<boolean | undefined>,
+  aindaVale: () => boolean = () => true,
+) {
+  if (!saiu) {
+    contaAberta(chaveLocal);
+    return true;
+  }
+  contaDestaAba = chaveLocal;
+  const antes = saidasOuvidas;
+  const ha = await haSessao().catch(() => undefined);
+  // Outra saída chegou durante a pergunta: a resposta já é velha.
+  if (ha !== true || antes !== saidasOuvidas || !aindaVale()) return false;
+  contaAberta(chaveLocal);
+  return true;
 }
 
 /**

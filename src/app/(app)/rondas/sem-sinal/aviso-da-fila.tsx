@@ -32,7 +32,7 @@ import {
 } from "./guarda";
 import { apagarMarca, apagarMarcaDeOutraConta } from "./marca-do-aparelho";
 import { destinoDaRecusa, fraseDaSuspensa } from "./recusa";
-import { contaAberta } from "./saida-da-conta";
+import { contaAbertaSeHaSessao } from "./saida-da-conta";
 import { useConectado, useFila } from "./use-guardado";
 
 // Espera crescente entre as tentativas sem resposta.
@@ -67,6 +67,25 @@ async function semSessao() {
     return resposta.type === "opaqueredirect";
   } catch {
     return false;
+  }
+}
+
+/**
+ * Há sessão? `true` e `false` são o que o servidor disse; `undefined` é "não
+ * sei" (sem rede, ou o servidor respondeu outra coisa). Quem decide se uma
+ * saída pode ser esquecida não pode tomar "não sei" por "há".
+ */
+async function haSessao() {
+  try {
+    const resposta = await fetch(window.location.pathname, {
+      method: "HEAD",
+      redirect: "manual",
+      cache: "no-store",
+    });
+    if (resposta.type === "opaqueredirect") return false;
+    return resposta.ok ? true : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -118,10 +137,6 @@ export function AvisoDaFila({
   // O Sair precisa saber de quem é o que apaga.
   useEffect(() => {
     definirConta(chaveLocal);
-    // Há conta aberta nesta aba: uma saída ouvida antes já não vale aqui, e
-    // as outras abas desta mesma conta (paradas numa página antiga) voltam a
-    // valer. A aba de outra conta não se mexe.
-    contaAberta(chaveLocal);
     // Uma conta por aparelho, a última que entrou: a marca de outra some.
     apagarMarcaDeOutraConta(chaveLocal);
     // E o pacote de outra conta sai do aparelho na hora, não só quando vence.
@@ -131,6 +146,21 @@ export function AvisoDaFila({
     }
     return () => definirConta(undefined);
   }, [chaveLocal]);
+
+  // Há conta aberta nesta aba: uma saída ouvida antes já não vale aqui, e as
+  // outras abas desta mesma conta (paradas numa página antiga) voltam a
+  // valer. A aba de outra conta não se mexe. Mas se esta aba lembra uma
+  // saída, pergunta antes ao servidor se há sessão: o voltar do navegador
+  // traz esta página de volta sem ninguém ter entrado. Sem rede a saída
+  // continua valendo, e a pergunta se repete quando o sinal volta.
+  useEffect(() => {
+    if (!conectado) return;
+    let vale = true;
+    void contaAbertaSeHaSessao(chaveLocal, haSessao, () => vale);
+    return () => {
+      vale = false;
+    };
+  }, [chaveLocal, conectado]);
 
   // Sem conexão, tocar num link derruba a página: o navegador tenta buscar a
   // outra, não consegue e mostra a tela de erro dele, e a página de agora (com

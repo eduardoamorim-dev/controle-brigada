@@ -56,6 +56,7 @@ export function SemSinalNoPavimento({
   pacote,
   fila,
   usuarioId,
+  chaveLocal,
 }: {
   rondaId: string;
   pavimentoId: string;
@@ -65,12 +66,20 @@ export function SemSinalNoPavimento({
   /** A fila desta conta: o que já foi concluído sem sinal. */
   fila: NaFila[];
   usuarioId: string;
+  /** A conta para quem esta página foi desenhada (texto opaco). */
+  chaveLocal: string;
 }) {
   const conectado = useConectado();
   const abreSemRede = useAbreSemRede();
   const [baixando, setBaixando] = useState(false);
   const [falha, setFalha] = useState<{ texto: string }>();
   const [aberto, setAberto] = useState(false);
+  // A CONTA DO APARELHO MUDOU e esta página ficou para trás: em outra aba a
+  // pessoa saiu e outra conta entrou (ou trocou de empresa). O servidor
+  // responde pela conta de AGORA, e o pacote que chega é dela: esta página,
+  // que só mostra os da conta antiga, guardaria e não mostraria nada. Em vez
+  // de guardar calada, não guarda e diz o que fazer.
+  const [contaMudou, setContaMudou] = useState(false);
   // Só depois de montar: no servidor não há IndexedDB para perguntar.
   const [podeGuardar, setPodeGuardar] = useState(false);
   useEffect(() => setPodeGuardar(temGuarda()), []);
@@ -84,7 +93,9 @@ export function SemSinalNoPavimento({
     setFalha(undefined);
     try {
       const resposta = await pacoteDoPavimento(rondaId, pavimentoId);
-      if ("feito" in resposta) {
+      if ("feito" in resposta && resposta.feito.chaveLocal !== chaveLocal) {
+        setContaMudou(true);
+      } else if ("feito" in resposta) {
         // Só diz "guardado" depois de o aparelho confirmar que gravou.
         await guardarPacote(resposta.feito);
         // A marca do aparelho: com ela a página sem sessão abre este pacote
@@ -118,7 +129,8 @@ export function SemSinalNoPavimento({
           Guardado neste aparelho para usar sem sinal até{" "}
           {quando(pacote.valeAte)}.
         </p>
-      ) : (
+      ) : contaMudou ? null : (
+        // Com a conta mudada não há o que guardar daqui: o convite some.
         <p>
           {venceu
             ? "O que estava guardado para usar sem sinal venceu."
@@ -126,22 +138,48 @@ export function SemSinalNoPavimento({
         </p>
       )}
       <AvisoDeErro mensagem={falha?.texto} resposta={falha} />
+      {contaMudou && (
+        <>
+          <p role="alert" className="text-atencao">
+            A conta aberta neste aparelho mudou, e esta página é da conta
+            anterior. Nada foi guardado. Recarregue a página para continuar.
+          </p>
+          {!conectado && (
+            <p className="text-atencao">
+              Sem conexão: recarregue quando tiver sinal.
+            </p>
+          )}
+        </>
+      )}
       <div className="flex flex-wrap gap-3">
+        {contaMudou && (
+          <Botao
+            variante="secundario"
+            // Sem rede, recarregar trocaria esta página pela tela de erro
+            // do navegador.
+            disabled={!conectado}
+            onClick={() => window.location.reload()}
+          >
+            Recarregar a página
+          </Botao>
+        )}
         {pacote && !venceu && (
           <Botao variante="secundario" onClick={() => setAberto(true)}>
             <CloudOff className="size-5 shrink-0" aria-hidden="true" />
             Inspecionar sem sinal
           </Botao>
         )}
-        <Botao
-          variante={pacote && !venceu ? "discreto" : "secundario"}
-          carregando={baixando}
-          disabled={!conectado}
-          onClick={() => void baixar()}
-        >
-          <Download className="size-5 shrink-0" aria-hidden="true" />
-          {pacote ? "Guardar de novo" : "Guardar para usar sem sinal"}
-        </Botao>
+        {!contaMudou && (
+          <Botao
+            variante={pacote && !venceu ? "discreto" : "secundario"}
+            carregando={baixando}
+            disabled={!conectado}
+            onClick={() => void baixar()}
+          >
+            <Download className="size-5 shrink-0" aria-hidden="true" />
+            {pacote ? "Guardar de novo" : "Guardar para usar sem sinal"}
+          </Botao>
+        )}
       </div>
       {pacote && !venceu && abreSemRede && (
         // O menu "Rondas" não abre sem internet; este endereço abre. Link
@@ -154,7 +192,7 @@ export function SemSinalNoPavimento({
           . O menu “Rondas” não abre sem internet.
         </p>
       )}
-      {!conectado && !pacote && (
+      {!conectado && !pacote && !contaMudou && (
         <p className="text-atencao">Sem conexão: guardar precisa de sinal.</p>
       )}
       {pacote && aberto && (

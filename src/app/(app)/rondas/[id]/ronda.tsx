@@ -50,6 +50,7 @@ import { FiltrosNoEndereco } from "../filtros";
 import { quandoFoiFeita } from "../hora-da-inspecao";
 import { useJanelaNoEndereco } from "../janela-no-endereco";
 import {
+  aoSumiremRascunhos,
   apagarRascunho,
   chaveDoRascunho,
   type Metade,
@@ -441,8 +442,15 @@ function RondaAberta({
   const noAr = useRef(new Set<string>());
   const [falha, setFalha] = useState<{ texto: string; vez: number }>();
 
+  // Os rascunhos sumiram do aparelho (a conta saiu, nesta aba ou em outra):
+  // a página relê, para não seguir dizendo "suas respostas estão neste
+  // aparelho" de respostas que já não existem.
+  const [sumiram, setSumiram] = useState(0);
+  useEffect(() => aoSumiremRascunhos(() => setSumiram((n) => n + 1)), []);
+
   // Só fica "pela metade" o que ainda dá para fazer: o que outra pessoa já
   // inspecionou, ou saiu da ronda, deixa de mandar no pé.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `sumiram` só manda reler.
   useEffect(() => {
     let vale = true;
     (async () => {
@@ -478,7 +486,7 @@ function RondaAberta({
     return () => {
       vale = false;
     };
-  }, [usuarioId, tela]);
+  }, [usuarioId, tela, sumiram]);
 
   // Fim de um pavimento: o da última inspeção aberta por aqui.
   useEffect(() => {
@@ -810,6 +818,7 @@ function RondaAberta({
                 pacote={pacotes.get(g.pavimentoId)}
                 fila={fila}
                 usuarioId={usuarioId}
+                chaveLocal={chaveLocal}
               />
             )}
           </div>

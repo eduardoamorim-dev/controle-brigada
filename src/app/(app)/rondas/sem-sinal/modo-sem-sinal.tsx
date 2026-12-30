@@ -28,13 +28,14 @@ import {
   apagarRascunho,
   apagarRascunhosDe,
   chaveDoRascunho,
+  contarRascunhosDe,
   type Dada,
   guardarRascunho,
   type ItemDaTela,
   lerRascunho,
 } from "../rascunho";
 import { type NaFila, porNaFila } from "./guarda";
-import { aoSairEmOutraAba } from "./saida-da-conta";
+import { aoSairEmOutraAba, saidaApagouRascunhosDe } from "./saida-da-conta";
 import { avisoDeFechar, avisoDoModo, oQueFalta } from "./textos";
 
 export const quando = (iso: string) =>
@@ -171,10 +172,19 @@ export function ModoSemSinal({
   // ir para a entrada trocaria esta página pela tela de erro do navegador.
   const contaSaiu = useRef(false);
   const [saiu, setSaiu] = useState<"agora" | "antes">();
+  /** A saída apagou respostas pela metade desta pessoa: a janela diz. */
+  const [apagouRespostas, setApagouRespostas] = useState(false);
   useEffect(() => {
     if (semSessao) return;
     return aoSairEmOutraAba((aoVivo) => {
       contaSaiu.current = true;
+      // O que a aba que saiu disse ter apagado, mais o que esta janela
+      // gravou no meio-tempo e apaga agora. Na saída lembrada nada se apaga
+      // aqui, então o que houver no aparelho não entra na conta.
+      setApagouRespostas(
+        saidaApagouRascunhosDe(usuarioId) ||
+          (aoVivo && contarRascunhosDe(usuarioId) > 0),
+      );
       if (aoVivo) apagarRascunhosDe(usuarioId);
       setSaiu(aoVivo ? "agora" : "antes");
     });
@@ -304,15 +314,28 @@ export function ModoSemSinal({
     });
   };
 
-  // A conta saiu: no lugar das perguntas, o que houve e o caminho de volta.
+  // A conta saiu: no lugar das perguntas, o que houve, o que foi feito do
+  // que estava no aparelho (só o que é verdade) e o caminho de volta.
   if (saiu) {
+    // Também o que estava na tela e nem chegou a ser guardado.
+    const perdeu = apagouRespostas || respondendoAlgo || soNaMemoria;
     return (
       <Dialogo
         aberto
         aoFechar={aoFechar}
         titulo="Esta conta saiu neste aparelho"
-        texto="Por isso esta página não guarda mais nada. Entre de novo para continuar a inspeção."
+        texto="Por isso esta página não guarda mais nada."
       >
+        <div className="grid grid-cols-1 gap-2 text-leitura wrap-anywhere">
+          {perdeu && (
+            <p>As respostas que estavam pela metade foram apagadas ao sair.</p>
+          )}
+          {/* Esta janela só existe com o pacote no aparelho. */}
+          <p>
+            O pavimento continua guardado neste aparelho. Entre de novo para{" "}
+            {perdeu ? "inspecionar" : "continuar a inspeção"}.
+          </p>
+        </div>
         <BotoesDoDialogo>
           {!conectado && (
             <p className="text-atencao">

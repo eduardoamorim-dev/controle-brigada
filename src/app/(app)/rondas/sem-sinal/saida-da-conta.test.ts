@@ -133,3 +133,132 @@ describe("a saída da conta dita às outras abas", () => {
     expect(chamadas).toEqual([]);
   });
 });
+
+// "A área logada abriu" não quer dizer "há sessão": o voltar do navegador
+// redesenha a página antiga depois da saída, sem ninguém ter entrado.
+describe("a área logada abre numa aba que lembra uma saída", () => {
+  /** Duas abas da conta x; a `outra` sai, e a `parada` fica lembrando. */
+  async function depoisDaSaida() {
+    const [parada, outra, terceira] = [
+      await abrirAba(),
+      await abrirAba(),
+      await abrirAba(),
+    ];
+    for (const aba of [parada, outra, terceira]) aba.contaAberta("conta-x");
+    await umInstante();
+    outra.avisarQueAContaSaiu();
+    await umInstante();
+    return { parada, terceira };
+  }
+
+  it("sem sessão: a saída continua valendo e nenhum 'entrou' sai para as outras abas", async () => {
+    const { parada, terceira } = await depoisDaSaida();
+    const perguntas: number[] = [];
+    const abriu = await parada.contaAbertaSeHaSessao("conta-x", async () => {
+      perguntas.push(1);
+      return false;
+    });
+    await umInstante();
+    expect(abriu).toBe(false);
+    expect(perguntas).toHaveLength(1);
+    // A janela sem sinal aberta nesta aba é posta a par da saída.
+    const aqui = ouvir(parada);
+    // E a outra aba da mesma conta também segue lembrando.
+    const la = ouvir(terceira);
+    await umInstante();
+    expect(aqui.chamadas).toEqual([false]);
+    expect(la.chamadas).toEqual([false]);
+  });
+
+  it("sem rede (não dá para saber): fica do lado seguro, a saída continua valendo", async () => {
+    const { parada, terceira } = await depoisDaSaida();
+    expect(
+      await parada.contaAbertaSeHaSessao("conta-x", async () => undefined),
+    ).toBe(false);
+    // A pergunta que quebra também é "não sei".
+    expect(
+      await parada.contaAbertaSeHaSessao("conta-x", () =>
+        Promise.reject(new Error("sem rede")),
+      ),
+    ).toBe(false);
+    await umInstante();
+    const [aqui, la] = [ouvir(parada), ouvir(terceira)];
+    await umInstante();
+    expect(aqui.chamadas).toEqual([false]);
+    expect(la.chamadas).toEqual([false]);
+  });
+
+  it("com sessão: a saída é esquecida aqui e nas outras abas da mesma conta", async () => {
+    const { parada, terceira } = await depoisDaSaida();
+    expect(
+      await parada.contaAbertaSeHaSessao("conta-x", async () => true),
+    ).toBe(true);
+    await umInstante();
+    const [aqui, la] = [ouvir(parada), ouvir(terceira)];
+    await umInstante();
+    expect(aqui.chamadas).toEqual([]);
+    expect(la.chamadas).toEqual([]);
+  });
+
+  it("sem saída lembrada não pergunta nada ao servidor", async () => {
+    const a = await abrirAba();
+    let perguntou = false;
+    const abriu = await a.contaAbertaSeHaSessao("conta-x", async () => {
+      perguntou = true;
+      return false;
+    });
+    expect(abriu).toBe(true);
+    expect(perguntou).toBe(false);
+  });
+
+  it("outra saída chega durante a pergunta: a resposta velha não esquece nada", async () => {
+    const { parada, terceira } = await depoisDaSaida();
+    const abriu = await parada.contaAbertaSeHaSessao("conta-x", async () => {
+      terceira.avisarQueAContaSaiu();
+      await umInstante();
+      return true;
+    });
+    expect(abriu).toBe(false);
+    const aqui = ouvir(parada);
+    await umInstante();
+    expect(aqui.chamadas).toEqual([false]);
+  });
+
+  it("a página que pediu já não está na tela: não esquece", async () => {
+    const { parada } = await depoisDaSaida();
+    expect(
+      await parada.contaAbertaSeHaSessao(
+        "conta-x",
+        async () => true,
+        () => false,
+      ),
+    ).toBe(false);
+  });
+});
+
+describe("a saída diz de quem eram os rascunhos que apagou", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("a outra aba sabe que os desta pessoa foram apagados, e esquece junto com a saída", async () => {
+    const [a, b] = [await abrirAba(), await abrirAba()];
+    a.contaAberta("conta-x");
+    await umInstante();
+    // No aparelho, na hora da saída: dois rascunhos da ana.
+    const chaves = [
+      "brigada:rascunho:ana:r1:e1",
+      "brigada:rascunho:ana:r1:e2",
+      "outra-coisa",
+    ];
+    vi.stubGlobal("localStorage", {
+      length: chaves.length,
+      key: (i: number) => chaves[i] ?? null,
+    });
+    expect(a.saidaApagouRascunhosDe("ana")).toBe(false);
+    b.avisarQueAContaSaiu();
+    await umInstante();
+    expect(a.saidaApagouRascunhosDe("ana")).toBe(true);
+    expect(a.saidaApagouRascunhosDe("bia")).toBe(false);
+    a.contaAberta("conta-x");
+    expect(a.saidaApagouRascunhosDe("ana")).toBe(false);
+  });
+});
