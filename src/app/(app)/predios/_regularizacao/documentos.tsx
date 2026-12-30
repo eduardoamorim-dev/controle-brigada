@@ -91,7 +91,11 @@ export function TabelaDeDocumentos({
   // de 52 rem sobraria menos de 220 para o nome do documento, e aí valem as
   // linhas do celular. Cada coluna a mais só entra quando sobra esse tanto.
   const [largura, medir] = useLargura();
-  const emLinhas = estreito || (largura !== null && largura < 52);
+  // Antes de medir (no servidor e até a página responder) vão as duas formas,
+  // e o CSS esconde uma pelo mesmo corte: assim a lista já nasce como vai
+  // ficar. Medida a largura, sobra só uma.
+  const emLinhas = estreito || largura === null || largura < 52;
+  const emTabela = !estreito && (largura === null || largura >= 52);
   const daLista = onde.tipo === "lista";
   const {
     todos,
@@ -311,8 +315,13 @@ export function TabelaDeDocumentos({
           // instante e a página de trás ficava espremida.
           className="relative overflow-hidden rounded-cartao border border-borda bg-tela"
         >
-          {emLinhas ? (
-            <ul aria-label="Documentos">
+          {emLinhas && (
+            <ul
+              aria-label="Documentos"
+              className={
+                largura === null ? "@min-[52rem]/documentos:hidden" : undefined
+              }
+            >
               {todos.map((d) => (
                 <li
                   key={d.id}
@@ -353,8 +362,14 @@ export function TabelaDeDocumentos({
                 </li>
               ))}
             </ul>
-          ) : (
-            <table className={TABELA}>
+          )}
+          {emTabela && (
+            <table
+              className={cn(
+                TABELA,
+                largura === null && "@max-[52rem]/documentos:hidden",
+              )}
+            >
               <caption className="sr-only">Documentos</caption>
               <thead>
                 <tr>
