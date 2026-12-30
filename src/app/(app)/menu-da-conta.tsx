@@ -36,7 +36,7 @@ import {
   lerFila,
   temGuarda,
 } from "./rondas/sem-sinal/guarda";
-import { apagarMarca } from "./rondas/sem-sinal/marca-do-aparelho";
+import { marcaNoSair } from "./rondas/sem-sinal/marca-do-aparelho";
 import { NaoDeixouApagar } from "./rondas/sem-sinal/nao-deixou-apagar";
 import { avisarQueAContaSaiu } from "./rondas/sem-sinal/saida-da-conta";
 
@@ -117,9 +117,13 @@ export function ProvedorDaSaida({ children }: { children: ReactNode }) {
       // hora, e um aviso de "não deu para apagar" não chegaria a aparecer.
       const conta = contaAtual();
       const temOQueApagar = Boolean(conta && temGuarda());
-      // A marca do aparelho sai primeiro, e sempre: depois de pedir para
-      // sair, a página sem sessão não abre mais nada em nome desta conta.
-      apagarMarca();
+      // A marca do aparelho sai primeiro: depois de pedir para sair, a
+      // página sem sessão não abre mais nada em nome DESTA conta. Se esta
+      // página é de uma conta anterior e a marca já é de quem entrou depois,
+      // ela fica até a sessão encerrar de fato (mais abaixo): sem conexão a
+      // sessão não encerra, e a outra pessoa perderia o acesso sem internet
+      // ao pavimento que guardou.
+      marcaNoSair("pediu", conta);
       // Sem conexão a sessão não encerra no servidor, mas o aparelho fica
       // limpo: saem a marca e os pacotes. A fila fica guardada, porque a
       // conta continua aberta e as inspeções por enviar não podem se perder.
@@ -167,6 +171,9 @@ export function ProvedorDaSaida({ children }: { children: ReactNode }) {
       } else {
         // As outras abas param de guardar em nome de quem saiu (a janela sem
         // sinal não fala com o servidor e não descobriria sozinha).
+        // A sessão aberta neste aparelho encerrou, de quem quer que fosse:
+        // agora a marca sai, seja de quem for.
+        marcaNoSair("encerrou", conta);
         avisarQueAContaSaiu();
         apagarTodosOsRascunhos();
         window.location.assign("/entrar");

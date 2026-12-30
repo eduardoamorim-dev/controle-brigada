@@ -7,6 +7,7 @@ import { AvisoDeErro } from "@/ui/aviso";
 import { BotaoEnviar } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
 import { LinkIsolado } from "@/ui/link-isolado";
+import { useCampoAVista } from "../campo-a-vista";
 import { acaoSemCair, useFocoNoRetorno } from "../sem-rede";
 
 const inicial: EstadoDoFormulario = {};
@@ -15,6 +16,9 @@ const enviar = acaoSemCair(entrar, "identificador");
 export function FormularioDeEntrada() {
   const [estado, acao, enviando] = useActionState(enviar, inicial);
   const { formulario } = useFocoNoRetorno(estado);
+  // Ao abrir, o e-mail fica à vista sem esconder o aviso do alto; na senha
+  // errada, o campo que recebe o foco não fica abaixo do pé da tela.
+  useCampoAVista(formulario, estado);
 
   return (
     <form

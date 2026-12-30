@@ -6,6 +6,7 @@ import {
   apagarMarcaDestaConta,
   DIAS_COM_A_PAGINA_ABERTA,
   lerMarca,
+  marcaNoSair,
   porMarca,
 } from "./marca-do-aparelho";
 
@@ -99,6 +100,30 @@ describe("a marca do aparelho", () => {
     // Sem marca e sem gaveta, nada quebra.
     apagarMarcaDestaConta("a", AGORA, gaveta());
     apagarMarcaDestaConta("a", AGORA, undefined);
+  });
+
+  it("Sair numa página de conta anterior não tira a marca de quem está com a conta aberta", () => {
+    const daOutra = { chaveLocal: "b", usuarioId: "u2", ate: amanha };
+    // Pediu para sair (sem conexão a sessão nem encerra): a marca da outra
+    // conta fica, inteira.
+    const g = gaveta();
+    porMarca(daOutra, AGORA, g);
+    marcaNoSair("pediu", "a", AGORA, g);
+    expect(lerMarca(AGORA, g)).toEqual(daOutra);
+    // Só quando o servidor encerra a sessão aberta é que ela sai.
+    marcaNoSair("encerrou", "a", AGORA, g);
+    expect(lerMarca(AGORA, g)).toBeNull();
+  });
+
+  it("Sair na página da própria conta tira a marca já ao pedir", () => {
+    const g = gaveta();
+    porMarca({ chaveLocal: "a", usuarioId: "u1", ate: amanha }, AGORA, g);
+    marcaNoSair("pediu", "a", AGORA, g);
+    expect(lerMarca(AGORA, g)).toBeNull();
+    // Sem saber de que conta a página é, sai a marca que houver.
+    porMarca({ chaveLocal: "b", usuarioId: "u2", ate: amanha }, AGORA, g);
+    marcaNoSair("pediu", undefined, AGORA, g);
+    expect(lerMarca(AGORA, g)).toBeNull();
   });
 
   it("apagar tira a marca, e sem gaveta nada quebra", () => {

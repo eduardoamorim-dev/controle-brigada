@@ -131,6 +131,32 @@ export function apagarMarcaDestaConta(
 }
 
 /**
+ * A marca no Sair do menu da conta, em dois momentos.
+ *
+ * "pediu": a pessoa apertou Sair e a sessão AINDA não encerrou (pode nem
+ * encerrar: sem conexão, ou o servidor não respondeu). Sai só a marca da
+ * conta desta página. Se a página é de uma conta anterior e a marca já é de
+ * quem entrou depois, ela fica: a conta dessa pessoa continua aberta, e é
+ * pela marca que a página sem internet acha o pavimento guardado dela. Sem
+ * saber de que conta a página é, sai a que houver (o lado seguro).
+ *
+ * "encerrou": o servidor encerrou a sessão que estava aberta neste aparelho,
+ * de quem quer que fosse. Aí a marca sai, seja de quem for.
+ */
+export function marcaNoSair(
+  momento: "pediu" | "encerrou",
+  contaDaPagina: string | undefined,
+  agora = Date.now(),
+  onde = gaveta(),
+) {
+  if (momento === "pediu" && contaDaPagina) {
+    apagarMarcaDestaConta(contaDaPagina, agora, onde);
+  } else {
+    apagarMarca(onde);
+  }
+}
+
+/**
  * Quantos dias a página sem sessão trabalha aberta sem ser recarregada. Uma
  * aba que nunca fecha fica na versão em que abriu, e um conserto na página
  * não chega a ela. O service worker tem o mesmo prazo para a cópia guardada.
