@@ -23,6 +23,8 @@ export function usePerguntaAoSair(
   const pergunta = (
     <Dialogo
       alerta
+      // É a pergunta de sair: quem responde pelo voltar é a guarda da tela.
+      perguntaDeSaida
       aberto={saindo}
       aoFechar={() => setSaindo(false)}
       titulo={TEXTOS_DE_SAIDA[tipo].titulo}

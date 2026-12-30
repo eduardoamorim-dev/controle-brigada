@@ -464,6 +464,9 @@ export function FormularioDoCargo(props: DadosDoFormulario) {
 
       <Dialogo
         alerta
+        // A pergunta de sair, montada aqui: quem responde pelo voltar é a
+        // guarda desta tela, e não a pergunta fechando a si mesma.
+        perguntaDeSaida
         aberto={dialogo === "sair"}
         aoFechar={() => setDialogo(undefined)}
         titulo={textosDeSaida.titulo}

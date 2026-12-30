@@ -9,7 +9,7 @@ import {
   Unlink,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Data } from "@/modulos/equipamentos/regras";
 import {
   enderecoDaFicha,
@@ -57,6 +57,12 @@ export type FiltrosDosDocumentos = {
   tipo: string;
   situacao: string;
 };
+
+/** As linhas de documento que estão à vista numa lista. */
+const linhasDe = (lista: Element | null) =>
+  [...(lista?.querySelectorAll<HTMLElement>("[data-documento]") ?? [])].filter(
+    (l) => l.getClientRects().length > 0,
+  );
 
 export function TabelaDeDocumentos({
   itens,
@@ -151,13 +157,65 @@ export function TabelaDeDocumentos({
       }
     },
   );
-  const mudarSituacao = (d: DocumentoNaLista, o: "arquivar" | "reativar") => {
+  // Arquivar e Reativar saem do "⋯" sem janela: o menu se fecha, o botão
+  // trava ou a linha sai da lista, e o foco caía no corpo da página. Aqui
+  // fica quem pediu: o documento, a linha em que ele estava e a lista.
+  const pedido = useRef<{ id: string; linha: number; lista: Element | null }>(
+    undefined,
+  );
+  const mudarSituacao = (
+    d: DocumentoNaLista,
+    o: "arquivar" | "reativar",
+    gatilho: HTMLElement | null,
+  ) => {
+    const lista = gatilho?.closest("[data-documentos]") ?? null;
+    pedido.current = {
+      id: d.id,
+      linha: linhasDe(lista).findIndex((l) => l.dataset.documento === d.id),
+      lista,
+    };
     const dados = new FormData();
     dados.set("id", d.id);
     dados.set("versao", String(d.versao));
     dados.set("o", o);
     situacao.enviar(dados);
   };
+
+  // Com a resposta na tela, o foco perdido volta: ao "⋯" do mesmo documento,
+  // se ele ficou na lista; senão ao da linha que subiu para o lugar dele (ou
+  // ao da última); com a lista vazia, ao título, que não dispara nada com um
+  // Enter a mais. Quem já levou o foco a outro lugar fica onde está.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a lista redesenhada é o sinal
+  useEffect(() => {
+    const p = pedido.current;
+    if (!p || situacao.enviando) return;
+    const quadro = requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      const linhas = linhasDe(p.lista);
+      const linha =
+        linhas.find((l) => l.dataset.documento === p.id) ??
+        linhas[p.linha] ??
+        linhas.at(-1);
+      const menu = linha?.querySelector<HTMLElement>(
+        "button[aria-haspopup=menu]",
+      );
+      if (menu) return menu.focus();
+      const titulo = [
+        ...document.querySelectorAll<HTMLElement>("main h1"),
+      ].find((h) => h.offsetParent);
+      titulo?.setAttribute("tabindex", "-1");
+      titulo?.focus();
+    });
+    // A lista ainda pode mudar depois da resposta (a página relida chega
+    // em seguida): o pedido vale por mais um instante.
+    const prazo = setTimeout(() => {
+      if (pedido.current === p) pedido.current = undefined;
+    }, 1500);
+    return () => {
+      cancelAnimationFrame(quadro);
+      clearTimeout(prazo);
+    };
+  }, [situacao.enviando, todos]);
 
   const acoesDe = (d: DocumentoNaLista): Acao[] => {
     if (!d.gerir) return [];
@@ -181,12 +239,12 @@ export function TabelaDeDocumentos({
         ? {
             rotulo: "Reativar",
             icone: ArchiveRestore,
-            fazer: () => mudarSituacao(d, "reativar"),
+            fazer: (foco) => mudarSituacao(d, "reativar", foco),
           }
         : {
             rotulo: "Arquivar",
             icone: Archive,
-            fazer: () => mudarSituacao(d, "arquivar"),
+            fazer: (foco) => mudarSituacao(d, "arquivar", foco),
           },
     ];
     return acoes.filter((a) => a !== false);
@@ -220,7 +278,11 @@ export function TabelaDeDocumentos({
   const temAcoes = todos.some((d) => acoesDe(d).length > 0);
 
   return (
-    <div ref={medir} className="@container/documentos flex flex-col gap-4">
+    <div
+      ref={medir}
+      data-documentos
+      className="@container/documentos flex flex-col gap-4"
+    >
       <AvisoDeErro mensagem={situacao.recusa} resposta={situacao.estado} />
       {todos.length === 0 ? (
         <EstadoVazio

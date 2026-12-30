@@ -74,6 +74,7 @@ export function Dialogo({
   pedirSaida = false,
   seguraAba = false,
   aoResponder,
+  perguntaDeSaida = false,
   children,
 }: {
   aberto: boolean;
@@ -116,6 +117,12 @@ export function Dialogo({
   seguraAba?: boolean;
   /** A pergunta de `pedirSaida` saiu da tela, com qualquer resposta. */
   aoResponder?: () => void;
+  /**
+   * Esta janela É a pergunta de "sair sem salvar" (a da própria peça, ou a
+   * que uma tela monta à mão): o voltar do navegador não a fecha. Quem
+   * responde pelo voltar é a janela ou a tela que perguntou.
+   */
+  perguntaDeSaida?: boolean;
   children: ReactNode;
 }) {
   const campos = useCamposMexidos(aberto);
@@ -149,18 +156,21 @@ export function Dialogo({
   // A tela que cuida do próprio voltar (`pedirSaida`, com `aoResponder`)
   // fica só com o aviso da aba: duas guardas no mesmo passo perguntariam
   // em dobro.
-  const passeParaFechar = useSegurarVoltarDaJanela(
-    aberto && !!perguntaAoFechar,
-    {
-      haOQuePerder: temMudanca,
-      enviando,
-      perguntar,
-      temOutraPorBaixo: () =>
-        !!janela.current && janelasAbertas().indexOf(janela.current) > 0,
-      fechar: () => fecharDeVez(),
-      soAba: !!aoResponder,
-    },
-  );
+  //
+  // Toda janela aberta se inscreve, também a que não tem formulário: sozinha
+  // ela deixa o passo seguir, mas por cima de outra (a confirmação "Arquivar
+  // este aviso?" sobre o aviso) o passo fecharia as duas de uma vez, e então
+  // é ela quem responde, fechando só a si mesma.
+  const passeParaFechar = useSegurarVoltarDaJanela(aberto && !perguntaDeSaida, {
+    // Sem formulário não há o que perder: nem pergunta, nem aviso da aba.
+    haOQuePerder: () => !!perguntaAoFechar && temMudanca(),
+    enviando,
+    perguntar,
+    temOutraPorBaixo: () =>
+      !!janela.current && janelasAbertas().indexOf(janela.current) > 0,
+    fechar: () => fecharDeVez(),
+    soAba: !!aoResponder,
+  });
   // A janela que mora no endereço fecha andando o histórico para trás: com
   // o passe, esse passo não é tomado pelo voltar da pessoa.
   const fecharDeVez = () => {
@@ -439,6 +449,7 @@ export function Dialogo({
       {perguntaAoFechar && (
         <Dialogo
           alerta
+          perguntaDeSaida
           aberto={aberto && perguntando}
           aoFechar={responder}
           devolverFocoA={voltarA}

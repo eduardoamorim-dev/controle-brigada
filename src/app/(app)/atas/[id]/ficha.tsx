@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   assinarAta,
   cancelarAta,
@@ -148,6 +148,25 @@ function JanelaDeRetificacao({
     estado.erro ??
     Object.entries(erros).find(([c]) => c !== "titulo" && c !== "texto")?.[1];
   const idDoFormulario = useId();
+  // Durante o envio os campos ficam travados e o foco cai na janela. A recusa
+  // o leva ao campo que ela aponta; sem campo apontado, ao botão de enviar,
+  // que fica no rodapé, fora do formulário. O quadro de espera é para os
+  // campos já estarem destravados.
+  const formulario = useRef<HTMLFormElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: roda a cada resposta
+  useEffect(() => {
+    if (!estado.erro && !estado.campos) return;
+    const quadro = requestAnimationFrame(() => {
+      const f = formulario.current;
+      (
+        f?.querySelector<HTMLElement>("[aria-invalid=true]") ??
+        document.querySelector<HTMLElement>(
+          `button[type=submit][form="${idDoFormulario}"]`,
+        )
+      )?.focus();
+    });
+    return () => cancelAnimationFrame(quadro);
+  }, [estado]);
   return (
     <Dialogo
       aberto
@@ -178,6 +197,7 @@ function JanelaDeRetificacao({
       }
     >
       <form
+        ref={formulario}
         id={idDoFormulario}
         noValidate
         className="grid grid-cols-1 gap-4"

@@ -22,16 +22,80 @@ const ABRIR_E_FECHAR = {
  * `nearest` rola só o que falta: aviso que já está à vista não mexe em nada, e
  * o que está fora encosta na borda mais próxima, sem centralizar. Quem pediu
  * menos movimento ao sistema recebe o salto direto, sem deslizar.
+ *
+ * O campo em que a pessoa está digitando não sai da vista por causa do aviso:
+ * a rolagem para onde o campo encostaria na borda. Cabendo os dois, aparecem
+ * os dois; não cabendo, fica o campo, e o aviso chega o mais perto que der.
+ * Devolve `true` quando o aviso não ficou inteiro à vista por isso.
  */
 function trazerParaAVista(aviso: HTMLElement) {
   const semMovimento = window.matchMedia(
     "(prefers-reduced-motion: reduce)",
   ).matches;
-  aviso.scrollIntoView({
-    block: "nearest",
-    inline: "nearest",
-    behavior: semMovimento ? "auto" : "smooth",
-  });
+  const behavior = semMovimento ? "auto" : "smooth";
+  const campo = document.activeElement;
+  const quemRola = quemRolaO(aviso);
+  // A vista de quem rola: a caixa dele, ou a tela, quando é a página. Tira
+  // a folga de rolagem, como o `scrollIntoView` faz: na página ela guarda o
+  // lugar das barras presas em cima e embaixo.
+  const daPagina = quemRola === document.scrollingElement;
+  const caixa = quemRola.getBoundingClientRect();
+  const estilo = getComputedStyle(quemRola);
+  const folga = (valor: string) => Number.parseFloat(valor) || 0;
+  const vista = {
+    top: (daPagina ? 0 : caixa.top) + folga(estilo.scrollPaddingTop),
+    bottom:
+      (daPagina ? window.innerHeight : caixa.bottom) -
+      folga(estilo.scrollPaddingBottom),
+  };
+  const c = campo?.getBoundingClientRect();
+  // Só segura a rolagem um campo de digitar, que role junto com o aviso e
+  // esteja inteiro à vista. Botão com o foco não segura: ali a pessoa não
+  // perde o que digita, e o aviso é a resposta ao toque dela.
+  if (
+    !c ||
+    !campo?.matches(CAMPO_DE_DIGITAR) ||
+    !quemRola.contains(campo) ||
+    c.top < vista.top ||
+    c.bottom > vista.bottom
+  ) {
+    aviso.scrollIntoView({ block: "nearest", inline: "nearest", behavior });
+    return false;
+  }
+  // O quanto o `nearest` rolaria: só o que falta para o aviso encostar na
+  // borda mais próxima (positivo desce a rolagem, e o conteúdo sobe).
+  const a = aviso.getBoundingClientRect();
+  const pedido =
+    a.top < vista.top
+      ? a.top - vista.top
+      : a.bottom > vista.bottom
+        ? a.bottom - vista.bottom
+        : 0;
+  // E até onde dá para ir sem o campo passar da borda.
+  const rola =
+    pedido > 0
+      ? Math.min(pedido, c.top - vista.top)
+      : Math.max(pedido, c.bottom - vista.bottom);
+  if (rola !== 0) quemRola.scrollBy({ top: rola, behavior });
+  return rola !== pedido;
+}
+
+// Onde se digita. Caixa de marcar, botão e link ficam de fora.
+const CAMPO_DE_DIGITAR =
+  "textarea, select, [contenteditable=true], input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=file])";
+
+/** O antepassado que rola na vertical; sem nenhum, a página. */
+function quemRolaO(no: HTMLElement): Element {
+  for (let pai = no.parentElement; pai; pai = pai.parentElement) {
+    const rolagem = getComputedStyle(pai).overflowY;
+    if (
+      (rolagem === "auto" || rolagem === "scroll") &&
+      pai.scrollHeight > pai.clientHeight
+    ) {
+      return pai;
+    }
+  }
+  return document.scrollingElement ?? document.documentElement;
 }
 
 /**
@@ -60,7 +124,13 @@ export function AvisoDeErro({
   // suave a cancela no meio. Um quadro adiante, o foco já foi posto.
   const mostrar = () =>
     requestAnimationFrame(() => {
-      if (aviso.current?.isConnected) trazerParaAVista(aviso.current);
+      if (!aviso.current?.isConnected) return;
+      const campo = document.activeElement;
+      // O campo segurou a rolagem: quando a pessoa sair dele, o aviso tenta
+      // de novo. Sem isto, quem digita num campo longe do aviso nunca o via.
+      if (trazerParaAVista(aviso.current)) {
+        campo?.addEventListener("blur", mostrar, { once: true });
+      }
     });
 
   return (

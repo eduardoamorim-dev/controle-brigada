@@ -404,6 +404,9 @@ function Janela({
       </Dialogo>
       <Dialogo
         alerta
+        // A pergunta do segundo passo, montada aqui: quem responde pelo
+        // voltar é a guarda desta tela, logo acima.
+        perguntaDeSaida
         aberto={aberta && perguntando}
         aoFechar={() => setPerguntando(false)}
         titulo={TEXTOS_DE_SAIDA.edicao.titulo}
