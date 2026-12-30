@@ -118,6 +118,7 @@ export function DialogoDeMover({
               className="min-w-0"
             >
               <BuscaDeLocal
+                naJanela
                 comUnidade={comUnidade}
                 valor={local}
                 aoMudar={setLocal}

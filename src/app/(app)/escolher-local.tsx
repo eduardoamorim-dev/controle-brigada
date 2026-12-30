@@ -1,7 +1,13 @@
 "use client";
 
 import { ChevronRight } from "lucide-react";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type KeyboardEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import type { NoLocal } from "@/modulos/estrutura/consulta";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
@@ -25,6 +31,67 @@ export type LocalEscolhido = {
 };
 
 export type CarregarLocais = (edificacaoId: string) => Promise<NoLocal[]>;
+
+/**
+ * Celular baixo para a letra que a pessoa usa. Não é consulta de CSS porque o
+ * `rem` de lá não acompanha a letra posta na página, só a do navegador.
+ */
+function useCelularApertado() {
+  const [apertado, setApertado] = useState(false);
+  useEffect(() => {
+    const ver = () => {
+      const letra = Number.parseFloat(
+        getComputedStyle(document.documentElement).fontSize,
+      );
+      setApertado(
+        window.innerHeight < 38 * letra && window.innerWidth < 40 * letra,
+      );
+    };
+    ver();
+    window.addEventListener("resize", ver);
+    return () => window.removeEventListener("resize", ver);
+  }, []);
+  return apertado;
+}
+
+/**
+ * A busca presa no alto do miolo da janela enquanto a lista rola por baixo,
+ * com o fundo da própria janela (no escuro ele não é o da página). Quem a usa
+ * marca com `data-com-busca` o bloco que segura busca e lista: a faixa só fica
+ * presa enquanto o bloco está à vista. Em tela deitada, muito baixa, não prende.
+ *
+ * No celular apertado o rótulo some (continua para o leitor de tela) e o nome
+ * vai para dentro do campo: sem isto, em 360 com a letra grande, da lista não
+ * se via nada.
+ */
+export function BuscaPresa(props: ComponentProps<typeof Campo>) {
+  const apertado = useCelularApertado();
+  return (
+    <div
+      data-presa
+      className={cn(
+        "bg-(--color-panel-solid) py-1 -my-1 [@media(height>=30rem)]:sticky [@media(height>=30rem)]:-top-1 [@media(height>=30rem)]:z-10",
+        apertado
+          ? "[&_label]:sr-only"
+          : "[&_input]:placeholder:text-transparent",
+      )}
+    >
+      <Campo placeholder={props.rotulo} {...props} />
+    </div>
+  );
+}
+
+/** Rola até o elemento ficar inteiro à vista, abaixo da busca presa. */
+export function mostrarAbaixoDaBusca(
+  elemento: HTMLElement,
+  block: ScrollLogicalPosition = "nearest",
+) {
+  const faixa = elemento
+    .closest("[data-com-busca]")
+    ?.querySelector<HTMLElement>("[data-presa]");
+  elemento.style.scrollMarginTop = `${faixa?.offsetHeight ?? 0}px`;
+  elemento.scrollIntoView({ block });
+}
 
 /**
  * Edificação, busca e a árvore de um prédio por vez. O que está fechado não é
@@ -55,6 +122,20 @@ export function ArvoreDeLocais({
   const [atual, setAtual] = useState("");
   const arvore = useRef<HTMLDivElement>(null);
   const escolhido = valor?.localId;
+  const apertado = useCelularApertado();
+  // Reaberta com um local já escolhido, o foco do teclado vai para ele quando
+  // a árvore chega. Quem já tocou ou teclou enquanto carregava fica onde está.
+  const levarOFoco = useRef(!!valor);
+  useEffect(() => {
+    const desistir = () => {
+      levarOFoco.current = false;
+    };
+    const eventos = ["keydown", "pointerdown"];
+    for (const e of eventos) document.addEventListener(e, desistir, true);
+    return () => {
+      for (const e of eventos) document.removeEventListener(e, desistir, true);
+    };
+  }, []);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: recarrega ao trocar de prédio ou tentar de novo
   useEffect(() => {
@@ -86,10 +167,29 @@ export function ArvoreDeLocais({
   // O escolhido à vista quando a árvore chega.
   useEffect(() => {
     if (!locais) return;
-    arvore.current
-      ?.querySelector("[aria-selected=true]")
-      ?.scrollIntoView({ block: "nearest" });
+    const linha = arvore.current?.querySelector<HTMLElement>(
+      "[aria-selected=true]",
+    );
+    if (!linha) return;
+    if (levarOFoco.current) {
+      levarOFoco.current = false;
+      linha.focus({ preventScroll: true });
+    }
+    mostrarAbaixoDaBusca(linha);
   }, [locais]);
+
+  // Quem filtra com a busca presa, lá embaixo, vê os achados desde o primeiro.
+  useEffect(() => {
+    const lista = arvore.current;
+    const faixa = lista
+      ?.closest("[data-com-busca]")
+      ?.querySelector("[data-presa]");
+    if (!busca || !lista || !faixa) return;
+    if (
+      lista.getBoundingClientRect().top < faixa.getBoundingClientRect().bottom
+    )
+      mostrarAbaixoDaBusca(lista, "start");
+  }, [busca]);
 
   const buscando = busca.trim() !== "";
   const mostrados = locais && buscando ? filtrarArvore(locais, busca) : locais;
@@ -123,7 +223,11 @@ export function ArvoreDeLocais({
 
   function focar(id: string) {
     setAtual(id);
-    arvore.current?.querySelector<HTMLElement>(`[data-id="${id}"]`)?.focus();
+    const linha = arvore.current?.querySelector<HTMLElement>(
+      `[data-id="${id}"]`,
+    );
+    linha?.focus();
+    if (linha) mostrarAbaixoDaBusca(linha);
   }
 
   function teclar(e: KeyboardEvent, indice: number) {
@@ -148,7 +252,15 @@ export function ArvoreDeLocais({
   const unidades = [...new Set(edificacoes.map((e) => e.unidade))];
 
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-4">
+    <div
+      data-com-busca
+      // No celular apertado somem os rótulos (o leitor de tela continua a
+      // lê-los): sem isto, da árvore não se via nada.
+      className={cn(
+        "grid min-w-0 grid-cols-1",
+        apertado ? "gap-2 [&_label]:sr-only" : "gap-4",
+      )}
+    >
       {edificacoes.length > 1 && (
         <Selecao
           rotulo="Edificação"
@@ -194,7 +306,7 @@ export function ArvoreDeLocais({
       )}
       {locais && locais.length > 0 && (
         <>
-          <Campo
+          <BuscaPresa
             rotulo="Buscar local"
             name="busca-de-local"
             type="search"
@@ -227,6 +339,11 @@ export function ArvoreDeLocais({
                   aria-selected={l.no.id === escolhido}
                   tabIndex={l.no.id === noFoco ? 0 : -1}
                   onKeyDown={(e) => teclar(e, i)}
+                  // Pelo Tab a linha pode estar atrás da busca presa.
+                  onFocus={(e) => {
+                    if (e.currentTarget.matches(":focus-visible"))
+                      mostrarAbaixoDaBusca(e.currentTarget);
+                  }}
                   onClick={() => escolher(l.no.id)}
                   style={{ paddingLeft: `${(l.nivel - 1) * 16}px` }}
                   className={cn(
@@ -321,7 +438,10 @@ export function EscolherLocal({
           setFalta(undefined);
         }}
       />
-      <AvisoDeErro mensagem={falta} resposta={tentativa} />
+      {/* Folga embaixo do aviso: a rolagem que o mostra vai até o fim. */}
+      <div className="empty:hidden [&_[role=alert]]:scroll-mb-3">
+        <AvisoDeErro mensagem={falta} resposta={tentativa} />
+      </div>
     </Dialogo>
   );
 }

@@ -6,7 +6,12 @@ import type { LocalAchado } from "@/modulos/equipamentos/consulta";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
-import type { LocalEscolhido } from "../escolher-local";
+import { cn } from "@/ui/cn";
+import {
+  BuscaPresa,
+  type LocalEscolhido,
+  mostrarAbaixoDaBusca,
+} from "../escolher-local";
 
 /**
  * Procurar o local por texto em todos os prédios em que a pessoa pode cadastrar:
@@ -16,11 +21,14 @@ export function BuscaDeLocal({
   comUnidade,
   valor,
   aoMudar,
+  naJanela,
 }: {
   /** Mais de uma unidade: prédios podem ter o mesmo nome. */
   comUnidade: boolean;
   valor: LocalEscolhido | null;
   aoMudar: (valor: LocalEscolhido) => void;
+  /** Na janela quem rola é o miolo: a lista não rola por dentro. */
+  naJanela?: boolean;
 }) {
   const grupo = useId();
   const [texto, setTexto] = useState("");
@@ -58,9 +66,11 @@ export function BuscaDeLocal({
       " › ",
     );
 
+  const Busca = naJanela ? BuscaPresa : Campo;
+
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-3">
-      <Campo
+    <div data-com-busca className="grid min-w-0 grid-cols-1 gap-3">
+      <Busca
         rotulo="Procurar o local"
         name="procurarLocal"
         type="search"
@@ -87,7 +97,12 @@ export function BuscaDeLocal({
       ) : (
         <fieldset className="min-w-0">
           <legend className="sr-only">Locais encontrados</legend>
-          <div className="max-h-64 overflow-y-auto rounded-controle border border-borda">
+          <div
+            className={cn(
+              "rounded-controle border border-borda",
+              !naJanela && "max-h-64 overflow-y-auto",
+            )}
+          >
             {achados.locais.map((l) => (
               <label
                 key={l.id}
@@ -104,6 +119,11 @@ export function BuscaDeLocal({
                       caminho: caminhoDe(l),
                     })
                   }
+                  onFocus={(e) => {
+                    const linha = e.currentTarget.closest("label");
+                    if (naJanela && e.currentTarget.matches(":focus-visible"))
+                      if (linha) mostrarAbaixoDaBusca(linha);
+                  }}
                   className="size-5 shrink-0 accent-tinta"
                 />
                 <span className="min-w-0">{caminhoDe(l)}</span>
