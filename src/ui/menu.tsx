@@ -3,6 +3,7 @@
 import { DropdownMenu } from "@radix-ui/themes";
 import type { ComponentProps, ReactNode } from "react";
 import { useAbertoNaPagina } from "./aberto-na-pagina";
+import { naoAbrirTravado } from "./travavel";
 
 /**
  * Menu que abre a partir de um botão: o DropdownMenu do Radix Themes.
@@ -23,7 +24,11 @@ export function Menu({
 
   return (
     <DropdownMenu.Root open={aberto} onOpenChange={setAberto}>
-      <DropdownMenu.Trigger>{gatilho}</DropdownMenu.Trigger>
+      {/* O menu abre ao apertar o ponteiro, e isso chega até a um botão
+          travado pelo grupo em volta: travado, não abre. */}
+      <DropdownMenu.Trigger onPointerDown={naoAbrirTravado}>
+        {gatilho}
+      </DropdownMenu.Trigger>
       <DropdownMenu.Content
         // `soft`: o item sob o ponteiro ganha um fundo leve, e não a tinta
         // cheia, que em menu de ações pesa demais.

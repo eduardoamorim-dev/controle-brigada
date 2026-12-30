@@ -14,6 +14,7 @@ import {
   useState,
 } from "react";
 import { cn } from "./cn";
+import { naoAbrirTravado, useTravado } from "./travavel";
 
 type Opcao = { valor: string; rotulo: string; travada?: boolean };
 type Grupo = { rotulo?: string; opcoes: Opcao[] };
@@ -145,6 +146,9 @@ export function Selecao({
   semRotulo?: boolean;
 }) {
   const id = useId();
+  // Dentro de uma `Travavel` travada o seletor se trava sozinho: o Radix não
+  // olha o `<fieldset disabled>` em volta.
+  const travado = useTravado();
   const lidas = lerOpcoes(children);
   // Quando há componente entre os filhos, as opções saem do `<select>`
   // escondido lá embaixo, depois de desenhado (antes de a tela pintar). Vale
@@ -195,7 +199,7 @@ export function Selecao({
         size="3"
         // Com o vazio o Radix mostra o texto de `placeholder`.
         value={indisponivel ? "" : paraDentro(atual)}
-        disabled={disabled}
+        disabled={disabled || travado}
         required={required}
         onValueChange={(v) => {
           const novo = paraFora(v);
@@ -219,6 +223,9 @@ export function Selecao({
           title={escolhida?.rotulo}
           placeholder={indisponivel ? "Opção indisponível" : undefined}
           className={cn("w-full", className)}
+          // Para o `<fieldset disabled>` escrito à mão, que não avisa por
+          // contexto.
+          onPointerDown={naoAbrirTravado}
           {...(resto as ComponentProps<typeof Select.Trigger>)}
         />
         <Select.Content

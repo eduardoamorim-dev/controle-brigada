@@ -1,4 +1,33 @@
-import type { ReactNode } from "react";
+"use client";
+
+import {
+  createContext,
+  type PointerEvent,
+  type ReactNode,
+  useContext,
+} from "react";
+
+// A trava do grupo, para as peças de dentro que não a percebem sozinhas.
+const Trava = createContext(false);
+
+/**
+ * Verdadeiro dentro de uma `Travavel` travada. É para a peça que precisa
+ * dizer ao Radix que está travada (a `Selecao`); a tela não precisa disto.
+ */
+export function useTravado() {
+  return useContext(Trava);
+}
+
+/**
+ * Para o gatilho de uma peça do Radix que abre ao APERTAR o ponteiro (o
+ * seletor, o menu). O navegador não entrega clique a um botão travado pelo
+ * `<fieldset disabled>`, mas entrega o apertar do ponteiro, e o Radix abria a
+ * lista com o grupo travado. Cancelado aqui, o Radix não age. Vale também
+ * para o `<fieldset disabled>` escrito à mão, fora da `Travavel`.
+ */
+export function naoAbrirTravado(evento: PointerEvent<HTMLElement>) {
+  if (evento.currentTarget.matches(":disabled")) evento.preventDefault();
+}
 
 /**
  * O `<fieldset>` que trava os campos de um formulário durante o envio.
@@ -23,6 +52,9 @@ import type { ReactNode } from "react";
  *
  * Por isso: bloco ou aviso que aparece e some vai sempre aqui dentro, e não
  * como filho de um `<fieldset>` escrito à mão.
+ *
+ * Além do `disabled` do fieldset, a trava desce por contexto (`useTravado`):
+ * a `Selecao` lê e se trava sozinha, sem a tela passar `disabled` a cada uma.
  */
 export function Travavel({
   travado,
@@ -35,10 +67,15 @@ export function Travavel({
   className?: string;
   children: ReactNode;
 }) {
+  // Dentro de outra `Travavel` travada, esta também está.
+  const travadoAqui = useContext(Trava) || travado;
   return (
-    // `min-w-0`: sem isto o fieldset nunca fica mais estreito que o conteúdo.
-    <fieldset disabled={travado} className="min-w-0">
-      <div className={className}>{children}</div>
-    </fieldset>
+    <Trava value={travadoAqui}>
+      {/* `min-w-0`: sem isto o fieldset nunca fica mais estreito que o
+          conteúdo. */}
+      <fieldset disabled={travado} className="min-w-0">
+        <div className={className}>{children}</div>
+      </fieldset>
+    </Trava>
   );
 }

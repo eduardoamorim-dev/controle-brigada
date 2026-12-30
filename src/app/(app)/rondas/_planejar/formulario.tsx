@@ -326,7 +326,6 @@ function Formulario({
           {!mudando && unidades.length > 1 && (
             <Selecao
               rotulo="Unidade"
-              disabled={enviando}
               value={unidadeId}
               erro={erro("unidadeId")}
               onChange={(e) => {
@@ -352,7 +351,6 @@ function Formulario({
           <div className="grid grid-cols-1 gap-3">
             <Selecao
               rotulo="Repetir"
-              disabled={enviando}
               value={repeticao}
               erro={erro("repeticao")}
               onChange={(e) => setRepeticao(Number(e.target.value))}
@@ -373,7 +371,6 @@ function Formulario({
 
           <Selecao
             rotulo="Fazer até"
-            disabled={enviando}
             value={dia ?? ""}
             erro={erro("dia")}
             onChange={(e) =>
@@ -395,7 +392,6 @@ function Formulario({
           ) : (
             <Selecao
               rotulo="Primeira ronda"
-              disabled={enviando}
               value={comeco}
               erro={erro("comecaEm")}
               onChange={(e) => setComecaEm(Number(e.target.value))}
