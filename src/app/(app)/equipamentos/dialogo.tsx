@@ -1,5 +1,6 @@
 "use client";
 
+import { Flex } from "@radix-ui/themes";
 import { useRouter } from "next/navigation";
 import {
   type ReactNode,
@@ -77,6 +78,7 @@ export function DialogoDeEquipamento({
   descritaPor,
   botao,
   icone,
+  noRodape,
   perigo = false,
   acao,
   campos,
@@ -99,6 +101,10 @@ export function DialogoDeEquipamento({
   descritaPor?: string;
   botao: string;
   icone?: ReactNode;
+  /**
+   * Um texto logo acima dos botões, à vista enquanto o miolo rola.
+   */
+  noRodape?: ReactNode;
   perigo?: boolean;
   acao: AcaoDeEquipamentos;
   campos: () => Campos;
@@ -213,6 +219,27 @@ export function DialogoDeEquipamento({
       : estado.erro;
 
   const idDoFormulario = useId();
+  const botoes = (
+    <>
+      <BotaoQueFecha
+        variante="secundario"
+        disabled={enviando || relendo}
+        data-fechar
+        onClick={aoFechar}
+      >
+        Cancelar
+      </BotaoQueFecha>
+      <Botao
+        type="submit"
+        form={idDoFormulario}
+        variante={perigo ? "perigo" : "primario"}
+        carregando={enviando || relendo}
+      >
+        {icone}
+        {botao}
+      </Botao>
+    </>
+  );
   return (
     <Dialogo
       alerta={perigo}
@@ -227,25 +254,23 @@ export function DialogoDeEquipamento({
       // vista com o miolo comprido, no celular e com a letra grande.
       // O de enviar acha o formulário pelo id.
       rodape={
-        <>
-          <BotaoQueFecha
-            variante="secundario"
-            disabled={enviando || relendo}
-            data-fechar
-            onClick={aoFechar}
-          >
-            Cancelar
-          </BotaoQueFecha>
-          <Botao
-            type="submit"
-            form={idDoFormulario}
-            variante={perigo ? "perigo" : "primario"}
-            carregando={enviando || relendo}
-          >
-            {icone}
-            {botao}
-          </Botao>
-        </>
+        noRodape ? (
+          // O texto toma uma linha inteira, também na janela larga. A margem
+          // de cima desfaz a folga a mais do rodapé: a altura dele sai da que
+          // o miolo teria.
+          <div className="-mt-(--space-2) grid w-full min-w-0 gap-[3px]">
+            {noRodape}
+            <Flex
+              direction={{ initial: "column-reverse", sm: "row" }}
+              justify="end"
+              gap="2"
+            >
+              {botoes}
+            </Flex>
+          </div>
+        ) : (
+          botoes
+        )
       }
     >
       <form

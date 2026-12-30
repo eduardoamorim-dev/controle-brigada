@@ -320,7 +320,12 @@ export async function moverEquipamentos(
     const novo = await destino(tx, ator, EDITAR, localId);
     const movem = lista.filter((e) => e.localId !== localId);
     if (movem.length === 0) {
-      throw new RegraDeNegocio("Ele já está neste local.", "localId");
+      throw new RegraDeNegocio(
+        lista.length === 1
+          ? "Ele já está neste local."
+          : "Eles já estão neste local.",
+        "localId",
+      );
     }
     const ids = movem.map((e) => e.id);
     const nomes = await enderecos(tx, [

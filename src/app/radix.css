@@ -368,8 +368,9 @@
     }
   }
   /* Folha em tela baixa (menos de 30rem de altura: 480 na letra de 16, 600 na
-     de 20; é o mesmo corte em que a busca presa das janelas se solta). Ali o
-     título e os botões, somados, tomam quase a folha toda: o miolo ficava com
+     de 20; abaixo dele a busca presa das janelas prende na própria folha, ver
+     o fim deste arquivo). Ali o título e os botões, somados, tomam quase a
+     folha toda: o miolo ficava com
      10 px e sobrava controle cortado sem rolagem que chegasse nele. Então a
      folha usa a altura quase toda e quem rola é ela, inteira: título, miolo
      e botões sobem juntos e nada encolhe. O rodapé não fica preso de

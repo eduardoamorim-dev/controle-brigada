@@ -52,10 +52,13 @@ export function DialogoDeMover({
   const [chave, renovarChave] = useChave();
   const um = itens.length === 1 ? itens[0] : undefined;
   const comUnidade = new Set(edificacoes.map((e) => e.unidade)).size > 1;
+  // O lugar de hoje, quando é um só para todos: a janela o diz e abre com ele
+  // marcado.
+  const juntos = itens.every((i) => i.localId === itens[0].localId);
   // Abre com o lugar atual à vista, quando todos estão no mesmo.
   const [local, setLocal] = useState<LocalEscolhido | null>(() => {
     const [primeiro] = itens;
-    return itens.every((i) => i.localId === primeiro.localId)
+    return juntos
       ? {
           edificacaoId: primeiro.edificacao.id,
           localId: primeiro.localId,
@@ -65,13 +68,24 @@ export function DialogoDeMover({
   });
   const [referencia, setReferencia] = useState("");
   const [tentou, setTentou] = useState(0);
-  // A frase "Hoje está em:" fica no miolo; a janela aponta para ela, para o
+  // A recusa do servidor é sobre o local que foi enviado: escolhido outro, ela
+  // sai da tela, em vez de ficar até o próximo envio. Guarda-se de qual resposta
+  // ela veio, para não reaparecer enquanto o envio seguinte está a caminho.
+  const [dispensada, setDispensada] = useState<unknown>();
+  // A frase "Hoje está em:" (ou "estão") fica no miolo; a janela aponta para ela, para o
   // leitor de tela a dizer ao abrir, junto do título.
   const lugarDeHoje = useId();
+  // O destino só é dito quando é outro lugar. Fica no rodapé: no miolo, acima
+  // da lista, a frase mudava de altura e a linha tocada andava.
+  const destino =
+    local && !itens.every((i) => i.localId === local.localId)
+      ? local.caminho
+      : undefined;
   return (
     <DialogoDeEquipamento
       {...janela}
-      descritaPor={um ? lugarDeHoje : undefined}
+      descritaPor={juntos ? lugarDeHoje : undefined}
+      noRodape={<Destino caminho={destino} comUnidade={comUnidade} />}
       // Na lista única o lote pode juntar tipos: aí o título não nomeia um.
       titulo={`Mover ${
         um
@@ -111,15 +125,17 @@ export function DialogoDeMover({
       {(erros, resposta) => {
         // A falta da tela vem antes: a recusa do servidor é do envio anterior.
         const daTela = tentou && !local ? "Escolha o local." : undefined;
-        const falta = daTela ?? erros.localId;
+        const falta =
+          daTela ?? (resposta === dispensada ? undefined : erros.localId);
         return (
           <>
             {/* Fica no miolo, que rola, e não no cabeçalho, que é preso: um
                 caminho comprido toma oito linhas na letra de 20 e, lá em
                 cima, deixava o miolo com 10 px e as opções cobertas. */}
-            {um && (
+            {juntos && (
               <p id={lugarDeHoje} className="text-apoio wrap-anywhere">
-                Hoje está em: {caminhoDe(um, comUnidade)}.
+                Hoje {um ? "está" : "estão"} em:{" "}
+                {caminhoDe(itens[0], comUnidade)}.
               </p>
             )}
             {aviso && <p className="text-corpo text-atencao">{aviso}</p>}
@@ -132,7 +148,10 @@ export function DialogoDeMover({
                 naJanela
                 comUnidade={comUnidade}
                 valor={local}
-                aoMudar={setLocal}
+                aoMudar={(novo) => {
+                  setLocal(novo);
+                  setDispensada(resposta);
+                }}
               />
               <AvisoDeErro
                 mensagem={falta}
@@ -155,6 +174,54 @@ export function DialogoDeMover({
         );
       }}
     </DialogoDeEquipamento>
+  );
+}
+
+/**
+ * Duas linhas sempre, escolhido ou não: a janela não muda de tamanho e a lista
+ * fica onde está. A primeira diz o prédio; a segunda, o andar e o que vem
+ * dentro dele. Ficam sempre o prédio, o andar e o último nível, que distinguem
+ * um local do outro: o que não cabe é cortado no começo do trecho (`rtl` nele,
+ * o texto em `ltr` dentro), e o andar tem lugar próprio para não sumir junto.
+ */
+function Destino({
+  caminho,
+  comUnidade,
+}: {
+  caminho?: string;
+  comUnidade: boolean;
+}) {
+  const partes = caminho?.split(" › ") ?? [];
+  const doPredio = comUnidade ? 2 : 1;
+  const [andar, ...dentro] = partes.slice(doPredio);
+  const corta = "min-w-0 truncate text-left [direction:rtl]";
+  return (
+    <p className="h-[2lh] min-w-0 text-apoio leading-[1.2] [contain:inline-size]">
+      {caminho && (
+        <>
+          <span className="flex gap-1">
+            <span className="shrink-0">Vai para:</span>
+            <span className={corta}>
+              <bdi dir="ltr">{partes.slice(0, doPredio).join(" › ")}</bdi>
+            </span>
+          </span>
+          {dentro.length ? (
+            <span className="flex gap-1">
+              {/* Nome de andar muito comprido não toma a linha toda. */}
+              <span className="max-w-1/2 shrink-0 truncate">{andar}</span>
+              <span className="shrink-0">›</span>
+              <span className={corta}>
+                <bdi dir="ltr">{dentro.join(" › ")}</bdi>
+              </span>
+            </span>
+          ) : (
+            <span className={`block ${corta}`}>
+              <bdi dir="ltr">{andar}</bdi>
+            </span>
+          )}
+        </>
+      )}
+    </p>
   );
 }
 

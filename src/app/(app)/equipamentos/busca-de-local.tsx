@@ -86,9 +86,13 @@ export function BuscaDeLocal({
         // Enter aqui não move: a janela inteira é um formulário.
         onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
       />
-      <p className="wrap-anywhere">
-        {valor ? `Vai para: ${valor.caminho}` : "Nenhum local escolhido."}
-      </p>
+      {/* Na janela quem diz a escolha é o rodapé dela: aqui, acima da lista,
+          a frase mudava de altura e empurrava a linha tocada. */}
+      {!naJanela && (
+        <p className="wrap-anywhere">
+          {valor ? `Vai para: ${valor.caminho}` : "Nenhum local escolhido."}
+        </p>
+      )}
       {falhou ? (
         <div className="grid justify-items-start gap-2">
           <AvisoDeErro mensagem="Não foi possível procurar." />
