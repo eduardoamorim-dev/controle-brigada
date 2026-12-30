@@ -110,7 +110,9 @@ const locaisDe = ({ totais }: NoEdificacao) =>
 // Colunas que só aparecem com largura: quem decide é a largura da lista, e
 // não a da tela, porque o menu toma um pedaço.
 const DE_768 = "hidden @3xl/predios:table-cell";
-const DE_1024 = "hidden @5xl/predios:table-cell";
+// Não é `@5xl`: o projeto o redefine para 61 rem em `globals.css`, e o corte
+// desta coluna, medido no código, é 64.
+const DE_1024 = "hidden @min-[64rem]/predios:table-cell";
 
 type Colunas = {
   regularizacao: boolean;
@@ -349,7 +351,7 @@ export function ListaDePredios({
   gere: string[];
 }) {
   const { celular, mesa, soNoCelular, soNaMesa } = useDuasFormas();
-  // A largura da lista (48 e 64 rem são os cortes @3xl e @5xl do CSS).
+  // A largura da lista (48 e 64 rem, os mesmos cortes de `DE_768` e `DE_1024`).
   const [largura, medir] = useLargura();
   const [aberto, setAberto] = useState<Aberto>();
   const fechar = () => setAberto(undefined);
@@ -373,15 +375,66 @@ export function ListaDePredios({
     detalhes: largura === null ? null : largura >= 48,
   };
   // A faixa da unidade atravessa só as colunas que estão na tela. Contando
-  // também as escondidas, o navegador criava colunas vazias e a tabela
-  // parava antes do fim do quadro.
-  const porGrupo = colunas.detalhes === false ? 1 : 2;
-  const quantasColunas =
-    1 +
-    (colunas.locais === false ? 0 : 1) +
-    (colunas.acoes ? 1 : 0) +
-    (colunas.regularizacao ? porGrupo : 0) +
-    (colunas.equipamentos ? porGrupo : 0);
+  // também as escondidas, o navegador criava colunas vazias, que tomavam a
+  // largura do nome do prédio.
+  const assuntos = Number(colunas.regularizacao) + Number(colunas.equipamentos);
+  const fixas = 1 + Number(colunas.acoes);
+  const spans = {
+    estreita: fixas + assuntos,
+    media: fixas + 2 * assuntos,
+    larga: fixas + 2 * assuntos + 1,
+  };
+  const conta: keyof typeof spans =
+    assuntos && !colunas.detalhes
+      ? "estreita"
+      : colunas.locais
+        ? "larga"
+        : "media";
+  // A chave da faixa medida é a da primeira medida, e não muda mais: ao cruzar
+  // um corte muda só o `colSpan`. Com outra chave o React refazia a linha, o
+  // menu "⋯" aberto sumia e o foco caía no corpo da página.
+  const [nascida, setNascida] = useState<keyof typeof spans>();
+  if (largura !== null && !nascida) setNascida(conta);
+  // Antes de medir (no servidor e até a página responder) quem sabe a largura
+  // é só o CSS, e ele não muda `colSpan`: vai uma faixa para cada conta, e os
+  // mesmos cortes das colunas deixam uma à vista. Medida a largura, fica só a
+  // que estava à vista, que assim não é refeita.
+  const faixas: {
+    chave: keyof typeof spans;
+    colSpan: number;
+    classe?: string;
+  }[] =
+    largura === null
+      ? [
+          // Sem regularização nem equipamentos, a estreita é igual à média.
+          ...(assuntos
+            ? [
+                {
+                  chave: "estreita" as const,
+                  colSpan: spans.estreita,
+                  classe: "@3xl/predios:hidden",
+                },
+                {
+                  chave: "media" as const,
+                  colSpan: spans.media,
+                  classe:
+                    "hidden @3xl/predios:table-row @min-[64rem]/predios:hidden",
+                },
+              ]
+            : [
+                {
+                  chave: "media" as const,
+                  colSpan: spans.media,
+                  classe: "@min-[64rem]/predios:hidden",
+                },
+              ]),
+          {
+            chave: "larga",
+            colSpan: spans.larga,
+            classe: "hidden @min-[64rem]/predios:table-row",
+          },
+        ]
+      : [{ chave: nascida ?? conta, colSpan: spans[conta] }];
 
   const arquivados: Arquivado[] = [
     ...unidades
@@ -781,35 +834,37 @@ export function ListaDePredios({
                         </thead>
                         {ativas.map((u) => (
                           <tbody key={u.id} data-unidade={u.id}>
-                            <tr>
-                              <th
-                                scope="rowgroup"
-                                colSpan={quantasColunas}
-                                className="border-b border-borda p-0 text-left font-normal"
-                              >
-                                {tituloDaUnidade(u)}
-                              </th>
-                            </tr>
-                            {edificacoesDe(u).length > 0 ? (
-                              edificacoesDe(u).map((e) => (
-                                <LinhaDoPredio
-                                  key={e.id}
-                                  e={e}
-                                  acoes={daEdificacao(u, e)}
-                                  colunas={colunas}
-                                  estreito={false}
-                                />
-                              ))
-                            ) : (
-                              <tr>
-                                <td
-                                  colSpan={quantasColunas}
-                                  className="border-b border-borda p-0"
+                            {faixas.map((f) => (
+                              <tr key={f.chave} className={f.classe}>
+                                <th
+                                  scope="rowgroup"
+                                  colSpan={f.colSpan}
+                                  className="border-b border-borda p-0 text-left font-normal"
                                 >
-                                  {semEdificacao(u)}
-                                </td>
+                                  {tituloDaUnidade(u)}
+                                </th>
                               </tr>
-                            )}
+                            ))}
+                            {edificacoesDe(u).length > 0
+                              ? edificacoesDe(u).map((e) => (
+                                  <LinhaDoPredio
+                                    key={e.id}
+                                    e={e}
+                                    acoes={daEdificacao(u, e)}
+                                    colunas={colunas}
+                                    estreito={false}
+                                  />
+                                ))
+                              : faixas.map((f) => (
+                                  <tr key={f.chave} className={f.classe}>
+                                    <td
+                                      colSpan={f.colSpan}
+                                      className="border-b border-borda p-0"
+                                    >
+                                      {semEdificacao(u)}
+                                    </td>
+                                  </tr>
+                                ))}
                           </tbody>
                         ))}
                       </table>
