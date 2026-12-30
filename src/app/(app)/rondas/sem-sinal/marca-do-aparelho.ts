@@ -131,6 +131,36 @@ export function apagarMarcaDestaConta(
 }
 
 /**
+ * A MARCA VOLTA quando a ronda abre, com a sessão conferida pelo servidor, e
+ * este aparelho ainda guarda um pavimento válido DESTA conta. Acontece com
+ * quem saiu sem o aparelho deixar apagar ("Sair mesmo assim") e entrou de
+ * novo: o pavimento aparece como guardado, mas a marca tinha saído no Sair, e
+ * sem ela a página sem internet diria que não há nada guardado.
+ *
+ * Nunca marca por pacote de outra conta nem por pacote vencido, e nunca
+ * passa por cima da marca de outra conta: essa só some pela limpeza da
+ * abertura, que confere antes de quem é a sessão. Devolve se repôs.
+ */
+export function reporMarca(
+  conta: { chaveLocal: string; usuarioId: string },
+  pacotes: Iterable<{ chaveLocal: string; valeAte: string }>,
+  agora = Date.now(),
+  onde = gaveta(),
+): boolean {
+  let ate: string | undefined;
+  for (const p of pacotes) {
+    if (p.chaveLocal !== conta.chaveLocal) continue;
+    const vale = Date.parse(p.valeAte);
+    if (!(vale > agora)) continue;
+    if (!ate || vale > Date.parse(ate)) ate = p.valeAte;
+  }
+  if (!ate) return false;
+  const marca = lerMarca(agora, onde);
+  if (marca && marca.chaveLocal !== conta.chaveLocal) return false;
+  return porMarca({ ...conta, ate }, agora, onde);
+}
+
+/**
  * A marca no Sair do menu da conta, em dois momentos.
  *
  * "pediu": a pessoa apertou Sair e a sessão AINDA não encerrou (pode nem

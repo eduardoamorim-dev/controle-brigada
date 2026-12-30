@@ -2,6 +2,7 @@ import { ClipboardCheck, QrCode, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { AlternarTema } from "@/ui/alternar-tema";
 import { Marca } from "@/ui/marca";
+import { SemBarraDeBaixo } from "./sem-barra-de-baixo";
 
 const destaques = [
   {
@@ -30,6 +31,9 @@ export default function LayoutDeAcesso({ children }: { children: ReactNode }) {
     // componentes leem; com a compacta, letra e campos sairiam em 14 e 36.
     <div className="grid min-h-dvh grid-cols-1 [--medida-controle:3rem] [--medida-entrelinha:1.5rem] [--medida-letra:1rem] lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
       <div className="flex min-w-0 flex-col px-pagina pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        {/* Sem a folga da barra de baixo enquanto uma tela de acesso está à
+            vista (e só enquanto está). */}
+        <SemBarraDeBaixo />
         <header className="flex items-center justify-between gap-3">
           <Marca />
           <AlternarTema />

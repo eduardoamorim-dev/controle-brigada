@@ -427,7 +427,7 @@ function RondaAberta({
   const [mudandoDeAba, iniciar] = useTransition();
   const [metade, setMetade] = useState(() => new Map<string, Metade>());
   // Ronda sem sinal: o que este aparelho guarda desta conta.
-  const pacotes = usePacotes(chaveLocal, tela.id);
+  const pacotes = usePacotes(chaveLocal, tela.id, usuarioId);
   const { fila } = useFila(chaveLocal);
   const naFila = new Map(
     fila

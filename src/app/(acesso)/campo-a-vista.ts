@@ -38,6 +38,29 @@ export function rolagemQueMostraOCampo({
   return Math.max(0, Math.min(paraOPe, topo - folga));
 }
 
+/**
+ * Quanto a página anda (de onde está) para o campo aparecer inteiro: nada, se
+ * ele já está à vista; senão, só o que falta para encostar na borda mais
+ * próxima, com a folga. `topo` e `pe` são do campo, medidos da tela. O nome
+ * do campo tem a preferência: se os dois não cabem, é ele que aparece.
+ */
+export function rolagemPorPerto({
+  topo,
+  pe,
+  alturaDaTela,
+  folga,
+}: {
+  topo: number;
+  pe: number;
+  alturaDaTela: number;
+  folga: number;
+}): number {
+  if (topo < folga) return topo - folga;
+  const passa = pe + folga - alturaDaTela;
+  if (passa <= 0) return 0;
+  return Math.min(passa, topo - folga);
+}
+
 // A pessoa mexeu: a rolagem é dela.
 const EVENTOS = ["pointerdown", "touchstart", "wheel", "keydown"] as const;
 
@@ -94,10 +117,15 @@ function campoComOFoco(formulario: HTMLFormElement | null) {
  * sem nunca esconder o começo do aviso: cabendo os dois, aparecem os dois;
  * não cabendo (letra muito grande em tela pequena), fica o aviso inteiro e o
  * campo o mais à vista que der, logo abaixo.
+ *
+ * Na recusa de um campo (e-mail inválido): não abre aviso no alto, o foco vai
+ * para o campo recusado, e o navegador o traz para a vista pela caixa, sem
+ * olhar o nome dele, que pode ficar acima da tela. Se o campo (nome e caixa)
+ * não está inteiro à vista, a página anda só o que falta; se está, não mexe.
  */
 export function useCampoAVista(
   formulario: RefObject<HTMLFormElement | null>,
-  estado: { erro?: string },
+  estado: { erro?: string; campos?: Record<string, string> },
 ) {
   useEffect(() => {
     const campo = campoComOFoco(formulario.current);
@@ -107,9 +135,22 @@ export function useCampoAVista(
 
   // `estado` é um objeto novo a cada resposta, mesmo com o texto repetido.
   useEffect(() => {
-    if (!estado.erro) return;
+    if (!estado.erro && !estado.campos) return;
     const campo = campoComOFoco(formulario.current);
     if (!campo) return;
+    if (!estado.erro) {
+      const rotulo = campo.labels?.[0] ?? campo;
+      const anda = rolagemPorPerto({
+        topo: rotulo.getBoundingClientRect().top,
+        pe: campo.getBoundingClientRect().bottom,
+        alturaDaTela: window.innerHeight,
+        folga: Number.parseFloat(
+          getComputedStyle(document.documentElement).fontSize,
+        ),
+      });
+      if (anda !== 0) window.scrollBy({ top: anda, behavior: "instant" });
+      return;
+    }
     return manterAVista(
       campo,
       () =>

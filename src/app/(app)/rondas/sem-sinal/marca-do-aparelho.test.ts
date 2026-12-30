@@ -8,6 +8,7 @@ import {
   lerMarca,
   marcaNoSair,
   porMarca,
+  reporMarca,
 } from "./marca-do-aparelho";
 
 const CHAVE = "brigada:sem-sinal:marca";
@@ -124,6 +125,58 @@ describe("a marca do aparelho", () => {
     porMarca({ chaveLocal: "b", usuarioId: "u2", ate: amanha }, AGORA, g);
     marcaNoSair("pediu", undefined, AGORA, g);
     expect(lerMarca(AGORA, g)).toBeNull();
+  });
+
+  describe("a marca volta ao abrir a ronda", () => {
+    const conta = { chaveLocal: "a", usuarioId: "u1" };
+    const vencido = "2026-12-26T23:59:59Z";
+
+    it("com pacote válido desta conta e sem marca, repõe com a validade mais longa", () => {
+      const g = gaveta();
+      const pacotes = [
+        { chaveLocal: "a", valeAte: amanha },
+        { chaveLocal: "a", valeAte: depois },
+      ];
+      expect(reporMarca(conta, pacotes, AGORA, g)).toBe(true);
+      expect(lerMarca(AGORA, g)).toEqual({ ...conta, ate: depois });
+    });
+
+    it("pacote de outra conta não marca", () => {
+      const g = gaveta();
+      const pacotes = [{ chaveLocal: "b", valeAte: depois }];
+      expect(reporMarca(conta, pacotes, AGORA, g)).toBe(false);
+      expect(lerMarca(AGORA, g)).toBeNull();
+    });
+
+    it("pacote vencido não marca", () => {
+      const g = gaveta();
+      const pacotes = [{ chaveLocal: "a", valeAte: vencido }];
+      expect(reporMarca(conta, pacotes, AGORA, g)).toBe(false);
+      expect(lerMarca(AGORA, g)).toBeNull();
+    });
+
+    it("sem pacote nenhum não marca", () => {
+      const g = gaveta();
+      expect(reporMarca(conta, [], AGORA, g)).toBe(false);
+      expect(lerMarca(AGORA, g)).toBeNull();
+    });
+
+    it("não passa por cima da marca de outra conta", () => {
+      const g = gaveta();
+      const daOutra = { chaveLocal: "b", usuarioId: "u2", ate: amanha };
+      porMarca(daOutra, AGORA, g);
+      const pacotes = [{ chaveLocal: "a", valeAte: depois }];
+      expect(reporMarca(conta, pacotes, AGORA, g)).toBe(false);
+      expect(lerMarca(AGORA, g)).toEqual(daOutra);
+    });
+
+    it("com a marca desta conta já posta, só estica a validade", () => {
+      const g = gaveta();
+      porMarca({ ...conta, ate: amanha }, AGORA, g);
+      const pacotes = [{ chaveLocal: "a", valeAte: depois }];
+      expect(reporMarca(conta, pacotes, AGORA, g)).toBe(true);
+      expect(lerMarca(AGORA, g)).toEqual({ ...conta, ate: depois });
+    });
   });
 
   it("apagar tira a marca, e sem gaveta nada quebra", () => {

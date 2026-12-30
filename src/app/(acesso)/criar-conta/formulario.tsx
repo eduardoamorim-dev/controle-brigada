@@ -9,6 +9,7 @@ import {
 import { AvisoDeErro } from "@/ui/aviso";
 import { BotaoEnviar } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
+import { useCampoAVista } from "../campo-a-vista";
 import { acaoSemCair, useFocoNoRetorno } from "../sem-rede";
 
 const inicial: EstadoDoFormulario = {};
@@ -17,6 +18,9 @@ const enviar = acaoSemCair(criarConta, "nome", "email");
 export function FormularioDeCadastro() {
   const [estado, acao, enviando] = useActionState(enviar, inicial);
   const { formulario } = useFocoNoRetorno(estado);
+  // Ao abrir, o primeiro campo fica à vista sem esconder o título; na
+  // recusa, o campo que recebe o foco não fica abaixo do pé da tela.
+  useCampoAVista(formulario, estado);
 
   return (
     <form

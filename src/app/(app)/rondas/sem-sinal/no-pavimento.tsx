@@ -20,14 +20,27 @@ import {
   pacotesDaRonda,
   temGuarda,
 } from "./guarda";
-import { porMarca } from "./marca-do-aparelho";
+import { porMarca, reporMarca } from "./marca-do-aparelho";
 import { ModoSemSinal, quando } from "./modo-sem-sinal";
 import { useAbreSemRede } from "./registrar";
+import { lembraUmaSaida } from "./saida-da-conta";
 import { ENDERECO_SEM_SINAL } from "./textos";
 import { useConectado } from "./use-guardado";
 
-/** Os pacotes desta conta para a ronda, por pavimento, relidos a cada mudança. */
-export function usePacotes(chaveLocal: string, rondaId: string) {
+/**
+ * Os pacotes desta conta para a ronda, por pavimento, relidos a cada mudança.
+ *
+ * A cada leitura, a marca do aparelho volta se há pavimento válido desta
+ * conta guardado: quem saiu sem o aparelho deixar apagar e entrou de novo vê
+ * o pavimento como guardado, e a página sem internet tem de abri-lo. Não
+ * volta numa aba que lembra uma saída: ali esta página pode ser de uma conta
+ * que já não está aberta.
+ */
+export function usePacotes(
+  chaveLocal: string,
+  rondaId: string,
+  usuarioId: string,
+) {
   const [pacotes, setPacotes] = useState(
     () => new Map<string, PacoteDoPavimento>(),
   );
@@ -37,7 +50,11 @@ export function usePacotes(chaveLocal: string, rondaId: string) {
     const ler = () =>
       pacotesDaRonda(chaveLocal, rondaId)
         .then((p) => {
-          if (vivo) setPacotes(p);
+          if (!vivo) return;
+          setPacotes(p);
+          if (!lembraUmaSaida()) {
+            reporMarca({ chaveLocal, usuarioId }, p.values());
+          }
         })
         .catch(() => {});
     void ler();
@@ -46,7 +63,7 @@ export function usePacotes(chaveLocal: string, rondaId: string) {
       vivo = false;
       parar();
     };
-  }, [chaveLocal, rondaId]);
+  }, [chaveLocal, rondaId, usuarioId]);
   return pacotes;
 }
 
