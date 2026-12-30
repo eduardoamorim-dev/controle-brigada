@@ -53,11 +53,25 @@ const navegacao = () =>
 let guarda: Guarda | undefined;
 
 // As janelas abertas que seguram o voltar, a de cima por último.
-type JanelaQueSegura = { haOQuePerder(): boolean; enviando(): boolean };
+type JanelaQueSegura = {
+  haOQuePerder(): boolean;
+  enviando(): boolean;
+  /** Há outra janela aberta, e à vista, por baixo desta. */
+  temOutraPorBaixo(): boolean;
+};
 const janelas: JanelaQueSegura[] = [];
-/** A janela mais de cima com algo a perder (ou enviando): é ela que responde. */
-const janelaQueResponde = () =>
-  [...janelas].reverse().find((j) => j.haOQuePerder() || j.enviando());
+/**
+ * Quem responde pelo voltar. Janela sobre janela: a de cima, mesmo limpa,
+ * porque o passo dado fecharia as duas de uma vez. Senão, a mais de cima com
+ * algo a perder (ou enviando).
+ */
+const janelaQueResponde = () => {
+  const deCima = [...janelas].reverse();
+  return (
+    deCima.find((j) => j.temOutraPorBaixo()) ??
+    deCima.find((j) => j.haOQuePerder() || j.enviando())
+  );
+};
 // A pessoa confirmou a saída na pergunta de uma janela: o passo que vem a
 // seguir passa por todo mundo, também pela página de baixo.
 let janelaConfirmou = false;
@@ -98,8 +112,11 @@ export function confirmarSaidaDaJanela() {
  */
 export function useSegurarVoltarDaJanela(
   ativa: boolean,
-  janela: JanelaQueSegura & {
+  janela: Omit<JanelaQueSegura, "temOutraPorBaixo"> & {
+    temOutraPorBaixo?(): boolean;
     perguntar(sair: () => void): void;
+    /** Fecha só esta janela, como o botão de fechar. */
+    fechar?(): void;
     /**
      * A tela cuida do próprio "voltar" (as que moram no endereço e pedem a
      * pergunta por conta própria): aqui fica só o aviso de fechar a aba.
@@ -117,6 +134,7 @@ export function useSegurarVoltarDaJanela(
     const eu: JanelaQueSegura = {
       haOQuePerder: () => ultima.current.haOQuePerder(),
       enviando: () => ultima.current.enviando(),
+      temOutraPorBaixo: () => ultima.current.temOutraPorBaixo?.() ?? false,
     };
 
     // Só com algo mudado, como na página. Duas janelas (ou janela e página)
@@ -136,11 +154,20 @@ export function useSegurarVoltarDaJanela(
       if (e.navigationType !== "traverse" || !e.cancelable) return;
       if (e.hashChange || janelaConfirmou) return;
       if (e.destination.url === window.location.href) return;
-      // Outra janela por cima responde; limpa, esta deixa o passo seguir (a
+      // Outra janela responde; sozinha e limpa, esta deixa o passo seguir (a
       // página de baixo, se tiver o que perder, responde).
       if (!nav || janelaQueResponde() !== eu) return;
       e.preventDefault();
       if (eu.enviando()) return;
+      // Sobre outra janela, o voltar fecha só esta: o histórico não anda.
+      if (eu.temOutraPorBaixo()) {
+        setTimeout(() => {
+          const fechar = () => ultima.current.fechar?.();
+          if (eu.haOQuePerder()) ultima.current.perguntar(fechar);
+          else fechar();
+        });
+        return;
+      }
       const chave = e.destination.key;
       setTimeout(() =>
         ultima.current.perguntar(() => {

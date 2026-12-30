@@ -18,7 +18,7 @@ import { DO_PRAZO, type Prazo } from "@/modulos/equipamentos/regras";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
 import { classesDoBotao } from "@/ui/classes-botao";
-import { Dialogo } from "@/ui/dialogo";
+import { AvisoDeDemoraAqui, Dialogo } from "@/ui/dialogo";
 import { Etiqueta } from "@/ui/etiqueta";
 import { useFocoSalvo } from "@/ui/foco-salvo";
 import { janelasAbertas } from "@/ui/janelas-abertas";
@@ -334,7 +334,11 @@ function Aberta({
         largura="detalhe"
         titulo={ficha.codigo}
         texto={`${descrever(ficha.tipo, ficha.atributos)} · ${SITUACOES_NA_TELA[ficha.situacao]}`}
-        apoio={<MaisAcoes de={ficha.codigo} acoes={resto} />}
+        menu={
+          resto.length > 0 ? (
+            <MaisAcoes de={ficha.codigo} acoes={resto} />
+          ) : undefined
+        }
         devolverFocoA={devolverFocoA}
         rodape={
           primario || secundario ? (
@@ -397,6 +401,7 @@ function Aberta({
                     mensagem={voltar.recusa}
                     resposta={voltar.estado}
                   />
+                  <AvisoDeDemoraAqui />
                   <Botao
                     variante="secundario"
                     carregando={voltar.enviando}

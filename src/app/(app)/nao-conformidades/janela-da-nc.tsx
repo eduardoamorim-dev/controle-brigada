@@ -309,11 +309,13 @@ function Aberta({
         largura="detalhe"
         titulo={`Nº ${ficha.numero}`}
         texto={ficha.titulo}
-        apoio={
-          <MaisAcoes
-            rotulo={`Mais ações da não-conformidade ${ficha.numero}`}
-            acoes={acoes}
-          />
+        menu={
+          acoes.length > 0 ? (
+            <MaisAcoes
+              rotulo={`Mais ações da não-conformidade ${ficha.numero}`}
+              acoes={acoes}
+            />
+          ) : undefined
         }
         devolverFocoA={devolverFocoA}
         rodape={

@@ -213,7 +213,7 @@ export function ArvoreDeLocais({
               ref={arvore}
               role="tree"
               aria-label="Locais"
-              className="max-h-[35dvh] min-h-24 overflow-y-auto rounded-controle border border-linha"
+              className="min-h-24 rounded-controle border border-linha"
             >
               {linhas.map((l, i) => (
                 <div
@@ -291,7 +291,7 @@ export function EscolherLocal({
       aoFechar={aoFechar}
       devolverFocoA={foco}
       titulo="Escolher o local"
-      // Os botões ficam no rodapé da janela: a árvore é que rola.
+      // Os botões ficam no rodapé da janela: o miolo é que rola.
       rodape={
         <>
           <Botao variante="secundario" onClick={aoFechar}>

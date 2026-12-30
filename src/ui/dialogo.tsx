@@ -64,6 +64,7 @@ export function Dialogo({
   alerta = false,
   largura = "confirmacao",
   apoio,
+  menu,
   rodape,
   devolverFocoA,
   perguntaAoFechar,
@@ -83,6 +84,8 @@ export function Dialogo({
   largura?: keyof typeof LARGURAS;
   /** Fica ao lado do título: a etiqueta de situação, por exemplo. */
   apoio?: ReactNode;
+  /** O "⋯" da janela: fica no canto, na mesma linha do botão de fechar. */
+  menu?: ReactNode;
   /** Os botões. No celular empilham, com o principal em cima. */
   rodape?: ReactNode;
   /** Quem abriu, quando não dá para descobrir sozinho (item de menu). */
@@ -152,6 +155,9 @@ export function Dialogo({
       haOQuePerder: temMudanca,
       enviando,
       perguntar,
+      temOutraPorBaixo: () =>
+        !!janela.current && janelasAbertas().indexOf(janela.current) > 0,
+      fechar: () => fecharDeVez(),
       soAba: !!aoResponder,
     },
   );
@@ -357,14 +363,28 @@ export function Dialogo({
           data-alca
           className="mx-auto h-1 w-12 shrink-0 rounded-full bg-borda sm:hidden"
         />
-        {/* O recuo à direita guarda o lugar do botão de fechar. */}
-        <div className={cn("shrink-0 wrap-anywhere", !alerta && "pr-12")}>
+        {/* O recuo à direita guarda o lugar do botão de fechar, e o do "⋯"
+            quando há um. */}
+        <div
+          className={cn(
+            "shrink-0 wrap-anywhere",
+            !alerta && (menu ? "pr-24" : "pr-12"),
+          )}
+        >
           <Flex wrap="wrap" align="center" gap="2">
             <P.Title as="h2" size="4" mb="0" trim="normal">
               {titulo}
             </P.Title>
             {apoio}
           </Flex>
+          {/* Mesmo topo do X. Fica preso ao canto, e não à linha do título,
+              que quebra em várias; no documento continua aqui, para o foco e
+              o Tab seguirem a ordem de antes. */}
+          {menu && (
+            <div className="absolute top-3 right-[3.75rem] sm:top-4">
+              {menu}
+            </div>
+          )}
           {texto && (
             <P.Description size="3" color="gray" mt="2">
               {texto}
@@ -500,14 +520,23 @@ export function BotaoQueFecha({
 
 /** Botões do diálogo: largura toda, o primário em cima. Entre eles: 8. */
 export function BotoesDoDialogo({ children }: { children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-1 gap-2">
+      <AvisoDeDemoraAqui />
+      {children}
+    </div>
+  );
+}
+
+/**
+ * O aviso de demora junto de um botão que envia e fica no miolo, fora de
+ * `BotoesDoDialogo`: sem isto ele sai no pé da janela, longe do que a pessoa
+ * tocou. Ponha ao lado do botão, no mesmo pai, e só quando o botão existir.
+ */
+export function AvisoDeDemoraAqui() {
   const demorou = useContext(EnvioDemorado);
   const aviso = useContext(AvisoNoMiolo);
   const assumir = aviso?.assumir;
   useEffect(() => assumir?.(), [assumir]);
-  return (
-    <div className="grid grid-cols-1 gap-2">
-      {aviso && <AvisoDeDemora demorou={demorou} texto={aviso.texto} />}
-      {children}
-    </div>
-  );
+  return aviso ? <AvisoDeDemora demorou={demorou} texto={aviso.texto} /> : null;
 }

@@ -364,7 +364,7 @@ function Aberto({
         aoFechar={aoFechar}
         largura="detalhe"
         titulo={aviso.titulo}
-        apoio={
+        menu={
           aviso.pode.arquivar ? (
             <MaisAcoes
               rotulo="Mais ações do aviso"
