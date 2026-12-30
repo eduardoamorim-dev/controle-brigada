@@ -24,7 +24,7 @@ import { cn } from "@/ui/cn";
 import { EstadoVazio } from "@/ui/estado-vazio";
 import { useItemNovo } from "@/ui/item-novo";
 import { type Acao, MaisAcoes } from "@/ui/mais-acoes";
-import { useEstreito } from "@/ui/use-estreito";
+import { useDuasFormas } from "@/ui/use-estreito";
 import {
   contarDentro,
   destinos,
@@ -190,7 +190,7 @@ export function Locais({
   aoAtender: () => void;
   aoCriarAndares: (foco: HTMLElement | null) => void;
 }) {
-  const estreito = useEstreito();
+  const { celular, mesa, soNoCelular, soNaMesa } = useDuasFormas();
   const raiz = vivos(edificacao.locais);
   const todos = lugares(edificacao.locais);
   const comFilhos = todos.filter((l) => vivos(l.no.filhos).length > 0);
@@ -295,7 +295,7 @@ export function Locais({
       }))
     : [];
 
-  const linha = (l: Lugar) => (
+  const linha = (estreito: boolean) => (l: Lugar) => (
     <LinhaDoLocal
       key={l.no.id}
       lugar={l}
@@ -359,10 +359,13 @@ export function Locais({
             data-moldura-da-lista
             className="overflow-hidden rounded-cartao border border-borda bg-tela"
           >
-            {estreito ? (
-              <ul aria-label="Andares e locais">{aVista.map(linha)}</ul>
-            ) : (
-              <table className={TABELA}>
+            {celular && (
+              <ul aria-label="Andares e locais" className={soNoCelular}>
+                {aVista.map(linha(true))}
+              </ul>
+            )}
+            {mesa && (
+              <table className={cn(TABELA, soNaMesa)}>
                 <caption className="sr-only">Andares e locais</caption>
                 <thead>
                   <tr>
@@ -378,7 +381,7 @@ export function Locais({
                     </th>
                   </tr>
                 </thead>
-                <tbody>{aVista.map(linha)}</tbody>
+                <tbody>{aVista.map(linha(false))}</tbody>
               </table>
             )}
           </div>

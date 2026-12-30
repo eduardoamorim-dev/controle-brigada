@@ -18,7 +18,7 @@ import {
   useMenuDoApp,
   useRegistrarTrilha,
 } from "./menu-do-app";
-import { useEstreito } from "./use-estreito";
+import { useDuasFormas } from "./use-estreito";
 
 export type { Nivel };
 
@@ -103,16 +103,18 @@ function Acionador({
 function MenuDoCabecalho({
   nome,
   acoes,
+  className,
 }: {
   nome: string;
   acoes: AcaoDoCabecalho[];
+  className?: string;
 }) {
   const botao = useRef<HTMLButtonElement>(null);
   if (acoes.length === 0) return null;
   return (
     <Menu
       gatilho={
-        <BotaoIcone ref={botao} forte aria-label={nome}>
+        <BotaoIcone ref={botao} forte aria-label={nome} className={className}>
           <Ellipsis className="size-5" aria-hidden="true" />
         </BotaoIcone>
       }
@@ -188,8 +190,10 @@ export function CabecalhoDaPagina({
   semSaida?: boolean;
 }) {
   useRegistrarTrilha(caminho.at(-1), semSaida);
-  const estreito = useEstreito();
-  const noMenu = descrita(secundario) && estreito;
+  const { celular, soNoCelular } = useDuasFormas();
+  // Com o secundário no "⋯", o botão já vem no HTML do servidor: nascendo só
+  // depois, ele aumentava a linha do título e empurrava a página.
+  const noMenu = descrita(secundario) && celular;
 
   return (
     <header data-cabecalho className={LINHA}>
@@ -202,6 +206,8 @@ export function CabecalhoDaPagina({
       <div className={ACOES}>
         <MenuDoCabecalho
           nome={nomeDoMenu}
+          // Só o secundário dentro: no computador não há "⋯" nenhum.
+          className={noMenu && mais.length === 0 ? soNoCelular : undefined}
           acoes={noMenu && descrita(secundario) ? [secundario, ...mais] : mais}
         />
         {descrita(secundario) ? (

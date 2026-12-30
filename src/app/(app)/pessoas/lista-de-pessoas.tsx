@@ -60,7 +60,7 @@ import { useItemNovo } from "@/ui/item-novo";
 import { ItemDoMenu, Menu, SeparadorDoMenu } from "@/ui/menu";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
-import { useEstreito } from "@/ui/use-estreito";
+import { useDuasFormas } from "@/ui/use-estreito";
 import { useEnvio, useRecusa } from "../use-envio";
 import { JanelaDaPessoa } from "./janela-da-pessoa";
 import {
@@ -806,7 +806,7 @@ export function ListaDePessoas({
 }) {
   const { itens, total, abas, opcoes } = resultado;
   const router = useRouter();
-  const estreito = useEstreito();
+  const { celular, mesa, naoSabe, soNoCelular, soNaMesa } = useDuasFormas();
   const [indo, transicao] = useTransition();
   // A aba troca na hora do clique; a lista chega logo depois.
   const [aba, verAba] = useOptimistic(resultado.aba);
@@ -1111,12 +1111,12 @@ export function ListaDePessoas({
   const paginas = Math.max(1, Math.ceil(total / porPagina));
   const primeira = estado.pagina * porPagina + 1;
 
-  const linha = (p: Pessoa, lugar: number) => (
+  const linha = (item: boolean) => (p: Pessoa, lugar: number) => (
     <Linha
       key={p.id}
       pessoa={p}
       poderes={poderes}
-      item={estreito}
+      item={item}
       colunas={colunas}
       abrir={(a) => setAberto({ ...a, lugar })}
       abrirPessoa={abrirPessoa}
@@ -1221,6 +1221,7 @@ export function ListaDePessoas({
             {/* A barra de filtros de toda lista: a busca fica com as casas que sobram, cada filtro com
                 uma casa igual, e a linha fecha na borda. */}
             <BarraDeFiltros
+              soBuscaNoCelular={naoSabe}
               data-filtros
               busca={
                 // Só no celular a linha quebra (a busca em cima, os botões
@@ -1243,21 +1244,25 @@ export function ListaDePessoas({
                       arvore && "max-sm:basis-full",
                     )}
                   />
-                  {arvore && estreito && (
+                  {arvore && celular && (
                     <Botao
                       variante="secundario"
-                      className="shrink-0 max-sm:flex-1"
+                      className={cn("shrink-0 max-sm:flex-1", soNoCelular)}
                       onClick={(e) => abrirPorLugar(e.currentTarget)}
                     >
                       <Network aria-hidden="true" />
                       Por lugar
                     </Botao>
                   )}
-                  {estreito && (
+                  {celular && (
                     // No celular os filtros vão para uma folha, atrás deste botão.
                     <Botao
                       variante="secundario"
-                      className={cn("shrink-0", arvore && "max-sm:flex-1")}
+                      className={cn(
+                        "shrink-0",
+                        arvore && "max-sm:flex-1",
+                        soNoCelular,
+                      )}
                       onClick={() => setFiltrando(true)}
                     >
                       <ListFilter aria-hidden="true" />
@@ -1267,7 +1272,7 @@ export function ListaDePessoas({
                 </div>
               }
             >
-              {!estreito && (
+              {mesa && (
                 <>
                   {/* Fora do celular "Por lugar" tem a casa dele, do
                       tamanho das dos filtros: colado na busca, espremia o
@@ -1356,16 +1361,23 @@ export function ListaDePessoas({
                 indo && "opacity-60",
               )}
             >
-              {estreito ? (
-                itens.length === 0 ? (
-                  <p className="flex min-h-24 items-center justify-center px-4 text-center text-apoio">
+              {celular &&
+                (itens.length === 0 ? (
+                  <p
+                    className={cn(
+                      "flex min-h-24 items-center justify-center px-4 text-center text-apoio",
+                      soNoCelular,
+                    )}
+                  >
                     <span>{vazio}</span>
                   </p>
                 ) : (
-                  <ul aria-label="Pessoas">{itens.map(linha)}</ul>
-                )
-              ) : (
-                <table className={TABELA}>
+                  <ul aria-label="Pessoas" className={soNoCelular}>
+                    {itens.map(linha(true))}
+                  </ul>
+                ))}
+              {mesa && (
+                <table className={cn(TABELA, soNaMesa)}>
                   <caption className="sr-only">Pessoas</caption>
                   <thead>
                     <tr>
@@ -1407,7 +1419,7 @@ export function ListaDePessoas({
                         </td>
                       </tr>
                     ) : (
-                      itens.map(linha)
+                      itens.map(linha(false))
                     )}
                   </tbody>
                 </table>

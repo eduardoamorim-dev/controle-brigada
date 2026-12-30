@@ -138,8 +138,14 @@ export function BarraDeFiltros({
   busca,
   children,
   className,
+  soBuscaNoCelular = false,
   ...resto
 }: Omit<ComponentProps<"div">, "children"> & {
+  /**
+   * Para quando a largura ainda não se sabe e os filtros foram desenhados à
+   * espera: no celular eles somem e a busca fica com a linha inteira.
+   */
+  soBuscaNoCelular?: boolean;
   busca?: ReactNode;
   children?: ReactNode;
 }) {
@@ -152,11 +158,33 @@ export function BarraDeFiltros({
     <div className="@container">
       <div
         {...resto}
-        className={cn("grid grid-cols-1 items-start gap-3", grade, className)}
+        className={cn(
+          "grid grid-cols-1 items-start gap-3",
+          grade,
+          soBuscaNoCelular && "max-md:grid-cols-1!",
+          className,
+        )}
       >
-        {busca && <div className={cn("min-w-0", daBusca)}>{busca}</div>}
+        {busca && (
+          <div
+            className={cn(
+              "min-w-0",
+              daBusca,
+              soBuscaNoCelular && "max-md:col-span-1!",
+            )}
+          >
+            {busca}
+          </div>
+        )}
         {casas.map(({ chave, casa }, i) => (
-          <div key={chave} className={cn("min-w-0", i === 0 && doPrimeiro)}>
+          <div
+            key={chave}
+            className={cn(
+              "min-w-0",
+              i === 0 && doPrimeiro,
+              soBuscaNoCelular && "max-md:hidden",
+            )}
+          >
             {casa}
           </div>
         ))}

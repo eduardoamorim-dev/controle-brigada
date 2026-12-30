@@ -51,7 +51,7 @@ import { useItemNovo } from "@/ui/item-novo";
 import { type Acao, MaisAcoes } from "@/ui/mais-acoes";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
-import { useEstreito } from "@/ui/use-estreito";
+import { useDuasFormas } from "@/ui/use-estreito";
 import { useLargura } from "@/ui/use-largura";
 import { useEnvio, useRecusa } from "../use-envio";
 import { AbasDePredios } from "./_regularizacao/abas-de-predios";
@@ -348,7 +348,7 @@ export function ListaDePredios({
   /** Ids dos prédios em uso em que a pessoa cuida da regularização. */
   gere: string[];
 }) {
-  const estreito = useEstreito();
+  const { celular, mesa, soNoCelular, soNaMesa } = useDuasFormas();
   // A largura da lista (48 e 64 rem são os cortes @3xl e @5xl do CSS).
   const [largura, medir] = useLargura();
   const [aberto, setAberto] = useState<Aberto>();
@@ -684,12 +684,16 @@ export function ListaDePredios({
                     data-moldura-da-lista
                     className="overflow-hidden rounded-cartao border border-borda bg-tela"
                   >
-                    {estreito ? (
+                    {celular &&
                       ativas.map((u) => (
                         <section
                           key={u.id}
                           aria-label={u.nome}
-                          className="border-b border-borda last:border-b-0"
+                          // `last-of-type`: a tabela pode vir depois, escondida.
+                          className={cn(
+                            "border-b border-borda last-of-type:border-b-0",
+                            soNoCelular,
+                          )}
                         >
                           <h2 className="border-b border-borda text-leitura">
                             {tituloDaUnidade(u)}
@@ -710,9 +714,9 @@ export function ListaDePredios({
                             semEdificacao(u)
                           )}
                         </section>
-                      ))
-                    ) : (
-                      <table className={TABELA}>
+                      ))}
+                    {mesa && (
+                      <table className={cn(TABELA, soNaMesa)}>
                         <caption className="sr-only">
                           Prédios, por unidade
                         </caption>

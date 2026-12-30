@@ -41,7 +41,7 @@ import { classesDoBotao } from "@/ui/classes-botao";
 import { cn } from "@/ui/cn";
 import { Dialogo } from "@/ui/dialogo";
 import { Selecao } from "@/ui/selecao";
-import { useEstreito } from "@/ui/use-estreito";
+import { useDuasFormas } from "@/ui/use-estreito";
 import { dataPorExtenso } from "../equipamentos/textos";
 import type { DadosDaNc } from "./acoes-da-nc";
 import { JanelaDaNc } from "./janela-da-nc";
@@ -121,7 +121,7 @@ export function ListaDeNc({
   hoje: string;
 }) {
   const router = useRouter();
-  const estreito = useEstreito();
+  const { celular, mesa, naoSabe, soNoCelular, soNaMesa } = useDuasFormas();
   const [indo, transicao] = useTransition();
   // A aba troca na hora do clique; a lista chega logo depois.
   const [aba, verAba] = useOptimistic(estado.situacao ?? "abertas");
@@ -408,6 +408,7 @@ export function ListaDeNc({
             sobram, cada filtro com uma casa igual, e a linha fecha na borda.
             No computador os atalhos entram como casas da mesma barra. */}
         <BarraDeFiltros
+          soBuscaNoCelular={naoSabe}
           data-filtros
           busca={
             <div className="flex gap-2">
@@ -434,11 +435,11 @@ export function ListaDeNc({
                 }}
                 className={cn(CONTROLE, "w-0 flex-1")}
               />
-              {estreito && (
+              {celular && (
                 // No celular os filtros vão para uma folha, atrás deste botão.
                 <Botao
                   variante="secundario"
-                  className="shrink-0"
+                  className={cn("shrink-0", soNoCelular)}
                   onClick={() => setFiltrando(true)}
                 >
                   <ListFilter aria-hidden="true" />
@@ -448,7 +449,7 @@ export function ListaDeNc({
             </div>
           }
         >
-          {!estreito && (
+          {mesa && (
             <>
               <Selecao
                 semRotulo
@@ -511,8 +512,8 @@ export function ListaDeNc({
         </BarraDeFiltros>
 
         {/* No celular os atalhos são uma fila de botões sob a busca. */}
-        {estreito && atalhos.length > 0 && (
-          <ul data-atalhos className="flex flex-wrap gap-2">
+        {celular && atalhos.length > 0 && (
+          <ul data-atalhos className={cn("flex flex-wrap gap-2", soNoCelular)}>
             {atalhos.map((a) => (
               // Cada atalho cresce até fechar a linha: dois lado a lado
               // quando cabem, senão um por linha na largura toda.
@@ -539,15 +540,20 @@ export function ListaDeNc({
             indo && "opacity-60",
           )}
         >
-          {estreito ? (
-            itens.length === 0 ? (
-              <p className="flex min-h-24 items-center justify-center px-4 py-3 text-center text-apoio">
+          {celular &&
+            (itens.length === 0 ? (
+              <p
+                className={cn(
+                  "flex min-h-24 items-center justify-center px-4 py-3 text-center text-apoio",
+                  soNoCelular,
+                )}
+              >
                 <span>{vazio}</span>
               </p>
             ) : (
               // Linha 1: o problema e a gravidade. Linha 2: número, código,
               // situação e prazo. Linha 3: o local. O resto está na janela.
-              <ul aria-label="Não-conformidades">
+              <ul aria-label="Não-conformidades" className={soNoCelular}>
                 {itens.map((n) => (
                   <li
                     key={n.id}
@@ -602,9 +608,9 @@ export function ListaDeNc({
                   </li>
                 ))}
               </ul>
-            )
-          ) : (
-            <table className={TABELA}>
+            ))}
+          {mesa && (
+            <table className={cn(TABELA, soNaMesa)}>
               <caption className="sr-only">Não-conformidades</caption>
               <thead>
                 <tr>

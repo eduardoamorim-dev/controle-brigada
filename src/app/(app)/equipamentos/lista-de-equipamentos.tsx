@@ -71,7 +71,7 @@ import { useFocoSalvo } from "@/ui/foco-salvo";
 import { MaisAcoes } from "@/ui/mais-acoes";
 import { useRecado } from "@/ui/recado";
 import { Selecao } from "@/ui/selecao";
-import { useEstreito } from "@/ui/use-estreito";
+import { useDuasFormas } from "@/ui/use-estreito";
 import { BotaoLerQr } from "../../_ler-qr/botao-ler-qr";
 import { criarVez } from "./[tipo]/vez";
 import { type DasJanelas, useAcoesDoItem } from "./acoes-do-item";
@@ -395,7 +395,7 @@ export function ListaDeEquipamentos({
 }) {
   const router = useRouter();
   const recado = useRecado();
-  const estreito = useEstreito();
+  const { celular, mesa, soNoCelular, soNaMesa } = useDuasFormas();
   const fixo = predioFixo ?? null;
   /** O endereço de um estado, na base desta lista e sem o prédio fixo. */
   const montar = (e: Partial<EstadoDaLista>) =>
@@ -943,7 +943,9 @@ export function ListaDeEquipamentos({
       titulo="Equipamentos"
       // No celular o "Ler QR" já está na barra de baixo, e três botões no
       // cabeçalho quebravam o título em duas linhas.
-      secundario={estreito ? undefined : <BotaoLerQr noCabecalho />}
+      secundario={
+        mesa ? <BotaoLerQr noCabecalho className={soNaMesa} /> : undefined
+      }
       mais={[
         ...(podeImportar
           ? [
@@ -1221,24 +1223,30 @@ export function ListaDeEquipamentos({
                   !temMarcavel && "md:@max-5xl/equipamentos:col-span-2",
                 )}
               />
-              {estreito ? (
+              {celular && (
                 // No celular os filtros vão para uma folha, atrás deste botão.
                 // Ele e o vizinho crescem a partir do próprio texto até fechar
                 // a linha, sem quebrar o texto: se os dois não cabem lado a
                 // lado (tela de 360, letra grande), cada um leva uma linha.
                 <Botao
                   variante="secundario"
-                  className="whitespace-nowrap max-md:grow"
+                  className={cn("whitespace-nowrap max-md:grow", soNoCelular)}
                   onClick={() => setFiltrando(true)}
                 >
                   <ListFilter aria-hidden="true" />
                   Filtros{ligados > 0 ? ` (${ligados})` : ""}
                 </Botao>
-              ) : (
+              )}
+              {mesa && (
                 // No computador esta caixa não existe (`contents`): os
                 // seletores são vizinhos da busca. Em painel estreito ela é a
                 // fileira de baixo, de borda a borda.
-                <div className="contents items-center gap-2 md:@max-5xl/equipamentos:order-2 md:@max-5xl/equipamentos:col-span-2 md:@max-5xl/equipamentos:flex md:@max-5xl/equipamentos:w-full">
+                <div
+                  className={cn(
+                    "contents items-center gap-2 md:@max-5xl/equipamentos:order-2 md:@max-5xl/equipamentos:col-span-2 md:@max-5xl/equipamentos:flex md:@max-5xl/equipamentos:w-full",
+                    soNaMesa,
+                  )}
+                >
                   <span className={CASA}>
                     <Selecao
                       semRotulo
@@ -1292,11 +1300,11 @@ export function ListaDeEquipamentos({
                   )}
                 </div>
               )}
-              {temMarcavel && estreito && !selecionando && (
+              {temMarcavel && celular && !selecionando && (
                 <Botao
                   variante="secundario"
                   data-seleciona
-                  className="whitespace-nowrap max-md:grow"
+                  className={cn("whitespace-nowrap max-md:grow", soNoCelular)}
                   onClick={() => setSelecionando(true)}
                 >
                   Selecionar vários
@@ -1403,11 +1411,14 @@ export function ListaDeEquipamentos({
               </motion.div>
             )}
           </div>
-          {temMarcavel && (!estreito || selecionando) && (
+          {temMarcavel && (mesa || selecionando) && (
             <Botao
               variante="secundario"
               data-seleciona
-              className="whitespace-nowrap max-md:grow md:ml-auto md:@max-5xl/equipamentos:order-1 md:@max-5xl/equipamentos:self-start"
+              className={cn(
+                "whitespace-nowrap max-md:grow md:ml-auto md:@max-5xl/equipamentos:order-1 md:@max-5xl/equipamentos:self-start",
+                !selecionando && soNaMesa,
+              )}
               carregando={marcando}
               disabled={ocupado}
               onClick={marcarTodos}
@@ -1455,16 +1466,21 @@ export function ListaDeEquipamentos({
             ocupado && "opacity-60",
           )}
         >
-          {estreito ? (
-            itens.length === 0 ? (
-              <p className="flex min-h-24 items-center justify-center px-4 text-center text-apoio">
+          {celular &&
+            (itens.length === 0 ? (
+              <p
+                className={cn(
+                  "flex min-h-24 items-center justify-center px-4 text-center text-apoio",
+                  soNoCelular,
+                )}
+              >
                 <span>{vazio}</span>
               </p>
             ) : (
               // Código, tipo e situação em cima; o que é próprio do tipo
               // ("CO₂, 6 kg") no meio, quando há; prédio e local embaixo. O
               // prazo está na ficha, a um toque.
-              <ul aria-label="Equipamentos">
+              <ul aria-label="Equipamentos" className={soNoCelular}>
                 {itens.map((item) => (
                   <li
                     key={item.id}
@@ -1532,9 +1548,9 @@ export function ListaDeEquipamentos({
                   </li>
                 ))}
               </ul>
-            )
-          ) : (
-            <table className={TABELA}>
+            ))}
+          {mesa && (
+            <table className={cn(TABELA, soNaMesa)}>
               <caption className="sr-only">Equipamentos</caption>
               <thead>
                 <tr>
