@@ -324,31 +324,6 @@ export function FichaDoPredio({
           </div>
         )}
 
-        {/* Os prazos dos equipamentos do prédio. Cada número leva à lista de
-            Equipamentos já com o prédio e a situação escolhidos. */}
-        {equipamentos && (
-          <div data-faixa-de-numeros className={FAIXA_DE_NUMEROS}>
-            {(
-              [
-                ["vencido", "Vencidos"],
-                ["breve", "A vencer"],
-                ["sem_data", "Sem data"],
-                ["em_dia", "Em dia"],
-              ] as const
-            ).map(([grupo, rotulo]) => (
-              <Numero
-                key={grupo}
-                rotulo={rotulo}
-                valor={String(equipamentos[grupo])}
-                href={enderecoDaLista(
-                  { aba: grupo },
-                  enderecoDaFicha(edificacao.id, { aba: "equipamentos" }),
-                )}
-              />
-            ))}
-          </div>
-        )}
-
         {(() => {
           // No celular, mais de quatro abas viram um seletor.
           const seletor = estreito && abas.length > 4;
@@ -361,6 +336,32 @@ export function FichaDoPredio({
                 aba !== abaDoEndereco ? { minHeight: alturaDeAntes } : undefined
               }
             >
+              {/* Os prazos dos equipamentos do prédio, a primeira coisa da Visão
+                  geral. Cada número leva à lista de Equipamentos já com o
+                  prédio e a situação escolhidos. Fora das abas, as outras
+                  começavam abaixo deles. */}
+              {aba === "geral" && equipamentos && (
+                <div data-faixa-de-numeros className={FAIXA_DE_NUMEROS}>
+                  {(
+                    [
+                      ["vencido", "Vencidos"],
+                      ["breve", "A vencer"],
+                      ["sem_data", "Sem data"],
+                      ["em_dia", "Em dia"],
+                    ] as const
+                  ).map(([grupo, rotulo]) => (
+                    <Numero
+                      key={grupo}
+                      rotulo={rotulo}
+                      valor={String(equipamentos[grupo])}
+                      href={enderecoDaLista(
+                        { aba: grupo },
+                        enderecoDaFicha(edificacao.id, { aba: "equipamentos" }),
+                      )}
+                    />
+                  ))}
+                </div>
+              )}
               {aba === "geral" && (
                 <Bloco titulo="Dados do prédio">
                   <dl className="grid grid-cols-1 gap-x-6 gap-y-4 p-4 sm:grid-cols-2">
