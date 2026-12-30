@@ -16,6 +16,7 @@ import { BarraDeFiltros } from "@/ui/barra-de-filtros";
 import { Botao } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
 import { classesDoBotao } from "@/ui/classes-botao";
+import { cn } from "@/ui/cn";
 import { Selecao } from "@/ui/selecao";
 
 const PERIODO = [
@@ -35,6 +36,7 @@ const PERIODO = [
 export function Filtros({
   busca,
   aberto,
+  aEspera = false,
   painel,
   filtros,
   areas,
@@ -49,6 +51,11 @@ export function Filtros({
   busca: ReactNode;
   /** No celular os seletores só aparecem depois do "Filtrar". */
   aberto: boolean;
+  /**
+   * A largura ainda não se sabe: os seletores foram desenhados à espera, e no
+   * celular o CSS os esconde até a página responder.
+   */
+  aEspera?: boolean;
   /** O id que o "Filtrar" aponta. */
   painel: string;
   filtros: FiltrosDeAuditoria;
@@ -139,7 +146,7 @@ export function Filtros({
 
   return (
     <div aria-busy={mudando || undefined} className="grid grid-cols-1 gap-3">
-      <BarraDeFiltros id={painel} busca={busca}>
+      <BarraDeFiltros id={painel} busca={busca} soBuscaNoCelular={aEspera}>
         {aberto && (
           <>
             <Selecao
@@ -210,7 +217,7 @@ export function Filtros({
         )}
       </BarraDeFiltros>
       {aberto && periodo === "datas" && (
-        <div className="@container">
+        <div className={cn("@container", aEspera && "max-md:hidden")}>
           <form
             key={`${filtros.de}:${filtros.ate}`}
             noValidate
@@ -238,7 +245,12 @@ export function Filtros({
         </div>
       )}
       {aberto && periodo === "datas" && (
-        <p className="text-corpo text-texto-suave">
+        <p
+          className={cn(
+            "text-corpo text-texto-suave",
+            aEspera && "max-md:hidden",
+          )}
+        >
           A lista muda quando você apertar Aplicar.
         </p>
       )}

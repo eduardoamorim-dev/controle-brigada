@@ -34,7 +34,7 @@ import { classesDoBotao } from "@/ui/classes-botao";
 import { cn } from "@/ui/cn";
 import { Dialogo } from "@/ui/dialogo";
 import { Selecao } from "@/ui/selecao";
-import { useEstreito } from "@/ui/use-estreito";
+import { useDuasFormas } from "@/ui/use-estreito";
 import { dataPorExtenso } from "../equipamentos/textos";
 import { EtiquetaDaAta, nomeDaAta, quantas, SITUACAO_NA_TELA } from "./textos";
 
@@ -98,7 +98,9 @@ export function ListaDeAtas({
   porPagina: number;
 }) {
   const router = useRouter();
-  const estreito = useEstreito();
+  // Celular e computador têm formas diferentes (a barra e a lista). Enquanto
+  // a largura não se sabe, as duas vêm no HTML e o CSS esconde uma.
+  const { celular, mesa, soNoCelular, soNaMesa } = useDuasFormas();
   const [indo, transicao] = useTransition();
   const [filtrando, setFiltrando] = useState(false);
   // O estado mais novo, para o que roda depois.
@@ -204,16 +206,24 @@ export function ListaDeAtas({
       />
       <div data-atas className="@container/atas mt-4 grid grid-cols-1 gap-4">
         {/* A barra de filtros de toda lista: sem busca, os filtros repartem
-            a largura em casas iguais. */}
-        <BarraDeFiltros data-filtros>
-          {estreito ? (
-            // No celular os filtros vão para uma folha, atrás deste botão.
-            <Botao variante="secundario" onClick={() => setFiltrando(true)}>
-              <ListFilter aria-hidden="true" />
-              Filtrar{ligados > 0 ? ` (${ligados})` : ""}
-            </Botao>
-          ) : (
-            <>
+            a largura em casas iguais. São duas barras, cada uma na sua caixa:
+            a barra conta as casas pelos filhos, e as duas formas juntas numa
+            só dariam a conta errada enquanto a largura não se sabe. A caixa é
+            o que o CSS esconde (escondida, não ocupa lugar na grade). */}
+        {celular && (
+          <div className={soNoCelular}>
+            <BarraDeFiltros data-filtros>
+              {/* No celular os filtros vão para uma folha, atrás deste botão. */}
+              <Botao variante="secundario" onClick={() => setFiltrando(true)}>
+                <ListFilter aria-hidden="true" />
+                Filtrar{ligados > 0 ? ` (${ligados})` : ""}
+              </Botao>
+            </BarraDeFiltros>
+          </div>
+        )}
+        {mesa && (
+          <div className={soNaMesa}>
+            <BarraDeFiltros data-filtros>
               <Selecao
                 semRotulo
                 rotulo="Situação"
@@ -241,9 +251,9 @@ export function ListaDeAtas({
                   Limpar
                 </Botao>
               )}
-            </>
-          )}
-        </BarraDeFiltros>
+            </BarraDeFiltros>
+          </div>
+        )}
         <output className="sr-only">
           {indo ? "Procurando…" : quantas(total, "ata")}
         </output>
@@ -255,16 +265,21 @@ export function ListaDeAtas({
             indo && "opacity-60",
           )}
         >
-          {estreito ? (
-            itens.length === 0 ? (
-              <p className="flex min-h-24 items-center justify-center px-4 py-3 text-center text-apoio">
+          {celular &&
+            (itens.length === 0 ? (
+              <p
+                className={cn(
+                  "flex min-h-24 items-center justify-center px-4 py-3 text-center text-apoio",
+                  soNoCelular,
+                )}
+              >
                 <span>{vazio}</span>
               </p>
             ) : (
               // Linha 1: a ata e a etiqueta. Linha 2: data, onde e o que ela é
               // para quem olha. "Ler e assinar" embaixo, na largura. As que
               // esperam a assinatura da pessoa já vêm primeiro do servidor.
-              <ul aria-label={quantas(total, "ata")}>
+              <ul aria-label={quantas(total, "ata")} className={soNoCelular}>
                 {itens.map((a) => (
                   <li
                     key={a.id}
@@ -302,9 +317,9 @@ export function ListaDeAtas({
                   </li>
                 ))}
               </ul>
-            )
-          ) : (
-            <table className={TABELA}>
+            ))}
+          {mesa && (
+            <table className={cn(TABELA, soNaMesa)}>
               <caption className="sr-only">{quantas(total, "ata")}</caption>
               <thead>
                 <tr>

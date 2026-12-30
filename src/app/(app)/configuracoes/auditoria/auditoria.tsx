@@ -29,8 +29,9 @@ import { TABELA, TH, TR } from "@/ui/bloco";
 import { Botao } from "@/ui/botao";
 import { CabecalhoDaPagina } from "@/ui/cabecalho-da-pagina";
 import { classesDoBotao } from "@/ui/classes-botao";
+import { cn } from "@/ui/cn";
 import { EstadoVazio } from "@/ui/estado-vazio";
-import { useEstreito } from "@/ui/use-estreito";
+import { useDuasFormas } from "@/ui/use-estreito";
 import { type Abre, Detalhes } from "./detalhes";
 import { Exportar } from "./exportar";
 import { Filtros } from "./filtros";
@@ -121,7 +122,10 @@ export function Auditoria({
   const [datasEm, setDatasEm] = useState<string>();
   const fecharDatas = () => setDatasEm(undefined);
   const painel = useId();
-  const estreito = useEstreito();
+  // No celular os seletores ficam atrás do "Filtrar". Enquanto a largura não
+  // se sabe (`naoSabe`), o botão e os seletores vêm os dois no HTML e o CSS
+  // esconde um deles.
+  const { celular, mesa, naoSabe, soNoCelular } = useDuasFormas();
   const idDaBusca = useId();
   const lista = useRef<HTMLDivElement>(null);
   const formulario = useRef<HTMLFormElement>(null);
@@ -287,7 +291,8 @@ export function Auditoria({
               com a mesma letra e o mesmo vão. */}
           <Filtros
             painel={painel}
-            aberto={!estreito || filtrar}
+            aberto={mesa || filtrar}
+            aEspera={naoSabe}
             busca={
               <div className="grid grid-cols-1 gap-3">
                 <search>
@@ -335,14 +340,14 @@ export function Auditoria({
                     />
                   </form>
                 </search>
-                {estreito && (
+                {celular && (
                   <Botao
                     variante="secundario"
                     tamanho="grande"
                     aria-expanded={filtrar}
                     aria-controls={painel}
                     onClick={() => setFiltrar((f) => !f)}
-                    className="w-full"
+                    className={cn("w-full", soNoCelular)}
                   >
                     <SlidersHorizontal
                       className="size-5 shrink-0"
