@@ -20,7 +20,7 @@ import {
   pacotesDaRonda,
   temGuarda,
 } from "./guarda";
-import { porMarca, reporMarca } from "./marca-do-aparelho";
+import { porMarca, reporMarcaNaAbertura } from "./marca-do-aparelho";
 import { ModoSemSinal, quando } from "./modo-sem-sinal";
 import { useAbreSemRede } from "./registrar";
 import { lembraUmaSaida } from "./saida-da-conta";
@@ -30,11 +30,10 @@ import { useConectado } from "./use-guardado";
 /**
  * Os pacotes desta conta para a ronda, por pavimento, relidos a cada mudança.
  *
- * A cada leitura, a marca do aparelho volta se há pavimento válido desta
- * conta guardado: quem saiu sem o aparelho deixar apagar e entrou de novo vê
- * o pavimento como guardado, e a página sem internet tem de abri-lo. Não
- * volta numa aba que lembra uma saída: ali esta página pode ser de uma conta
- * que já não está aberta.
+ * Na primeira leitura (a página acabou de abrir), a marca do aparelho volta
+ * se há pavimento válido desta conta guardado: quem saiu sem o aparelho
+ * deixar apagar e entrou de novo vê o pavimento como guardado, e a página sem
+ * internet tem de abri-lo. Nas releituras não: ver `reporMarcaNaAbertura`.
  */
 export function usePacotes(
   chaveLocal: string,
@@ -47,14 +46,13 @@ export function usePacotes(
   useEffect(() => {
     if (!temGuarda()) return;
     let vivo = true;
+    const naAbertura = reporMarcaNaAbertura({ chaveLocal, usuarioId });
     const ler = () =>
       pacotesDaRonda(chaveLocal, rondaId)
         .then((p) => {
           if (!vivo) return;
           setPacotes(p);
-          if (!lembraUmaSaida()) {
-            reporMarca({ chaveLocal, usuarioId }, p.values());
-          }
+          naAbertura(p.values(), lembraUmaSaida());
         })
         .catch(() => {});
     void ler();

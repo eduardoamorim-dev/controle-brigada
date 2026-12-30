@@ -201,3 +201,34 @@ export function abertaHaTempoDemais(abertaEm: number, agora: number): boolean {
     decorrido >= 0 && decorrido < DIAS_COM_A_PAGINA_ABERTA * 24 * 60 * 60 * 1000
   );
 }
+
+/**
+ * `reporMarca` só na PRIMEIRA leitura dos pacotes de uma página aberta, nunca
+ * nas releituras. Uma aba parada relê os pacotes quando outra aba mexe na
+ * guarda; se a sessão dela acabou sem Sair e outra conta entrou no aparelho
+ * sem guardar nada, a releitura reporia a marca da conta antiga. Na abertura
+ * a página acabou de vir do servidor com a conta certa; depois, não se sabe.
+ *
+ * O pacote que só chega depois da primeira leitura (a pessoa guarda o
+ * pavimento com a página aberta) não precisa disto: quem marca é o guardar.
+ *
+ * `lembraSaida`: a aba lembra uma saída, e ali a página pode ser de uma conta
+ * que já não está aberta. Não marca, e a vez se gasta do mesmo jeito.
+ */
+export function reporMarcaNaAbertura(conta: {
+  chaveLocal: string;
+  usuarioId: string;
+}) {
+  let primeira = true;
+  return (
+    pacotes: Iterable<{ chaveLocal: string; valeAte: string }>,
+    lembraSaida: boolean,
+    agora = Date.now(),
+    onde = gaveta(),
+  ): boolean => {
+    if (!primeira) return false;
+    primeira = false;
+    if (lembraSaida) return false;
+    return reporMarca(conta, pacotes, agora, onde);
+  };
+}

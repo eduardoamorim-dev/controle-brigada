@@ -13,6 +13,7 @@ import { Campo } from "@/ui/campo";
 import { LinkIsolado } from "@/ui/link-isolado";
 import { AvisoFocado } from "../aviso-focado";
 import { Cabecalho } from "../cabecalho";
+import { useCampoAVista } from "../campo-a-vista";
 import { semCair, useFocoNoRetorno } from "../sem-rede";
 import { useSair } from "../use-sair";
 import type { DadosDoConvite } from "./convite";
@@ -114,6 +115,9 @@ export function Formulario({
     inicial,
   );
   const { formulario } = useFocoNoRetorno(estado);
+  // Com a letra grande no celular, o campo que nasce com o foco fica à vista
+  // sem esconder o título; na recusa, o aviso e o campo aparecem.
+  useCampoAVista(formulario, estado);
 
   const cabecalho = <Cabecalho titulo="Aceitar convite" texto={tela.texto} />;
   const erro = enviando ? undefined : (estado.erro ?? falhaAoSair ?? falha);

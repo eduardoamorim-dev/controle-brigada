@@ -9,6 +9,7 @@ import {
   marcaNoSair,
   porMarca,
   reporMarca,
+  reporMarcaNaAbertura,
 } from "./marca-do-aparelho";
 
 const CHAVE = "brigada:sem-sinal:marca";
@@ -216,5 +217,54 @@ describe("página aberta há tempo demais", () => {
   it("relógio que andou para trás, ou hora ilegível, também para", () => {
     expect(abertaHaTempoDemais(T0, T0 - 1)).toBe(true);
     expect(abertaHaTempoDemais(Number.NaN, T0)).toBe(true);
+  });
+});
+
+describe("a marca só volta na primeira leitura da página", () => {
+  const conta = { chaveLocal: "a", usuarioId: "u1" };
+  const pacote = {
+    chaveLocal: "a",
+    valeAte: new Date(AGORA + 3_600_000).toISOString(),
+  };
+
+  it("a página abre com pacote válido desta conta: a marca volta", () => {
+    const g = gaveta();
+    const naAbertura = reporMarcaNaAbertura(conta);
+    expect(naAbertura([pacote], false, AGORA, g)).toBe(true);
+    expect(lerMarca(AGORA, g)?.chaveLocal).toBe("a");
+  });
+
+  it("a releitura de uma aba parada não repõe a marca", () => {
+    const g = gaveta();
+    const naAbertura = reporMarcaNaAbertura(conta);
+    naAbertura([pacote], false, AGORA, g);
+    // A sessão acabou sem Sair e outra conta entrou sem guardar nada: a
+    // marca da conta antiga saiu. A aba parada relê os pacotes.
+    apagarMarca(g);
+    expect(naAbertura([pacote], false, AGORA, g)).toBe(false);
+    expect(lerMarca(AGORA, g)).toBeNull();
+  });
+
+  it("o pacote que chega depois da primeira leitura não marca por aqui", () => {
+    const g = gaveta();
+    const naAbertura = reporMarcaNaAbertura(conta);
+    expect(naAbertura([], false, AGORA, g)).toBe(false);
+    // Quem marca é o guardar; a releitura que vem em seguida não.
+    expect(naAbertura([pacote], false, AGORA, g)).toBe(false);
+    expect(lerMarca(AGORA, g)).toBeNull();
+  });
+
+  it("a aba que lembra uma saída não marca, nem na releitura seguinte", () => {
+    const g = gaveta();
+    const naAbertura = reporMarcaNaAbertura(conta);
+    expect(naAbertura([pacote], true, AGORA, g)).toBe(false);
+    expect(naAbertura([pacote], false, AGORA, g)).toBe(false);
+    expect(lerMarca(AGORA, g)).toBeNull();
+  });
+
+  it("cada abertura da página tem a sua vez", () => {
+    const g = gaveta();
+    reporMarcaNaAbertura(conta)([], false, AGORA, g);
+    expect(reporMarcaNaAbertura(conta)([pacote], false, AGORA, g)).toBe(true);
   });
 });

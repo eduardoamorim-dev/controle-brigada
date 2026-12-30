@@ -8,6 +8,7 @@ import {
 import { AvisoDeErro } from "@/ui/aviso";
 import { BotaoEnviar } from "@/ui/botao";
 import { Campo } from "@/ui/campo";
+import { useCampoAVista } from "../campo-a-vista";
 import { acaoSemCair, useFocoNoRetorno } from "../sem-rede";
 
 const inicial: EstadoDoFormulario = {};
@@ -16,6 +17,9 @@ const enviar = acaoSemCair(trocarSenha);
 export function FormularioDeTroca() {
   const [estado, acao, enviando] = useActionState(enviar, inicial);
   const { formulario } = useFocoNoRetorno(estado);
+  // Com a letra grande no celular, o campo que nasce com o foco fica à vista
+  // sem esconder o título; na recusa, o aviso e o campo aparecem.
+  useCampoAVista(formulario, estado);
 
   return (
     <form
