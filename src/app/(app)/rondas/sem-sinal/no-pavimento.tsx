@@ -12,6 +12,7 @@ import { pacoteDoPavimento } from "@/modulos/rondas/acoes";
 import type { PacoteDoPavimento } from "@/modulos/rondas/pacote";
 import { AvisoDeErro } from "@/ui/aviso";
 import { Botao } from "@/ui/botao";
+import { ContaMudou, useAvisoDoAlto } from "./conta-mudou";
 import {
   aoMudar,
   guardarPacote,
@@ -75,17 +76,26 @@ export function SemSinalNoPavimento({
   const [falha, setFalha] = useState<{ texto: string }>();
   const [aberto, setAberto] = useState(false);
   // A CONTA DO APARELHO MUDOU e esta página ficou para trás: em outra aba a
-  // pessoa saiu e outra conta entrou (ou trocou de empresa). O servidor
-  // responde pela conta de AGORA, e o pacote que chega é dela: esta página,
-  // que só mostra os da conta antiga, guardaria e não mostraria nada. Em vez
-  // de guardar calada, não guarda e diz o que fazer.
+  // pessoa saiu e outra conta DA MESMA EMPRESA entrou. O servidor responde
+  // pela conta de AGORA, e o pacote que chega é dela: esta página, que só
+  // mostra os da conta antiga, guardaria e não mostraria nada. Em vez de
+  // guardar calada, não guarda e diz o que fazer.
+  // Conta de OUTRA empresa não chega aqui: a ronda não é da empresa dela, o
+  // servidor recusa antes de montar o pacote, e a tela mostra a recusa de
+  // sempre ("Recarregue a página e tente de novo."), que também serve.
   const [contaMudou, setContaMudou] = useState(false);
+  // O mesmo aviso já está no alto da página (a faixa perguntou ao servidor):
+  // aqui o convite de guardar some, sem repetir o aviso em cada pavimento.
+  const avisoNoAlto = useAvisoDoAlto();
   // Só depois de montar: no servidor não há IndexedDB para perguntar.
   const [podeGuardar, setPodeGuardar] = useState(false);
   useEffect(() => setPodeGuardar(temGuarda()), []);
   if (!podeGuardar) return null;
 
   const venceu = pacote ? Date.parse(pacote.valeAte) < Date.now() : false;
+  // Com o aviso no alto e nada guardado aqui, o cartão ficaria uma caixa
+  // vazia: não aparece.
+  if (avisoNoAlto && !contaMudou && !(pacote && !venceu)) return null;
 
   const baixar = async () => {
     if (baixando) return;
@@ -129,7 +139,7 @@ export function SemSinalNoPavimento({
           Guardado neste aparelho para usar sem sinal até{" "}
           {quando(pacote.valeAte)}.
         </p>
-      ) : contaMudou ? null : (
+      ) : contaMudou || avisoNoAlto ? null : (
         // Com a conta mudada não há o que guardar daqui: o convite some.
         <p>
           {venceu
@@ -139,37 +149,17 @@ export function SemSinalNoPavimento({
       )}
       <AvisoDeErro mensagem={falha?.texto} resposta={falha} />
       {contaMudou && (
-        <>
-          <p role="alert" className="text-atencao">
-            A conta aberta neste aparelho mudou, e esta página é da conta
-            anterior. Nada foi guardado. Recarregue a página para continuar.
-          </p>
-          {!conectado && (
-            <p className="text-atencao">
-              Sem conexão: recarregue quando tiver sinal.
-            </p>
-          )}
-        </>
+        // O aviso toma o lugar do botão de guardar, que tinha o foco.
+        <ContaMudou conectado={conectado} nadaGuardado focar />
       )}
-      <div className="flex flex-wrap gap-3">
-        {contaMudou && (
-          <Botao
-            variante="secundario"
-            // Sem rede, recarregar trocaria esta página pela tela de erro
-            // do navegador.
-            disabled={!conectado}
-            onClick={() => window.location.reload()}
-          >
-            Recarregar a página
-          </Botao>
-        )}
+      <div className="flex flex-wrap gap-3 empty:hidden">
         {pacote && !venceu && (
           <Botao variante="secundario" onClick={() => setAberto(true)}>
             <CloudOff className="size-5 shrink-0" aria-hidden="true" />
             Inspecionar sem sinal
           </Botao>
         )}
-        {!contaMudou && (
+        {!contaMudou && !avisoNoAlto && (
           <Botao
             variante={pacote && !venceu ? "discreto" : "secundario"}
             carregando={baixando}
@@ -192,7 +182,7 @@ export function SemSinalNoPavimento({
           . O menu “Rondas” não abre sem internet.
         </p>
       )}
-      {!conectado && !pacote && !contaMudou && (
+      {!conectado && !pacote && !contaMudou && !avisoNoAlto && (
         <p className="text-atencao">Sem conexão: guardar precisa de sinal.</p>
       )}
       {pacote && aberto && (

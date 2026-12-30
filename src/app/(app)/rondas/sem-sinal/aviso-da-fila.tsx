@@ -8,7 +8,7 @@
 
 import { unstable_isUnrecognizedActionError } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { enviarDaFila } from "@/modulos/rondas/acoes";
+import { contaDaSessao, enviarDaFila } from "@/modulos/rondas/acoes";
 import type { RecusaDaFila } from "@/modulos/rondas/pacote";
 import { AreaDeTexto } from "@/ui/area-de-texto";
 import { AvisoDeErro } from "@/ui/aviso";
@@ -17,6 +17,8 @@ import { BotaoQueFecha, BotoesDoDialogo, Dialogo } from "@/ui/dialogo";
 import { useRecado } from "@/ui/recado";
 import { chaveDoRascunho, guardarRascunho, type Rascunho } from "../rascunho";
 import { mesPorExtenso } from "../textos";
+import { aberturaDaConta } from "./abertura-da-conta";
+import { avisoDoAltoNaTela, ContaMudou } from "./conta-mudou";
 import {
   aoMudar,
   apagarPacotesDeOutrasContas,
@@ -32,7 +34,7 @@ import {
 } from "./guarda";
 import { apagarMarca, apagarMarcaDeOutraConta } from "./marca-do-aparelho";
 import { destinoDaRecusa, fraseDaSuspensa } from "./recusa";
-import { contaAbertaSeHaSessao } from "./saida-da-conta";
+import { conferirContaAberta, lembraUmaSaida } from "./saida-da-conta";
 import { useConectado, useFila } from "./use-guardado";
 
 // Espera crescente entre as tentativas sem resposta.
@@ -89,6 +91,27 @@ async function haSessao() {
   }
 }
 
+/**
+ * DE QUEM é a sessão de agora: a chave opaca dela, `false` se não há sessão,
+ * `undefined` se não deu para saber. Primeiro a pergunta barata, que não
+ * passa pela ação: sem o cookie o servidor desviaria a ação para a entrada,
+ * e isso chegaria aqui como uma falha qualquer.
+ */
+async function deQuemEASessao() {
+  const ha = await haSessao();
+  if (!ha) return ha;
+  try {
+    const resposta = await contaDaSessao();
+    if ("chave" in resposta) return resposta.chave;
+    // Cookie que já não vale é "não há". As outras recusas (empresa
+    // suspensa, sem empresa) não dizem de quem é: "não sei".
+    return resposta.recusa === "sessao_vencida" ? false : undefined;
+  } catch {
+    // Sem rede, ou página de antes de uma atualização (a ação não existe).
+    return undefined;
+  }
+}
+
 const quando = (iso: string) =>
   new Intl.DateTimeFormat("pt-BR", {
     timeZone: "America/Sao_Paulo",
@@ -134,29 +157,59 @@ export function AvisoDaFila({
   const [semResposta, setSemResposta] = useState(false);
   const [aberta, setAberta] = useState(false);
 
-  // O Sair precisa saber de quem é o que apaga.
+  // A conta desta página deixou de ser a que está aberta no aparelho.
+  const [contaMudou, setContaMudou] = useState(false);
+
+  // A ÁREA LOGADA ABRIU NESTA ABA. O que isso muda no aparelho, e em que
+  // hora, está em `abertura-da-conta.ts` (com teste): a página é anotada
+  // sempre, para o Sair saber de quem é o que apaga; a marca e os pacotes de
+  // outra conta saem uma vez só, e nunca só porque a rede voltou.
+  const abertura = useRef<ReturnType<typeof aberturaDaConta>>(undefined);
   useEffect(() => {
-    definirConta(chaveLocal);
-    // Uma conta por aparelho, a última que entrou: a marca de outra some.
-    apagarMarcaDeOutraConta(chaveLocal);
-    // E o pacote de outra conta sai do aparelho na hora, não só quando vence.
-    // Falhar aqui não pode derrubar a página: ele continua invisível e vence.
-    if (temGuarda()) {
-      void apagarPacotesDeOutrasContas(chaveLocal).catch(() => {});
-    }
-    return () => definirConta(undefined);
+    const desta = aberturaDaConta(chaveLocal, {
+      lembraUmaSaida,
+      definirConta,
+      limparOAlheio: (chave) => {
+        // Uma conta por aparelho, a última que entrou: a marca de outra some.
+        apagarMarcaDeOutraConta(chave);
+        // E o pacote de outra conta sai do aparelho na hora, não só quando
+        // vence. Falhar aqui não pode derrubar a página: ele continua
+        // invisível e vence.
+        if (temGuarda()) {
+          void apagarPacotesDeOutrasContas(chave).catch(() => {});
+        }
+      },
+      conferir: (chave, aindaVale) =>
+        conferirContaAberta(chave, deQuemEASessao, aindaVale),
+    });
+    abertura.current = desta;
+    return () => {
+      desta.fechar();
+      abertura.current = undefined;
+    };
   }, [chaveLocal]);
 
-  // Há conta aberta nesta aba: uma saída ouvida antes já não vale aqui, e as
-  // outras abas desta mesma conta (paradas numa página antiga) voltam a
-  // valer. A aba de outra conta não se mexe. Mas se esta aba lembra uma
-  // saída, pergunta antes ao servidor se há sessão: o voltar do navegador
-  // traz esta página de volta sem ninguém ter entrado. Sem rede a saída
-  // continua valendo, e a pergunta se repete quando o sinal volta.
+  // Os cartões dos pavimentos tiram o convite de guardar enquanto o aviso
+  // está no alto (e voltam a oferecer se esta faixa sair da tela).
+  useEffect(() => {
+    avisoDoAltoNaTela(contaMudou);
+    return () => avisoDoAltoNaTela(false);
+  }, [contaMudou]);
+
+  // Com rede, ao abrir e a cada vez que ela volta: avisa as outras abas de
+  // que esta conta está aberta. Se a aba lembra uma saída, antes pergunta ao
+  // servidor de quem é a sessão (o voltar do navegador traz esta página de
+  // volta sem ninguém ter entrado, ou com OUTRA conta aberta em outra aba):
+  //   é desta conta: a saída é esquecida;
+  //   é de outra: esta página é da conta anterior, e avisa para recarregar;
+  //   não há, ou não deu para saber: a saída continua valendo.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `chaveLocal` troca a abertura acima, e a conferência recomeça com ela.
   useEffect(() => {
     if (!conectado) return;
     let vale = true;
-    void contaAbertaSeHaSessao(chaveLocal, haSessao, () => vale);
+    void abertura.current?.conferir().then((resultado) => {
+      if (vale) setContaMudou(resultado === "outra");
+    });
     return () => {
       vale = false;
     };
@@ -330,6 +383,19 @@ export function AvisoDaFila({
     (i) => i.estado === "pendente" && !esperaConfirmacao(i),
   );
   const decidir = fila.filter((i) => i.estado !== "pendente");
+
+  // Página da conta anterior: o que ela mostraria da fila já não é de quem
+  // está aberto. Só o aviso, com o caminho de volta.
+  if (contaMudou) {
+    return (
+      <section
+        aria-label="A conta aberta mudou"
+        className="mb-6 grid grid-cols-1 gap-3 rounded-cartao border border-borda bg-atencao-suave px-cartao py-4 text-leitura wrap-anywhere"
+      >
+        <ContaMudou conectado={conectado} />
+      </section>
+    );
+  }
 
   if (fila.length === 0 && deOutras === 0 && !falhou) return null;
 

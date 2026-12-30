@@ -9,7 +9,7 @@ import { requisicao } from "@/db/teste/requisicao";
 import { perfilDe } from "@/modulos/identidade/perfil";
 import { exigirContexto } from "@/modulos/identidade/sessao";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
-import { pacoteDoPavimento } from "@/modulos/rondas/acoes";
+import { contaDaSessao, pacoteDoPavimento } from "@/modulos/rondas/acoes";
 import { destinoDepoisDeEntrar, responderEtiqueta } from "../etiquetas/destino";
 import { contextoDe } from "./equipe";
 import { EMPRESA_SUSPENSA_NO_APARELHO, ROTA_DA_SUSPENSA } from "./regra";
@@ -159,5 +159,43 @@ describe("o que a pessoa alcança", () => {
       erro: EMPRESA_SUSPENSA_NO_APARELHO,
     });
     expect((await perfilDe(c.id))?.empresa).toBeNull();
+  });
+});
+
+// A aba parada numa página antiga pergunta "ainda é a minha conta que está
+// aberta?". A resposta é só o texto opaco do aparelho, ou o código da recusa.
+describe("de quem é a sessão de agora", () => {
+  it("devolve só a chave opaca: a mesma a cada pergunta, e outra para outra conta", async () => {
+    const a = await logada();
+    const daA = await contaDaSessao();
+    expect(Object.keys(daA)).toEqual(["chave"]);
+    const chaveDaA = "chave" in daA ? daA.chave : "";
+    expect(chaveDaA).toHaveLength(32);
+    // Opaca: nada da pessoa aparece nela.
+    expect(chaveDaA).not.toContain(a.id);
+    expect(await contaDaSessao()).toEqual(daA);
+
+    // Outra conta entra no mesmo aparelho: a chave é outra.
+    const b = await logada();
+    const daB = await contaDaSessao();
+    expect(Object.keys(daB)).toEqual(["chave"]);
+    expect(daB).not.toEqual(daA);
+    expect("chave" in daB && daB.chave).not.toContain(b.id);
+
+    // E a primeira, de volta, recebe a mesma de antes.
+    requisicao.cookie = a.cookie;
+    expect(await contaDaSessao()).toEqual(daA);
+  });
+
+  it("sem sessão, sem empresa ou com a empresa suspensa: só o código, sem redirecionar e sem chave", async () => {
+    expect(await contaDaSessao()).toEqual({ recusa: "sessao_vencida" });
+
+    const semEmpresa = await conta();
+    requisicao.cookie = semEmpresa.cookie;
+    expect(await contaDaSessao()).toEqual({ recusa: "sem_permissao" });
+
+    await logada();
+    imposta.suspensa = true;
+    expect(await contaDaSessao()).toEqual({ recusa: "empresa_suspensa" });
   });
 });

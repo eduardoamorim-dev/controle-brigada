@@ -112,34 +112,47 @@ export function contaAberta(chaveLocal: string) {
   dizer({ tipo: "entrou", de: ESTA_ABA, chave: chaveLocal });
 }
 
+/** Esta aba lembra uma saída (e ninguém desta conta entrou de novo)? */
+export function lembraUmaSaida() {
+  return saiu;
+}
+
 /**
  * O que a área logada chama ao abrir. "A área logada abriu" não quer dizer
- * "há sessão": depois de sair, o voltar do navegador redesenha a página
- * antiga sem perguntar nada ao servidor. Por isso, se esta aba LEMBRA uma
- * saída, só esquece depois de o servidor dizer que há sessão (`haSessao`
- * devolve `true`). Com "não" ou "não sei" (sem rede não dá para perguntar)
- * a saída continua valendo: é o lado seguro, a janela sem sinal não grava em
- * nome de quem saiu e nenhum "entrou" vai para as outras abas. Sem saída
- * lembrada não há o que conferir, e nenhum pedido é feito.
+ * "a conta desta página está aberta": depois de sair, o voltar do navegador
+ * redesenha a página antiga sem perguntar nada ao servidor, e nesse meio
+ * tempo OUTRA conta pode ter entrado em outra aba. Por isso, se esta aba
+ * LEMBRA uma saída, pergunta ao servidor DE QUEM é a sessão de agora
+ * (`deQuemEASessao` devolve a chave opaca dela, `false` se não há sessão, ou
+ * `undefined` se não deu para saber, como sem rede):
  *
- * Devolve se a conta ficou dada por aberta.
+ *   "aberta": a sessão é desta mesma conta. A saída é esquecida e o
+ *             "entrou" vai para as outras abas.
+ *   "outra":  a sessão é de outra conta. A saída continua valendo (a janela
+ *             sem sinal não grava em nome de quem saiu), nenhum "entrou"
+ *             sai, e quem chamou não mexe no que a outra conta guardou.
+ *   "nao":    não há sessão, ou não deu para saber. Lado seguro: a saída
+ *             continua valendo.
+ *
+ * Sem saída lembrada não há o que conferir, e nenhum pedido é feito.
  */
-export async function contaAbertaSeHaSessao(
+export async function conferirContaAberta(
   chaveLocal: string,
-  haSessao: () => Promise<boolean | undefined>,
+  deQuemEASessao: () => Promise<string | false | undefined>,
   aindaVale: () => boolean = () => true,
-) {
+): Promise<"aberta" | "outra" | "nao"> {
   if (!saiu) {
     contaAberta(chaveLocal);
-    return true;
+    return "aberta";
   }
   contaDestaAba = chaveLocal;
   const antes = saidasOuvidas;
-  const ha = await haSessao().catch(() => undefined);
+  const dona = await deQuemEASessao().catch(() => undefined);
   // Outra saída chegou durante a pergunta: a resposta já é velha.
-  if (ha !== true || antes !== saidasOuvidas || !aindaVale()) return false;
+  if (!dona || antes !== saidasOuvidas || !aindaVale()) return "nao";
+  if (dona !== chaveLocal) return "outra";
   contaAberta(chaveLocal);
-  return true;
+  return "aberta";
 }
 
 /**

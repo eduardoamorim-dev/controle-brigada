@@ -154,12 +154,12 @@ describe("a área logada abre numa aba que lembra uma saída", () => {
   it("sem sessão: a saída continua valendo e nenhum 'entrou' sai para as outras abas", async () => {
     const { parada, terceira } = await depoisDaSaida();
     const perguntas: number[] = [];
-    const abriu = await parada.contaAbertaSeHaSessao("conta-x", async () => {
+    const abriu = await parada.conferirContaAberta("conta-x", async () => {
       perguntas.push(1);
       return false;
     });
     await umInstante();
-    expect(abriu).toBe(false);
+    expect(abriu).toBe("nao");
     expect(perguntas).toHaveLength(1);
     // A janela sem sinal aberta nesta aba é posta a par da saída.
     const aqui = ouvir(parada);
@@ -173,14 +173,14 @@ describe("a área logada abre numa aba que lembra uma saída", () => {
   it("sem rede (não dá para saber): fica do lado seguro, a saída continua valendo", async () => {
     const { parada, terceira } = await depoisDaSaida();
     expect(
-      await parada.contaAbertaSeHaSessao("conta-x", async () => undefined),
-    ).toBe(false);
+      await parada.conferirContaAberta("conta-x", async () => undefined),
+    ).toBe("nao");
     // A pergunta que quebra também é "não sei".
     expect(
-      await parada.contaAbertaSeHaSessao("conta-x", () =>
+      await parada.conferirContaAberta("conta-x", () =>
         Promise.reject(new Error("sem rede")),
       ),
-    ).toBe(false);
+    ).toBe("nao");
     await umInstante();
     const [aqui, la] = [ouvir(parada), ouvir(terceira)];
     await umInstante();
@@ -191,8 +191,8 @@ describe("a área logada abre numa aba que lembra uma saída", () => {
   it("com sessão: a saída é esquecida aqui e nas outras abas da mesma conta", async () => {
     const { parada, terceira } = await depoisDaSaida();
     expect(
-      await parada.contaAbertaSeHaSessao("conta-x", async () => true),
-    ).toBe(true);
+      await parada.conferirContaAberta("conta-x", async () => "conta-x"),
+    ).toBe("aberta");
     await umInstante();
     const [aqui, la] = [ouvir(parada), ouvir(terceira)];
     await umInstante();
@@ -200,25 +200,52 @@ describe("a área logada abre numa aba que lembra uma saída", () => {
     expect(la.chamadas).toEqual([]);
   });
 
+  it("a sessão é de OUTRA conta: a saída continua valendo, nenhum 'entrou' sai, e quem chamou fica sabendo", async () => {
+    const { parada, terceira } = await depoisDaSaida();
+    // Outra conta entrou em outra aba: o servidor responde pela chave dela.
+    expect(
+      await parada.conferirContaAberta("conta-x", async () => "conta-y"),
+    ).toBe("outra");
+    await umInstante();
+    expect(parada.lembraUmaSaida()).toBe(true);
+    // A janela sem sinal desta aba segue posta a par da saída (não grava).
+    const [aqui, la] = [ouvir(parada), ouvir(terceira)];
+    await umInstante();
+    expect(aqui.chamadas).toEqual([false]);
+    // E a outra aba da dona não recebeu "entrou": também segue lembrando.
+    expect(la.chamadas).toEqual([false]);
+  });
+
+  it("a sessão é de outra conta e depois a dona entra de novo: aí sim esquece", async () => {
+    const { parada } = await depoisDaSaida();
+    expect(
+      await parada.conferirContaAberta("conta-x", async () => "conta-y"),
+    ).toBe("outra");
+    expect(
+      await parada.conferirContaAberta("conta-x", async () => "conta-x"),
+    ).toBe("aberta");
+    expect(parada.lembraUmaSaida()).toBe(false);
+  });
+
   it("sem saída lembrada não pergunta nada ao servidor", async () => {
     const a = await abrirAba();
     let perguntou = false;
-    const abriu = await a.contaAbertaSeHaSessao("conta-x", async () => {
+    const abriu = await a.conferirContaAberta("conta-x", async () => {
       perguntou = true;
       return false;
     });
-    expect(abriu).toBe(true);
+    expect(abriu).toBe("aberta");
     expect(perguntou).toBe(false);
   });
 
   it("outra saída chega durante a pergunta: a resposta velha não esquece nada", async () => {
     const { parada, terceira } = await depoisDaSaida();
-    const abriu = await parada.contaAbertaSeHaSessao("conta-x", async () => {
+    const abriu = await parada.conferirContaAberta("conta-x", async () => {
       terceira.avisarQueAContaSaiu();
       await umInstante();
-      return true;
+      return "conta-x";
     });
-    expect(abriu).toBe(false);
+    expect(abriu).toBe("nao");
     const aqui = ouvir(parada);
     await umInstante();
     expect(aqui.chamadas).toEqual([false]);
@@ -227,12 +254,12 @@ describe("a área logada abre numa aba que lembra uma saída", () => {
   it("a página que pediu já não está na tela: não esquece", async () => {
     const { parada } = await depoisDaSaida();
     expect(
-      await parada.contaAbertaSeHaSessao(
+      await parada.conferirContaAberta(
         "conta-x",
-        async () => true,
+        async () => "conta-x",
         () => false,
       ),
-    ).toBe(false);
+    ).toBe("nao");
   });
 });
 

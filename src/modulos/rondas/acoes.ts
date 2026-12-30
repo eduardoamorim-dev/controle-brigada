@@ -26,8 +26,10 @@ import * as justificativas from "./justificativas";
 import * as modelos from "./modelos";
 import * as ncs from "./ncs";
 import {
+  chaveLocalDe,
   pacoteDoPavimento as montarPacote,
   PACOTE_VENCIDO,
+  type RecusaDaFila,
   type Recusada,
   recusaDaFila,
 } from "./pacote";
@@ -180,6 +182,27 @@ async function semRedirecionar<T>(
  */
 export async function pacoteDoPavimento(rondaId: string, pavimentoId: string) {
   return semRedirecionar((ator) => montarPacote(ator, rondaId, pavimentoId));
+}
+
+/**
+ * DE QUEM é a sessão de agora, pelo texto opaco que o aparelho já guarda (a
+ * `chaveLocal`: um resumo com o segredo do servidor, de que não se volta à
+ * pessoa nem à empresa). É a pergunta da aba que ficou parada numa página
+ * antiga: "ainda é a minha conta que está aberta?". Ver se há cookie não
+ * basta, porque outra conta pode ter entrado em outra aba.
+ *
+ * Nunca redireciona (a aba parada tem de ficar onde está) e passa pelas
+ * mesmas conferências das outras ações do aparelho: sessão, senha provisória
+ * e acesso à empresa. Só sai a chave, ou o código da recusa; nenhuma frase,
+ * nenhum id. Por ser ação, vai por POST e a resposta não fica em cache.
+ */
+export async function contaDaSessao(): Promise<
+  { chave: string } | { recusa: RecusaDaFila }
+> {
+  const resposta = await semRedirecionar(async (ator) => chaveLocalDe(ator));
+  return "feito" in resposta
+    ? { chave: resposta.feito }
+    : { recusa: resposta.recusa };
 }
 
 /**
