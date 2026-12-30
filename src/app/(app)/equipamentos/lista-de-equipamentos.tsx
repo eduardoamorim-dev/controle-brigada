@@ -222,11 +222,31 @@ function MarcaAoLado({
   );
 }
 
-/** A situação da linha: a do pior prazo e, junto, a do próprio equipamento. */
-function SituacaoDaLinha({ item }: { item: Linha }) {
+/**
+ * A situação da linha: a do pior prazo e, junto, a do próprio equipamento.
+ * Retirado nunca traz prazo: o servidor zera a situação do prazo dele.
+ */
+function SituacaoDaLinha({
+  item,
+  porExtenso = false,
+}: {
+  item: Linha;
+  /**
+   * Na lista do celular: "Manutenção" escrito, e não só o ícone, porque
+   * ali não há dica para dizer o que o ícone quer dizer. Fica embaixo da
+   * etiqueta do prazo, sempre: lado a lado as duas pedem até 248 e a linha
+   * de um celular de 360 tem 227, então umas caberiam e outras não.
+   */
+  porExtenso?: boolean;
+}) {
   const prazo = item.prazos.find((p) => p.situacao === item.pior);
   return (
-    <span className="flex min-w-0 items-center gap-1">
+    <span
+      className={cn(
+        "flex min-w-0 gap-1",
+        porExtenso ? "flex-col items-start" : "items-center",
+      )}
+    >
       {item.pior && (
         <span
           className="min-w-0"
@@ -242,11 +262,11 @@ function SituacaoDaLinha({ item }: { item: Linha }) {
         </span>
       )}
       {item.situacao === "manutencao" &&
-        (item.pior ? (
-          // Ao lado da etiqueta do prazo só cabe o ícone, e solto, sem a
-          // caixa de etiqueta: com ela, "Sem data" e o ícone pediam 149 e a
-          // célula tem 136, e a etiqueta do prazo quebrava em duas linhas. A
-          // palavra vai na dica e para o leitor de tela.
+        (item.pior && !porExtenso ? (
+          // Na tabela, ao lado da etiqueta do prazo só cabe o ícone, e solto,
+          // sem a caixa de etiqueta: com ela, "Sem data" e o ícone pediam 149
+          // e a célula tem 136, e a etiqueta do prazo quebrava em duas
+          // linhas. A palavra vai na dica e para o leitor de tela.
           <MarcaAoLado nome="Em manutenção" icone={Wrench} />
         ) : (
           <span title="Em manutenção">
@@ -255,15 +275,11 @@ function SituacaoDaLinha({ item }: { item: Linha }) {
             </Etiqueta>
           </span>
         ))}
-      {item.situacao === "retirado" &&
-        (item.pior ? (
-          // Como a manutenção: as duas etiquetas lado a lado não cabem.
-          <MarcaAoLado nome="Fora de uso" icone={FireExtinguisher} />
-        ) : (
-          <Etiqueta tom="neutra" icone={FireExtinguisher}>
-            Fora de uso
-          </Etiqueta>
-        ))}
+      {item.situacao === "retirado" && (
+        <Etiqueta tom="neutra" icone={FireExtinguisher}>
+          Fora de uso
+        </Etiqueta>
+      )}
       {!item.pior && item.situacao === "em_uso" && <Traco quer="sem prazo" />}
     </span>
   );
@@ -898,6 +914,8 @@ export function ListaDeEquipamentos({
     });
   }
 
+  // A lista é de um prédio só: na ficha do prédio, ou com o filtro de prédio.
+  const umPredio = Boolean(fixo || estado.edificacaoId);
   // O prédio fixo não é filtro da pessoa: não conta nem acende o "Limpar".
   const ligados = filtrosLigados(
     fixo ? { ...estado, unidadeId: null, edificacaoId: null } : estado,
@@ -1484,7 +1502,7 @@ export function ListaDeEquipamentos({
                           lado do nome, com a letra de 16, ela tomava a largura e
                           o nome ficava cortado no celular. */}
                       <span className="order-last mt-1 justify-self-start">
-                        <SituacaoDaLinha item={item} />
+                        <SituacaoDaLinha item={item} porExtenso />
                       </span>
                       {descrever(item.tipo, item.atributos) && (
                         <span className="truncate text-leitura">
@@ -1493,9 +1511,13 @@ export function ListaDeEquipamentos({
                       )}
                       <span className="truncate text-leitura text-apoio">
                         {/* O local primeiro: o nome do prédio é comprido e,
-                            na frente, não deixava o andar aparecer. */}
-                        {localDe(item) && `${localDe(item)} · `}
-                        {item.edificacao.nome}
+                            na frente, não deixava o andar aparecer. Em lista
+                            de um prédio só, o nome dele não se repete. */}
+                        {umPredio && localDe(item)
+                          ? localDe(item)
+                          : [localDe(item), item.edificacao.nome]
+                              .filter(Boolean)
+                              .join(" · ")}
                       </span>
                     </Link>
                     {/* Uma ação na linha mudaria quem está marcado sem a barra saber. */}
@@ -1681,24 +1703,33 @@ export function ListaDeEquipamentos({
                               equipamento. Sem a coluna Prédio, o prédio desce
                               para a segunda linha; na frente, o nome dele
                               tomava a célula e o andar nunca aparecia. Com
-                              duas linhas, 4 de respiro em cima e embaixo. */}
-                          {local ? (
-                            <span className="block truncate pt-1 @7xl/equipamentos:pt-0">
-                              {local}
-                            </span>
+                              duas linhas, 4 de respiro em cima e embaixo.
+                              Em lista de um prédio só, a segunda linha
+                              repetiria o mesmo nome em todas: fica só o
+                              local, e a fileira volta a ter uma linha. */}
+                          {umPredio ? (
+                            local || <Traco quer="sem local detalhado" />
                           ) : (
-                            <span className="hidden @7xl/equipamentos:inline">
-                              <Traco quer="sem local detalhado" />
-                            </span>
+                            <>
+                              {local ? (
+                                <span className="block truncate pt-1 @7xl/equipamentos:pt-0">
+                                  {local}
+                                </span>
+                              ) : (
+                                <span className="hidden @7xl/equipamentos:inline">
+                                  <Traco quer="sem local detalhado" />
+                                </span>
+                              )}
+                              <span
+                                className={cn(
+                                  "block truncate @7xl/equipamentos:hidden",
+                                  local && "pb-1 text-apoio",
+                                )}
+                              >
+                                {item.edificacao.nome}
+                              </span>
+                            </>
                           )}
-                          <span
-                            className={cn(
-                              "block truncate @7xl/equipamentos:hidden",
-                              local && "pb-1 text-apoio",
-                            )}
-                          >
-                            {item.edificacao.nome}
-                          </span>
                         </td>
                         <td className={cn(TD, DE_1280, "truncate")}>
                           {item.edificacao.nome}

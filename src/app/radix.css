@@ -345,6 +345,14 @@
   /* Abaixo de 640 a janela é uma folha que sobe do pé: largura toda, até 80%
      da altura, cantos só em cima, recuo de 16. */
   @media (width < 40rem) {
+    /* A folha nunca passa de 80% da altura e quem rola é o miolo dela, então
+       o recipiente em volta não precisa rolar. Rolando, ele ganhava uma barra
+       enquanto a folha subia (ela começa abaixo do pé da tela): onde a barra
+       ocupa lugar, a folha abria 15 px mais estreita e o texto quebrava até
+       a animação acabar. */
+    .rt-BaseDialogScroll:has([data-janela]) {
+      overflow: hidden;
+    }
     .rt-BaseDialogScrollPadding:has([data-janela]) {
       padding: 0;
       margin: auto 0 0;
