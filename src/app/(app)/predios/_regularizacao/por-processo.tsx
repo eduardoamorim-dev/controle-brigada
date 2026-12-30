@@ -30,7 +30,7 @@ import { Botao } from "@/ui/botao";
 import { cn } from "@/ui/cn";
 import { type Acao, MaisAcoes } from "@/ui/mais-acoes";
 import { useRecado } from "@/ui/recado";
-import { useEstreito } from "@/ui/use-estreito";
+import { useDuasFormas } from "@/ui/use-estreito";
 import { useEnvio } from "../../use-envio";
 import { dataCurta, TRACO } from "../situacao";
 import {
@@ -73,7 +73,7 @@ export function PorProcesso({
 }) {
   const router = useRouter();
   const recado = useRecado();
-  const estreito = useEstreito();
+  const { celular, mesa, soNoCelular, soNaMesa } = useDuasFormas();
   const reler = () => router.refresh();
   const [janela, setJanela] = useState<Janela>();
   // Como o item era quando a pessoa pediu: a janela não some com a linha.
@@ -207,12 +207,17 @@ export function PorProcesso({
           data-moldura-da-lista
           className="overflow-hidden rounded-cartao border border-borda bg-tela"
         >
-          {estreito ? (
+          {celular &&
             grupos.map((g) => (
               <section
                 key={g.processo.id}
                 aria-label={titulo(g)}
-                className="border-b border-borda last:border-b-0"
+                // `last-of-type`: até a página responder a tabela vem depois
+                // das seções, e a última continua sem borda.
+                className={cn(
+                  "border-b border-borda last-of-type:border-b-0",
+                  soNoCelular,
+                )}
               >
                 {cabecaDoGrupo(g)}
                 {g.itens.length === 0 ? (
@@ -257,9 +262,9 @@ export function PorProcesso({
                   </ul>
                 )}
               </section>
-            ))
-          ) : (
-            <table className={TABELA}>
+            ))}
+          {mesa && (
+            <table className={cn(TABELA, soNaMesa)}>
               <caption className="sr-only">
                 {exigencias ? "Exigências" : "Vistorias"}, por processo
               </caption>
