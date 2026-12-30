@@ -11,6 +11,7 @@ import {
   BuscaPresa,
   type LocalEscolhido,
   mostrarAbaixoDaBusca,
+  useTelaBaixa,
 } from "../escolher-local";
 
 /**
@@ -67,9 +68,14 @@ export function BuscaDeLocal({
     );
 
   const Busca = naJanela ? BuscaPresa : Campo;
+  const baixa = useTelaBaixa();
 
   return (
-    <div data-com-busca className="grid min-w-0 grid-cols-1 gap-3">
+    <div
+      data-com-busca
+      data-pede-altura={naJanela ? baixa : undefined}
+      className="grid min-w-0 grid-cols-1 gap-3"
+    >
       <Busca
         rotulo="Procurar o local"
         name="procurarLocal"

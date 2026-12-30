@@ -671,3 +671,12 @@ html[data-tela-cheia] [data-barra-de-baixo] {
     --margem-pagina: 2rem;
   }
 }
+
+/*
+  O fundo das janelas, para o que precisa tapar o que rola dentro delas (a
+  busca presa da escolha de local). No escuro ele é mais claro que o
+  `--painel`. `inline`: o valor do Radix só existe dentro da janela.
+*/
+@theme inline {
+  --color-janela: var(--color-panel-solid);
+}

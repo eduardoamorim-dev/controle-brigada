@@ -386,6 +386,23 @@
       flex-shrink: 0;
     }
   }
+  /* Janela com lista de locais em tela apertada (`data-pede-altura`, em
+     escolher-local.tsx): com os 80% de sempre não se via uma linha da lista. A
+     folha sobe quase até o alto; a janela do computador em tela deitada perde
+     a margem de fora. Abaixo de 30rem de altura vale a regra de cima. */
+  @media (width < 40rem) and (height >= 30rem) {
+    .rt-BaseDialogContent[data-janela]:has([data-pede-altura]) {
+      max-height: calc(100dvh - 2rem);
+    }
+  }
+  @media (width >= 40rem) {
+    .rt-BaseDialogScrollPadding:has([data-pede-altura="deitado"]) {
+      padding-block: 0.25rem;
+    }
+    .rt-BaseDialogContent[data-janela]:has([data-pede-altura="deitado"]) {
+      max-height: calc(100dvh - 0.5rem);
+    }
+  }
   @media (width < 40rem) and (prefers-reduced-motion: no-preference) {
     .rt-BaseDialogContent[data-janela]:where([data-state="open"]) {
       animation-name: folha-sobe;
@@ -409,6 +426,26 @@
     }
     to {
       transform: translateY(100%);
+    }
+  }
+}
+
+/* Onde a folha rola inteira (a regra de tela bem baixa, lá em cima), o miolo
+   com lista de locais não pode ser outra área de rolagem: a busca presa se
+   prenderia a ele, que não anda, e sairia da vista com a folha. Na camada dos
+   utilitários porque é o `overflow` de um deles que se desfaz. */
+@layer utilities {
+  @media (width < 40rem) and (height < 30rem) {
+    .rt-BaseDialogContent[data-janela] > :has([data-presa]) {
+      overflow: visible;
+    }
+    /* A faixa presa vai até a borda da folha: no recuo dela, acima da faixa,
+       as linhas passavam à vista. Sem mudar nada de lugar (margem e recuo se
+       anulam). `data-presa-lado` é a edificação que prende ao lado. */
+    .rt-BaseDialogContent[data-janela] :is([data-presa], [data-presa-lado]) {
+      top: calc(-1 * var(--space-2));
+      margin-top: calc(-1 * var(--space-2));
+      padding-top: var(--space-2);
     }
   }
 }

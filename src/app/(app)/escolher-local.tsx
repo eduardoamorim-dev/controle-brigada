@@ -33,46 +33,48 @@ export type LocalEscolhido = {
 export type CarregarLocais = (edificacaoId: string) => Promise<NoLocal[]>;
 
 /**
- * Celular baixo para a letra que a pessoa usa. Não é consulta de CSS porque o
- * `rem` de lá não acompanha a letra posta na página, só a do navegador.
+ * Pouca altura para a letra que a pessoa usa: "apertado" é o celular em pé,
+ * "deitado" é a tela muito baixa e larga. Não é consulta de CSS porque o `rem`
+ * de lá não acompanha a letra posta na página, só a do navegador.
  */
-function useCelularApertado() {
-  const [apertado, setApertado] = useState(false);
+export function useTelaBaixa() {
+  const [tela, setTela] = useState<"apertado" | "deitado">();
   useEffect(() => {
     const ver = () => {
       const letra = Number.parseFloat(
         getComputedStyle(document.documentElement).fontSize,
       );
-      setApertado(
-        window.innerHeight < 38 * letra && window.innerWidth < 40 * letra,
-      );
+      const { innerWidth: largura, innerHeight: altura } = window;
+      if (altura < 30 * letra && largura > altura) setTela("deitado");
+      else if (altura < 38 * letra && largura < 40 * letra) setTela("apertado");
+      else setTela(undefined);
     };
     ver();
     window.addEventListener("resize", ver);
     return () => window.removeEventListener("resize", ver);
   }, []);
-  return apertado;
+  return tela;
 }
 
 /**
  * A busca presa no alto do miolo da janela enquanto a lista rola por baixo,
- * com o fundo da própria janela (no escuro ele não é o da página). Quem a usa
- * marca com `data-com-busca` o bloco que segura busca e lista: a faixa só fica
- * presa enquanto o bloco está à vista. Em tela deitada, muito baixa, não prende.
+ * com o fundo da própria janela. Quem a usa marca com `data-com-busca` o bloco
+ * que segura busca e lista: a faixa só fica presa enquanto o bloco está à
+ * vista.
  *
- * No celular apertado o rótulo some (continua para o leitor de tela) e o nome
- * vai para dentro do campo: sem isto, em 360 com a letra grande, da lista não
- * se via nada.
+ * Em tela baixa o rótulo some (continua para o leitor de tela) e o nome vai
+ * para dentro do campo, na cor de apoio porque é o único à vista: sem isto, em
+ * 360 com a letra grande, da lista não se via nada.
  */
 export function BuscaPresa(props: ComponentProps<typeof Campo>) {
-  const apertado = useCelularApertado();
+  const baixa = useTelaBaixa();
   return (
     <div
       data-presa
       className={cn(
-        "bg-(--color-panel-solid) py-1 -my-1 [@media(height>=30rem)]:sticky [@media(height>=30rem)]:-top-1 [@media(height>=30rem)]:z-10",
-        apertado
-          ? "[&_label]:sr-only"
+        "bg-janela py-1 -my-1 [@media(height>=18rem)]:sticky [@media(height>=18rem)]:-top-1 [@media(height>=18rem)]:z-10",
+        baixa
+          ? "[&_label]:sr-only [&_input]:placeholder:text-apoio"
           : "[&_input]:placeholder:text-transparent",
       )}
     >
@@ -89,7 +91,9 @@ export function mostrarAbaixoDaBusca(
   const faixa = elemento
     .closest("[data-com-busca]")
     ?.querySelector<HTMLElement>("[data-presa]");
-  elemento.style.scrollMarginTop = `${faixa?.offsetHeight ?? 0}px`;
+  // Os 8 a mais: onde a folha rola inteira, a faixa prende um pouco abaixo da
+  // borda (o recuo da folha), e a linha parava com o alto atrás dela.
+  elemento.style.scrollMarginTop = `${faixa ? faixa.offsetHeight + 8 : 0}px`;
   elemento.scrollIntoView({ block });
 }
 
@@ -122,7 +126,7 @@ export function ArvoreDeLocais({
   const [atual, setAtual] = useState("");
   const arvore = useRef<HTMLDivElement>(null);
   const escolhido = valor?.localId;
-  const apertado = useCelularApertado();
+  const baixa = useTelaBaixa();
   // Reaberta com um local já escolhido, o foco do teclado vai para ele quando
   // a árvore chega. Quem já tocou ou teclou enquanto carregava fica onde está.
   const levarOFoco = useRef(!!valor);
@@ -250,42 +254,60 @@ export function ArvoreDeLocais({
   }
 
   const unidades = [...new Set(edificacoes.map((e) => e.unidade))];
+  // Só com a busca na tela: sem ela, a edificação ficaria em meia largura.
+  const ladoALado =
+    baixa === "deitado" && edificacoes.length > 1 && !!locais?.length;
 
   return (
     <div
       data-com-busca
-      // No celular apertado somem os rótulos (o leitor de tela continua a
-      // lê-los): sem isto, da árvore não se via nada.
+      data-pede-altura={baixa}
+      // Em tela baixa somem os rótulos (o leitor de tela continua a lê-los).
+      // Deitada, edificação e busca vão lado a lado: uma em cima da outra, a
+      // árvore ficava fora da vista.
       className={cn(
-        "grid min-w-0 grid-cols-1",
-        apertado ? "gap-2 [&_label]:sr-only" : "gap-4",
+        "grid min-w-0",
+        baixa ? "gap-2 [&_label]:sr-only" : "gap-4",
+        ladoALado
+          ? "grid-cols-2 gap-x-0 [&>:nth-child(n+3)]:col-span-2"
+          : "grid-cols-1",
       )}
     >
       {edificacoes.length > 1 && (
-        <Selecao
-          rotulo="Edificação"
-          value={edificacaoId}
-          onChange={(e) => {
-            setEdificacaoId(e.target.value);
-            setBusca("");
-            aoMudar(null);
-          }}
+        // Lado a lado, prende junto com a busca: presa sozinha, a busca cobria
+        // meia largura e as linhas passavam ao lado dela.
+        <div
+          data-presa-lado={ladoALado || undefined}
+          className={cn(
+            ladoALado &&
+              "-my-1 bg-janela py-1 pr-2 [@media(height>=18rem)]:sticky [@media(height>=18rem)]:-top-1 [@media(height>=18rem)]:z-10",
+          )}
         >
-          <option value="" disabled>
-            Escolha a edificação
-          </option>
-          {unidades.map((u) => (
-            <optgroup key={u} label={u}>
-              {edificacoes
-                .filter((e) => e.unidade === u)
-                .map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.nome}
-                  </option>
-                ))}
-            </optgroup>
-          ))}
-        </Selecao>
+          <Selecao
+            rotulo="Edificação"
+            value={edificacaoId}
+            onChange={(e) => {
+              setEdificacaoId(e.target.value);
+              setBusca("");
+              aoMudar(null);
+            }}
+          >
+            <option value="" disabled>
+              Escolha a edificação
+            </option>
+            {unidades.map((u) => (
+              <optgroup key={u} label={u}>
+                {edificacoes
+                  .filter((e) => e.unidade === u)
+                  .map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.nome}
+                    </option>
+                  ))}
+              </optgroup>
+            ))}
+          </Selecao>
+        </div>
       )}
 
       {edificacaoId && falhou && (
