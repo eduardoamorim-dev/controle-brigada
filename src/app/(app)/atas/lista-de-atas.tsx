@@ -213,8 +213,14 @@ export function ListaDeAtas({
         {celular && (
           <div className={soNoCelular}>
             <BarraDeFiltros data-filtros>
-              {/* No celular os filtros vão para uma folha, atrás deste botão. */}
-              <Botao variante="secundario" onClick={() => setFiltrando(true)}>
+              {/* No celular os filtros vão para uma folha, atrás deste botão.
+                  Na largura toda, como todo botão da barra (`w-full`): curto,
+                  ficava sozinho na linha com a sobra à direita. */}
+              <Botao
+                variante="secundario"
+                className="w-full"
+                onClick={() => setFiltrando(true)}
+              >
                 <ListFilter aria-hidden="true" />
                 Filtrar{ligados > 0 ? ` (${ligados})` : ""}
               </Botao>
