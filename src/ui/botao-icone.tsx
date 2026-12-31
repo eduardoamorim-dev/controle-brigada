@@ -21,6 +21,9 @@ export function BotaoIcone({
         forte && "rt-high-contrast",
         className,
       )}
+      // Sem este atributo o Themes não pinta o desligado, e a seta parada da
+      // paginação ficava com a cara da que funciona.
+      data-disabled={resto.disabled || undefined}
       {...resto}
     />
   );
