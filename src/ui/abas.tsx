@@ -81,20 +81,25 @@ export function ListaDeAbas({
         const a = aberta.getBoundingClientRect();
         const f = el.getBoundingClientRect();
         // Mexe só na rolagem da fileira: `scrollIntoView` rolaria a página.
-        if (a.left < f.left) el.scrollLeft -= f.left - a.left + FOLGA;
+        if (a.width + FOLGA > f.width) {
+          // A aba e a folga não cabem na fileira (nome comprido com letra
+          // grande): a aba para encostada na esquerda, com o começo do nome à
+          // vista. A conta de baixo punha a folga de um lado, a aba passava
+          // do outro, e na rodada seguinte a fileira recuava 40 e escondia o
+          // fim do nome. O meio ponto é a sobra de medida quebrada: sem ele a
+          // aba já encostada contava como "fora" e a fileira não parava.
+          const fora = a.left < f.left - 0.5 || a.right > f.right + 0.5;
+          if (fora) el.scrollLeft += a.left - f.left;
+        } else if (a.left < f.left) el.scrollLeft -= f.left - a.left + FOLGA;
         else if (a.right > f.right) el.scrollLeft += a.right - f.right + FOLGA;
       }
       marcar();
     };
-    // O CSS já deixou a fileira na aba aberta, pela mesma regra daqui. Para a
-    // tela carregada não depender dele (há navegador em que ele não vale, e
-    // uma aba mais larga que a fileira ele encaixa de outro jeito), a fileira
-    // volta ao começo, sem o encaixe, e a conta daqui é refeita: quando as
-    // duas contas dão no mesmo lugar, nada se mexe.
-    if (el.hasAttribute("data-nascendo")) {
-      el.removeAttribute("data-nascendo");
-      el.scrollLeft = 0;
-    }
+    // O CSS já deixou a fileira na aba aberta, pela mesma regra daqui: sai só
+    // a marca, e a conta daqui parte de onde a fileira está. Não se volta ao
+    // começo: quem rolou a fileira antes de a página responder perdia o
+    // lugar, mesmo com a aba aberta ainda inteira à vista.
+    el.removeAttribute("data-nascendo");
     mostrar();
     // A aba aberta muda por clique, teclado ou endereço: quem avisa é a marca
     // `data-state` que o Radix põe nela.

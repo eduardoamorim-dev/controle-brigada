@@ -276,12 +276,16 @@
         põe as mesmas três máscaras de cima (no começo da rolagem só a ponta
         de depois, no fim só a de antes, no meio as duas). Fileira que não
         rola não tem linha do tempo: a animação não vale e não há máscara
-        nenhuma, como na tela carregada. */
+        nenhuma, como na tela carregada. A animação vai até o DOBRO da
+        rolagem, e por isso nunca termina: terminada (fileira no fim), ela
+        guardava a máscara mesmo depois de a fileira deixar de rolar, como
+        ao deitar o celular antes de a página responder. */
   @supports (animation-timeline: view()) {
     .rt-BaseTabList[data-nascendo] {
       scroll-snap-type: x mandatory;
-      animation: pontas-da-fileira linear both;
+      animation: pontas-da-fileira linear;
       animation-timeline: scroll(self inline);
+      animation-range: 0% 200%;
     }
     .rt-BaseTabList[data-nascendo] [role="tab"][data-state="active"] {
       scroll-margin-inline-end: 40px;
@@ -485,13 +489,15 @@
 /* As pontas esmaecidas da fileira de abas antes de a página responder (ver
    "Abas", acima): as mesmas máscaras que a peça liga depois, trocadas pela
    posição da rolagem. Máscara não se mistura aos poucos: de um passo ao outro
-   ela troca de uma vez, que é o que se quer. */
+   ela troca de uma vez, que é o que se quer. A rolagem inteira ocupa a
+   primeira metade dos passos (a animação vai até o dobro dela): o fim da
+   fileira é o passo de 50%. */
 @keyframes pontas-da-fileira {
   0% {
     mask-image: linear-gradient(to left, transparent, #000 2.5rem);
   }
-  1%,
-  99% {
+  0.5%,
+  49.5% {
     mask-image: linear-gradient(
       to right,
       transparent,
@@ -500,6 +506,7 @@
       transparent
     );
   }
+  50%,
   100% {
     mask-image: linear-gradient(to right, transparent, #000 2.5rem);
   }
