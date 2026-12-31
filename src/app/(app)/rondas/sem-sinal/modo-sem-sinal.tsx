@@ -7,7 +7,13 @@
 // servidor: nada de ação, de sessão nem de leitura do banco.
 
 import { CircleAlert } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { PedidoDeInspecao } from "@/modulos/rondas/inspecao";
 import type {
   EquipamentoDoPacote,
@@ -37,6 +43,44 @@ import {
 import { type NaFila, porNaFila } from "./guarda";
 import { aoSairEmOutraAba, saidaApagouRascunhosDe } from "./saida-da-conta";
 import { avisoDeFechar, avisoDoModo, oQueFalta } from "./textos";
+
+/** A condição da folha baixa do radix.css, em que a janela rola inteira. */
+const FOLHA_BAIXA = "(width < 40rem) and (height < 30rem)";
+
+/**
+ * Diz se a janela é uma folha baixa. Na troca (o aparelho girou) os botões da
+ * janela "conta saiu" mudam de lugar e são criados de novo: o que estava com o
+ * foco é anotado antes e o recebe de volta.
+ */
+function useFolhaBaixa() {
+  const focado = useRef<string | null>(null);
+  const [assinar] = useState(() => (avisar: () => void) => {
+    const consulta = window.matchMedia(FOLHA_BAIXA);
+    const mudou = () => {
+      const foco = document.activeElement;
+      focado.current = foco?.closest("[data-saidas]") ? foco.textContent : null;
+      avisar();
+    };
+    consulta.addEventListener("change", mudou);
+    return () => consulta.removeEventListener("change", mudou);
+  });
+  const baixa = useSyncExternalStore(
+    assinar,
+    () => window.matchMedia(FOLHA_BAIXA).matches,
+    () => false,
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: roda na troca
+  useLayoutEffect(() => {
+    const nome = focado.current;
+    focado.current = null;
+    if (!nome) return;
+    const botoes = document.querySelectorAll<HTMLElement>(
+      "[data-saidas] button",
+    );
+    [...botoes].find((b) => b.textContent === nome)?.focus();
+  }, [baixa]);
+  return baixa;
+}
 
 export const quando = (iso: string) =>
   new Intl.DateTimeFormat("pt-BR", {
@@ -329,11 +373,40 @@ export function ModoSemSinal({
     });
   };
 
+  const folhaBaixa = useFolhaBaixa();
+
   // A conta saiu: no lugar das perguntas, o que houve, o que foi feito do
   // que estava no aparelho (só o que é verdade) e o caminho de volta.
   if (saiu) {
     // Também o que estava na tela e nem chegou a ser guardado.
     const perdeu = apagouRespostas || respondendoAlgo || soNaMemoria;
+    const semConexao = !conectado && (
+      <p className="text-atencao">
+        Sem conexão: entre de novo quando tiver sinal.
+      </p>
+    );
+    // Lado a lado quando cabem, um embaixo do outro quando não: em 360x640
+    // com a letra 20 e sem conexão, empilhados, o "Fechar" ficava abaixo do
+    // pé da tela.
+    const saidas = (
+      <div data-saidas className="flex flex-wrap gap-2 *:flex-auto">
+        <Botao
+          tamanho="grande"
+          disabled={!conectado}
+          // Navegação inteira, de propósito: a sessão acabou.
+          onClick={() => window.location.assign("/entrar")}
+        >
+          Entrar de novo
+        </Botao>
+        <BotaoQueFecha
+          variante="secundario"
+          tamanho="grande"
+          onClick={aoFechar}
+        >
+          Fechar
+        </BotaoQueFecha>
+      </div>
+    );
     return (
       <Dialogo
         aberto
@@ -344,36 +417,25 @@ export function ModoSemSinal({
         // letra 20 o texto não cabe inteiro, e aí quem rola é só ele, com
         // "Entrar de novo" e "Fechar" sempre à vista. `w-full` e `-mt-2`:
         // a largura inteira e a mesma distância do texto que tinham no miolo.
+        //
+        // EM FOLHA BAIXA a janela rola inteira, o pé vai junto e, com a letra
+        // grande, nenhum botão aparecia. Ali não há pé: os botões vêm antes
+        // da explicação, e o aviso de sem conexão depois deles.
         rodape={
-          <div className="-mt-2 grid w-full grid-cols-1 gap-2">
-            {!conectado && (
-              <p className="text-atencao">
-                Sem conexão: entre de novo quando tiver sinal.
-              </p>
-            )}
-            {/* Lado a lado quando cabem, um embaixo do outro quando não: em
-                360x640 com a letra 20 e sem conexão, empilhados, o "Fechar"
-                ficava abaixo do pé da tela. */}
-            <div className="flex flex-wrap gap-2 *:flex-auto">
-              <Botao
-                tamanho="grande"
-                disabled={!conectado}
-                // Navegação inteira, de propósito: a sessão acabou.
-                onClick={() => window.location.assign("/entrar")}
-              >
-                Entrar de novo
-              </Botao>
-              <BotaoQueFecha
-                variante="secundario"
-                tamanho="grande"
-                onClick={aoFechar}
-              >
-                Fechar
-              </BotaoQueFecha>
+          folhaBaixa ? undefined : (
+            <div className="-mt-2 grid w-full grid-cols-1 gap-2">
+              {semConexao}
+              {saidas}
             </div>
-          </div>
+          )
         }
       >
+        {folhaBaixa && (
+          <div className="grid grid-cols-1 gap-2">
+            {saidas}
+            {semConexao}
+          </div>
+        )}
         <div
           ref={textoDaSaida}
           className="grid grid-cols-1 gap-2 text-leitura wrap-anywhere"
