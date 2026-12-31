@@ -20,6 +20,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   useEffect,
+  useLayoutEffect,
   useOptimistic,
   useRef,
   useState,
@@ -251,6 +252,37 @@ function segurarFoco(alvo: () => HTMLElement | null | undefined) {
   addEventListener("keydown", parar, true);
   olho.observe(document.body, { childList: true, subtree: true });
   devolver();
+}
+
+/**
+ * QUEM ABRIU A JANELA, NA FORMA DE AGORA. A lista tem duas formas (cartões no
+ * celular, tabela no computador) e só uma fica montada: girar o aparelho com
+ * a janela aberta tira da página o botão que a abriu, e o foco devolvido a
+ * ele caía no corpo. A `Dialogo` procura um par pelo NOME, e aqui não acha:
+ * o botão do cartão se chama pelo nome, cargo e etiqueta, e o da tabela só
+ * pelo nome. A tela sabe mais: a linha traz o id da pessoa (`data-linha`).
+ * Devolve o mesmo botão (o do nome ou o "⋯") da MESMA pessoa na forma que
+ * está à vista. Pelo id, e nunca pelo nome: com duas pessoas de nome igual o
+ * foco não vai para a outra. Sem a linha à vista, devolve o que recebeu.
+ */
+function naFormaDeAgora(foco: HTMLElement | null): HTMLElement | null {
+  if (!foco || (foco.isConnected && foco.getClientRects().length > 0)) {
+    return foco;
+  }
+  // O botão saiu da página junto com a linha: ela ainda diz de quem era.
+  const id = foco.closest<HTMLElement>("[data-linha]")?.dataset.linha;
+  const qual = foco.matches("[data-abre]")
+    ? "[data-abre]"
+    : foco.matches("[aria-haspopup=menu]")
+      ? "[aria-haspopup=menu]"
+      : null;
+  if (!id || !qual) return foco;
+  const naTela = [
+    ...document.querySelectorAll<HTMLElement>(
+      `[data-moldura-da-lista] [data-linha="${CSS.escape(id)}"] ${qual}`,
+    ),
+  ].find((e) => e.getClientRects().length > 0);
+  return naTela ?? foco;
 }
 
 /** O que se pode fazer com a pessoa, e o que dela está pendente. */
@@ -904,6 +936,24 @@ export function ListaDePessoas({
     // O "voltar" do navegador fechou a janela: a entrada já se foi.
     if (!naJanela) empurrada.current = null;
   }, [naJanela]);
+  // A lista trocou de forma (cruzou o corte de largura) com uma janela
+  // aberta: quem a abriu passa a ser o botão da mesma pessoa na forma nova.
+  // Aqui, depois de a forma nova estar na página e antes de a janela fechar.
+  const [, redesenhar] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: roda a cada troca de forma, que é o que `celular` e `mesa` dizem.
+  useLayoutEffect(() => {
+    const novo = naFormaDeAgora(origem.current);
+    if (novo !== origem.current) {
+      origem.current = novo;
+      // A janela lê quem abriu ao ser desenhada: desenha de novo.
+      redesenhar((n) => n + 1);
+    }
+    setAberto((a) => {
+      if (!a) return a;
+      const foco = naFormaDeAgora(a.foco);
+      return foco === a.foco ? a : { ...a, foco };
+    });
+  }, [celular, mesa]);
   const abrirPessoa = (pessoa: Pessoa, foco: HTMLElement | null) => {
     origem.current = foco;
     // Convite não é pessoa da empresa e não tem ficha: abre sem endereço.
