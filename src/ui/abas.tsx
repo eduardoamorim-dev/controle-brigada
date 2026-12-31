@@ -3,9 +3,15 @@
 import { Tabs, Text } from "@radix-ui/themes";
 import { type ReactNode, useEffect, useRef } from "react";
 
-// Quanto a faixa rola além da aba aberta: o tamanho do esmaecido da ponta
-// (2,5 rem em radix.css), para ele não cair em cima do nome dela.
+// Quanto a faixa rola além da aba aberta, para sobrar lugar para o esmaecido
+// da ponta ao lado dela.
 const FOLGA = 40;
+// O esmaecido inteiro, em rem (o mesmo número está em radix.css): com a letra
+// maior no navegador ele cresce junto, e a folga, que é em px, não.
+const ESMAECIDO_EM_REM = 2.5;
+// O menor esmaecido de uma ponta com abas escondidas, mesmo com a aba aberta
+// encostada nela: sem nenhum, a fileira parecia completa.
+const MINIMO_EM_REM = 1.25;
 
 /**
  * Abas em linha, do Radix Themes: os nomes lado a lado, uma linha embaixo e
@@ -51,6 +57,13 @@ export function Abas({
  * escondidas esmaece (`data-mais-antes`, `data-mais-depois`), para a pessoa
  * saber que a fileira continua, já que não há barra de rolagem à vista.
  *
+ * O esmaecido encolhe para não cair sobre a aba aberta: fica do tamanho do
+ * espaço entre a ponta da fileira e a aba (`--esmaece-antes`,
+ * `--esmaece-depois`). Com a letra grande ele passava da folga e apagava a
+ * primeira ou a última letra do nome da aba aberta. Mas não encolhe abaixo da
+ * metade: com a aba encostada na ponta ainda sobra um aviso de que há abas
+ * escondidas daquele lado, e a letra da ponta perde só um pouco de força.
+ *
  * ANTES DE A PÁGINA RESPONDER quem faz as duas coisas é o CSS (radix.css), pela
  * marca `data-nascendo`: sem isto a fileira nascia no começo e só rolava até a
  * aba aberta depois de carregar. A marca sai no primeiro efeito, e daí em
@@ -69,11 +82,40 @@ export function ListaDeAbas({
     const el = fileira.current;
     if (!el) return;
     const marcar = () => {
-      el.toggleAttribute("data-mais-antes", el.scrollLeft > 1);
-      el.toggleAttribute(
-        "data-mais-depois",
-        el.scrollLeft + el.clientWidth < el.scrollWidth - 1,
+      const rem = Number.parseFloat(
+        getComputedStyle(document.documentElement).fontSize,
       );
+      const inteiro = ESMAECIDO_EM_REM * rem;
+      const minimo = MINIMO_EM_REM * rem;
+      // Quanto cabe de esmaecido em cada ponta sem tocar a aba aberta, nunca
+      // menos que o mínimo. Com a aba toda fora da vista (a pessoa rolou para
+      // longe) não há nome a proteger, e ele fica inteiro.
+      let antes = inteiro;
+      let depois = inteiro;
+      const aberta = el.querySelector("[role=tab][data-state=active]");
+      if (aberta) {
+        const a = aberta.getBoundingClientRect();
+        const f = el.getBoundingClientRect();
+        if (a.right > f.left && a.left < f.right) {
+          antes = Math.min(inteiro, Math.max(minimo, a.left - f.left));
+          depois = Math.min(inteiro, Math.max(minimo, f.right - a.right));
+        }
+      }
+      if (el.scrollLeft <= 1) antes = 0;
+      if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 1) depois = 0;
+      // Pixel inteiro: em meio pixel a emenda dos pedaços da máscara deixa um
+      // risco claro por cima do nome.
+      antes = Math.floor(antes);
+      depois = Math.floor(depois);
+      // A máscara vale em toda fileira que rola, mesmo sem esmaecer nada
+      // (aba larga encostada nas duas pontas): é como o CSS a põe antes de a
+      // página responder, e pôr ou tirar a máscara muda o desenho das letras.
+      el.toggleAttribute("data-rola", el.scrollWidth > el.clientWidth + 1);
+      // Menos de 1 px de esmaecido é sobra de medida quebrada, e não aviso.
+      el.toggleAttribute("data-mais-antes", antes >= 1);
+      el.toggleAttribute("data-mais-depois", depois >= 1);
+      el.style.setProperty("--esmaece-antes", `${antes >= 1 ? antes : 0}px`);
+      el.style.setProperty("--esmaece-depois", `${depois >= 1 ? depois : 0}px`);
     };
     const mostrar = () => {
       const aberta = el.querySelector("[role=tab][data-state=active]");

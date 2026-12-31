@@ -243,21 +243,38 @@
   }
   /* A ponta da fileira em que há mais abas escondidas esmaece: é o aviso de
      que ela rola, já que a barra de rolagem não aparece. Quem marca as
-     pontas é a peça (src/ui/abas.tsx). */
-  .rt-BaseTabList[data-mais-depois] {
-    mask-image: linear-gradient(to left, transparent, #000 2.5rem);
+     pontas é a peça (src/ui/abas.tsx), que também diz o tamanho de cada
+     esmaecido: 2,5 rem, ou menos quando a aba aberta está perto da ponta,
+     para ele não cair sobre o nome dela, mas nunca abaixo de 1,25 rem onde
+     há abas escondidas (zero é ponta sem abas escondidas). Os tamanhos vêm
+     em pixel inteiro: em meio pixel a emenda dos pedaços deixa um risco.
+     A máscara são três pedaços lado a lado: o esmaecido de antes, o miolo
+     inteiro e o esmaecido de depois. O desenho dos pedaços é fixo e só os
+     tamanhos mudam: assim o desenho pode ser ligado por uma animação antes
+     de a página responder (ver abaixo), o que não dá certo com tamanho
+     escrito dentro do desenho. Os tamanhos ficam na fileira o tempo todo e
+     não fazem nada enquanto não há máscara. A máscara vale em toda fileira
+     que rola (`data-rola`), mesmo com os dois esmaecidos em zero. */
+  .rt-BaseTabList {
+    mask-repeat: no-repeat;
+    /* O miolo entra 1 px em cada esmaecido: pedaços só encostados deixam um
+       risco na emenda quando ela cai em ponto quebrado da tela (tamanho
+       quebrado, ou tela de densidade 1,5). Ali o esmaecido já está quase
+       inteiro, e a sobreposição não se vê. */
+    mask-size:
+      var(--esmaece-antes, 0px) 100%,
+      calc(100% - var(--esmaece-antes, 0px) - var(--esmaece-depois, 0px) + 2px)
+      100%,
+      var(--esmaece-depois, 0px) 100%;
+    mask-position:
+      left,
+      calc(var(--esmaece-antes, 0px) - 1px) 0,
+      right;
   }
-  .rt-BaseTabList[data-mais-antes] {
-    mask-image: linear-gradient(to right, transparent, #000 2.5rem);
-  }
-  .rt-BaseTabList[data-mais-antes][data-mais-depois] {
-    mask-image: linear-gradient(
-      to right,
-      transparent,
-      #000 2.5rem,
-      #000 calc(100% - 2.5rem),
-      transparent
-    );
+  .rt-BaseTabList[data-rola] {
+    mask-image:
+      linear-gradient(to right, transparent, #000), linear-gradient(#000, #000),
+      linear-gradient(to left, transparent, #000);
   }
   /* ANTES DE A PÁGINA RESPONDER (`data-nascendo`, que a peça tira no primeiro
      efeito) o CSS faz as duas coisas que depois são da peça, para a fileira
@@ -272,22 +289,77 @@
         direto, sem essa condição, rolava também a aba que cabia a menos de
         40 da ponta, e a peça a trazia de volta ao carregar. O encaixe sai
         com a marca: com ele a fileira não rolaria solta no dedo.
-     2. As pontas esmaecidas: uma animação presa à rolagem da fileira, que
-        põe as mesmas três máscaras de cima (no começo da rolagem só a ponta
-        de depois, no fim só a de antes, no meio as duas). Fileira que não
-        rola não tem linha do tempo: a animação não vale e não há máscara
-        nenhuma, como na tela carregada. A animação vai até o DOBRO da
-        rolagem, e por isso nunca termina: terminada (fileira no fim), ela
-        guardava a máscara mesmo depois de a fileira deixar de rolar, como
-        ao deitar o celular antes de a página responder. */
-  @supports (animation-timeline: view()) {
+     2. As pontas esmaecidas, pela rolagem da fileira. Uma animação liga a
+        mesma máscara de cima: fileira que não rola não tem linha do tempo,
+        a animação não vale e não há máscara nenhuma, como na tela
+        carregada. (Uma máscara posta sempre, mesmo sem esmaecer nada, muda
+        o desenho das letras da fileira, que mudaria de novo ao carregar.)
+        Ela vai até o DOBRO da rolagem, e por isso nunca termina: terminada
+        (fileira no fim), guardava a máscara mesmo depois de a fileira
+        deixar de rolar, como ao deitar o celular antes de a página
+        responder. Outras duas dizem qual ponta esmaece, com a regra da
+        peça: a de antes a partir de 1 px de rolagem, a de depois até 1 px
+        do fim.
+     3. O esmaecido que não cai sobre a aba aberta: animações presas à
+        passagem da aba pela vista da fileira (a fileira enxerga a linha do
+        tempo da aba por `timeline-scope`). Duas medem o espaço entre cada
+        ponta da fileira e a aba, de 0 (aba encostada na ponta, ou passando
+        dela) até os 2,5 rem do esmaecido inteiro. Outras duas dizem se a
+        aba está toda fora da vista, de um lado ou do outro: aí não há nome
+        a proteger e o esmaecido é inteiro. A máscara usa o menor entre o
+        que a rolagem pede e esse espaço (ou 1,25 rem, o mínimo), em pixel
+        inteiro, como a peça. O `round()` entra na condição de baixo: num
+        navegador que não o conhece o tamanho ficaria inválido e a máscara
+        sairia errada. */
+  @supports (animation-timeline: view()) and
+    (timeline-scope: none) and
+    (width: round(down, 1px, 1px)) {
     .rt-BaseTabList[data-nascendo] {
       scroll-snap-type: x mandatory;
-      animation: pontas-da-fileira linear;
-      animation-timeline: scroll(self inline);
-      animation-range: 0% 200%;
+      timeline-scope: --aba-aberta;
+      --esmaece-antes: round(
+        down,
+        min(
+          var(--ponta-antes),
+          max(1.25rem, var(--espaco-antes), var(--aba-saiu), var(--aba-por-vir))
+        ),
+        1px
+      );
+      --esmaece-depois: round(
+        down,
+        min(
+          var(--ponta-depois),
+          max(
+            1.25rem,
+            var(--espaco-depois),
+            var(--aba-saiu),
+            var(--aba-por-vir)
+          )
+        ),
+        1px
+      );
+      animation:
+        mascara-da-fileira linear,
+        ponta-antes-da-fileira linear both,
+        ponta-depois-da-fileira linear both,
+        espaco-antes-da-aba linear both,
+        espaco-depois-da-aba linear both,
+        aba-saiu-da-vista linear both,
+        aba-por-vir-a-vista linear both;
+      animation-timeline:
+        scroll(self inline), scroll(self inline), scroll(self inline),
+        --aba-aberta, --aba-aberta, --aba-aberta, --aba-aberta;
+      animation-range:
+        0% 200%,
+        1px 2px,
+        calc(100% - 2px) calc(100% - 1px),
+        exit-crossing calc(0% - 2.5rem) exit-crossing 0%,
+        entry-crossing 100% entry-crossing calc(100% + 2.5rem),
+        exit-crossing 100% exit-crossing calc(100% + 1px),
+        entry-crossing calc(0% - 1px) entry-crossing 0%;
     }
     .rt-BaseTabList[data-nascendo] [role="tab"][data-state="active"] {
+      view-timeline: --aba-aberta inline;
       scroll-margin-inline-end: 40px;
       animation: encaixe-da-aba-aberta linear backwards;
       animation-timeline: view(inline);
@@ -486,29 +558,103 @@
   }
 }
 
-/* As pontas esmaecidas da fileira de abas antes de a página responder (ver
-   "Abas", acima): as mesmas máscaras que a peça liga depois, trocadas pela
-   posição da rolagem. Máscara não se mistura aos poucos: de um passo ao outro
-   ela troca de uma vez, que é o que se quer. A rolagem inteira ocupa a
-   primeira metade dos passos (a animação vai até o dobro dela): o fim da
-   fileira é o passo de 50%. */
-@keyframes pontas-da-fileira {
-  0% {
-    mask-image: linear-gradient(to left, transparent, #000 2.5rem);
+/* A fileira de abas antes de a página responder (ver "Abas", acima). Os
+   tamanhos são propriedades registradas, com tipo: sem isso não se animam aos
+   poucos. Eles não vêm escritos nos passos da máscara, vêm na fileira:
+   escritos nos passos, liam o valor de antes das outras animações. */
+@property --ponta-antes {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --ponta-depois {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --espaco-antes {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --espaco-depois {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --aba-saiu {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --aba-por-vir {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+/* A máscara: o desenho igual do começo ao fim. É a animação que a liga, e
+   fileira que não rola fica sem máscara. */
+@keyframes mascara-da-fileira {
+  from,
+  to {
+    mask-image:
+      linear-gradient(to right, transparent, #000), linear-gradient(#000, #000),
+      linear-gradient(to left, transparent, #000);
   }
-  0.5%,
-  49.5% {
-    mask-image: linear-gradient(
-      to right,
-      transparent,
-      #000 2.5rem,
-      #000 calc(100% - 2.5rem),
-      transparent
-    );
+}
+/* Qual ponta esmaece (2,5 rem) ou não (0), pela rolagem: a de antes passa a
+   esmaecer entre 1 e 2 px de rolagem, a de depois deixa de esmaecer entre
+   2 e 1 px do fim. Antes e depois desses trechos vale o valor da ponta. */
+@keyframes ponta-antes-da-fileira {
+  from {
+    --ponta-antes: 0px;
   }
-  50%,
-  100% {
-    mask-image: linear-gradient(to right, transparent, #000 2.5rem);
+  to {
+    --ponta-antes: 2.5rem;
+  }
+}
+@keyframes ponta-depois-da-fileira {
+  from {
+    --ponta-depois: 2.5rem;
+  }
+  to {
+    --ponta-depois: 0px;
+  }
+}
+/* O espaço entre cada ponta da fileira e a aba aberta: de 2,5 rem (a aba
+   longe da ponta) a 0 (encostada nela). */
+@keyframes espaco-antes-da-aba {
+  from {
+    --espaco-antes: 2.5rem;
+  }
+  to {
+    --espaco-antes: 0px;
+  }
+}
+@keyframes espaco-depois-da-aba {
+  from {
+    --espaco-depois: 0px;
+  }
+  to {
+    --espaco-depois: 2.5rem;
+  }
+}
+/* A aba aberta toda fora da vista: já saiu por um lado, ou ainda não
+   entrou pelo outro (2,5 rem; com um pedaço dela à vista, 0). */
+@keyframes aba-saiu-da-vista {
+  from {
+    --aba-saiu: 0px;
+  }
+  to {
+    --aba-saiu: 2.5rem;
+  }
+}
+@keyframes aba-por-vir-a-vista {
+  from {
+    --aba-por-vir: 2.5rem;
+  }
+  to {
+    --aba-por-vir: 0px;
   }
 }
 
