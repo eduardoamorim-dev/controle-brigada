@@ -22,6 +22,24 @@ import { confirmarSaidaDaJanela } from "@/ui/segurar-saida";
 /** O endereço com a janela que este navegador acabou de empurrar. */
 let empurrado: string | null = null;
 
+// QUEM ABRIU a janela empurrada (o "⋯" da linha), e o endereço dela. A janela
+// do endereço nasce depois, quando o servidor responde, e por conta própria
+// só sabe onde o foco estava nesse instante. Aberta por um item de menu, isso
+// é uma corrida: o menu ainda está devolvendo o foco ao "⋯", e a janela às
+// vezes pegava o item que ia sumir. Ao fechar, o foco caía no corpo da
+// página. A tela que abre diz quem abriu; a janela pergunta aqui.
+let origem: { endereco: string; de: HTMLElement } | null = null;
+
+/**
+ * O elemento que abriu a janela cujo endereço traz `trecho` (por exemplo
+ * `mudar=<id>`), se ainda está na página. Quem chegou pelo link, ou abriu
+ * outra janela depois, não tem: a `Dialogo` segue como sempre.
+ */
+export function quemAbriuAJanela(trecho: string): HTMLElement | null {
+  if (!origem?.endereco.includes(trecho)) return null;
+  return origem.de.isConnected ? origem.de : null;
+}
+
 const aqui = () => window.location.pathname + window.location.search;
 
 /** A entrada de trás, onde o navegador deixa ver (API de navegação). */
@@ -118,9 +136,12 @@ export function useJanelaNoEndereco() {
     /** Para o `onClick` de um link que abre a janela. */
     anotar: (endereco: string) => {
       empurrado = endereco;
+      origem = null;
     },
-    abrir: (endereco: string) => {
+    /** `de` é quem abriu: o foco volta a ele quando a janela fechar. */
+    abrir: (endereco: string, de?: HTMLElement | null) => {
       empurrado = endereco;
+      origem = de ? { endereco, de } : null;
       router.push(endereco, { scroll: false });
     },
     /**

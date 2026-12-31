@@ -24,7 +24,11 @@ import { Selecao } from "@/ui/selecao";
 import { Travavel } from "@/ui/travavel";
 import { useUmPorVez } from "@/ui/um-por-vez";
 import { semCair } from "../../../(acesso)/sem-rede";
-import { useJanelaNoEndereco, useRenascer } from "../janela-no-endereco";
+import {
+  quemAbriuAJanela,
+  useJanelaNoEndereco,
+  useRenascer,
+} from "../janela-no-endereco";
 import { mesPorExtenso, nomeDoMes, repeticaoNaTela } from "../textos";
 import type { UnidadeParaPlanejar } from "./lugares";
 
@@ -91,6 +95,12 @@ function Formulario({
   const janela = useJanelaNoEndereco();
   // A janela sai da tela na hora; o endereço acompanha logo depois.
   const [aberta, setAberta] = useState(true);
+  // Quem abriu "Mudar programação" (o "⋯" da linha), dito pela lista. Lido
+  // uma vez, ao nascer: a janela não adivinha pelo foco, que nessa hora
+  // ainda pode estar no item do menu que vai sumir.
+  const [origem] = useState(() =>
+    mudando ? quemAbriuAJanela(`mudar=${mudando.id}`) : null,
+  );
   const fechar = () => {
     setAberta(false);
     fechou(false);
@@ -150,6 +160,15 @@ function Formulario({
     : (unidade?.edificacoes ?? []).filter((e) => !predios.includes(e.id));
   const erro = (campo: string) =>
     recusa?.campo === campo ? recusa.texto : undefined;
+  /** O campo da recusa está na janela, para a mensagem aparecer nele? */
+  const desenhado = (campo?: string) =>
+    campo === "edificacaoIds" ||
+    campo === "repeticao" ||
+    campo === "dia" ||
+    (!mudando &&
+      (campo === "tipos" ||
+        campo === "comecaEm" ||
+        (campo === "unidadeId" && unidades.length > 1)));
   const recusar = (campo: string | undefined, texto: string) =>
     setRecusa((r) => ({ campo, texto, vez: (r?.vez ?? 0) + 1 }));
 
@@ -272,6 +291,7 @@ function Formulario({
     <Dialogo
       aberto={aberta}
       aoFechar={fechar}
+      devolverFocoA={origem}
       largura="detalhe"
       titulo={mudando ? "Mudar programação" : "Planejar rondas"}
       perguntaAoFechar={mudando ? "edicao" : "novo"}
@@ -438,8 +458,11 @@ function Formulario({
           />
         </div>
       </Travavel>
+      {/* A recusa geral, e também a de um campo que esta janela não desenha
+          (ao mudar não há unidade nem tipos): sem isto o "Salvar" recusado
+          pelo servidor não mostrava nada, e parecia não funcionar. */}
       <AvisoDeErro
-        mensagem={recusa && !recusa.campo ? recusa.texto : undefined}
+        mensagem={recusa && !desenhado(recusa.campo) ? recusa.texto : undefined}
         resposta={recusa?.vez}
       />
     </Dialogo>

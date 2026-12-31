@@ -99,7 +99,8 @@ export function ListaDaProgramacao({ linhas }: { linhas: Linha[] }) {
           {
             rotulo: "Mudar",
             icone: Pencil,
-            fazer: () => janela.abrir(l.mudar),
+            // O "⋯" segue junto: é a ele que o foco volta ao fechar.
+            fazer: (botao) => janela.abrir(l.mudar, botao),
           },
           {
             rotulo: "Parar de repetir",
@@ -170,7 +171,12 @@ export function ListaDaProgramacao({ linhas }: { linhas: Linha[] }) {
                         ) {
                           return;
                         }
-                        janela.abrir(l.mudar);
+                        // Clique na linha: o foco volta ao "⋯" dela, que
+                        // é o que a linha tem de alcançável pelo teclado.
+                        janela.abrir(
+                          l.mudar,
+                          e.currentTarget.querySelector("button"),
+                        );
                       }
                     : undefined
                 }
