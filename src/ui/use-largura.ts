@@ -37,17 +37,35 @@ export function larguraDoLaco(
   return voltou ? Math.min(agora.largura, anterior.largura) : null;
 }
 
+/** Onde a caixa está e quanto ela mede em altura, em px inteiros ou quase. */
+export type Lugar = { altura: number; topo: number };
+
 /**
- * Parada no laço. `menor` é a largura pedida e `barra`, a espessura da barra
- * de rolagem; `em`, a medida assentada, que só existe depois de a tela
+ * Parada no laço. `menor` é a largura pedida, `barra`, a espessura da barra
+ * de rolagem, e `esperada`, a altura que o laço já viu nessa forma (a medida
+ * sem barra); `em`, a medida assentada, que só existe depois de a tela
  * desenhar a parada.
  */
 export type Parada = {
   janela: string;
   menor: number;
   barra: number;
-  em?: Medida & { altura: number };
+  esperada?: number;
+  em?: Medida & Lugar;
 };
+
+/** Até 1 px é arredondamento. */
+const igual = (a: number, b: number) => Math.abs(a - b) <= 1;
+
+/**
+ * Se a tela desenhou a parada que o laço anunciava. Outra altura quer dizer
+ * que o conteúdo mudou no meio do caminho (uma linha saiu), e assentar assim
+ * guardaria a novidade como se fosse a parada: a lista não sairia mais dela.
+ * Sem `esperada` (a parada da primeira medida, sem história) não há com que
+ * comparar.
+ */
+export const desenhouOEsperado = ({ esperada }: Parada, altura: number) =>
+  esperada === undefined || igual(esperada, altura);
 
 /**
  * Se a parada continua valendo. Antes de assentar, ela mesma faz a barra sumir
@@ -59,9 +77,13 @@ export type Parada = {
 export function continuaParada(
   { janela, menor, barra, em }: Parada,
   agora: Medida,
-  altura: number,
+  { altura, topo }: Lugar,
 ) {
-  if (em) return mesmaMedida(em, agora) && em.altura === altura;
+  if (em) {
+    return (
+      mesmaMedida(em, agora) && em.altura === altura && igual(em.topo, topo)
+    );
+  }
   return (
     janela === agora.janela &&
     agora.largura >= menor - 1 &&
@@ -96,7 +118,13 @@ function larguraDe(caixa: Element) {
  * pisca com o desenho errado.
  *
  * Se a largura entra no laço da barra de rolagem (`larguraDoLaco`), ela fica
- * na menor das duas, até mudar a janela, a largura ou a altura da caixa.
+ * na menor das duas, até mudar a janela, a largura ou a altura da caixa, ou
+ * sumir algo que vem antes dela na página (um aviso no topo).
+ *
+ * O que a parada NÃO vê, e a lista fica estreita até a janela mudar: algo que
+ * some DEPOIS da caixa; um bloco que só aparece antes dela já com a parada
+ * feita e depois encolhe; e, na parada da primeira medida, o conteúdo que muda
+ * enquanto ela assenta.
  */
 export function useLargura<T extends HTMLElement = HTMLDivElement>() {
   const [largura, setLargura] = useState<number | null>(null);
@@ -119,6 +147,33 @@ export function useLargura<T extends HTMLElement = HTMLDivElement>() {
     let parada: Parada | null = null;
     let vez = 0;
     let primeira = true;
+    /** Uma recusa por vez: assim uma altura que teima não vira outro laço. */
+    let recusou = false;
+    /** As últimas medidas sem barra trazem a altura que a parada deve ter. */
+    const alturas = new WeakMap<Medida, number>();
+    const lugar = (): Lugar => ({
+      altura: caixa.offsetHeight,
+      topo: caixa.getBoundingClientRect().top + scrollY,
+    });
+    // O que some antes da caixa só a muda de lugar, sem mudar o tamanho dela,
+    // e aí ninguém chamaria `ver`. Vigiados só com a parada assentada.
+    const vizinhos = new ResizeObserver(() => ver());
+    const vigiar = () => {
+      let no: Element = caixa;
+      while (no !== document.body && no.parentElement) {
+        let antes = no.previousElementSibling;
+        while (antes) {
+          vizinhos.observe(antes);
+          antes = antes.previousElementSibling;
+        }
+        no = no.parentElement;
+      }
+    };
+    const soltar = () => {
+      parada = null;
+      ultimas = [];
+      vizinhos.disconnect();
+    };
 
     const ler = (): Medida => ({
       janela: `${innerWidth}x${innerHeight}`,
@@ -145,12 +200,16 @@ export function useLargura<T extends HTMLElement = HTMLDivElement>() {
       if (!caixa.clientWidth) return;
       const agora = ler();
       if (parada) {
-        if (continuaParada(parada, agora, caixa.offsetHeight)) return;
-        parada = null;
-        ultimas = [];
+        if (continuaParada(parada, agora, lugar())) return;
+        soltar();
       }
+      alturas.set(agora, caixa.offsetHeight);
       const anterior = ultimas.at(-1);
-      if (anterior && mesmaMedida(anterior, agora)) return;
+      if (anterior && mesmaMedida(anterior, agora)) {
+        // Só a altura mudou: é a dela que a parada vai esperar.
+        alturas.set(anterior, caixa.offsetHeight);
+        return;
+      }
       let parar = larguraDoLaco(ultimas, agora);
       // Barra sem nada para rolar, já na primeira medida: é o mesmo laço,
       // visto na página que o CSS desenhou antes de o React chegar.
@@ -161,7 +220,9 @@ export function useLargura<T extends HTMLElement = HTMLDivElement>() {
       primeira = false;
       const esta = ++vez;
       if (parar !== null) {
+        const semBarra = [agora, anterior].find((m) => m?.barra === 0);
         const nova: Parada = {
+          esperada: semBarra && alturas.get(semBarra),
           janela: agora.janela,
           menor: parar,
           barra: Math.max(agora.barra, anterior?.barra ?? 0),
@@ -171,15 +232,25 @@ export function useLargura<T extends HTMLElement = HTMLDivElement>() {
           // Confere antes de assentar: num mesmo quadro, este passo roda
           // antes do ResizeObserver e gravaria a largura nova como a parada.
           ver();
-          if (parada === nova) {
-            nova.em = { ...ler(), altura: caixa.offsetHeight };
+          if (parada !== nova) return;
+          if (!recusou && !desenhouOEsperado(nova, caixa.offsetHeight)) {
+            recusou = true;
+            soltar();
+            ver();
+            return;
           }
+          recusou = false;
+          nova.em = { ...ler(), ...lugar() };
+          vigiar();
         });
         return;
       }
       ultimas = [...ultimas.slice(-1), agora];
       usar(agora.largura, () => {
-        if (esta === vez) ultimas = ultimas.slice(-1);
+        if (esta !== vez) return;
+        ultimas = ultimas.slice(-1);
+        // Assentou sem parada: a recusa passada não vale para a próxima.
+        recusou = false;
       });
     };
     ver();
@@ -189,6 +260,7 @@ export function useLargura<T extends HTMLElement = HTMLDivElement>() {
     window.addEventListener("resize", ver);
     return () => {
       observador.disconnect();
+      vizinhos.disconnect();
       window.removeEventListener("resize", ver);
     };
   }, []);
