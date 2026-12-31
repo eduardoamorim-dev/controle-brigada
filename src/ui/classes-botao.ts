@@ -19,7 +19,11 @@ const variantes = {
   discreto: cn(
     "rt-variant-ghost",
     "[&:not(:has(svg:not(.animate-spin)))]:link-sublinhado",
-    "[&:not(:has(svg:not(.animate-spin)))]:text-tinta",
+    // Desligado não: a tinta passaria por cima do cinza do Themes, e o botão
+    // pareceria ligado.
+    "[&:where(:not([data-disabled])):not(:has(svg:not(.animate-spin)))]:text-tinta",
+    // O risco acompanha: na cor de link vivo, ficava mais forte que o rótulo.
+    "data-disabled:decoration-current!",
   ),
   // A ação que destrói: vermelho, de contorno. Quem usa põe o ícone de
   // lixeira, para não depender só da cor.
@@ -77,7 +81,11 @@ export function classesDoBotao({
     // Rótulo longo ou letra gigante: quebra entre as palavras em vez de sair
     // do botão ou encostar na borda.
     "max-w-full text-balance",
-    "transition-[color,background-color,border-color,scale] duration-150 disabled:opacity-50",
+    "transition-[color,background-color,border-color,scale] duration-150",
+    // Com data-disabled (o Botao põe) o Themes já pinta o desligado de cinza, e
+    // a opacidade por cima apagava o rótulo duas vezes. Sem o atributo (o do
+    // cabeçalho, o que só espera o envio) ela é o único sinal de desligado.
+    "disabled:not-data-disabled:opacity-50",
     // Ícone sem tamanho escrito tem 16, o da receita de componentes.
     "[&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
     // O botão afunda de leve ao toque. Em CSS, e não com whileTap: o envio
