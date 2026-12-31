@@ -12,6 +12,7 @@ import { Simbolo } from "@/ui/marca";
 import { ProvedorDoMenu } from "@/ui/menu-do-app";
 import { ProvedorDeRecado } from "@/ui/recado";
 import { BarraDoApp, PularParaOConteudo, Sino } from "./barra-do-app";
+import { FocoAVista } from "./foco-a-vista";
 import { gruposDoMenu } from "./itens-do-menu";
 import { MenuDaConta, ProvedorDaSaida } from "./menu-da-conta";
 import { avisosPorLer } from "./mural/por-ler";
@@ -178,6 +179,7 @@ export default function LayoutDoApp({ children }: { children: ReactNode }) {
             o cabeçalho preso, a barra de ações e a impressão contam com isso. */}
         <div className="flex min-h-dvh flex-col lg:grid lg:grid-cols-[var(--spacing-lateral)_minmax(0,1fr)] print:block">
           <PularParaOConteudo />
+          <FocoAVista />
           <aside
             data-lateral
             className="sticky top-0 z-[16] hidden h-dvh min-w-0 flex-col bg-casca pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] print:hidden lg:flex"
