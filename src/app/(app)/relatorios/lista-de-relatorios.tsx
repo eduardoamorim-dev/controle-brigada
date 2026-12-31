@@ -134,10 +134,11 @@ export function ListaDeRelatorios({
     </Link>
   );
   /** "Gerar" devolve o foco ao nome do relatório, na mesma linha. */
-  const gerar = (qual: Relatorio) => (
+  const gerar = (qual: Relatorio, classe?: string) => (
     <Botao
       variante="secundario"
       tamanho="pequeno"
+      className={classe}
       aria-label={`Gerar: ${RELATORIO[qual].titulo}`}
       onClick={(e) =>
         abrir(
@@ -207,7 +208,7 @@ function FormasDaLista({
 }: {
   quais: Relatorio[];
   linkDe: (qual: Relatorio, classe: string) => ReactNode;
-  gerar: (qual: Relatorio) => ReactNode;
+  gerar: (qual: Relatorio, classe?: string) => ReactNode;
   abrir: (qual: Relatorio, foco: HTMLElement | null) => void;
 }) {
   const { celular, mesa, soNoCelular, soNaMesa } = useDuasFormas();
@@ -216,19 +217,29 @@ function FormasDaLista({
       {/* Cada forma no seu próprio lugar: a que fica não é refeita
           quando a outra sai (ver `useDuasFormas`). */}
       {celular && (
-        // No celular: o título, a descrição e o botão.
+        // No celular: o título, a descrição e o botão ao lado.
+        // Com a letra muito grande a tela fica com menos de 16rem de largura
+        // (390 px na letra 26, por exemplo) e o botão ao lado deixava ao
+        // nome uma coluna menor que uma palavra: "Equipamentos" partia no
+        // meio. Aí o nome e a descrição ficam com a linha inteira e o botão
+        // desce, na largura toda. Na letra normal nenhum celular chega a
+        // essa medida (16rem são 256 px), e nada muda.
         <ul aria-label="Relatórios" className={soNoCelular}>
           {quais.map((qual) => (
             <li
               key={qual}
               data-linha={qual}
-              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-b border-borda px-4 py-3 last:border-b-0"
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-b border-borda px-4 py-3 last:border-b-0 max-[16rem]:grid-cols-1"
             >
               {linkDe(
                 qual,
                 "flex min-h-comando items-center rounded-md font-medium",
               )}
-              <span className="row-span-2">{gerar(qual)}</span>
+              {/* `order-last`: o botão vem antes da descrição no código
+                  (o Tab segue nome, botão), mas aqui aparece depois dela. */}
+              <span className="row-span-2 max-[16rem]:order-last max-[16rem]:row-span-1 max-[16rem]:mt-2">
+                {gerar(qual, "max-[16rem]:w-full")}
+              </span>
               <span className="text-apoio wrap-anywhere">
                 {RELATORIO[qual].texto}
               </span>
