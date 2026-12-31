@@ -192,6 +192,11 @@ function JanelaDeParticipantes({
   );
 }
 
+// Um toque numa ação que grava não vale se cair no mesmo ponto (até 24 px)
+// em que a pessoa acabou de marcar alguém, até 1 segundo depois: é o segundo
+// toque de um toque duplo. Toque em outro ponto vale sempre, por mais rápido.
+const MESMO_PONTO = { raio: 24, espera: 1000 };
+
 export function Ficha({
   ficha,
   pessoas,
@@ -219,7 +224,53 @@ export function Ficha({
   const confirmar = useAcao(confirmarPresenca);
   // Recusado, o foco volta a quem pediu: o botão desabilita no envio.
   const devolver = useRecusa(confirmar);
-  const marcar = (valor: "presente" | "ausente" | null) =>
+  // Onde e quando a marcação mudou pela última vez. As três ações gravam na
+  // hora, sem perguntar, e um segundo toque dado no mesmo ponto logo depois
+  // de marcar alguém pode cair numa delas: a página rola sozinha quando a
+  // caixa tocada estava só em parte à vista (o navegador a centraliza ao dar
+  // o foco), a barra surge presa no computador, a tela muda de tamanho. Por
+  // isso a ação não vale se o toque cair onde a pessoa acabou de marcar. Só o
+  // tempo não serve de régua: quem marca todos e vai direto a "Presente" é
+  // rápido e toca em outro ponto, e esse toque tem de valer.
+  // `dedo` é o ponto do último toque ou clique na lista; fica vazio quando a
+  // pessoa usa o teclado, que não tem ponto.
+  const dedo = useRef<{ x: number; y: number } | null>(null);
+  const mexeu = useRef<{ x: number; y: number; em: number } | null>(null);
+  const mudarMarcadas: typeof setMarcadas = (como) => {
+    mexeu.current = dedo.current && { ...dedo.current, em: performance.now() };
+    setMarcadas(como);
+  };
+  // Se a própria pessoa rolou a página depois de marcar, o ponto guardado não
+  // vale mais: com a barra solta (tela baixa ou deitada) ela marca, rola até
+  // a barra e a ação pode parar justo onde estava a pessoa. Esse toque é de
+  // propósito e tem de gravar. Rolar com o dedo cancela o ponteiro
+  // (`pointercancel`); com o mouse, é a roda. A rolagem que o navegador faz
+  // sozinho, que é o perigo, não manda nenhum dos dois. Escuta-se na janela
+  // porque o dedo pode começar a arrastar fora da lista.
+  useEffect(() => {
+    const esquecer = () => {
+      mexeu.current = null;
+    };
+    window.addEventListener("pointercancel", esquecer);
+    window.addEventListener("wheel", esquecer, { passive: true });
+    return () => {
+      window.removeEventListener("pointercancel", esquecer);
+      window.removeEventListener("wheel", esquecer);
+    };
+  }, []);
+  const marcar = (
+    valor: "presente" | "ausente" | null,
+    e: { detail: number; clientX: number; clientY: number },
+  ) => {
+    const onde = mexeu.current;
+    // `detail` 0 é teclado ou leitor de tela: não tem ponto, vale sempre.
+    if (
+      onde &&
+      e.detail > 0 &&
+      performance.now() - onde.em < MESMO_PONTO.espera &&
+      Math.hypot(e.clientX - onde.x, e.clientY - onde.y) < MESMO_PONTO.raio
+    )
+      return;
     presenca.mandar(
       {
         id: ficha.id,
@@ -228,6 +279,7 @@ export function Ficha({
       },
       ficha.id,
     );
+  };
   // Os botões desabilitam no envio: o foco volta para "Marcar todos".
   const todas = useRef<HTMLDivElement>(null);
   const marcando = useRef(false);
@@ -275,7 +327,7 @@ export function Ficha({
       travada={presenca.enviando}
       marcada={marcadas.has(p.membroId)}
       aoMudar={(m) =>
-        setMarcadas((antes) => {
+        mudarMarcadas((antes) => {
           const depois = new Set(antes);
           if (m) depois.add(p.membroId);
           else depois.delete(p.membroId);
@@ -353,7 +405,17 @@ export function Ficha({
           </dl>
         </div>
         {/* `min-w-0`: a tabela não pode alargar a página. */}
-        <section className="grid min-w-0 grid-cols-1 gap-3">
+        <section
+          className="grid min-w-0 grid-cols-1 gap-3"
+          // Guarda o ponto de cada toque ou clique, para saber onde a pessoa
+          // marcou alguém; tecla apaga o ponto (ver `mudarMarcadas`).
+          onPointerDownCapture={(e) => {
+            dedo.current = { x: e.clientX, y: e.clientY };
+          }}
+          onKeyDownCapture={() => {
+            dedo.current = null;
+          }}
+        >
           <h2 className="text-subtitulo">Lista de presença</h2>
           {ficha.situacao === "aberto" && ficha.data > hoje && (
             <p className="text-apoio">
@@ -380,61 +442,125 @@ export function Ficha({
             </p>
           )}
           {ficha.pode.marcar && lista.length > 0 && (
-            // Com gente marcada, as ações entram na mesma linha, que prende
-            // abaixo da barra de cima.
+            // No celular a barra nasce inteira e não muda de lugar: a
+            // contagem começa em 0 e as três ações já estão lá, desligadas.
+            // Se elas surgissem ao marcar a primeira pessoa, a lista descia
+            // e "Presente" parava debaixo do dedo: um segundo toque gravava.
+            // Pelo mesmo motivo ela fica presa abaixo da barra de cima desde
+            // o início, e não só com gente marcada: se só prendesse ao
+            // marcar, com a página rolada ela surgia no alto, por cima da
+            // pessoa tocada. Tela baixa ou estreita demais não prende nunca
+            // (a barra taparia a lista), marcando ou não.
+            // No computador as ações só aparecem com gente marcada, na mesma
+            // linha, e é aí que a barra prende.
             <div
               ref={todas}
               data-ferramentas
               className={cn(
                 "flex flex-wrap items-center gap-3 bg-tela",
+                // Celular (abaixo de 48rem): presa sempre.
+                "[@media(height>=34rem)_and_(20rem<=width<48rem)]:sticky [@media(height>=34rem)_and_(20rem<=width<48rem)]:top-[calc(var(--altura-barra)+1px+env(safe-area-inset-top))] [@media(height>=34rem)_and_(20rem<=width<48rem)]:z-10 [@media(height>=34rem)_and_(20rem<=width<48rem)]:py-2 [@media(height>=34rem)_and_(20rem<=width<48rem)]:-my-2",
+                // Computador: presa só com gente marcada, como sempre foi.
                 escolhidas.length > 0 &&
-                  "[@media(height>=34rem)_and_(width>=20rem)]:sticky [@media(height>=34rem)_and_(width>=20rem)]:top-[calc(var(--altura-barra)+1px+env(safe-area-inset-top))] [@media(height>=34rem)_and_(width>=20rem)]:z-10 [@media(height>=34rem)_and_(width>=20rem)]:py-2 [@media(height>=34rem)_and_(width>=20rem)]:-my-2",
+                  "[@media(height>=34rem)_and_(width>=48rem)]:sticky [@media(height>=34rem)_and_(width>=48rem)]:top-[calc(var(--altura-barra)+1px+env(safe-area-inset-top))] [@media(height>=34rem)_and_(width>=48rem)]:z-10 [@media(height>=34rem)_and_(width>=48rem)]:py-2 [@media(height>=34rem)_and_(width>=48rem)]:-my-2",
               )}
             >
               <Botao
                 variante="secundario"
+                // No celular ele enche a primeira linha (nada curto e
+                // sozinho) e só a divide com a contagem. Não encolhe para dar
+                // lugar às ações: depois do toque ele continua debaixo do
+                // dedo, e um segundo toque desmarca em vez de gravar. Com
+                // `flex-auto` a contagem desce antes de o texto dele quebrar.
+                className="max-md:flex-auto"
                 disabled={presenca.enviando}
                 onClick={() =>
-                  setMarcadas(
+                  mudarMarcadas(
                     escolhidas.length === lista.length
                       ? new Set()
                       : new Set(lista.map((p) => p.membroId)),
                   )
                 }
               >
-                {escolhidas.length === lista.length
-                  ? "Desmarcar todos"
-                  : `Marcar todos (${lista.length})`}
+                {/* O botão guarda, no celular, a largura do seu texto mais
+                    largo (o fantasma tem altura zero e ninguém o lê): se ele
+                    mudasse de largura ao trocar de texto, a contagem podia
+                    subir ou descer de linha e a lista andava. */}
+                <span className="flex flex-col items-center">
+                  {escolhidas.length === lista.length
+                    ? "Desmarcar todos"
+                    : `Marcar todos (${lista.length})`}
+                  <span
+                    aria-hidden="true"
+                    className="invisible h-0 overflow-hidden md:hidden"
+                  >
+                    {escolhidas.length === lista.length
+                      ? `Marcar todos (${lista.length})`
+                      : "Desmarcar todos"}
+                  </span>
+                </span>
               </Botao>
-              {escolhidas.length > 0 && (
-                <>
-                  <p className="font-medium">
-                    {escolhidas.length}{" "}
-                    {escolhidas.length === 1 ? "marcado" : "marcados"}
-                  </p>
-                  <Botao
-                    variante="secundario"
-                    disabled={presenca.enviando}
-                    onClick={() => marcar("presente")}
-                  >
-                    Presente
-                  </Botao>
-                  <Botao
-                    variante="secundario"
-                    disabled={presenca.enviando}
-                    onClick={() => marcar("ausente")}
-                  >
-                    Ausente
-                  </Botao>
-                  <Botao
-                    variante="discreto"
-                    disabled={presenca.enviando}
-                    onClick={() => marcar(null)}
-                  >
-                    Tirar marcação
-                  </Botao>
-                </>
-              )}
+              {/* A contagem guarda, no celular, a largura do maior número que
+                  pode mostrar: "0 marcados", "1 marcado" e "27 marcados"
+                  ocupam o mesmo lugar, e a linha quebra sempre igual. Os
+                  algarismos têm todos a mesma largura (`tabular-nums`): sem
+                  isso "100 marcados" saía mais largo que "127 marcados", que
+                  é o texto que guarda o lugar. */}
+              <p
+                className={cn(
+                  "font-medium max-md:flex max-md:flex-col max-md:tabular-nums",
+                  escolhidas.length === 0 && "md:hidden",
+                )}
+              >
+                {escolhidas.length}{" "}
+                {escolhidas.length === 1 ? "marcado" : "marcados"}
+                <span
+                  aria-hidden="true"
+                  className="invisible h-0 overflow-hidden md:hidden"
+                >
+                  {lista.length} marcados
+                </span>
+              </p>
+              {/* As três ações gravam na hora, sem perguntar. No celular
+                  ficam sempre na linha de baixo, num grupo de largura toda,
+                  desligadas enquanto não há ninguém marcado: desligado, o
+                  botão sai do Tab e o leitor de tela o diz indisponível. No
+                  computador o grupo some (`contents`) e elas seguem na mesma
+                  linha; sem ninguém marcado, nem aparecem.
+                  "Presente" e "Ausente" desligados ficam com a opacidade
+                  cheia: o estilo do botão já os clareia, e a transparência
+                  por cima apagava o texto demais para quem os vê o tempo
+                  todo. "Tirar marcação" não: sem ela pareceria ligado. */}
+              <div
+                className={cn(
+                  "flex flex-wrap items-center gap-3 max-md:w-full",
+                  escolhidas.length === 0 ? "md:hidden" : "md:contents",
+                )}
+              >
+                <Botao
+                  variante="secundario"
+                  className="disabled:opacity-100!"
+                  disabled={presenca.enviando || escolhidas.length === 0}
+                  onClick={(e) => marcar("presente", e)}
+                >
+                  Presente
+                </Botao>
+                <Botao
+                  variante="secundario"
+                  className="disabled:opacity-100!"
+                  disabled={presenca.enviando || escolhidas.length === 0}
+                  onClick={(e) => marcar("ausente", e)}
+                >
+                  Ausente
+                </Botao>
+                <Botao
+                  variante="discreto"
+                  disabled={presenca.enviando || escolhidas.length === 0}
+                  onClick={(e) => marcar(null, e)}
+                >
+                  Tirar marcação
+                </Botao>
+              </div>
             </div>
           )}
           {lista.length > 0 && (
