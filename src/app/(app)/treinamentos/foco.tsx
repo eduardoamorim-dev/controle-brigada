@@ -31,6 +31,38 @@ export function FocoAoChegar({ onde }: { onde: "titulo" | "lista" }) {
   return null;
 }
 
+/**
+ * O nome de uma turma na lista, pelo id dela. Pelo id e não pelo texto: duas
+ * turmas podem ter o mesmo nome e a mesma data. A lista tem duas formas
+ * (tabela e linhas) e, antes de medir, as duas estão na página com uma
+ * escondida: vale a que está à vista.
+ */
+export function nomeDaTurma(id: string) {
+  return [
+    ...document.querySelectorAll<HTMLElement>(
+      `main [data-turma="${CSS.escape(id)}"] [data-turma-link]`,
+    ),
+  ].find((e) => e.offsetParent);
+}
+
+/**
+ * Se o elemento aparece na tela, ao menos em parte. Serve para devolver o
+ * foco sem mover a página: quem rolou a lista para longe não quer voltar ao
+ * começo só porque o foco tinha ficado lá atrás.
+ *
+ * O que está atrás da barra de cima (presa) ou da barra de baixo do celular
+ * não aparece para ninguém. A medida das duas é a folga de rolagem que a
+ * página já declara (globals.css), a mesma que o navegador usa ao levar o
+ * foco para a vista.
+ */
+export function aparece(e: Element) {
+  const r = e.getBoundingClientRect();
+  const folga = getComputedStyle(document.documentElement);
+  const topo = Number.parseFloat(folga.scrollPaddingTop) || 0;
+  const pe = Number.parseFloat(folga.scrollPaddingBottom) || 0;
+  return r.bottom > topo && r.top < innerHeight - pe;
+}
+
 export function LinkDePagina(props: ComponentProps<typeof Link>) {
   return <Link {...props} onNavigate={() => pedirFoco("lista")} />;
 }

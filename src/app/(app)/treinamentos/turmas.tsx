@@ -3,6 +3,7 @@
 import { ChevronLeft, ChevronRight, GraduationCap } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { listarTreinamentos } from "@/modulos/treinamentos/consulta";
 import { TABELA, TD, TH, TR } from "@/ui/bloco";
 import { classesDoBotao } from "@/ui/classes-botao";
@@ -11,7 +12,13 @@ import { EstadoVazio } from "@/ui/estado-vazio";
 import { useLargura } from "@/ui/use-largura";
 import { dataPorExtenso } from "../equipamentos/textos";
 import { ConfirmarPresenca } from "./confirmar";
-import { FocoAoChegar, LinkDePagina, pedirFoco } from "./foco";
+import {
+  aparece,
+  FocoAoChegar,
+  LinkDePagina,
+  nomeDaTurma,
+  pedirFoco,
+} from "./foco";
 import { EtiquetaDoTreinamento, horas } from "./textos";
 
 type Turma = Awaited<ReturnType<typeof listarTreinamentos>>["itens"][number];
@@ -65,6 +72,77 @@ export function Turmas({
   const [largura, medir] = useLargura();
   const cabe = largura === null ? null : largura >= REM_DA_TABELA;
   const router = useRouter();
+  // A lista tem duas formas, e trocar de uma para a outra tira da página a
+  // linha que tinha o foco: ele caía no corpo, e quem usa teclado voltava ao
+  // começo. Acontece ao confirmar a presença com a janela quase da altura da
+  // página: o botão some, a altura muda, a barra de rolagem entra ou sai e a
+  // largura cruza o corte da tabela. Então a lista guarda em que turma o foco
+  // está e, depois de trocar, devolve-o à mesma turma na forma nova: ao botão,
+  // se estava nele e ele continua lá, ou ao nome.
+  // `aVista`: se o que tem o foco aparecia na tela. Quem confirmou uma
+  // presença e rolou a lista para longe deixou o foco lá atrás, e devolvê-lo
+  // do jeito comum traria a página de volta ao começo ao girar o tablet.
+  const foco = useRef<{ id: string; noBotao: boolean; aVista: boolean } | null>(
+    null,
+  );
+  useEffect(() => {
+    const entrou = ({ target }: FocusEvent) => {
+      const alvo = target as HTMLElement;
+      const id = alvo.closest<HTMLElement>("[data-turma]")?.dataset.turma;
+      foco.current = id
+        ? { id, noBotao: alvo.matches("button"), aVista: aparece(alvo) }
+        : null;
+    };
+    // Quem sai por conta própria (clique fora, Tab para fora da página)
+    // deixa de ser lembrado; a linha que a troca de forma tirou da página
+    // continua lembrada, e é a que o efeito abaixo devolve. A conferência
+    // fica para logo depois do aviso: quando ele chega, a linha que está
+    // saindo ainda consta como ligada à página, e não daria para distinguir.
+    const saiu = ({ target }: FocusEvent) => {
+      const no = target as Node;
+      queueMicrotask(() => {
+        const agora = document.activeElement;
+        if (no.isConnected && !agora?.closest("[data-turma]")) {
+          foco.current = null;
+        }
+      });
+    };
+    // Rolar muda o que aparece. Só a rolagem, e não a mudança da janela:
+    // quando esse aviso chega a página já tem a largura nova e a lista ainda
+    // não trocou de forma; a tabela espremida fica bem mais alta, e a turma
+    // que estava acima da tela contava como à vista (o tablet girado de
+    // deitado para em pé voltava ao começo). O preço: se só a altura da
+    // janela tirar a turma da vista e depois a forma trocar sem ninguém
+    // rolar, a página acompanha a turma.
+    const moveu = () => {
+      const alvo = document.activeElement;
+      if (foco.current && alvo?.closest("[data-turma]")) {
+        foco.current.aVista = aparece(alvo);
+      }
+    };
+    document.addEventListener("focusin", entrou);
+    document.addEventListener("focusout", saiu);
+    window.addEventListener("scroll", moveu, { passive: true });
+    return () => {
+      document.removeEventListener("focusin", entrou);
+      document.removeEventListener("focusout", saiu);
+      window.removeEventListener("scroll", moveu);
+    };
+  }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: roda a cada troca de forma
+  useLayoutEffect(() => {
+    const onde = foco.current;
+    // Só se o foco se perdeu: quem já foi para outro lugar fica onde está.
+    if (!onde || document.activeElement !== document.body) return;
+    const nome = nomeDaTurma(onde.id);
+    const botao =
+      onde.noBotao &&
+      nome?.closest("[data-turma]")?.querySelector<HTMLElement>("button");
+    // Fora da vista antes da troca: o foco volta sem mover a página. À
+    // vista: o navegador rola só se a troca a tiver empurrado para fora,
+    // porque quem usa teclado precisa ver onde está.
+    (botao || nome)?.focus({ preventScroll: !onde.aVista });
+  }, [cabe]);
   if (itens.length === 0) {
     return (
       <EstadoVazio
@@ -121,7 +199,7 @@ export function Turmas({
             {itens.map((t) => (
               <li
                 key={t.id}
-                data-turma
+                data-turma={t.id}
                 className="border-b border-borda px-4 py-3 last:border-b-0"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -176,7 +254,7 @@ export function Turmas({
               {itens.map((t) => (
                 <tr
                   key={t.id}
-                  data-turma
+                  data-turma={t.id}
                   className={cn(TR, "cursor-pointer")}
                   onClick={(e) => {
                     const alvo = e.target as HTMLElement;
