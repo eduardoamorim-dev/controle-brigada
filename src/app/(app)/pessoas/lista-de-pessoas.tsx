@@ -141,6 +141,25 @@ const estaPorCima = () =>
   (window.history.state as { janelaDePessoas?: boolean } | null)
     ?.janelaDePessoas === true;
 
+/** O estado só da LISTA: o mesmo, sem as janelas por cima. */
+const soALista = (e: EstadoDePessoas): EstadoDePessoas => ({
+  ...e,
+  pessoa: null,
+  porLugar: false,
+  adicionar: null,
+});
+/** O endereço da lista, para comparar duas listas. Sempre pelo montador. */
+const daLista = (e: EstadoDePessoas) => enderecoDePessoas(soALista(e));
+
+/**
+ * O estado que o endereço de agora diz, lido pelo módulo (que tira da busca
+ * os algarismos e a pontuação): nada do endereço é lido à mão nesta tela.
+ */
+const lerOEndereco = () =>
+  lerEstadoDePessoas(
+    Object.fromEntries(new URL(window.location.href).searchParams),
+  );
+
 /** O lugar escolhido no filtro: unidade ("u:id") ou prédio ("p:id"). */
 // Com o recorte exato (o de "Por lugar"), o filtro comum fica em "Todos": ele
 // diria "a unidade toda", e a lista mostra só quem tem cargo dado na unidade
@@ -853,24 +872,33 @@ export function ListaDePessoas({
   const atual = useRef(estado);
   atual.current = estado;
 
+  // A LISTA A CAMINHO: o estado que a última ida ao servidor pediu e que
+  // ainda não chegou. Quem abre ou fecha a ficha nesse meio-tempo precisa
+  // saber para onde a lista estava indo (ver `abrirPessoa`).
+  const destino = useRef<EstadoDePessoas | null>(null);
+  useEffect(() => {
+    // A ida terminou (chegou, ou foi trocada por outra que já terminou).
+    if (!indo) destino.current = null;
+  }, [indo]);
+
   /** Muda a lista: vai ao servidor. Aba, busca ou filtro voltam à página 1. */
   const ir = (
     muda: Partial<EstadoDePessoas>,
     como: "push" | "replace" = "push",
-  ) =>
+  ) => {
+    const para: EstadoDePessoas = {
+      ...atual.current,
+      pagina: 0,
+      ...muda,
+      pessoa: null,
+      porLugar: false,
+    };
+    destino.current = para;
     transicao(() => {
       if (muda.aba) verAba(muda.aba);
-      router[como](
-        enderecoDePessoas({
-          ...atual.current,
-          pagina: 0,
-          ...muda,
-          pessoa: null,
-          porLugar: false,
-        }),
-        { scroll: false },
-      );
+      router[como](enderecoDePessoas(para), { scroll: false });
     });
+  };
 
   // A busca espera a pessoa parar de digitar. Só letras vão para o endereço:
   // um CPF digitado aqui não pode parar no histórico do navegador (o servidor
@@ -881,6 +909,10 @@ export function ListaDePessoas({
   useEffect(() => {
     // Só quando a busca mudou por fora (o "Limpar", o voltar do navegador).
     if (estado.busca === enviada.current) return;
+    // A lista que chegou é a de uma entrada velha do histórico e a certa já
+    // está a caminho (ver `acertarALista`): o campo espera por ela.
+    if (destino.current && daLista(destino.current) !== daLista(atual.current))
+      return;
     enviada.current = estado.busca;
     setTexto(estado.busca);
   }, [estado.busca]);
@@ -916,11 +948,37 @@ export function ListaDePessoas({
   // O endereço mudou por fora (link, redirecionamento): a tela segue.
   useEffect(() => setNaJanela(doEndereco), [doEndereco]);
   // "Voltar" e "avançar" do navegador: vale o que o endereço diz agora.
+  // A entrada de agora do histórico é a de uma ficha que esta tela pôs por
+  // cima da lista? Quem anota é quem mexe no histórico (abrir, "voltar",
+  // "avançar"), e não o desenho da tela: no "voltar" o roteador redesenha
+  // antes de este ouvinte rodar, e o estado já diria que não há ficha.
+  const fichaPorCima = useRef(false);
+  // E a lista que a tela mostra (ou está buscando) por baixo dessa ficha.
+  const sobAFicha = useRef<EstadoDePessoas | null>(null);
   useEffect(() => {
-    const aoAndar = () =>
-      setNaJanela(
-        lerPessoa(new URL(window.location.href).searchParams.get("pessoa")),
+    // Ao chegar (recarregou com a ficha aberta): o navegador guardou a marca,
+    // e o endereço da ficha traz a lista dela.
+    const aqui = lerOEndereco();
+    fichaPorCima.current = estaPorCima() && !!aqui.pessoa;
+    sobAFicha.current = aqui.pessoa ? aqui : null;
+  }, []);
+  /** A ficha foi fechada pelo botão: o "voltar" que vem é o dela. */
+  const fechando = useRef(false);
+  const acertarALista = useRef(() => {});
+  useEffect(() => {
+    const aoAndar = () => {
+      const agora = lerPessoa(
+        new URL(window.location.href).searchParams.get("pessoa"),
       );
+      // Saiu de uma entrada que esta tela pôs por cima da lista?
+      const fechouAFicha = !agora && (fechando.current || fichaPorCima.current);
+      fechando.current = false;
+      fichaPorCima.current = !!agora && estaPorCima();
+      // "Avançar" para a ficha: a lista dela é a do endereço dela.
+      if (agora) sobAFicha.current = lerOEndereco();
+      setNaJanela(agora);
+      if (fechouAFicha) acertarALista.current();
+    };
     window.addEventListener("popstate", aoAndar);
     return () => window.removeEventListener("popstate", aoAndar);
   }, []);
@@ -954,6 +1012,16 @@ export function ListaDePessoas({
       return foco === a.foco ? a : { ...a, foco };
     });
   }, [celular, mesa]);
+  // A FICHA ABERTA COM A LISTA AINDA A CAMINHO (busca, aba, filtro, página).
+  // A ficha entra no histórico com `pushState`, e isso faz o roteador largar
+  // a ida ao servidor que estava em curso: a lista pedida nunca chegava, e o
+  // campo de busca seguia mostrando o que a lista não filtrava.
+  //
+  // A regra: a ficha SEMPRE ganha a entrada dela na hora, para um "voltar"
+  // sempre a fechar e a pessoa continuar em Pessoas. A ida largada é refeita
+  // em seguida, por cima da entrada da ficha: quando chega, o endereço traz
+  // o filtro e a ficha. A entrada de BAIXO ficou com a lista de antes; quem
+  // a acerta é `acertarALista`, quando a ficha fecha.
   const abrirPessoa = (pessoa: Pessoa, foco: HTMLElement | null) => {
     origem.current = foco;
     // Convite não é pessoa da empresa e não tem ficha: abre sem endereço.
@@ -961,6 +1029,14 @@ export function ListaDePessoas({
       setAberto({ o: "convite", pessoa, foco });
       return;
     }
+    // Para onde a lista estava indo: a ida em curso, mais o que foi digitado
+    // e ainda esperava a pessoa parar. A busca é lida como o endereço a lê
+    // (sem algarismos nem pontuação): "Carla." e "Carla" são a mesma busca.
+    let para = destino.current ?? atual.current;
+    const digitada = lerEstadoDePessoas({ busca: texto }).busca;
+    if (digitada !== para.busca) para = { ...para, busca: digitada, pagina: 0 };
+    // A busca na espera não parte mais sozinha: levaria o endereço da ficha.
+    clearTimeout(espera.current);
     empurrada.current = pessoa.id;
     setNaJanela(pessoa.id);
     window.history.pushState(
@@ -968,11 +1044,75 @@ export function ListaDePessoas({
       "",
       enderecoDePessoas({ ...atual.current, pessoa: pessoa.id }),
     );
+    fichaPorCima.current = true;
+    sobAFicha.current = para;
+    if (daLista(para) === daLista(atual.current)) return;
+    const alvo = para;
+    enviada.current = alvo.busca;
+    destino.current = alvo;
+    transicao(() => {
+      if (alvo.aba !== atual.current.aba) verAba(alvo.aba);
+      router.replace(
+        enderecoDePessoas({ ...alvo, pessoa: pessoa.id, porLugar: false }),
+        { scroll: false },
+      );
+    });
   };
+  // A ida refeita trocou a entrada da ficha pela dela, e a marca se foi:
+  // volta, para a tela saber, até depois de recarregar, que por baixo há
+  // uma lista.
+  useEffect(() => {
+    if (!naJanela || empurrada.current !== naJanela || estaPorCima()) return;
+    // Só na entrada da própria ficha: logo depois de um "voltar" a tela ainda
+    // pode se desenhar uma vez com a ficha, já sobre a entrada da lista.
+    const aqui = lerOEndereco();
+    if (aqui.pessoa !== naJanela) return;
+    // O endereço é o mesmo, dito de novo pelo montador: só a marca muda.
+    window.history.replaceState(
+      { ...window.history.state, ...POR_CIMA },
+      "",
+      enderecoDePessoas(aqui),
+    );
+  });
+  // A FICHA FECHOU E A ENTRADA DE BAIXO É A LISTA DE ANTES. Se a lista mudou
+  // (ou estava mudando) com a ficha aberta, a de baixo não é a que a tela
+  // mostrava: troca-se por ela. Com isso, campo e lista concordam, e nada
+  // sobra no histórico. Na maior parte das vezes as duas são iguais e nada
+  // acontece.
+  acertarALista.current = () => {
+    const quero = sobAFicha.current;
+    sobAFicha.current = null;
+    const aqui = lerOEndereco();
+    if (!quero || daLista(aqui) === daLista(quero)) return;
+    enviada.current = quero.busca;
+    destino.current = quero;
+    // Depois de o roteador terminar o "voltar" dele.
+    setTimeout(() =>
+      transicao(() => {
+        if (quero.aba !== aqui.aba) verAba(quero.aba);
+        router.replace(enderecoDePessoas(soALista(quero)), { scroll: false });
+      }),
+    );
+  };
+  // A PESSOA DA FICHA SAIU DA LISTA (a busca que chegou não a acha): não há
+  // linha para o foco voltar, e ele caía no corpo da página. Vai para o
+  // campo de busca, que é o que explica por que ela não está mais ali.
+  const fichaDeAntes = useRef(naJanela);
+  useEffect(() => {
+    const id = fichaDeAntes.current;
+    fichaDeAntes.current = naJanela;
+    if (!id || naJanela) return;
+    segurarFoco(() =>
+      tudo.current?.querySelector(`[data-linha="${CSS.escape(id)}"]`)
+        ? null
+        : tudo.current?.querySelector<HTMLElement>("input[name=busca]"),
+    );
+  }, [naJanela]);
   const fecharJanela = () => {
     setNaJanela(null);
     if ((naJanela && empurrada.current === naJanela) || estaPorCima()) {
       empurrada.current = null;
+      fechando.current = true;
       window.history.back();
       return;
     }
