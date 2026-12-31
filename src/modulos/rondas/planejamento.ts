@@ -52,7 +52,7 @@ async function conferirLugares(
   tx: Parameters<Parameters<typeof naFila>[1]>[0],
   unidadeId: string,
   edificacaoIds: string[] | null,
-  /** As que a programação já tinha: seguem valendo, mesmo arquivadas. */
+  /** As que a programação já tinha: seguem valendo, arquivadas ou mudadas. */
   jaEstavam: string[] = [],
 ) {
   const [u] = await tx.select().from(unidade).where(eq(unidade.id, unidadeId));
@@ -67,24 +67,34 @@ async function conferirLugares(
     );
   }
   const achadas = await tx
-    .select({ id: edificacao.id, arquivadoEm: edificacao.arquivadoEm })
+    .select({
+      id: edificacao.id,
+      unidadeId: edificacao.unidadeId,
+      arquivadoEm: edificacao.arquivadoEm,
+    })
     .from(edificacao)
     .where(
       and(
         inArray(edificacao.id, edificacaoIds),
-        eq(edificacao.unidadeId, unidadeId),
         // Recusar a que já estava travaria o "Mudar": a janela não desenha a
-        // arquivada, mas manda o id dela de volta. Guardada, ela torna a valer
-        // se for reativada.
-        or(isNull(edificacao.arquivadoEm), inArray(edificacao.id, jaEstavam)),
+        // arquivada nem a que mudou de unidade, mas manda o id dela de volta.
+        // Guardada, torna a valer se for reativada ou voltar. A ronda não a
+        // pega enquanto isso: lê só o que é da unidade dela hoje.
+        or(
+          and(
+            eq(edificacao.unidadeId, unidadeId),
+            isNull(edificacao.arquivadoEm),
+          ),
+          inArray(edificacao.id, jaEstavam),
+        ),
       ),
     );
   if (achadas.length !== edificacaoIds.length) {
     throw new RegraDeNegocio(SEM_ESTE);
   }
-  // Só com arquivadas a ronda nunca nasceria, e na janela nenhuma caixa estaria
-  // marcada.
-  if (achadas.every((a) => a.arquivadoEm)) {
+  // Sem nenhuma ativa e daqui a ronda nunca nasceria, e na janela nenhuma
+  // caixa estaria marcada.
+  if (!achadas.some((a) => a.unidadeId === unidadeId && !a.arquivadoEm)) {
     throw new RegraDeNegocio(
       "Escolha pelo menos uma edificação.",
       "edificacaoIds",

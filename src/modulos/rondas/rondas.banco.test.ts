@@ -125,7 +125,7 @@ async function pessoa(
   dono: Ator,
   permissoes: string[],
   unidadeId: string,
-  edificacaoId: string,
+  edificacaoId?: string,
 ) {
   const { id: cargoId } = await criarCargo(
     dono,
@@ -2122,5 +2122,136 @@ describe("mudar com o lugar arquivado", () => {
       edificacaoIds: null,
       versao: 2,
     });
+  });
+});
+
+describe("mudar com o prédio movido para outra unidade", () => {
+  it("aceita o que já estava, mesmo arquivado depois na outra unidade", async () => {
+    const e = await empresa();
+    const deposito = await novoPredio(e.ator, e.unidadeId, "Depósito");
+    const { id: filial } = await criarUnidade(e.ator, "Filial", ip);
+    const { ids } = await planejamento.criarProgramacoes(
+      e.ator,
+      {
+        tipos: ["extintor"],
+        unidadeId: e.unidadeId,
+        edificacaoIds: [e.predio, deposito.predio],
+        repeticao: 1,
+        dia: null,
+      },
+      ip,
+    );
+    const { versao } = await predioDe(e.ator, deposito.predio);
+    await moverEdificacao(
+      e.ator,
+      deposito.predio,
+      { unidadeId: filial, versao, confirmacao: "Depósito" },
+      ip,
+    );
+    await arquivarEdificacao(e.ator, deposito.predio, true, ip);
+
+    await planejamento.mudarProgramacao(
+      e.ator,
+      {
+        id: ids[0],
+        versao: 1,
+        edificacaoIds: [e.predio, deposito.predio],
+        repeticao: 2,
+        dia: null,
+      },
+      ip,
+    );
+    expect((await consulta.programacoes(e.ator))[0]).toMatchObject({
+      versao: 2,
+    });
+  });
+
+  it("guarda o que já estava, sem trazer equipamento nem nome de fora", async () => {
+    const e = await empresa();
+    const anexo = await novoPredio(e.ator, e.unidadeId, "Anexo");
+    await cadastrar(e.ator, anexo.terreo, "ANX-001");
+    const { id: filial } = await criarUnidade(e.ator, "Filial", ip);
+    const galpao = await novoPredio(e.ator, filial, "Galpão");
+    const planejar = (tipo: string, edificacaoIds: string[]) =>
+      planejamento.criarProgramacoes(
+        e.ator,
+        {
+          tipos: [tipo],
+          unidadeId: e.unidadeId,
+          edificacaoIds,
+          repeticao: 1,
+          dia: null,
+        },
+        ip,
+      );
+    const { ids } = await planejar("extintor", [e.predio, anexo.predio]);
+    const moverSede = async (unidadeId: string) => {
+      const { versao } = await predioDe(e.ator, e.predio);
+      await moverEdificacao(
+        e.ator,
+        e.predio,
+        { unidadeId, versao, confirmacao: "Sede" },
+        ip,
+      );
+    };
+    const mudar = (versao: number, edificacaoIds: string[]) =>
+      planejamento.mudarProgramacao(
+        e.ator,
+        { id: ids[0], versao, edificacaoIds, repeticao: 1, dia: null },
+        ip,
+      );
+    const guardadas = async (ator: Ator) =>
+      (await consulta.programacoes(ator))
+        .find((p) => p.id === ids[0])
+        ?.edificacaoIds?.toSorted();
+    const total = async () => (await rondaDe(e.ator)).total;
+    await moverSede(filial);
+
+    // Só com o que saiu, não há o que inspecionar aqui.
+    await expect(mudar(1, [e.predio])).rejects.toMatchObject({
+      message: "Escolha pelo menos uma edificação.",
+      campo: "edificacaoIds",
+    });
+    await mudar(1, [e.predio, anexo.predio]);
+    expect(await guardadas(e.ator)).toEqual(
+      [e.predio, anexo.predio].toSorted(),
+    );
+    // De outra unidade e fora da lista: recusado como antes.
+    await expect(
+      mudar(2, [e.predio, anexo.predio, galpao.predio]),
+    ).rejects.toThrow(/não está mais disponível/);
+    await expect(
+      planejar("hidrante", [e.predio, anexo.predio]),
+    ).rejects.toThrow(/não está mais disponível/);
+
+    // A ronda não pega o que está no prédio que saiu; voltando, pega de novo.
+    expect(await total()).toBe(1);
+    await moverSede(e.unidadeId);
+    expect(await total()).toBe(3);
+    await moverSede(filial);
+    expect(await total()).toBe(1);
+
+    // Nem no fechamento, nem na ronda do mês seguinte.
+    await virarOMes(e.ator.organizacaoId, mesQueVem());
+    expect((await listaGuardada(e.ator)).map((l) => l.codigo)).toEqual([
+      "ANX-001",
+    ]);
+    const { rondas } = await consulta.listarRondas(e.ator, {
+      mes: somarAoMes(mesDe(hojeDasRondas()), 1),
+    });
+    expect(rondas).toMatchObject([{ total: 1 }]);
+
+    // Quem só alcança a Matriz recebe o id, e nenhum nome para ele.
+    const daMatriz = await pessoa(
+      e.ator,
+      ["rondas.ver", "rondas.planejar"],
+      e.unidadeId,
+    );
+    expect(await guardadas(daMatriz)).toContain(e.predio);
+    const estrutura = await estruturaDaEmpresa(daMatriz);
+    expect(JSON.stringify(estrutura)).not.toContain(e.predio);
+    expect(
+      JSON.stringify([estrutura, await consulta.programacoes(daMatriz)]),
+    ).not.toContain("Sede");
   });
 });
