@@ -543,19 +543,18 @@ export function Ficha({
                   botão sai do Tab e o leitor de tela o diz indisponível. No
                   computador o grupo some (`contents`) e elas seguem na mesma
                   linha; sem ninguém marcado, nem aparecem.
-                  "Presente" e "Ausente" desligados ficam com a opacidade
-                  cheia: o estilo do botão já os clareia, e a transparência
-                  por cima apagava o texto demais para quem os vê o tempo
-                  todo. "Tirar marcação" não: sem ela pareceria ligado. */}
+                  No celular cada uma estica até encher a linha em que caiu
+                  (`flex-auto`): em tela estreita as três não cabem lado a
+                  lado, e "Tirar marcação" descia sozinha, curta, com a linha
+                  quase toda vazia. Agora a que desce ocupa a largura toda. */}
               <div
                 className={cn(
-                  "flex flex-wrap items-center gap-3 max-md:w-full",
+                  "flex flex-wrap items-center gap-3 max-md:w-full max-md:*:flex-auto",
                   escolhidas.length === 0 ? "md:hidden" : "md:contents",
                 )}
               >
                 <Botao
                   variante="secundario"
-                  className="disabled:opacity-100!"
                   disabled={presenca.enviando || escolhidas.length === 0}
                   onClick={(e) => marcar("presente", e)}
                 >
@@ -563,7 +562,6 @@ export function Ficha({
                 </Botao>
                 <Botao
                   variante="secundario"
-                  className="disabled:opacity-100!"
                   disabled={presenca.enviando || escolhidas.length === 0}
                   onClick={(e) => marcar("ausente", e)}
                 >
