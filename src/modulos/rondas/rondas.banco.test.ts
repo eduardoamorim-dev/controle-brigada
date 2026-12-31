@@ -25,13 +25,14 @@ import {
   estruturaDaEmpresa,
 } from "@/modulos/estrutura/consulta";
 import {
+  arquivarEdificacao,
   criarEdificacao,
   moverEdificacao,
   renomearEdificacao,
 } from "@/modulos/estrutura/edificacoes";
 import { criarLocais, editarLocal } from "@/modulos/estrutura/locais";
 import { local } from "@/modulos/estrutura/schema";
-import { criarUnidade } from "@/modulos/estrutura/unidades";
+import { arquivarUnidade, criarUnidade } from "@/modulos/estrutura/unidades";
 import { aguardarEnvios } from "@/modulos/notificacoes/enviar";
 import { criarCargo } from "@/modulos/organizacoes/cargos";
 import type { Ator } from "@/modulos/organizacoes/pode";
@@ -2012,5 +2013,114 @@ describe("fazer igual nas outras com a tela velha", () => {
     // Os dois pedidos juntos: esta fica com o novo, em qualquer ordem.
     await Promise.all([definir(dois.membroId), copiar()]);
     expect(await donos(esta)).toEqual([dois.membroId]);
+  });
+});
+
+describe("mudar com o lugar arquivado", () => {
+  const programacaoDe = async (ator: Ator, id: string) =>
+    (await consulta.programacoes(ator)).find((p) => p.id === id);
+  const mudar = (
+    ator: Ator,
+    id: string,
+    versao: number,
+    edificacaoIds: string[] | null,
+  ) =>
+    planejamento.mudarProgramacao(
+      ator,
+      { id, versao, edificacaoIds, repeticao: 2, dia: null },
+      ip,
+    );
+  const INDISPONIVEL = /não está mais disponível/;
+
+  it("na unidade arquivada recusa sem campo, e volta a aceitar reativada", async () => {
+    const e = await empresa();
+    const { id: filial } = await criarUnidade(e.ator, "Filial", ip);
+    const { ids } = await programar({ ator: e.ator, unidadeId: filial });
+    await arquivarUnidade(e.ator, filial, true, ip);
+
+    await expect(mudar(e.ator, ids[0], 1, null)).rejects.toMatchObject({
+      message: "Esta unidade está arquivada. Reative antes.",
+      campo: undefined,
+    });
+    expect(await programacaoDe(e.ator, ids[0])).toMatchObject({
+      repeticao: 1,
+      versao: 1,
+    });
+    // "Planejar" continua com a recusa no campo que ele desenha.
+    await expect(
+      (async () => programar({ ator: e.ator, unidadeId: filial }))(),
+    ).rejects.toMatchObject({
+      message: "Escolha a unidade.",
+      campo: "unidadeId",
+    });
+
+    await arquivarUnidade(e.ator, filial, false, ip);
+    await mudar(e.ator, ids[0], 1, null);
+    expect(await programacaoDe(e.ator, ids[0])).toMatchObject({
+      repeticao: 2,
+      versao: 2,
+    });
+  });
+
+  it("guarda a edificação arquivada que já estava, e recusa a nova", async () => {
+    const e = await empresa();
+    const anexo = (await novoPredio(e.ator, e.unidadeId, "Anexo")).predio;
+    const galpao = (await novoPredio(e.ator, e.unidadeId, "Galpão")).predio;
+    const planejar = (tipo: string, edificacaoIds: string[]) =>
+      planejamento.criarProgramacoes(
+        e.ator,
+        {
+          tipos: [tipo],
+          unidadeId: e.unidadeId,
+          edificacaoIds,
+          repeticao: 1,
+          dia: null,
+        },
+        ip,
+      );
+    const { ids } = await planejar("extintor", [e.predio, anexo]);
+    await arquivarEdificacao(e.ator, anexo, true, ip);
+    await arquivarEdificacao(e.ator, galpao, true, ip);
+
+    // Só com a arquivada, a programação não geraria ronda nenhuma.
+    await expect(mudar(e.ator, ids[0], 1, [anexo])).rejects.toMatchObject({
+      message: "Escolha pelo menos uma edificação.",
+      campo: "edificacaoIds",
+    });
+    expect(await programacaoDe(e.ator, ids[0])).toMatchObject({ versao: 1 });
+
+    // Com uma ativa junto, grava e guarda a arquivada.
+    await mudar(e.ator, ids[0], 1, [e.predio, anexo]);
+    expect(
+      (await programacaoDe(e.ator, ids[0]))?.edificacaoIds?.toSorted(),
+    ).toEqual([e.predio, anexo].toSorted());
+
+    await expect(
+      mudar(e.ator, ids[0], 2, [e.predio, anexo, galpao]),
+    ).rejects.toThrow(INDISPONIVEL);
+    // Ao planejar, arquivada nenhuma entra.
+    await expect(planejar("hidrante", [e.predio, anexo])).rejects.toThrow(
+      INDISPONIVEL,
+    );
+
+    // Tirada da lista, passa a ser nova como qualquer outra.
+    await mudar(e.ator, ids[0], 2, [e.predio]);
+    await expect(mudar(e.ator, ids[0], 3, [e.predio, anexo])).rejects.toThrow(
+      INDISPONIVEL,
+    );
+  });
+
+  it("'todas as edificações' grava mesmo com todas arquivadas", async () => {
+    const e = await empresa();
+    const { id: filial } = await criarUnidade(e.ator, "Filial", ip);
+    const { predio } = await novoPredio(e.ator, filial, "Anexo");
+    const { ids } = await programar({ ator: e.ator, unidadeId: filial });
+    await arquivarEdificacao(e.ator, predio, true, ip);
+
+    await mudar(e.ator, ids[0], 1, null);
+    expect(await programacaoDe(e.ator, ids[0])).toMatchObject({
+      edificacaoIds: null,
+      versao: 2,
+    });
   });
 });

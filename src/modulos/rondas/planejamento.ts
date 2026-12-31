@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import type { Transacao } from "@/db/cliente";
 import { naFila } from "@/modulos/organizacoes/equipe";
@@ -52,6 +52,8 @@ async function conferirLugares(
   tx: Parameters<Parameters<typeof naFila>[1]>[0],
   unidadeId: string,
   edificacaoIds: string[] | null,
+  /** As que a programação já tinha: seguem valendo, mesmo arquivadas. */
+  jaEstavam: string[] = [],
 ) {
   const [u] = await tx.select().from(unidade).where(eq(unidade.id, unidadeId));
   if (!u || u.arquivadoEm) {
@@ -65,17 +67,28 @@ async function conferirLugares(
     );
   }
   const achadas = await tx
-    .select({ id: edificacao.id })
+    .select({ id: edificacao.id, arquivadoEm: edificacao.arquivadoEm })
     .from(edificacao)
     .where(
       and(
         inArray(edificacao.id, edificacaoIds),
         eq(edificacao.unidadeId, unidadeId),
-        isNull(edificacao.arquivadoEm),
+        // Recusar a que já estava travaria o "Mudar": a janela não desenha a
+        // arquivada, mas manda o id dela de volta. Guardada, ela torna a valer
+        // se for reativada.
+        or(isNull(edificacao.arquivadoEm), inArray(edificacao.id, jaEstavam)),
       ),
     );
   if (achadas.length !== edificacaoIds.length) {
     throw new RegraDeNegocio(SEM_ESTE);
+  }
+  // Só com arquivadas a ronda nunca nasceria, e na janela nenhuma caixa estaria
+  // marcada.
+  if (achadas.every((a) => a.arquivadoEm)) {
+    throw new RegraDeNegocio(
+      "Escolha pelo menos uma edificação.",
+      "edificacaoIds",
+    );
   }
 }
 
@@ -182,7 +195,20 @@ export function mudarProgramacao(
     }
     const p = lerForma({ ...pedido, unidadeId: antes.unidadeId });
     const ids = p.edificacaoIds && [...new Set(p.edificacaoIds)];
-    await conferirLugares(tx, antes.unidadeId, ids);
+    // Aqui não há campo de unidade na tela: a recusa vai para o aviso geral.
+    const [dona] = await tx
+      .select({ arquivadoEm: unidade.arquivadoEm })
+      .from(unidade)
+      .where(eq(unidade.id, antes.unidadeId));
+    if (dona?.arquivadoEm) {
+      throw new RegraDeNegocio("Esta unidade está arquivada. Reative antes.");
+    }
+    await conferirLugares(
+      tx,
+      antes.unidadeId,
+      ids,
+      antes.edificacaoIds ?? undefined,
+    );
     const depois = {
       edificacaoIds: ids,
       repeticao: p.repeticao,
