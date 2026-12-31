@@ -244,18 +244,34 @@ export function Ficha({
   // vale mais: com a barra solta (tela baixa ou deitada) ela marca, rola até
   // a barra e a ação pode parar justo onde estava a pessoa. Esse toque é de
   // propósito e tem de gravar. Rolar com o dedo cancela o ponteiro
-  // (`pointercancel`); com o mouse, é a roda. A rolagem que o navegador faz
-  // sozinho, que é o perigo, não manda nenhum dos dois. Escuta-se na janela
-  // porque o dedo pode começar a arrastar fora da lista.
+  // (`pointercancel`); com o mouse, é a roda, uma tecla (Page Up, Home) ou
+  // a barra de rolagem da página. A rolagem que o navegador faz sozinho, que
+  // é o perigo, não manda nenhum deles. Escuta-se na janela porque o dedo
+  // pode começar a arrastar fora da lista.
   useEffect(() => {
     const esquecer = () => {
       mexeu.current = null;
     };
     window.addEventListener("pointercancel", esquecer);
     window.addEventListener("wheel", esquecer, { passive: true });
+    // Shift, Ctrl, Alt e a tecla do sistema não rolam nada, e seguradas se
+    // repetem sozinhas: num clique duplo por engano apagariam o ponto.
+    const naTecla = (e: KeyboardEvent) => {
+      if (!["Shift", "Control", "Alt", "Meta"].includes(e.key)) esquecer();
+    };
+    window.addEventListener("keydown", naTecla);
+    // O clique na barra de rolagem da página chega com a raiz como alvo. Só
+    // ele conta: o segundo toque de um toque duplo também é um
+    // `pointerdown`, cai num elemento da página e não pode apagar o ponto.
+    const naBarra = (e: PointerEvent) => {
+      if (e.target === document.documentElement) esquecer();
+    };
+    window.addEventListener("pointerdown", naBarra);
     return () => {
       window.removeEventListener("pointercancel", esquecer);
       window.removeEventListener("wheel", esquecer);
+      window.removeEventListener("keydown", naTecla);
+      window.removeEventListener("pointerdown", naBarra);
     };
   }, []);
   const marcar = (
