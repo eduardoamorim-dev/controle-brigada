@@ -56,6 +56,7 @@ function BotaoDoCabecalho({
   return (
     <Acionador
       acao={acao}
+      iconeNoTexto={variante === "primario"}
       className={classesDoBotao({
         variante,
         tamanho: "medio",
@@ -71,11 +72,23 @@ function BotaoDoCabecalho({
 function Acionador({
   acao,
   className,
+  iconeNoTexto = false,
 }: {
   acao: AcaoDoCabecalho;
   className: string;
+  /**
+   * O ícone corre dentro do texto, na primeira linha: quando o rótulo quebra,
+   * os dois ficam centrados juntos. Separados, a caixa do texto ocupava toda a
+   * sobra e o ícone ia parar na borda do botão, longe do texto.
+   */
+  iconeNoTexto?: boolean;
 }) {
-  const miolo = (
+  const miolo = iconeNoTexto ? (
+    <span className="[&>svg]:mr-2 [&>svg]:inline-block [&>svg]:size-5 [&>svg]:align-[-0.175em]">
+      {acao.icone}
+      {acao.rotulo}
+    </span>
+  ) : (
     <>
       <span className="contents [&>svg]:size-5 [&>svg]:shrink-0">
         {acao.icone}
@@ -161,6 +174,24 @@ const ACOES =
   "flex flex-wrap items-center justify-end gap-2 md:ml-auto max-md:contents";
 
 /**
+ * O título que divide a linha do celular com o "⋯" (ou outro botão pequeno).
+ * A base menor deixa o botão ao lado dele: com a de 10rem, na letra 26 o "⋯"
+ * caía sozinho na linha de baixo.
+ */
+const TITULO_COM_VIZINHO = "max-md:basis-24";
+
+/**
+ * Numa tela estreita para a letra (menos de 17rem: em 360 de largura, da letra
+ * 22 para cima), o título com palavra comprida ("Administrativo") encolhe para
+ * ela não partir ao meio, sem nunca ficar menor que o texto. Vale com ou sem
+ * botão ao lado, para o título não mudar de tamanho de uma aba para a outra.
+ * Título de palavras curtas ("Prédios") cabe inteiro e fica como está.
+ */
+const TITULO_COMPRIDO = "max-[17rem]:text-[length:max(8vw,1rem)]";
+const temPalavraComprida = (t: string) =>
+  t.split(/[\s-]+/).some((p) => p.length >= 8);
+
+/**
  * Título à esquerda; "⋯", secundário e primário à direita, sempre nesta
  * ordem (docs/design/sistema.md, seção 4.2). No celular o principal desce
  * para baixo do título, na largura toda. O caminho (`caminho`) aparece na
@@ -194,12 +225,18 @@ export function CabecalhoDaPagina({
   // Com o secundário no "⋯", o botão já vem no HTML do servidor: nascendo só
   // depois, ele aumentava a linha do título e empurrava a página.
   const noMenu = descrita(secundario) && celular;
+  // O principal não conta: no celular ele tem a linha dele, na largura toda.
+  const comVizinho = mais.length > 0 || Boolean(secundario);
 
   return (
     <header data-cabecalho className={LINHA}>
       <h1
         title={titulo}
-        className="min-w-0 flex-1 basis-40 text-pagina wrap-anywhere"
+        className={cn(
+          "min-w-0 flex-1 basis-40 text-pagina wrap-anywhere",
+          comVizinho && TITULO_COM_VIZINHO,
+          temPalavraComprida(titulo) && TITULO_COMPRIDO,
+        )}
       >
         {titulo}
       </h1>

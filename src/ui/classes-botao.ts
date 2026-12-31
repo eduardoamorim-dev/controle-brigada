@@ -46,9 +46,14 @@ export type EstiloDoBotao = {
   className?: string;
 };
 
-/** O principal na linha de título: no celular, sozinho na linha de baixo. */
+/**
+ * O principal na linha de título: no celular, sozinho na linha de baixo. Lá
+ * ele já tem a largura toda, então o recuo é menor e o rótulo que mesmo assim
+ * não couber quebra, em vez de sair do botão ("Adicionar equipamento" na
+ * letra 26). Onde o rótulo cabe, centrado, nada muda de lugar.
+ */
 export const PRINCIPAL_NO_CABECALHO =
-  "shrink-0 whitespace-nowrap max-md:order-1 max-md:min-h-12 max-md:w-full";
+  "shrink-0 whitespace-nowrap max-md:order-1 max-md:min-h-12 max-md:w-full max-md:px-[0.2rem] max-md:whitespace-normal";
 
 /** Secundário pronto na linha de título: no celular fica só o ícone, de 48. */
 export const NO_CABECALHO =
