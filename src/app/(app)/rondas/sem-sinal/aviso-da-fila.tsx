@@ -619,6 +619,10 @@ function Guardadas({
     <Dialogo
       aberto={aberta}
       aoFechar={aoFechar}
+      // O primeiro controle é o botão da primeira inspeção da fila, e alguns
+      // gravam no mesmo toque ("Fui eu: enviar", refazer): um Enter a mais ao
+      // abrir não pode cair neles.
+      focoNaMoldura
       titulo="Guardadas neste aparelho"
       texto="Ainda não foram salvas no sistema. Ficam aqui até serem enviadas ou até você decidir."
       // Os botões de cada inspeção ficam junto dela; o da janela, no rodapé.

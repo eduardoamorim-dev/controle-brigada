@@ -27,6 +27,9 @@ const ESPERA_DA_PERGUNTA = 250;
 // Depois deste tempo seguido enviando, a janela deixa a pessoa sair: a
 // resposta pode não vir nunca.
 const ESPERA_DO_ENVIO = 15_000;
+// O primeiro foco é do Radix, logo depois de a janela aparecer. Passado este
+// tempo sem foco nenhum, a própria janela o recebe.
+const ESPERA_DO_PRIMEIRO_FOCO = 500;
 // Folga para o endereço sem a janela valer antes de recarregar.
 const ANTES_DE_RECARREGAR = 300;
 
@@ -65,6 +68,44 @@ function paradasDoTab(janela: HTMLElement): HTMLElement[] {
   );
 }
 
+/** Aceita o foco agora: está no documento, aparece e não está desabilitado. */
+function aceitaFoco(e: HTMLElement | null | undefined): e is HTMLElement {
+  return (
+    !!e &&
+    e.isConnected &&
+    !e.matches(":disabled") &&
+    e.getClientRects().length > 0 &&
+    getComputedStyle(e).visibility !== "hidden"
+  );
+}
+
+// O nome pelo qual a pessoa conhece um controle: o rótulo ou o texto.
+const nomeDe = (e: HTMLElement) =>
+  (e.getAttribute("aria-label") ?? e.textContent ?? "")
+    .trim()
+    .replace(/\s+/g, " ");
+
+/**
+ * Os controles do mesmo tipo e com o mesmo nome de `alvo` que estão à vista
+ * numa parte da página, fora ele mesmo. Não conta o que está em janela ou
+ * menu: a que fecha ainda está no documento, e o botão que grava costuma ter
+ * o nome do que a abriu.
+ */
+function iguaisA(alvo: HTMLElement, regiao: Element): HTMLElement[] {
+  const nome = nomeDe(alvo);
+  if (!nome) return [];
+  return [...regiao.querySelectorAll<HTMLElement>(alvo.tagName)].filter(
+    (e) =>
+      e !== alvo &&
+      nomeDe(e) === nome &&
+      aceitaFoco(e) &&
+      !e.closest("[role=dialog], [role=alertdialog], [role=menu]"),
+  );
+}
+
+// As partes da página em que um controle pode ter um par.
+const REGIOES = "main, nav, header, footer, aside";
+
 /**
  * Janela por cima da página. Abaixo de 640 é uma FOLHA DE BAIXO: sobe do
  * rodapé, ocupa a largura toda, tem teto de 80% da altura, rola por dentro e
@@ -87,6 +128,7 @@ export function Dialogo({
   menu,
   rodape,
   devolverFocoA,
+  focoNaMoldura = false,
   perguntaAoFechar,
   mudou,
   travaNoEnvio = false,
@@ -117,6 +159,13 @@ export function Dialogo({
   rodape?: ReactNode;
   /** Quem abriu, quando não dá para descobrir sozinho (item de menu). */
   devolverFocoA?: HTMLElement | null;
+  /**
+   * A janela abre com o foco nela mesma, e não no primeiro controle. É para
+   * quando o primeiro controle GRAVA sem perguntar (o "Voltar ao uso" de um
+   * equipamento retirado): quem abre com Enter e segura a tecla, ou a aperta
+   * duas vezes, gravaria sem querer. Na moldura, o Enter a mais não faz nada.
+   */
+  focoNaMoldura?: boolean;
   /**
    * Janela com formulário: fechar com algo mudado pergunta antes. Vale para o
    * X, o Esc, o toque fora e o botão marcado com `data-fechar`.
@@ -164,6 +213,10 @@ export function Dialogo({
   const ultimo = useRef<HTMLElement | null>(null);
   // A última coisa que a pessoa fez na janela foi apertar Tab.
   const porTab = useRef(false);
+  // O foco já esteve nesta janela desde que ela apareceu.
+  const teveFoco = useRef(false);
+  // Alguma tecla já foi solta nesta janela desde que ela apareceu.
+  const soltou = useRef(false);
   const dentro = () =>
     [document.activeElement as HTMLElement | null, ultimo.current].find((e) =>
       janela.current?.contains(e),
@@ -282,10 +335,50 @@ export function Dialogo({
   };
   const P = alerta ? AlertDialog : Dialog;
   const origem = useRef<HTMLElement | null>(null);
+  // O PAR de quem abriu. As listas têm duas formas (tabela e linhas) e trocam
+  // de uma para a outra quando a largura muda: girar o aparelho com a janela
+  // aberta tira da tela o botão que a abriu, e o foco devolvido a ele caía no
+  // corpo da página. O par é o controle do mesmo tipo e com o mesmo nome que
+  // está à vista depois da troca ("Gerar: Equipamentos" na tabela e nas
+  // linhas). Só vale com TRÊS provas de que é a mesma coisa em outra forma:
+  // a largura mudou com a janela aberta; o nome era único naquela parte da
+  // página ao abrir; e é único de novo ao fechar. Sem a primeira, o botão
+  // sumiu por outro motivo (o item foi arquivado ou excluído), e o único de
+  // mesmo nome que sobrou é OUTRO item: o "⋯" do Corredor do 1º andar depois
+  // de arquivar o Corredor do térreo. Foco no item errado é pior que foco no
+  // começo da página.
+  const par = useRef<{
+    de: HTMLElement | null;
+    regiao: Element | null;
+    unico: boolean;
+    largura: number;
+    larguraMudou: boolean;
+  }>({ de: null, regiao: null, unico: false, largura: 0, larguraMudou: false });
+
+  // Lido ao abrir, sem refazer o efeito quando a tela troca quem recebe.
+  const devolverA = useRef(devolverFocoA);
+  devolverA.current = devolverFocoA;
 
   // Layout: roda antes de o Radix levar o foco para dentro da janela.
   useLayoutEffect(() => {
-    if (aberto) origem.current = document.activeElement as HTMLElement | null;
+    if (!aberto) return;
+    origem.current = document.activeElement as HTMLElement | null;
+    const de = devolverA.current ?? origem.current;
+    const regiao = de?.closest(REGIOES) ?? null;
+    par.current = {
+      de,
+      regiao,
+      unico: !!de && !!regiao && iguaisA(de, regiao).length === 0,
+      largura: window.innerWidth,
+      larguraMudou: false,
+    };
+    const aoMudar = () => {
+      if (window.innerWidth !== par.current.largura) {
+        par.current.larguraMudou = true;
+      }
+    };
+    window.addEventListener("resize", aoMudar);
+    return () => window.removeEventListener("resize", aoMudar);
   }, [aberto]);
 
   // O botão que envia desabilita ou some (a senha gerada toma o lugar dele) e
@@ -293,13 +386,35 @@ export function Dialogo({
   const janela = useRef<HTMLDivElement | null>(null);
   const guardar = useCallback((e: HTMLDivElement | null) => {
     janela.current = e;
+    // Janela que saiu do documento (fechou, ou a página foi guardada pelo
+    // "voltar") começa de novo: quem põe o primeiro foco é o Radix.
+    if (!e) {
+      teveFoco.current = false;
+      soltou.current = false;
+    }
     setNo(e);
   }, []);
+  // SÓ DEPOIS DO PRIMEIRO FOCO. Quem chega por um endereço que já abre a
+  // janela tem o foco no corpo da página, e este efeito roda antes de o Radix
+  // pôr o foco no primeiro controle: ele levava o foco à moldura, o Radix via
+  // o foco já dentro da janela e não fazia mais nada. O socorro é para o foco
+  // que ESTAVA na janela e caiu; o primeiro foco é do Radix. O prazo é só uma
+  // rede: se ninguém puser o foco, ele não fica atrás do véu.
   useEffect(() => {
-    const foco = document.activeElement;
-    if (aberto && (foco === document.body || foco?.matches(":disabled"))) {
+    if (!aberto) return;
+    const caiu = () => {
+      const foco = document.activeElement;
+      return foco === document.body || !!foco?.matches(":disabled");
+    };
+    if (!caiu()) return;
+    if (teveFoco.current) {
       janela.current?.focus();
+      return;
     }
+    const espera = setTimeout(() => {
+      if (caiu()) janela.current?.focus();
+    }, ESPERA_DO_PRIMEIRO_FOCO);
+    return () => clearTimeout(espera);
   });
 
   // O pedido da tela segue as mesmas regras de quem toca em fechar.
@@ -332,9 +447,10 @@ export function Dialogo({
         {...(texto ? {} : { "aria-describedby": descritaPor })}
         // O AlertDialog só foca um AlertDialog.Cancel, que não usamos:
         // sem isto o foco fica atrás da janela. Vai para a janela, e
-        // não para um botão: um Enter a mais não confirma nada.
+        // não para um botão: um Enter a mais não confirma nada. A tela
+        // pede o mesmo com `focoNaMoldura`.
         onOpenAutoFocus={
-          alerta
+          alerta || focoNaMoldura
             ? (e) => {
                 e.preventDefault();
                 (e.currentTarget as HTMLElement).focus();
@@ -346,7 +462,20 @@ export function Dialogo({
           // Mudar cargo): devolver o foco o levaria para trás dela.
           // A exceção é a pergunta de "sair sem salvar", que devolve o
           // foco a um campo da janela que continua aberta.
-          const alvo = devolverFocoA ?? origem.current;
+          // Quem abriu saiu da tela porque a lista trocou de forma: vale o
+          // par (ver acima as três provas).
+          const quemAbriu = devolverFocoA ?? origem.current;
+          const p = par.current;
+          const candidatos =
+            !aceitaFoco(quemAbriu) &&
+            quemAbriu &&
+            quemAbriu === p.de &&
+            p.unico &&
+            p.larguraMudou &&
+            p.regiao?.isConnected
+              ? iguaisA(quemAbriu, p.regiao)
+              : [];
+          const alvo = candidatos.length === 1 ? candidatos[0] : quemAbriu;
           const abertas = janelasAbertas();
           const alvoNaAberta = abertas.some((j) => j.contains(alvo));
           if (abertas.length > 0 && !alvoNaAberta) {
@@ -360,6 +489,7 @@ export function Dialogo({
         }}
         // O valor de antes é anotado quando a pessoa chega ao campo.
         onFocusCapture={(e) => {
+          teveFoco.current = true;
           campos.anotar(e);
           if (e.target !== janela.current) {
             ultimo.current = e.target as HTMLElement;
@@ -377,6 +507,29 @@ export function Dialogo({
           }
         }}
         onKeyDownCapture={(e) => {
+          // TECLA QUE JÁ VINHA APERTADA NÃO ACIONA NADA. Quem abre a janela
+          // com Enter (ou Espaço) e demora a soltar manda a repetição da
+          // tecla para o que recebeu o foco: o botão que grava, o campo que
+          // envia o formulário, o "⋯" e em seguida o primeiro item dele. Até
+          // a primeira soltura depois de abrir, a repetição para aqui. Vale
+          // também para o menu e a lista abertos de dentro da janela, que o
+          // React trata como filhos dela. Onde se escreve, a tecla segue:
+          // segurar Enter num texto de várias linhas pula linhas.
+          const ondeEscreve = (e.target as HTMLElement).matches(
+            e.key === "Enter"
+              ? "textarea, [contenteditable]"
+              : "textarea, [contenteditable], input:not([type=checkbox], [type=radio], [type=button], [type=submit])",
+          );
+          if (
+            (e.key === "Enter" || e.key === " ") &&
+            e.repeat &&
+            !soltou.current &&
+            !ondeEscreve
+          ) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
           campos.anotar(e);
           porTab.current = e.key === "Tab";
           // A marca liga a folga de rolagem do miolo só para quem anda pelo
@@ -436,6 +589,9 @@ export function Dialogo({
           }
           e.preventDefault();
           ultima?.focus({ preventScroll: true });
+        }}
+        onKeyUpCapture={() => {
+          soltou.current = true;
         }}
         // Só o teclado rola: no toque e no clique, mexer no controle entre
         // o apertar e o soltar faria o toque cair em outro lugar.

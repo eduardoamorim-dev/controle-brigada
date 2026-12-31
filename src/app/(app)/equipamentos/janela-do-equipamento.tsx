@@ -329,6 +329,9 @@ function Aberta({
       <Dialogo
         // "Voltar ao uso" grava daqui: com ele a caminho, a ficha não fecha.
         travaNoEnvio
+        // Retirado não tem "⋯", e o primeiro controle da ficha seria o
+        // "Voltar ao uso", que grava sem perguntar: o foco fica na janela.
+        focoNaMoldura={retirado}
         aberto
         aoFechar={aoFechar}
         largura="detalhe"

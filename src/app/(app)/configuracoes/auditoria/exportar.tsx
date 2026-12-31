@@ -103,6 +103,9 @@ export function Exportar({
         avisoDeDemora="Ainda estamos preparando o arquivo. Se fechar, ele não chega: peça de novo."
         aberto={aberto}
         aoFechar={() => setAberto(false)}
+        // O primeiro controle é "Baixar arquivo CSV", que baixa e registra
+        // sem perguntar: um Enter a mais ao abrir não pode cair nele.
+        focoNaMoldura
         titulo="Exportar a auditoria"
       >
         <div className="grid gap-3 text-corpo wrap-anywhere">

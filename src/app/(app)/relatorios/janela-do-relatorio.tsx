@@ -242,6 +242,10 @@ export function JanelaDoRelatorio({
       // Durante o envio a janela não fecha: o arquivo (ou a folha) chegaria
       // com ela fechada, e o limite por hora já teria sido gasto.
       travaNoEnvio
+      // Relatório sem filtro nenhum: o primeiro controle é o botão que gera,
+      // e gerar gasta o limite por hora. Um Enter a mais ao abrir não pode
+      // cair nele. Com filtro, o foco começa no primeiro filtro.
+      focoNaMoldura={!temFiltro}
       avisoDeDemora="Ainda estamos preparando o relatório. Se fechar, ele não chega: peça de novo."
       titulo={titulo}
       texto={texto}
