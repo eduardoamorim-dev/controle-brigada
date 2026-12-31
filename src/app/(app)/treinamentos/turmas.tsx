@@ -3,12 +3,12 @@
 import { ChevronLeft, ChevronRight, GraduationCap } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useState } from "react";
 import type { listarTreinamentos } from "@/modulos/treinamentos/consulta";
 import { TABELA, TD, TH, TR } from "@/ui/bloco";
 import { classesDoBotao } from "@/ui/classes-botao";
 import { cn } from "@/ui/cn";
 import { EstadoVazio } from "@/ui/estado-vazio";
+import { useLargura } from "@/ui/use-largura";
 import { dataPorExtenso } from "../equipamentos/textos";
 import { ConfirmarPresenca } from "./confirmar";
 import { FocoAoChegar, LinkDePagina, pedirFoco } from "./foco";
@@ -22,31 +22,6 @@ type Turma = Awaited<ReturnType<typeof listarTreinamentos>>["itens"][number];
  * navegador. É o mesmo corte das classes `@min-[58rem]/turmas`.
  */
 const REM_DA_TABELA = 58;
-
-/**
- * Se a lista comporta a tabela, pela largura dela e não pela da tela (o menu
- * lateral muda uma sem mudar a outra). Sem medida ainda, `null`.
- */
-function useCabeATabela() {
-  const [cabe, setCabe] = useState<boolean | null>(null);
-  const medir = useCallback((caixa: HTMLDivElement | null) => {
-    if (!caixa) return;
-    const ver = () => {
-      // Zero é a página guardada escondida pelo Next: fica como estava.
-      if (caixa.clientWidth) {
-        const rem = Number.parseFloat(
-          getComputedStyle(document.documentElement).fontSize,
-        );
-        setCabe(caixa.clientWidth >= REM_DA_TABELA * rem);
-      }
-    };
-    ver();
-    const observador = new ResizeObserver(ver);
-    observador.observe(caixa);
-    return () => observador.disconnect();
-  }, []);
-  return [cabe, medir] as const;
-}
 
 /** A célula da tabela não quebra linha (`TD`): quem quebra é o conteúdo. */
 const QUEBRA = "block whitespace-normal wrap-anywhere";
@@ -85,7 +60,10 @@ export function Turmas({
   filtrando: boolean;
   podeCriar: boolean;
 }) {
-  const [cabe, medir] = useCabeATabela();
+  // Se a lista comporta a tabela, pela largura dela e não pela da tela (o menu
+  // lateral muda uma sem mudar a outra). Sem medida ainda, `null`.
+  const [largura, medir] = useLargura();
+  const cabe = largura === null ? null : largura >= REM_DA_TABELA;
   const router = useRouter();
   if (itens.length === 0) {
     return (
