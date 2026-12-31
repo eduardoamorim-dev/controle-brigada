@@ -50,6 +50,11 @@ export function Abas({
  * e ao mudar a largura, a fileira rola até ela. E a ponta em que há mais abas
  * escondidas esmaece (`data-mais-antes`, `data-mais-depois`), para a pessoa
  * saber que a fileira continua, já que não há barra de rolagem à vista.
+ *
+ * ANTES DE A PÁGINA RESPONDER quem faz as duas coisas é o CSS (radix.css), pela
+ * marca `data-nascendo`: sem isto a fileira nascia no começo e só rolava até a
+ * aba aberta depois de carregar. A marca sai no primeiro efeito, e daí em
+ * diante vale a conta daqui.
  */
 export function ListaDeAbas({
   rotulo,
@@ -81,6 +86,15 @@ export function ListaDeAbas({
       }
       marcar();
     };
+    // O CSS já deixou a fileira na aba aberta, pela mesma regra daqui. Para a
+    // tela carregada não depender dele (há navegador em que ele não vale, e
+    // uma aba mais larga que a fileira ele encaixa de outro jeito), a fileira
+    // volta ao começo, sem o encaixe, e a conta daqui é refeita: quando as
+    // duas contas dão no mesmo lugar, nada se mexe.
+    if (el.hasAttribute("data-nascendo")) {
+      el.removeAttribute("data-nascendo");
+      el.scrollLeft = 0;
+    }
     mostrar();
     // A aba aberta muda por clique, teclado ou endereço: quem avisa é a marca
     // `data-state` que o Radix põe nela.
@@ -101,7 +115,13 @@ export function ListaDeAbas({
   }, []);
 
   return (
-    <Tabs.List ref={fileira} aria-label={rotulo} data-abas size="2">
+    <Tabs.List
+      ref={fileira}
+      aria-label={rotulo}
+      data-abas
+      data-nascendo=""
+      size="2"
+    >
       {children}
     </Tabs.List>
   );

@@ -259,6 +259,37 @@
       transparent
     );
   }
+  /* ANTES DE A PÁGINA RESPONDER (`data-nascendo`, que a peça tira no primeiro
+     efeito) o CSS faz as duas coisas que depois são da peça, para a fileira
+     não nascer no começo e pular para a aba aberta ao carregar. As duas usam
+     animação presa à rolagem; onde o navegador não tem isso, nada daqui vale
+     e a fileira se acerta depois de carregar, como era.
+     1. A aba aberta à vista, com a mesma regra da peça: se ela cabe inteira,
+        a fileira não se mexe; se não cabe, a fileira encaixa nela pela ponta
+        direita, com os mesmos 40 de folga. Quem diz "não cabe inteira" é a
+        animação da própria aba, que só vale enquanto ela está entrando na
+        vista da fileira (ver os passos no fim do arquivo). Um encaixe posto
+        direto, sem essa condição, rolava também a aba que cabia a menos de
+        40 da ponta, e a peça a trazia de volta ao carregar. O encaixe sai
+        com a marca: com ele a fileira não rolaria solta no dedo.
+     2. As pontas esmaecidas: uma animação presa à rolagem da fileira, que
+        põe as mesmas três máscaras de cima (no começo da rolagem só a ponta
+        de depois, no fim só a de antes, no meio as duas). Fileira que não
+        rola não tem linha do tempo: a animação não vale e não há máscara
+        nenhuma, como na tela carregada. */
+  @supports (animation-timeline: view()) {
+    .rt-BaseTabList[data-nascendo] {
+      scroll-snap-type: x mandatory;
+      animation: pontas-da-fileira linear both;
+      animation-timeline: scroll(self inline);
+    }
+    .rt-BaseTabList[data-nascendo] [role="tab"][data-state="active"] {
+      scroll-margin-inline-end: 40px;
+      animation: encaixe-da-aba-aberta linear backwards;
+      animation-timeline: view(inline);
+      animation-range: entry 0% entry 100%;
+    }
+  }
 
   /* ---------- Dica: letra de leitura (vem em 12). */
   .rt-TooltipText {
@@ -448,5 +479,38 @@
       margin-top: calc(-1 * var(--space-2));
       padding-top: var(--space-2);
     }
+  }
+}
+
+/* As pontas esmaecidas da fileira de abas antes de a página responder (ver
+   "Abas", acima): as mesmas máscaras que a peça liga depois, trocadas pela
+   posição da rolagem. Máscara não se mistura aos poucos: de um passo ao outro
+   ela troca de uma vez, que é o que se quer. */
+@keyframes pontas-da-fileira {
+  0% {
+    mask-image: linear-gradient(to left, transparent, #000 2.5rem);
+  }
+  1%,
+  99% {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 2.5rem,
+      #000 calc(100% - 2.5rem),
+      transparent
+    );
+  }
+  100% {
+    mask-image: linear-gradient(to right, transparent, #000 2.5rem);
+  }
+}
+
+/* O encaixe da aba aberta antes de a página responder: vale enquanto a aba
+   ainda não entrou inteira na vista da fileira (e antes disso), e deixa de
+   valer quando ela cabe. */
+@keyframes encaixe-da-aba-aberta {
+  from,
+  to {
+    scroll-snap-align: end;
   }
 }
